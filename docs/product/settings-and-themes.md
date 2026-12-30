@@ -20,7 +20,7 @@ code:
   - src/app/api/admin/storefront-theme
   - src/app/admin/settings
   - src/app/admin/theme
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Settings and storefront themes
@@ -70,7 +70,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 
 ## Conflicts
 
-A settings `409 STALE_VERSION` carries `detail: { changedFields, updatedBy, updatedAt }`: the API names of the fields somebody else changed, the display name of that person and the time. They come from the audit entries, so `updatedBy` and `updatedAt` are `null` when no entry explains the change (`src/domain/settings-conflict.ts`).
+A settings `409 STALE_VERSION` carries `detail: { changedFields, updatedBy, updatedAt }`: the API names of the fields somebody else changed, the display name of that person and the time. They come from the audit entries, so `updatedBy` and `updatedAt` are `null` when no entry explains the change (`src/domain/settings-conflict.ts`). Products, seasons, harvests and customers answer the same way.
 
 An update of a location, payment method or order channel takes an optional `expectedUpdatedAt`, the `updatedAt` the client loaded. A payment method that was never saved has `"default"`. An update changes only the fields sent (#752).
 

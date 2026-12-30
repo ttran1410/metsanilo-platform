@@ -8,6 +8,8 @@ const nameSchema = z.string().trim().min(2).max(120);
 const notesSchema = z.string().max(2000).nullable();
 const targetSchema = z.number().int().positive().nullable();
 export const expectedVersionSchema = z.number().int().positive();
+/** The `updatedAt` the client loaded with that version. A conflict then names the person and the fields. */
+const expectedUpdatedAt = z.string().optional();
 /** Whether a pause has a long enough reason depends on the current status, so the domain checks it (#779). */
 const pauseReasonSchema = z.string().optional();
 const assignmentIdSchema = z.string().min(1);
@@ -40,25 +42,25 @@ export const sharedSeasonCommandSchema = z.discriminatedUnion("action", [
   // Strict, because a harvest that moves with its season changes its dates only (#763).
   z.strictObject({
     action: z.literal("update"),
-    expectedVersion: expectedVersionSchema,
+    expectedVersion: expectedVersionSchema, expectedUpdatedAt,
     nameFi: nameSchema.optional(),
     nameEn: nameSchema.optional(),
     startDate: seasonDateSchema.optional(),
     endDate: seasonDateSchema.optional(),
     notes: notesSchema.optional(),
     /** Harvests that move with the season (#710), each at most once. */
-    harvests: z.array(z.strictObject({ assignmentId: assignmentIdSchema, startDate: seasonDateSchema, endDate: seasonDateSchema, expectedVersion: expectedVersionSchema })).max(100)
+    harvests: z.array(z.strictObject({ assignmentId: assignmentIdSchema, startDate: seasonDateSchema, endDate: seasonDateSchema, expectedVersion: expectedVersionSchema, expectedUpdatedAt })).max(100)
       .refine(uniqueHarvests, "Each harvest can be listed only once").optional(),
   }),
   z.object({
     action: z.literal("status"),
-    expectedVersion: expectedVersionSchema,
+    expectedVersion: expectedVersionSchema, expectedUpdatedAt,
     status: seasonStatusSchema,
     reason: pauseReasonSchema,
     /** Harvests to activate with the season (#821), each at most once. */
-    harvests: z.array(z.strictObject({ assignmentId: assignmentIdSchema, expectedVersion: expectedVersionSchema })).max(100).refine(uniqueHarvests, "Each harvest can be listed only once").optional(),
+    harvests: z.array(z.strictObject({ assignmentId: assignmentIdSchema, expectedVersion: expectedVersionSchema, expectedUpdatedAt })).max(100).refine(uniqueHarvests, "Each harvest can be listed only once").optional(),
   }),
-  z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema }),
+  z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema, expectedUpdatedAt }),
 ]);
 
 const assignProductSchema = z.object({
@@ -80,7 +82,7 @@ export const assignProductsSchema = z.object({
 export const seasonMemberCommandSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("update"),
-    expectedVersion: expectedVersionSchema,
+    expectedVersion: expectedVersionSchema, expectedUpdatedAt,
     nameFi: nameSchema.optional(),
     nameEn: nameSchema.optional(),
     startDate: seasonDateSchema.optional(),
@@ -90,7 +92,7 @@ export const seasonMemberCommandSchema = z.discriminatedUnion("action", [
     notes: notesSchema.optional(),
     reason: pauseReasonSchema,
   }),
-  z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema }),
+  z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema, expectedUpdatedAt }),
 ]);
 
 /** The same commands through a season's address, which names the product but not which of its harvests (#761). */
@@ -103,13 +105,18 @@ export function parseWith<T extends z.ZodType>(schema: T, value: unknown): z.inf
 }
 
 /** DELETE carries the expected version as ?expectedVersion=N. */
-export function expectedVersionFromQuery(request: Request) {
+function expectedVersionFromQuery(request: Request) {
   const raw = new URL(request.url).searchParams.get("expectedVersion");
   const version = raw === null ? Number.NaN : Number(raw);
   if (!Number.isSafeInteger(version) || version < 1) {
     throw new DomainError("VALIDATION_ERROR", "expectedVersion is required", 422, { expectedVersion: "Required positive integer" });
   }
   return version;
+}
+
+/** What a DELETE was sent for: ?expectedVersion=N and, to name who changed it since, ?expectedUpdatedAt=. */
+export function loadedFromQuery(request: Request) {
+  return { expectedVersion: expectedVersionFromQuery(request), expectedUpdatedAt: new URL(request.url).searchParams.get("expectedUpdatedAt") ?? undefined };
 }
 
 /** DELETE through a season's address also carries the harvest's ID as ?assignmentId=. */

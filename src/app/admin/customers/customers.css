@@ -87,7 +87,12 @@
 .ui-customer-season-phone small { display: inline; }
 .ui-customer-season-phone li > a, .ui-customer-season-phone li:not(:has(a)) { min-height: 44px; }
 
+/* The cards of the page before their facts: the history, then contact, note and what they buy. */
+.ui-customer-loading i { height: 130px; border-radius: var(--ui-radius-card); background: #e6eae6; }
+.ui-customer-loading > div:first-of-type > i { height: 418px; }
+
 @media (max-width: 639px) {
+  .ui-customer-loading > div:first-of-type > i { height: 130px; }
   .ui-customer-reach { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .ui-customer-reach .ui-button { height: 48px; border-radius: 10px; }
   .ui-customer-form { grid-template-columns: minmax(0, 1fr); }

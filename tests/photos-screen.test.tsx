@@ -308,6 +308,27 @@ describe("pictures of the shop", () => {
     expect(document.querySelectorAll('.ui-shop-photos [role=img][aria-label="The leaf"] > .admin-brand-mark > i')).toHaveLength(3);
   });
 
+  it("does not show the leaf for a logo that is loading or did not load (#1118)", async () => {
+    const leaf = () => document.querySelector('[aria-label="The leaf"]');
+    let answer: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    await render(createElement(ShopPhotos, { canEdit: true }));
+    expect(leaf()).toBeNull();
+    expect(document.querySelector(".ui-shop-photos [role=status]")!.textContent).toBe("Loading the logo");
+    await act(async () => answer(new Response("", { status: 500 })));
+    expect(leaf()).toBeNull();
+    expect(document.querySelector(".ui-shop-photos li")!.textContent).toContain("Not loaded");
+    await press("Try again");
+    expect(leaf()).not.toBeNull();
+    // Nor after a change, when the shop may have a logo now.
+    await press("Replace the logo");
+    await pick(fileOf("icon.svg", "image/svg+xml"), "Choose a picture");
+    vi.mocked(fetch).mockImplementationOnce(server).mockImplementationOnce(async () => new Response("", { status: 500 }));
+    await press("Replace");
+    expect(leaf()).toBeNull();
+    expect(control("Try again")).toBeDefined();
+  });
+
   it("replaces and removes the logo", async () => {
     pages.logo = photo("old");
     await render(createElement(ShopPhotos, { canEdit: true }));

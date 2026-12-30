@@ -90,6 +90,7 @@ export const Empty: Story = { beforeEach: answer({ rows: [] }), parameters: addr
 export const Loading: Story = { beforeEach: answer({ waits: true }), parameters: address() };
 export const DidNotLoad: Story = { beforeEach: answer({ fails: true }), parameters: address() };
 export const Profile: Story = { render: page("aino") };
+export const ProfileLoading: Story = { render: page("aino"), beforeEach: answer({ waits: true }) };
 export const ProfileMayBeDuplicate: Story = { render: page("matti") };
 /** An open order and a hold stand in the way of erasing. */
 export const ProfileCannotBeErased: Story = { render: page("aino"), beforeEach: answer({ change: { customer: { ...aino, retentionHoldUntil: "2099-01-31T23:59:59.000Z", retentionHoldReason: "Dispute about an order" }, orders: [order("1050", "2026-08-28", "blue", 10_000, 8_900, "CONFIRMED"), ...summer] } }) };

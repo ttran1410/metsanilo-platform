@@ -19,6 +19,7 @@ type Place = (typeof PLACES)[number];
 
 /** The pictures of the shop itself, on Storefront photos and in Settings. Each change happens at once. */
 export function ShopPhotos({ canEdit }: { canEdit: boolean }) {
+  // A picture that is loading or did not load has no entry, and `null` says that the shop has none.
   const [photos, setPhotos] = useState<Partial<Record<Place["key"], Photo | null>>>({});
   const [notLoaded, setNotLoaded] = useState(false);
   const [failure, setFailure] = useState("");
@@ -28,9 +29,9 @@ export function ShopPhotos({ canEdit }: { canEdit: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const load = useCallback(async () => {
-    const answers = await Promise.all(PLACES.map(({ key }) => loadPagePhoto(key).then((found) => [key, found] as const, () => null)));
-    setPhotos((old) => ({ ...old, ...Object.fromEntries(answers.filter((answer) => answer !== null)) }));
-    setNotLoaded(answers.includes(null));
+    const answers = await Promise.all(PLACES.map(({ key }) => loadPagePhoto(key).then((found) => [key, found] as const, () => [key, undefined] as const)));
+    setPhotos(Object.fromEntries(answers));
+    setNotLoaded(answers.some(([, found]) => found === undefined));
   }, []);
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
@@ -59,6 +60,7 @@ export function ShopPhotos({ canEdit }: { canEdit: boolean }) {
       const current = photos[key];
       return <li key={key} data-place={key}>
         {current ? <Image src={current.url} alt={`${label} now`} width={132} height={72} unoptimized />
+          : current === undefined ? notLoaded ? <span className="ui-shop-photos-leaf">Not loaded</span> : <span className="ui-shop-photos-leaf" data-loading="" role="status"><span className="sr-only">Loading the {label.toLowerCase()}</span></span>
           : <span className="ui-shop-photos-leaf" role="img" aria-label="The leaf"><span className="admin-brand-mark"><i /><i /><i /></span></span>}
         <div><h3>{label}</h3><p>{help}</p></div>
         {canEdit && current !== undefined && <span>
