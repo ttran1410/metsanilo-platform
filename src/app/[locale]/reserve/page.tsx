@@ -10,6 +10,7 @@ import { isLocale, type Locale } from "@/lib/format";
 import { copy } from "@/lib/i18n";
 import { OrderForm, type PublicProduct } from "../order-form";
 import { resolveReserveSelection } from "./reserve-selection";
+import { PausedNotice } from "../paused-notice";
 import { LocaleDocument } from "../locale-document";
 import { MobileNav } from "../mobile-nav";
 import { getReviewRollup, listFeaturedReviews } from "@/domain/reviews";
@@ -89,6 +90,7 @@ export default async function ReservePage({
         isPrimary: image.isPrimary,
       }));
   const products = [...productMap.values()];
+  const paused = !data.shop.active;
   const query = await searchParams;
   const theme = isStorefrontThemeKey(query["theme-preview"])
     ? query["theme-preview"]
@@ -168,7 +170,7 @@ export default async function ReservePage({
           </a>
         </div>
       </header>
-      <section
+      {paused ? <PausedNotice heading="h1" locale={locale} phone={data.shop.contactPhone} email={data.shop.contactEmail} /> : <section
         className="order-section reserve-page-section"
         aria-labelledby="reserve-title"
       >
@@ -214,7 +216,7 @@ export default async function ReservePage({
             }}
           />
         </div>
-      </section>
+      </section>}
       {data.shop.reviewsVisible && publishedReviews.length > 0 && (
         <HighlightReviews
           locale={locale}

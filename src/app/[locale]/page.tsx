@@ -10,6 +10,7 @@ import { copy } from "@/lib/i18n";
 import { addCalendarDays, suggestedFulfillmentDate } from "@/lib/calendar-date";
 import type { PublicProduct } from "./order-form";
 import { ProductGallery } from "./product-gallery";
+import { PausedNotice } from "./paused-notice";
 import { LocaleDocument } from "./locale-document";
 import { MobileNav } from "./mobile-nav";
 import { getReviewRollup, listFeaturedReviews } from "@/domain/reviews";
@@ -22,10 +23,11 @@ export const runtime = "nodejs";
 /** `seasonEnded`: staff completed or archived the last harvest, maybe before its last day (#784). */
 type HomeProduct = PublicProduct & { seasonEnded?: boolean; /** Off: only staff take orders for it, so its card asks customers to get in touch (#745). */ reservable: boolean };
 
-type AvailabilityStatus = "upcoming" | "available" | "ask" | "batches_updating" | "season_ended";
+type AvailabilityStatus = "paused" | "upcoming" | "available" | "ask" | "batches_updating" | "season_ended";
 
 const availabilityLabels: Record<Locale, Record<AvailabilityStatus, (fromDateFormatted?: string) => string>> = {
   fi: {
+    paused: () => "Varaukset tauolla",
     upcoming: (fromDate) => fromDate ? `Sato alkaa ${fromDate}` : "Sato alkaa pian",
     available: () => "Saatavilla",
     ask: () => "Kysy meiltä",
@@ -33,6 +35,7 @@ const availabilityLabels: Record<Locale, Record<AvailabilityStatus, (fromDateFor
     season_ended: () => "Saatavuus päättynyt tältä kaudelta",
   },
   en: {
+    paused: () => "Reservations paused",
     upcoming: (fromDate) => fromDate ? `Season starts ${fromDate}` : "Season starts soon",
     available: () => "Available",
     ask: () => "Ask us",
@@ -41,7 +44,9 @@ const availabilityLabels: Record<Locale, Record<AvailabilityStatus, (fromDateFor
   },
 };
 
-function getAvailabilityStatus(product: HomeProduct, locale: Locale, today: string, volumeMl?: number): { status: AvailabilityStatus; fromDateFormatted?: string } {
+function getAvailabilityStatus(product: HomeProduct, locale: Locale, today: string, paused: boolean, volumeMl?: number): { status: AvailabilityStatus; fromDateFormatted?: string } {
+  if (paused) return { status: "paused" };
+
   const from = product.availableFrom;
   const through = product.availableThrough;
 
@@ -118,6 +123,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
     }
   }
 
+  const paused = !data.shop.active;
   const shopName = locale === "fi" ? data.shop.nameFi : data.shop.nameEn;
   const products = [...productMap.values()];
    const publishedReviews = data.shop.reviewsVisible ? await listFeaturedReviews(db(), 3, locale) : [];
@@ -126,7 +132,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
   const reservable = products.filter((product) => product.reservable);
   const nextPickupDates = reservable.flatMap((product) => product.dates.filter((date) => date.acceptsOrders && !date.soldOut).map((date) => date.date)).filter((date, index, dates) => dates.indexOf(date) === index).sort();
   const tomorrowIso = addCalendarDays(data.today, 1);
-  const nextPickupDate = suggestedFulfillmentDate(nextPickupDates, data.today);
+  const nextPickupDate = paused ? undefined : suggestedFulfillmentDate(nextPickupDates, data.today);
   const nextPickupLabel = nextPickupDate ? `${nextPickupDate === tomorrowIso ? (locale === "fi" ? "Huomenna" : "Tomorrow") : formatStorefrontDate(nextPickupDate, locale)}` : (locale === "fi" ? "Ei noutopäivää saatavilla" : "No pickup date available");
   const nextPickupRemainingMl = nextPickupDate ? reservable.reduce((total, product) => total + (product.dates.find((date) => date.date === nextPickupDate && date.acceptsOrders && !date.soldOut)?.remainingMl ?? 0), 0) : 0;
   const nextPickupCapacityLabel = nextPickupDate ? `${formatLitres(nextPickupRemainingMl, locale)} l ${locale === "fi" ? "jäljellä" : "remaining"}` : "";
@@ -163,6 +169,8 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
         </div>
       </header>
 
+      {paused && <PausedNotice locale={locale} phone={data.shop.contactPhone} email={data.shop.contactEmail} />}
+
       <section className="storefront-hero" aria-labelledby="hero-title">
         <div className="hero-copy">
           <p className="eyebrow">{locale === "fi" ? "Satakunnan luonnonmarjat" : "Satakunta wild berries"}</p>
@@ -171,13 +179,13 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
 
           <div className="hero-highlights" aria-label={locale === "fi" ? "Tärkeät tiedot" : "Key information"}>
             <span className="highlight-chip"><span>100%</span><strong>{locale === "fi" ? "Kotimaista" : "Finnish"}</strong></span>
-            <span className="highlight-chip highlight-chip-availability"><CalendarDays aria-hidden="true" />{locale === "fi" ? "Seuraava nouto" : "Next pickup"}: <strong>{nextPickupLabel}</strong></span>
+            {!paused && <span className="highlight-chip highlight-chip-availability"><CalendarDays aria-hidden="true" />{locale === "fi" ? "Seuraava nouto" : "Next pickup"}: <strong>{nextPickupLabel}</strong></span>}
             {nextPickupCapacityLabel && <span className="highlight-chip highlight-chip-availability"><PackageOpen aria-hidden="true" /><strong>{formatLitres(nextPickupRemainingMl, locale)} l</strong> {locale === "fi" ? "jäljellä" : "remaining"}</span>}
             <span className="highlight-chip"><BadgeCheck aria-hidden="true" />{locale === "fi" ? "Maksu noudettaessa tai toimitettaessa" : "Pay at pickup or delivery"}</span>
           </div>
 
           <div className="hero-actions">
-            <Link className="btn btn-light hero-primary-cta" href={`/${locale}/reserve`}>{locale === "fi" ? "Varaa marjoja" : "Reserve berries"}<ArrowRight aria-hidden="true" /></Link>
+            {!paused && <Link className="btn btn-light hero-primary-cta" href={`/${locale}/reserve`}>{locale === "fi" ? "Varaa marjoja" : "Reserve berries"}<ArrowRight aria-hidden="true" /></Link>}
             <a className="btn btn-hero-secondary" href="#catalog">{locale === "fi" ? "Katso valikoima" : "Explore harvest"}<ArrowDown aria-hidden="true" /></a>
           </div>
         </div>
@@ -216,18 +224,18 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
 
       <section id="catalog" className="shell storefront-section catalog-section" aria-labelledby="catalog-title">
         <div className="section-heading">
-          <div><p className="eyebrow">{locale === "fi" ? "Tämän hetken sato" : "This season's harvest"}</p><h2 id="catalog-title">{locale === "fi" ? "Valitse omasi" : "Choose yours"}</h2></div>
-          <p>{locale === "fi" ? "Saatavuus päivittyy varauksien mukaan. Valitse sopiva pakkaus ja tarkista vapaa noutopäivä." : "Availability updates as reservations arrive. Choose a package and check the available pickup dates."}</p>
+          <div><p className="eyebrow">{locale === "fi" ? "Tämän hetken sato" : "This season's harvest"}</p><h2 id="catalog-title">{paused ? (locale === "fi" ? "Marjat ja hinnat" : "Berries and prices") : locale === "fi" ? "Valitse omasi" : "Choose yours"}</h2></div>
+          <p>{paused ? (locale === "fi" ? "Tästä näet marjat ja hinnat. Verkossa ei voi juuri nyt varata." : "Here are our berries and prices. You cannot reserve online right now.") : locale === "fi" ? "Saatavuus päivittyy varauksien mukaan. Valitse sopiva pakkaus ja tarkista vapaa noutopäivä." : "Availability updates as reservations arrive. Choose a package and check the available pickup dates."}</p>
         </div>
         <div className="catalog-grid">{products.map((product) => {
-          const { status: productStatus, fromDateFormatted } = getAvailabilityStatus(product, locale, data.today);
+          const { status: productStatus, fromDateFormatted } = getAvailabilityStatus(product, locale, data.today, paused);
           const badgeLabel = availabilityLabels[locale][productStatus](fromDateFormatted);
           const badgeClass = `availability-badge catalog-availability-badge${
             productStatus === "available" || productStatus === "ask"
               ? ""
               : productStatus === "upcoming"
               ? " upcoming-badge"
-              : productStatus === "batches_updating"
+              : productStatus === "batches_updating" || productStatus === "paused"
               ? " updating-badge"
               : " unavailable"
           }`;
@@ -240,7 +248,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
           <div className="catalog-content">
             <div className="catalog-title-row"><div><p className="product-kicker">{locale === "fi" ? "Metsämarja" : "Wild berry"}</p><h3>{product.name}</h3></div></div>
             {fullDescription && <p className="catalog-description whitespace-pre-line">{fullDescription}</p>}
-            <div className="package-list">{product.packages.slice(0, 3).map((pkg) => { const litres = pkg.volumeMl / 1000; const unitPriceCents = litres > 0 ? Math.round(pkg.priceCents / litres) : pkg.priceCents; const packageInfo = getAvailabilityStatus(product, locale, data.today, pkg.volumeMl); const packageAvailable = packageInfo.status === "available"; const packageStatusText = availabilityLabels[locale][packageInfo.status](packageInfo.fromDateFormatted); const packageContent = <><span className="package-info"><strong>{pkg.label}</strong><small>{formatLitres(pkg.volumeMl, locale)} l · {formatEuros(unitPriceCents, locale)}/{locale === "fi" ? "l" : "L"}</small></span><span className="package-price-block"><strong className="package-price">{formatEuros(pkg.priceCents, locale)}</strong>{packageAvailable ? <span className="package-action">{locale === "fi" ? "Valitse" : "Select"}<span aria-hidden="true">↗</span></span> : packageInfo.status === "ask" ? <span className="package-action">{packageStatusText}</span> : <span className="package-status">{packageStatusText}</span>}</span>{bestValueId === pkg.id && packageAvailable && <span className="package-best-value">{locale === "fi" ? "Paras hinta / l" : "Best value"}</span>}</>; return packageAvailable ? <a className="package-card" href={`/${locale}/reserve?product=${encodeURIComponent(product.id)}&package=${encodeURIComponent(pkg.id)}`} key={pkg.id}>{packageContent}</a> : packageInfo.status === "ask" ? (contactHref ? <a className="package-card" href={contactHref} key={pkg.id}>{packageContent}</a> : <div className="package-card" key={pkg.id}>{packageContent}</div>) : <div className="package-card package-card-unavailable" key={pkg.id}>{packageContent}</div>; })}{product.packages.length > 3 && (product.reservable ? <Link className="package-more-note" href={`/${locale}/reserve?product=${encodeURIComponent(product.id)}`}>{locale === "fi" ? `+ ${product.packages.length - 3} pakkausta varauslomakkeella` : `+ ${product.packages.length - 3} more packages on the reservation page`}<span aria-hidden="true">→</span></Link> : contactHref && <a className="package-more-note" href={contactHref}>{locale === "fi" ? `+ ${product.packages.length - 3} pakkausta. Kysy meiltä` : `+ ${product.packages.length - 3} more packages. Ask us`}<span aria-hidden="true">→</span></a>)}</div>
+            <div className="package-list">{(paused ? product.packages : product.packages.slice(0, 3)).map((pkg) => { const litres = pkg.volumeMl / 1000; const unitPriceCents = litres > 0 ? Math.round(pkg.priceCents / litres) : pkg.priceCents; const packageInfo = getAvailabilityStatus(product, locale, data.today, paused, pkg.volumeMl); const packageAvailable = packageInfo.status === "available"; const packageStatusText = availabilityLabels[locale][packageInfo.status](packageInfo.fromDateFormatted); const packageContent = <><span className="package-info"><strong>{pkg.label}</strong><small>{formatLitres(pkg.volumeMl, locale)} l · {formatEuros(unitPriceCents, locale)}/{locale === "fi" ? "l" : "L"}</small></span><span className="package-price-block"><strong className="package-price">{formatEuros(pkg.priceCents, locale)}</strong>{packageAvailable ? <span className="package-action">{locale === "fi" ? "Valitse" : "Select"}<span aria-hidden="true">↗</span></span> : packageInfo.status === "ask" ? <span className="package-action">{packageStatusText}</span> : !paused && <span className="package-status">{packageStatusText}</span>}</span>{bestValueId === pkg.id && packageAvailable && <span className="package-best-value">{locale === "fi" ? "Paras hinta / l" : "Best value"}</span>}</>; return packageAvailable ? <a className="package-card" href={`/${locale}/reserve?product=${encodeURIComponent(product.id)}&package=${encodeURIComponent(pkg.id)}`} key={pkg.id}>{packageContent}</a> : packageInfo.status === "ask" ? (contactHref ? <a className="package-card" href={contactHref} key={pkg.id}>{packageContent}</a> : <div className="package-card" key={pkg.id}>{packageContent}</div>) : <div className="package-card package-card-unavailable" key={pkg.id}>{packageContent}</div>; })}{!paused && product.packages.length > 3 && (product.reservable ? <Link className="package-more-note" href={`/${locale}/reserve?product=${encodeURIComponent(product.id)}`}>{locale === "fi" ? `+ ${product.packages.length - 3} pakkausta varauslomakkeella` : `+ ${product.packages.length - 3} more packages on the reservation page`}<span aria-hidden="true">→</span></Link> : contactHref && <a className="package-more-note" href={contactHref}>{locale === "fi" ? `+ ${product.packages.length - 3} pakkausta. Kysy meiltä` : `+ ${product.packages.length - 3} more packages. Ask us`}<span aria-hidden="true">→</span></a>)}</div>
             <p className="food-safe-note">{locale === "fi" ? "Pakattu puhtaisiin elintarvikekäyttöön hyväksyttyihin pakkauksiin." : "Packed in clean, food-safe containers."}</p>
           </div>
         </article>})}{Array.from({ length: Math.max(0, 3 - products.length) }).map((_, index) => <article className="catalog-card coming-soon-card" key={`coming-soon-${index}`}><div className="catalog-media"><div className="hero-placeholder"><span>+</span></div></div><div className="catalog-content"><p className="eyebrow">{locale === "fi" ? "Tulossa pian" : "Coming soon"}</p><h3>{locale === "fi" ? "Uusi sato" : "New harvest"}</h3><p className="catalog-description">{locale === "fi" ? "Valikoimamme täydentyy kauden aikana." : "Our seasonal selection will grow during the harvest."}</p></div></article>)}</div>

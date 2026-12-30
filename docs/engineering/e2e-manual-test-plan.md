@@ -68,6 +68,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-07 | Sold-out deep link | `/en/reserve?product=<id>` where no date fits | Sold-out notice |
 | SF-08 | Invalid selection link | `/en/reserve?package=<id>` without a product | Invalid-selection notice |
 | SF-09 | Closed shop | No orderable product | Closed card with phone and email in place of the form |
+| SF-09b | Paused web shop | Open and fill in `/fi/reserve`; pause public reservations in Settings; send the form; then open `/fi`, `/en`, `/fi/reserve` and `/en/reserve` | The form says that reservations are paused, has buttons to call and to send a message, shows Call instead of Send and keeps the details; no order is made. Every page says it at the top with the same buttons, and has its menu and contact details but nothing to reserve. The home page keeps the berries with all their sizes and prices, also more than three, each berry marked as paused, without next pickup or litres left (#917) |
 | SF-10 | Quantity stepper | Switch between 5 L and 10 L packages | Stepper only for 10 L; switching resets quantity and date |
 | SF-11 | Capacity-aware dates | Raise 10 L quantity beyond remaining capacity | Dates that cannot fit disappear or a reduce-quantity hint shows |
 | SF-12 | Client validation | Submit empty name and phone | Banner "check the highlighted fields", field errors, focus on first field |

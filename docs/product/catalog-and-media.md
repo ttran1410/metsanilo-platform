@@ -97,6 +97,8 @@ Earlier addresses (`?product=`, `?tab=`, `?status=`, `/products/new`, `/products
 
 ## Public catalog (`getPublicCatalog`, `src/domain/availability.ts`)
 
+It also answers while the web shop is paused, with `shop.active = false`; whoever shows it must then offer nothing to reserve (#917). It is `null` only when the shop does not exist.
+
 A product appears when it is active, has an active package, has `showOnHomepage` or `showOnReserve`, and is not hidden out of season. With `showOnHomepage` alone, only staff take orders for it (#745): its card keeps the prices, says "Ask us" where it would say "Available", and links to the shop's phone and email at the bottom of the page. Its days and litres are left out of the next pickup at the top. Its orderable dates are availability rows from today onward, filtered by the season resolver, sold-out state, `acceptsOrders`, remaining capacity, and the same-day cutoff (see [availability.md](availability.md)).
 
 ### Out of season (`isHiddenOffSeason`, `src/domain/product-sales.ts`, #1066)

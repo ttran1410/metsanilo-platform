@@ -142,6 +142,12 @@ export const closedByStaff = (reason: string | null) => new DomainError("DATE_CL
  * `current` is undefined only for an override on a day without a plan.
  */
 export async function resolveSale(reader: SaleReader, input: SaleRequest) {
+  if (!input.forStaff) {
+    // Before the product: during a pause no berry can be reserved, also when this one was hidden too (#917).
+    const shop = await reader.query.shops.findFirst({ where: eq(shops.id, input.shopId), columns: { active: true } });
+    if (shop && !shop.active) throw new DomainError("SHOP_PAUSED", "The web shop is paused", 409);
+  }
+
   const catalog = await reader
     .select({ product: products, package: packages, shop: shops })
     .from(products)
@@ -161,7 +167,7 @@ export async function resolveSale(reader: SaleReader, input: SaleRequest) {
         eq(products.active, true),
         eq(packages.active, true),
         // Customers order only what the reservation page offers; staff also what is hidden from it (#745).
-        input.forStaff ? undefined : and(eq(shops.active, true), eq(products.showOnReserve, true)),
+        input.forStaff ? undefined : eq(products.showOnReserve, true),
       ),
     )
     .limit(1);

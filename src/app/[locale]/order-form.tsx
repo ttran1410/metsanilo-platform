@@ -11,6 +11,7 @@ import { suggestedFulfillmentDate } from "@/lib/calendar-date";
 import { CustomerFieldError, customerValidationCopy, focusFirstCustomerFieldError } from "./customer-form-validation";
 import { localizeServerFieldErrors, validateReservationFields, type ReservationField } from "./order-form-validation";
 import { CustomerAddressFields } from "@/app/customer-address-fields";
+import { PausedContactLink, PausedRefusal } from "./paused-notice";
 import { ReservationDatePicker } from "./reservation-date-picker";
 
 export type PublicProduct = {
@@ -90,8 +91,8 @@ export function OrderForm({
   const [method, setMethod] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
   const [submitting, setSubmitting] = useState(false);
-  /** `reveal` moves to the message; with a wrong field the form moves there instead. */
-  const [error, setError] = useState<{ message: string; reveal: boolean }>();
+  /** `reveal` moves to the message; with a wrong field the form moves there instead. `paused`: the web shop takes no orders, so sending again cannot work. */
+  const [error, setError] = useState<{ message: string; reveal: boolean; paused?: boolean }>();
   const errorRef = useRef<HTMLDivElement>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ReservationField, string>>>({});
   const [receipt, setReceipt] = useState<OrderReceipt>();
@@ -201,7 +202,7 @@ export function OrderForm({
       const body = await response.json();
       if (!response.ok) {
         const serverErrors = localizeServerFieldErrors(body.fieldErrors, locale, country);
-        setError({ message: (refusalCopy[locale] as Record<string, string>)[body.code] ?? t.error, reveal: Object.keys(serverErrors).length === 0 });
+        setError({ message: (refusalCopy[locale] as Record<string, string>)[body.code] ?? t.error, reveal: Object.keys(serverErrors).length === 0, paused: body.code === "SHOP_PAUSED" });
         showFieldErrors(serverErrors, form);
         return;
       }
@@ -278,7 +279,7 @@ export function OrderForm({
       {contact.phone && <section className="message-booking-banner" aria-labelledby="message-booking-title"><div className="message-booking-copy"><span className="message-booking-kicker">{locale === "fi" ? "Nopea varaus" : "Quick booking"}</span><strong id="message-booking-title">{locale === "fi" ? "Varaa viestillä" : "Prefer to message us?"}</strong></div><div className="message-booking-actions"><a className="message-action" href={`sms:${smsNumber}`}><strong>SMS</strong><ArrowRight aria-hidden="true" /></a><a className="message-action message-action-whatsapp" href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer"><strong>WhatsApp</strong><ArrowRight aria-hidden="true" /></a></div></section>}
         <div className="senior-trust-strip" role="note"><span><Check aria-hidden="true" /> {locale === "fi" ? "Poimittu ja toimitettu saman päivän aikana" : "Picked and delivered the same day"}</span><span><Check aria-hidden="true" /> {locale === "fi" ? "Ei ennakkomaksua" : "No prepayment"}</span></div>
         <p className="required-note">{customerValidationCopy[locale].requiredNote}</p>
-        {error && <div ref={errorRef} className="error form-error" role="alert" tabIndex={-1}>{error.message}</div>}
+        {error && <div ref={errorRef} className={`error form-error${error.paused ? " paused-refusal" : ""}`} role="alert" tabIndex={-1}>{error.paused ? <PausedRefusal locale={locale} phone={contact.phone} email={contact.email} /> : error.message}</div>}
         <fieldset className="form-step">
         <legend><span>01</span> {locale === "fi" ? "Valitse marja ja pakkaus" : "Choose berries and package"}</legend>
         <div className="form-field">
@@ -358,7 +359,7 @@ export function OrderForm({
         <div className="summary-selection"><span className="summary-kicker">{locale === "fi" ? "Varauksesi" : "Your reservation"}</span><strong>{product?.name ?? (locale === "fi" ? "Valitse tuote" : "Choose a product")}</strong><small>{selectedPackage?.label ?? t.package} · {quantity} {locale === "fi" ? "kpl" : quantity === 1 ? "item" : "items"} · {selectedDateLabel}</small></div>
         <div className="summary-meta"><span>{method === "PICKUP" ? t.pickup : t.delivery}</span><span>{formatLitres(totalLitres * 1000, locale)} l</span></div>
         <div className={`summary-total${method === "DELIVERY" ? " summary-total-delivery" : ""}`}><span>{method === "DELIVERY" ? t.productTotal : (locale === "fi" ? "Yhteensä" : "Total")}</span><strong>{formatEuros(subtotalCents, locale)}</strong>{method === "DELIVERY" && <small>{t.deliveryFeePending}<br />{t.excludesDeliveryFee}</small>}</div>
-      <button className="btn btn-accent submit-button" disabled={submitting || !selectedDate} type="submit">{submitting ? "…" : t.submit}<ArrowRight aria-hidden="true" /></button>
+      {error?.paused ? <PausedContactLink className="btn btn-accent submit-button" locale={locale} phone={contact.phone} email={contact.email} /> : <button className="btn btn-accent submit-button" disabled={submitting || !selectedDate} type="submit">{submitting ? "…" : t.submit}<ArrowRight aria-hidden="true" /></button>}
       </div>
       </form>
     </>

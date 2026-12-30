@@ -35,7 +35,7 @@ The short texts about each level live with the shop settings, in Finnish and Eng
 
 - New column `shops.pickersVisible`, default `false`. It joins `howItWorksVisible`, `aboutUsVisible` and `reviewsVisible` in the settings route, the audit log and the conflict message. It needs `settings.operational`, like the others.
 - The page and `POST /api/public/picker-applications` both check it on the server. The private page `/picker/[token]` never does.
-- Add it to `getStorefrontShop`, which How it works, About us and Reviews use since #1160. It also works while the web shop is paused. Do not use `getPublicCatalog`, which returns nothing then. The three pages count a value that cannot be read as on. This one must count it as off.
+- Add it to `getStorefrontShop`, which How it works, About us and Reviews use since #1160. It also works while the web shop is paused. Do not use `getPublicCatalog`, which reads the whole catalog. The three pages count a value that cannot be read as on. This one must count it as off.
 - Add the new link and flag to `tests/storefront-nav-visibility.test.tsx`, for every page, and to the shared rules for the five looks. “The shop before the redesign” in History needs the link too.
 - The help text in Settings changes to “A page that is off has no links in the shop and cannot be opened”, because this link is at the bottom of the page and not in the menu.
 

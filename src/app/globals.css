@@ -280,6 +280,15 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 .order-intro-note span { color: var(--berry); font-size: .72rem; font-weight: 800; letter-spacing: .14em; }
 .order-intro-note p { margin: 0; color: var(--muted); line-height: 1.65; }
 .order-intro-lede { max-width: 38rem; margin: 1.25rem 0 0; color: var(--muted); font-size: 1.05rem; line-height: 1.65; }
+.paused-notice { padding-block: 1.25rem; border-bottom: 1px solid var(--store-line); background: var(--store-primary-soft); }
+.paused-notice .shell { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
+.paused-notice-copy { flex: 1 1 24rem; max-width: 44rem; border-left: 4px solid var(--store-fill, var(--forest)); padding-left: 1rem; color: var(--store-ink); }
+.paused-notice-copy :is(h1, h2) { margin: 0 0 .25rem; font-size: 1.25rem; font-weight: 800; }
+.paused-notice-copy p { margin: 0; font-size: 1.1rem; line-height: 1.5; }
+.paused-notice-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.form-error.paused-refusal { border-color: var(--store-primary-soft-strong); border-left: 4px solid var(--store-fill, var(--forest)); background: var(--store-primary-soft); color: var(--store-ink); font-size: 1.1rem; }
+.paused-refusal > strong { display: block; margin-bottom: .25rem; font-size: 1.25rem; font-weight: 800; }
+.paused-refusal .paused-notice-actions { margin-top: 1rem; }
 .message-booking-banner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; margin: 0 0 1.5rem; padding: .8rem 1rem; border: 1px solid var(--store-primary-soft-strong); border-radius: .85rem; background: var(--store-primary-soft); }
 .message-booking-copy { display: grid; gap: .45rem; }
 .message-booking-kicker { color: var(--moss); font-size: .68rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
@@ -704,6 +713,7 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
   .reservation-fields { padding: 1.25rem; border-radius: 1.25rem; }
   .message-booking-banner { gap: 1.25rem; margin-top: 2rem; padding: 1.15rem; border-radius: 1rem; }
   .message-booking-banner { margin-top: 0; }
+  .paused-notice-actions, .paused-notice-actions .btn { width: 100%; }
   .message-booking-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .message-action { justify-content: center; }
   .form-step { padding-block: 2rem; }

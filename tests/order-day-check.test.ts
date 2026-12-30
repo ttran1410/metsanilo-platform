@@ -128,7 +128,7 @@ it("takes a staff order while the web shop is paused, with every other limit, an
   await database.update(shops).set({ active: false }).where(eq(shops.id, SHOP));
   const open = day("blue", "2099-07-01");
   const customer = { ...open, channel: "PUBLIC" as const, shopId: SHOP, locale: "en" as const, fulfillmentMethod: "PICKUP" as const, customerName: "Test Person", mobile: "0401234567", idempotencyKey: "public-order-0123456789" };
-  await expect(intakeOrderCore(database, customer)).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+  await expect(intakeOrderCore(database, customer)).rejects.toMatchObject({ code: "SHOP_PAUSED", status: 409 });
   expect(await database.select().from(orders)).toHaveLength(0);
 
   expect((await check(open)).body.data.refusal).toBeNull();
