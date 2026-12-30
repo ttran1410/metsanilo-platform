@@ -29,12 +29,19 @@ aside.ui-entry-card > .ui-button-main { height: 42px; font-size: 14px; }
 
 /* Saved customers below the field */
 .ui-entry-search { position: relative; min-width: 0; }
-.ui-entry-search > ul:not([hidden]):not(#_) { position: absolute; top: 64px; right: 0; left: 0; z-index: 10; overflow: hidden; padding: 4px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-control); background: var(--ui-panel); box-shadow: var(--ui-shadow); }
-.ui-entry-search li { display: grid; padding: 7px 9px; border-radius: 6px; cursor: pointer; }
-.ui-entry-search li:is(:hover, [aria-selected="true"]) { background: var(--ui-selected); }
-.ui-entry-search li small { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
-.ui-entry-search > .ui-field-hint:not(#_) { margin-top: 6px; }
-.ui-entry-search > .ui-field-hint:empty { display: none; }
+.ui-entry-found:not([hidden], #_) { position: absolute; top: 64px; left: 0; z-index: 10; width: max(100%, 372px); overflow: hidden; padding: 4px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-control); background: var(--ui-panel); box-shadow: var(--ui-shadow); }
+.ui-entry-found li { display: grid; gap: 1px; padding: 7px 9px; border-radius: 6px; cursor: pointer; }
+.ui-entry-found li:is(:hover, [aria-selected="true"]) { background: var(--ui-selected); }
+.ui-entry-found li > span { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.ui-entry-found li strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-entry-found li em { flex: none; margin-left: auto; font-style: normal; }
+.ui-entry-found :is(small, em, p):not(#_) { overflow-wrap: anywhere; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-variant-numeric: tabular-nums; }
+.ui-entry-found .ui-badge { height: 18px; padding: 0 7px; font-size: 11.5px; }
+.ui-entry-found mark { border-radius: 3px; background: var(--ui-found); color: inherit; }
+.ui-entry-found > p:not(#_) { margin-top: 4px; padding: 7px 9px 6px; border-top: 1px solid var(--ui-line); }
+.ui-entry-search .ui-field-hint:not(#_) { margin-top: 6px; }
+.ui-entry-search .ui-field-hint:empty { display: none; }
+.ui-entry-search-failed > .ui-button { margin-left: -8px; }
 
 /* Large choices */
 .ui-choices { display: grid; min-width: 0; gap: 8px; }
@@ -74,6 +81,8 @@ aside.ui-entry-card > .ui-button-main { height: 42px; font-size: 14px; }
 .ui-entry-total dd strong:not(#_) { font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.3; }
 
 @media (max-width: 1099px) {
+  /* Name is the last column here. */
+  .ui-entry-thirds:has(.phone-box) > :nth-child(2) > .ui-entry-found:not(#_) { right: 0; left: auto; }
   .ui-entry-columns { grid-template-columns: minmax(0, 1fr) 280px; }
   .ui-entry-thirds:has(.phone-box) { grid-template-columns: minmax(var(--phone-width), 1.2fr) minmax(0, 1fr); }
   .ui-choices-berries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -104,8 +113,9 @@ aside.ui-entry-card > .ui-button-main { height: 42px; font-size: 14px; }
   .ui-choices-days { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; }
   .ui-choices-days .ui-choice:not(#_) { min-width: 76px; height: 60px; flex: none; align-items: center; padding: 0 8px; font-size: 14px; }
   .ui-choices-days .ui-choice small { font-size: 13px; }
-  .ui-entry-search > ul:not([hidden]):not(#_) { top: 70px; }
-  .ui-entry-search li { min-height: 44px; align-content: center; }
+  /* In its own place, so it covers no other field. */
+  .ui-entry-found:not([hidden], #_) { position: static; width: auto; margin-top: 6px; }
+  .ui-entry-found li { min-height: 44px; align-content: center; }
   .ui-entry-packages { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .ui-entry-quantity { height: 52px; justify-content: space-between; border: 1px solid var(--ui-line-control); border-radius: 10px; padding: 0 3px; }
   .ui-entry-quantity .ui-button:not(#_) { border-color: transparent; background: none; }

@@ -2,6 +2,7 @@ import { hasUserPermission } from "@/domain/access";
 import { customerProfileSchema } from "./profile-schema";
 import { z } from "zod";
 import { createAdminCustomer, getAdminCustomers, visibleChangedCustomer } from "@/domain/admin-customer-actions";
+import { CUSTOMER_SEARCH_FIELDS } from "@/domain/customer-search";
 import { DomainError, fromZodError } from "@/domain/errors";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../module";
 
@@ -18,6 +19,7 @@ const createSchema = customerProfileSchema.extend({
 
 const listSchema = z.object({
   q: z.string().optional(),
+  field: z.enum(CUSTOMER_SEARCH_FIELDS).optional(),
   view: z.enum(["all", "vip", "regulars", "duplicates", "consent"]).optional(),
   productId: z.string().min(1).max(128).optional(),
   lastOrderFrom: z.iso.date().optional(),

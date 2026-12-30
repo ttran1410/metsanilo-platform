@@ -470,6 +470,10 @@ Issue: [#1229](https://github.com/ttran1410/metsanilo-platform/issues/1229). Cli
 | [Phone: Settings: towns for the usual city](screens/PhLocTowns.webp) |  |
 | [Phone: Settings: a name that is in no list](screens/PhLocOwnTown.webp) |  |
 
+## Customer suggestions
+
+Issue: [#1173](https://github.com/ttran1410/metsanilo-platform/issues/1173). The suggestions while typing are built ([#1174](https://github.com/ttran1410/metsanilo-platform/issues/1174)), the rest is not. The pictures and the clickable prototype are in [customer-suggestions/](customer-suggestions/README.md).
+
 ## Data ends soon
 
 The end day on the customer's page is built ([#1224](https://github.com/ttran1410/metsanilo-platform/issues/1224)), the list is not ([#1225](https://github.com/ttran1410/metsanilo-platform/issues/1225)). The plan, the pictures and the clickable prototype are in [data-ends-soon/](data-ends-soon/README.md#pictures).

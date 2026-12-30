@@ -15,7 +15,7 @@ import { normalizeEmail, normalizeMobile } from "./order-input";
 import { CLOSED_ORDER_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { orderRevenueCentsSql } from "./order-payment-summary";
 import { reportingHarvestId } from "./season-reporting";
-import { phoneSearch } from "./phone-number";
+import { customerIncludes, matchCustomer, type CustomerSearchField } from "./customer-search";
 import { shopCountry } from "./shop-location";
 import { shopTimezone, shopToday } from "./shop-time";
 
@@ -196,6 +196,8 @@ export async function listCustomers(
   database: Database,
   options?: {
     search?: string;
+    /** The form field somebody searches from. The best match then comes first, whatever `sort` says, without erased customers and matches in a note (#1174). */
+    field?: CustomerSearchField;
     view?: CustomerListView;
     /** Customers with an order of this product that was not cancelled or missed. */
     productId?: string;
@@ -271,13 +273,19 @@ export async function listCustomers(
 
   let filtered = allWithMetrics;
 
-  if (options?.search && options.search.trim()) {
-    const q = options.search.trim().toLowerCase();
-    const phone = phoneSearch(q, await shopCountry(database, env().SHOP_ID));
-    filtered = filtered.filter((c) => {
-      const text = `${c.name} ${c.mobile ?? ""} ${c.email ?? ""} ${c.facebookProfile ?? ""} ${c.notes ?? ""}`.toLowerCase();
-      return text.includes(q) || (phone !== null && (c.mobile ?? "").includes(phone));
-    });
+  const search = options?.search?.trim();
+  const field = search ? options?.field : undefined;
+  if (search) {
+    const country = await shopCountry(database, SHOP_ID);
+    if (field) {
+      const latest = (customer: (typeof allWithMetrics)[number]) => customer.metrics.lastFulfillmentDate ?? "";
+      filtered = filtered.filter(isCustomerLinkEligible)
+        .flatMap((customer) => { const match = matchCustomer(search, customer, country, field); return match ? [{ customer, score: match.score }] : []; })
+        .sort((a, b) => b.score - a.score || compareText(latest(b.customer), latest(a.customer)))
+        .map(({ customer }) => customer);
+    } else {
+      filtered = filtered.filter((customer) => customerIncludes(search, customer, country));
+    }
   }
 
   if (options?.view === "vip") {
@@ -298,7 +306,9 @@ export async function listCustomers(
   }
 
   const sortMode = options?.sort ?? "recent";
-  if (sortMode === "spend_desc") {
+  if (field) {
+    // The best match is first already.
+  } else if (sortMode === "spend_desc") {
     filtered.sort((a, b) => b.metrics.totalSpendCents - a.metrics.totalSpendCents);
   } else if (sortMode === "litres_desc") {
     filtered.sort((a, b) => b.metrics.lifetimeLitres - a.metrics.lifetimeLitres);
