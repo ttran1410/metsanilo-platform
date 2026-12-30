@@ -26,8 +26,8 @@ afterEach(async () => {
 });
 
 const field = (name: string) => container.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
-/** Sends the filled form and returns the message once it has been scrolled to and focused. */
-async function refusedOrder(locale: Locale, respond: () => Promise<Response>) {
+/** Fills in the form and sends it, and returns every element the page then scrolled to. */
+async function sendOrder(locale: Locale, respond: () => Promise<Response>) {
   vi.spyOn(globalThis, "fetch").mockImplementation(respond);
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   await act(async () => root.render(createElement(OrderForm, {
@@ -41,9 +41,14 @@ async function refusedOrder(locale: Locale, respond: () => Promise<Response>) {
     container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
+  return scroll.mock.contexts;
+}
+/** Sends the filled form and returns the message once it has been scrolled to and focused. */
+async function refusedOrder(locale: Locale, respond: () => Promise<Response>) {
+  const scrolledTo = await sendOrder(locale, respond);
   const alert = container.querySelector(".form-error")!;
   expect(document.activeElement).toBe(alert);
-  expect(scroll.mock.contexts).toEqual([alert]);
+  expect(scrolledTo).toEqual([alert]);
   expect([field("customerName").value, field("mobile").value, field("notes").value]).toEqual(["Aino Asiakas", "0401234567", "Soita ensin"]);
   return alert.textContent;
 }
@@ -85,5 +90,17 @@ describe("a refused reservation (#729)", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(document.activeElement).toBe(field("mobile"));
+  });
+});
+
+describe("a sent reservation (#918)", () => {
+  it.each([["fi", "Varauspyyntö vastaanotettu"], ["en", "Reservation request received"]] as const)("moves to the confirmation heading in %s", async (locale, title) => {
+    const receipt = { publicReference: "R-TEST01", productName: "Mustikka", packageLabel: "5 L", volumeMl: 5000, fulfillmentDate: "2099-08-10", pickup: { name: "Tori", address: "Pori", instructions: "", time: "20:00" } };
+    const scrolledTo = await sendOrder(locale, async () => new Response(JSON.stringify({ data: receipt }), { status: 201 }));
+    const heading = container.querySelector("h2")!;
+    expect(heading.textContent).toBe(title);
+    expect(document.activeElement).toBe(heading);
+    expect(scrolledTo).toEqual([heading]);
+    expect(container.textContent).toContain("R-TEST01");
   });
 });

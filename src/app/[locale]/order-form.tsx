@@ -95,13 +95,14 @@ export function OrderForm({
   const errorRef = useRef<HTMLDivElement>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ReservationField, string>>>({});
   const [receipt, setReceipt] = useState<OrderReceipt>();
+  const receiptHeadingRef = useRef<HTMLHeadingElement>(null);
 
-  // The submit bar is far below the message (#729).
+  // The submit bar is far below the message (#729) and the confirmation (#918).
   useEffect(() => {
-    if (!error?.reveal) return;
-    errorRef.current?.scrollIntoView({ block: "center" });
-    errorRef.current?.focus({ preventScroll: true });
-  }, [error]);
+    const target = receipt ? receiptHeadingRef.current : error?.reveal ? errorRef.current : null;
+    target?.scrollIntoView({ block: "center" });
+    target?.focus({ preventScroll: true });
+  }, [error, receipt]);
 
   const subtotalCents = (selectedPackage?.priceCents ?? 0) * quantity;
   const totalLitres = ((selectedPackage?.volumeMl ?? 0) * quantity) / 1000;
@@ -222,7 +223,7 @@ export function OrderForm({
           </div>
           <div>
             <span className="text-xs font-extrabold uppercase tracking-widest text-[var(--moss)]">{locale === "fi" ? "Kiitos varauksesta" : "Thank you"}</span>
-            <h2 className="text-2xl md:text-3xl font-serif font-semibold text-[var(--store-ink)] tracking-tight">{t.success}</h2>
+            <h2 ref={receiptHeadingRef} tabIndex={-1} className="text-2xl md:text-3xl font-serif font-semibold text-[var(--store-ink)] tracking-tight">{t.success}</h2>
           </div>
         </div>
 
