@@ -12,7 +12,7 @@ last_verified: 2026-12-30
 
 # Simple seasons
 
-**Not built yet.** A simpler way for staff to connect a berry, its harvest and the season. Asked for and decided by the owner on 30 December 2026, after the first real season was set up in the new admin.
+**Not built yet.** A simpler way for staff to connect a berry, its harvest and the season. Asked for and decided by the owner on 30 December 2026, after the first real season was set up in the new admin. The work is in #1245, with the issues #1246, #1247, #1248, #830 and #1249.
 
 [prototype.html](prototype.html) is the clickable prototype: download it and open it in a browser. Pick a case at the top, and switch between computer and phone. Berries, days and litres are made up. Never add pictures of the live admin or of real customers here.
 
