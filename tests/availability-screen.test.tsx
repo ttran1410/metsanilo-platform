@@ -443,6 +443,26 @@ describe("planning many days", () => {
     expect(cellText("2099-08-16")).toContain("60 L left");
   });
 
+  it("asks at every step before the plan is lost, and closes at once when nothing was changed (#1110)", async () => {
+    await open("plan=1");
+    await press("Close");
+    expect(address()).toEqual({});
+    await open("plan=1");
+    await type("Litres a day", "60");
+    await press("See what changes");
+    await press("Close");
+    await press("Stay here");
+    expect(dialog()).toContain("Check the plan");
+    await press("Change the plan");
+    await press("Cancel");
+    await press("Stay here");
+    expect(address()).toEqual({ plan: "1" });
+    await press("Cancel");
+    await press("Leave and lose it");
+    expect(address()).toEqual({});
+    expect(saves()).toEqual([]);
+  });
+
   it("keeps the reserved litres on a day that has more than the plan", async () => {
     await open("plan=1");
     await type("Litres a day", "25");
@@ -521,6 +541,29 @@ describe("on a phone", () => {
     await press("Close the day");
     expect(saves()[1].body).toMatchObject({ manualSoldOut: true, soldOutReason: "Unsafe weather" });
     expect(text(".ui-avail-berries")).toContain("BlueberryClosed");
+  });
+
+  it("asks before typed litres or another reason are lost (#1110)", async () => {
+    await open();
+    const day = () => act(async () => container.querySelector<HTMLButtonElement>(".ui-avail-berries button")!.click());
+    await day();
+    await press("10 litres more");
+    await press("Close");
+    await press("Stay here");
+    expect(dialog()).toContain("Blueberry, today");
+    await press("Close");
+    await press("Leave and lose it");
+    expect(dialog()).toBe("");
+    await day();
+    await press("Close the day");
+    const reason = container.querySelector<HTMLSelectElement>("[role=dialog] select")!;
+    await act(async () => { reason.selectedIndex = 1; reason.dispatchEvent(new Event("change", { bubbles: true })); });
+    await press("Keep open");
+    await press("Leave and lose it");
+    expect(dialog()).toContain("Blueberry, today30 L already reserved");
+    await press("Close");
+    expect(dialog()).toBe("");
+    expect(saves()).toEqual([]);
   });
 
   it("checks a plan while it is written, and gives the way out in the note", async () => {
