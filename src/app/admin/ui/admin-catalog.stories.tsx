@@ -108,6 +108,7 @@ export const EditorVisibility: Story = { render: () => page("raspberry"), parame
 export const EditorNewProduct: Story = { render: () => page("strawberry"), parameters: at("/admin/products/strawberry") };
 export const EditorOnSale: Story = { render: () => page("blueberry"), parameters: at("/admin/products/blueberry") };
 /** Change the English name and save. */
+export const EditorLoading: Story = { render: () => page("raspberry"), parameters: at("/admin/products/raspberry"), beforeEach: answer({ waits: true }) };
 export const EditorConflict: Story = { render: () => page("raspberry"), parameters: at("/admin/products/raspberry"), beforeEach: answer({ conflict: true }) };
 /** A content creator writes texts and adds photos; the rest is read-only (#603). */
 export const EditorCopyOnly: Story = { render: () => page("raspberry", { ...nothing, canEditCopy: true, canManageMedia: true }), parameters: at("/admin/products/raspberry") };

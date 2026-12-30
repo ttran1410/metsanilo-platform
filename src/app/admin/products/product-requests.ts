@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { SettingsConflict } from "@/domain/settings-conflict";
-import { orderMoment } from "../orders/list/order-presentation";
 import { AdminRequestError, adminRequest } from "../shared/admin-response";
+import { conflictOf } from "../shared/conflict-text";
 import type { ProductDetail, ProductItem, ProductPackage } from "./product-presentation";
 
 export const productPath = (id: string) => `/api/admin/products/${encodeURIComponent(id)}`;
@@ -34,12 +34,10 @@ export function productFailure(error: unknown, title: string): ProductFailure {
     title, text: `${message.replace(/\.$/, "")}.`, code, detail,
     // A field of a list or of the command comes with its path, such as `packages.0.labelFi`.
     ...(fieldErrors && { fields: Object.fromEntries(Object.entries(fieldErrors).map(([path, text]) => [path.split(".").at(-1)!, text])) }),
-    ...(code === "STALE_VERSION" && { conflict: { changedFields: [], updatedBy: null, updatedAt: null, ...(detail as Partial<SettingsConflict>) } }),
+    ...(code === "STALE_VERSION" && { conflict: conflictOf(error) }),
   };
 }
-export function conflictText({ changedFields, updatedBy, updatedAt }: SettingsConflict, labels: Record<string, string>) {
-  return `${updatedBy ?? "Somebody else"} changed ${changedFields.map((field) => labels[field] ?? field).join(", ") || "the same fields"}${updatedAt ? ` (${orderMoment(updatedAt)})` : ""}.`;
-}
+export { conflictText } from "../shared/conflict-text";
 
 const UPDATED = "metsanilo:products-updated";
 /** Tells the open page and the count in the menu that a product changed. */

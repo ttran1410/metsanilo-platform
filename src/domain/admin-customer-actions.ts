@@ -47,7 +47,7 @@ export async function visibleChangedCustomer(database: Database, context: AdminA
 export type AdminCustomerCommand =
   | { action: "update"; id: string; values: AdminCustomerUpdateInput }
   | { action: "notes"; id: string; values: AdminCustomerNotesInput }
-  | { action: "merge"; id: string; duplicateId: string; reason: string; confirmProfilePrecedence?: boolean; primaryVersion?: number; duplicateVersion?: number };
+  | { action: "merge"; id: string; duplicateId: string; reason: string; confirmProfilePrecedence?: boolean; primaryVersion?: number; primaryUpdatedAt?: string; duplicateVersion?: number; duplicateUpdatedAt?: string };
 
 export async function executeAdminCustomerCommand(database: Database, context: AdminActionContext, command: AdminCustomerCommand) {
   assertAdminActionContext(context);
@@ -70,6 +70,7 @@ export async function clearAdminCustomerRetentionHold(database: Database, contex
 
 export type AdminCustomerNotesInput = {
   expectedVersion?: number;
+  expectedUpdatedAt?: string;
   notes?: string | null;
 };
 

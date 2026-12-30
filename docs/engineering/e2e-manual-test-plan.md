@@ -3,7 +3,7 @@ status: current
 area: engineering
 code:
   - src/app
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Manual end-to-end test plan
@@ -126,6 +126,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | AU-14 | Session expiry warning | Admin | Shorten idle time locally or wait | "You will be signed out soon"; "Stay signed in" extends the session. After the end the page is covered and says why; "Sign in again" returns to it |
 | AU-15 | First password too old | New user | Sign in more than 24 hours after the first password was made, with the right, then a wrong password | Right: says the first password is too old and to ask an admin. Wrong: same message as for an unknown email |
 | AU-16 | Sign out one device | Any role, two browsers | My profile → Sign out the other device; then DELETE `/api/auth/session` with `scope` `single` and the same session ID | Only the other browser is signed out, audit `user.session_revoked`; the second time 404 `NOT_FOUND` |
+| AU-17 | Sign out without a connection | Any role, computer and phone | Turn the network off; Sign out from the account menu, the phone menu and My profile on a phone; turn it on and choose "Try again" | The page stays and says "You may still be signed in"; after "Try again" the sign-in page opens |
 | AU-18 | Sign out from the session warning without a connection | Any role, two tabs | Wait for "You will be signed out soon", turn the network off and choose Sign out; turn it on and choose "Try again" | The page stays and says "You may still be signed in", and the other tab stays signed in; after "Try again" the sign-in page opens |
 
 ## 5. Users and permissions (US)
@@ -166,7 +167,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | OL-15 | Delivery exception | Staff | Record "customer unavailable" on a delivery order | Audit entry; status unchanged |
 | OL-16 | Bulk transition | Staff | Select CONFIRMED orders → PICKING | A dialog lists the orders, then all move. If one fails, a red note names it and the reason, the others move, and the failed one stays selected (#663, #945) |
 | OL-17 | Archive | Admin | Bulk archive one active and one closed order | Closed archived; active skipped |
-| OL-18 | Delete | Admin | Delete an unpaid order; try an order whose payments exceed its refunds | Unpaid deleted and capacity released; the other skipped with `PAYMENT_EXISTS`. A fully refunded order is deletable |
+| OL-18 | Delete | Admin | Delete an unpaid order, first without a reason and with a wrong number; try an order whose payments exceed its refunds | The fields name what is missing; then the unpaid one is deleted, its capacity released and the reason is in the audit log; the other cannot be deleted (`PAYMENT_EXISTS`). A fully refunded order is deletable |
 | OL-19 | Export | Admin | Export selected orders | CSV with headers; formula-like cells prefixed with `'`; City empty for orders without a city |
 | OL-20 | Views and counts | Staff | Click each orders view | Tab counts match the rows shown |
 | OL-21 | Packing, pickup desk, deliveries | Staff | Use the step buttons on Packing; take payment and hand over at the pickup desk; on Deliveries record **Nobody home**, then mark delivered | Status and payments update; Nobody home leaves the order on its way |

@@ -16,7 +16,7 @@ code:
   - src/app/api/admin/media
   - src/app/admin/products
   - src/app/admin/media
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Catalog and media
@@ -123,7 +123,7 @@ With `SHARED_SEASONS_ENFORCED` off, it also shows from the first to the last day
 - The texts start as the product's names. After a failed send the photo and the texts stay. After a send without an answer, the next try first looks for a new photo of the same size, so none is added twice.
 - Arrows change the order and keep the focus on the photo. Removing the main photo asks which one takes its place. At four photos nothing more can be added.
 - A phone offers the camera or its photos, and shows the new photo on the whole screen.
-- `/admin/media` and Settings, Shop details, show the logo, which the shop has at the top of How it works and About us. The browser icon, the banner, How it works and About us are not offered, because the shop does not show them. The API still takes them.
+- `/admin/media` and Settings, Shop details, show the logo, which the shop has at the top of How it works and About us. The browser icon, the banner, How it works and About us are not offered, because the shop does not show them. The API still takes them. The leaf means that the shop has no logo; one that is loading or did not load says so instead (#1118).
 
 ## Media
 

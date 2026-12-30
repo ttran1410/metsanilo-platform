@@ -68,8 +68,9 @@ export function useJoin(firstId: string, secondId: string, onJoined: (kept: Join
       window.dispatchEvent(new Event("metsanilo:customers-updated"));
       onJoined({ id: keep.id, name: keep.name });
     } catch (error) {
-      const refused = customerFailure(error, "Not joined.");
-      setFailure(refused.code === "STALE_VERSION" || refused.code === "CUSTOMER_MERGE_REVIEW_REQUIRED" ? { ...refused, text: "One of the profiles changed after you opened this. Compare them again." }
+      const refused = customerFailure(error, "Not joined.", "one of the profiles");
+      setFailure(refused.changed ? { ...refused, text: `${refused.changed} Compare the profiles again.` }
+        : refused.code === "CUSTOMER_MERGE_REVIEW_REQUIRED" ? { ...refused, text: "One of the profiles changed after you opened this. Compare them again." }
         : refused.code === "CONFLICT_REVIEW" ? { ...refused, text: `${other.name} confirmed contact details that this would lose. Keep the other one instead.` }
           : refused);
     } finally { setBusy(false); }
@@ -128,7 +129,7 @@ function Check({ checked, missing, onChange, children }: { checked: boolean; mis
   return <label className="ui-customer-check"><input type="checkbox" checked={checked} aria-invalid={wrong || undefined} onChange={(event) => onChange(event.target.checked)} /><span>{children}{wrong && <strong className="ui-customer-missing" role="alert"> Tick this first.</strong>}</span></label>;
 }
 
-export const JoinButton = ({ join, form }: { join: Join; form?: boolean }) => <AdminButton type={form ? "submit" : "button"} kind="main" saving={join.busy} disabled={!join.pair && !join.failure} onClick={form ? undefined : join.submit}>{join.mustCompare ? "Compare again" : "Join profiles"}</AdminButton>;
+export const JoinButton = ({ join, form }: { join: Join; form?: boolean }) => <AdminButton type={form ? "submit" : "button"} kind="main" saving={join.busy} disabled={!join.pair && !join.failure} onClick={form ? undefined : join.submit}>{!join.pair && join.failure ? "Try again" : join.mustCompare ? "Compare again" : "Join profiles"}</AdminButton>;
 
 export function JoinDialog({ join, phone, onClose }: { join: Join; phone: boolean; onClose: () => void }) {
   return (

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, mediaAssets, mediaAttachments, notifications, orderNotes, orderPayments, orders, outboxJobs, packages, products, reviews, seasons, shops, userPermissions } from "@/db/schema";
@@ -387,7 +387,7 @@ describe("public order transaction and API", () => {
         version = updated.version;
       }
       if (operation === "delete") {
-        await deleteManagerOrder(database, created.id, "test-actor");
+        await deleteManagerOrder(database, { orderId: created.id, publicReference: created.publicReference, reason: "Test order", actor: "test-actor" });
       } else {
         await transitionOrder(database, { actor: "test-actor", orderId: created.id, status: "CANCELLED", expectedVersion: version, reason: "Customer unavailable" });
       }
@@ -791,7 +791,7 @@ describe("admin order actions record the signed-in actor (#623)", () => {
     await archiveAdminOrder(database, context, order.id);
     expect((await find(order.publicReference)).archivedBy).toBe(actorId);
     await unarchiveAdminOrder(database, context, order.id);
-    await deleteAdminOrder(database, context, order.id);
+    await deleteAdminOrder(database, context, { orderId: order.id, publicReference: order.publicReference, reason: "Test order" });
 
     const audit = (await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id))).map((entry) => [entry.action, entry.actor]);
     for (const action of ["order.archived", "order.unarchived", "order.permanently_deleted"]) expect(audit).toContainEqual([action, actorId]);
@@ -1846,7 +1846,7 @@ describe("order operations", () => {
     await database.update(availability).set({ capacityMl: 1_000_000 });
     const order = await orderAt("OUT_FOR_DELIVERY", "DELIVERY", "late-delete");
 
-    await deleteManagerOrder(database, order.id, "test-actor");
+    await deleteManagerOrder(database, { orderId: order.id, publicReference: order.publicReference, reason: "Test order", actor: "test-actor" });
 
     expect(await reservedOn(order.fulfillmentDate)).toBe(0);
   });
@@ -1894,7 +1894,7 @@ describe("order operations", () => {
     if (!notification) throw new Error("Expected order creation to retain its notification");
     
     // Delete unpaid order -> success
-    const result = await deleteManagerOrder(database, order.id, "test-actor");
+    const result = await deleteManagerOrder(database, { orderId: order.id, publicReference: order.publicReference, reason: "Test order", actor: "test-actor" });
     expect(result.success).toBe(true);
     expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toBeUndefined();
     expect(await database.query.notifications.findFirst({ where: eq(notifications.id, notification.id) })).toBeDefined();
@@ -1910,7 +1910,24 @@ describe("order operations", () => {
     await recordPayment(database, { idempotencyKey: crypto.randomUUID(), actor: "test-actor", orderId: order2.id, amountCents: 2500, method: "CASH" });
 
     // Deleting order with payments -> throws PAYMENT_EXISTS error
-    await expect(deleteManagerOrder(database, order2.id, "test-actor")).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
+    await expect(deleteManagerOrder(database, { orderId: order2.id, publicReference: order2.publicReference, reason: "Test order", actor: "test-actor" })).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
+  });
+
+  it("deletes an order only with its own number and a reason, and keeps the reason in the audit log (#1120)", async () => {
+    const { publicReference: number } = await submitOrder(database, pickupInput("delete-number"));
+    const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, number) }))!;
+    const attempt = (publicReference: string, reason: string) => deleteManagerOrder(database, { orderId: order.id, publicReference, reason, actor: "test-actor" });
+    const before = await database.select().from(availability);
+    for (const [publicReference, reason] of [["R-0000000000", "Test order"], ["", "Test order"], [number, " "], [number, "x"], [number, "x".repeat(501)]]) {
+      await expect(attempt(publicReference, reason)).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    }
+    expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toBeDefined();
+    expect(await database.select().from(availability)).toEqual(before);
+
+    await attempt(` ${number.toLowerCase()} `, "  Test order ");
+    const [entry] = await database.select().from(auditEntries).where(and(eq(auditEntries.entityId, order.id), eq(auditEntries.action, "order.permanently_deleted")));
+    expect(entry.actor).toBe("test-actor");
+    expect(JSON.parse(entry.detailsJson)).toMatchObject({ publicReference: number, reason: "Test order" });
   });
 
   it.each(["missing", "under-reserved"] as const)("rejects deletion when its reservation is %s", async (reservationState) => {
@@ -1923,7 +1940,7 @@ describe("order operations", () => {
     }
     const availabilityBefore = await database.select().from(availability);
 
-    await expect(deleteManagerOrder(database, order.id, "test-actor")).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
+    await expect(deleteManagerOrder(database, { orderId: order.id, publicReference: order.publicReference, reason: "Test order", actor: "test-actor" })).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
 
     expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toBeDefined();
     expect(await database.select().from(availability)).toEqual(availabilityBefore);

@@ -206,7 +206,7 @@ New order, Edit order and Record a past order, in `src/app/admin/orders/form/` a
 
 ### Dashboard (#949)
 
-In `src/app/admin/dashboard/`, styled by `dashboard.css`. [reports-and-dashboard.md](../product/reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) says what each card counts. Stories are under Admin / Dashboard. From 1100 × 640 px everything fits the window, and a long list scrolls in its card; smaller windows scroll the page. Under 640 px, "Needs you now" shows four rows until "Show all", and the week is left out.
+In `src/app/admin/dashboard/`, styled by `dashboard.css`. [reports-and-dashboard.md](../product/reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) says what each card counts. Stories are under Admin / Dashboard. From 1100 × 640 px everything fits the window, and a long list scrolls in its card; smaller windows scroll the page. Under 640 px, "Needs you now" shows four rows until "Show all", and the week is left out. A finished day turns "Needs you now" green, with `AdminListState` in it (#1116).
 
 ### Availability (#950)
 
@@ -246,7 +246,7 @@ In `src/app/admin/media/`, styled by `photos.css`. [catalog-and-media.md](../pro
 
 ### Settings (#960)
 
-In `src/app/admin/settings/`, styled by `settings.css`. [settings-and-themes.md](../product/settings-and-themes.md#settings-workspace-adminsettings) says how it behaves. Stories are under Admin / Settings. The section menu stands beside one card of blocks: what it is on the left, its fields on the right. The save button and the count of changes are in the header. The logo is a card of its own outside the form, because its dialog holds a form.
+In `src/app/admin/settings/`, styled by `settings.css`. [settings-and-themes.md](../product/settings-and-themes.md#settings-workspace-adminsettings) says how it behaves. Stories are under Admin / Settings. The section menu stands beside one card of blocks: what it is on the left, its fields on the right. The save button and the count of changes are in the header. The logo is a card of its own outside the form, because its dialog holds a form. Customer data is text only, in the same blocks (#1120).
 
 ### Messages (#942)
 

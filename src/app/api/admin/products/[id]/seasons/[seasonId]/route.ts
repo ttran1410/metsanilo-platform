@@ -2,7 +2,7 @@ import { executeAdminRoute, parseJson } from "../../../../module";
 import { hasUserPermission } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { archiveAdminSeason, deleteAdminSeason, getAdminSeasonSummary, updateAdminSeason } from "@/domain/admin-season-actions";
-import { expectedVersionFromQuery, parseWith, seasonMemberCommandSchema } from "../../../../seasons/schema";
+import { loadedFromQuery, parseWith, seasonMemberCommandSchema } from "../../../../seasons/schema";
 
 export const runtime = "nodejs";
 
@@ -48,10 +48,10 @@ export async function DELETE(
     permission: "catalog.product.write",
     parse: async (incoming) => ({
       ...(await context.params),
-      expectedVersion: expectedVersionFromQuery(incoming),
+      ...loadedFromQuery(incoming),
     }),
-    run: async ({ id, seasonId, expectedVersion }, { database, context: { actor, shop } }) => {
-      await deleteAdminSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, id, { expectedVersion });
+    run: async ({ id, seasonId, ...loaded }, { database, context: { actor, shop } }) => {
+      await deleteAdminSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, id, loaded);
       return { deleted: true };
     },
   });

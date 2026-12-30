@@ -119,6 +119,9 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
   const { canReadOrders, canReadAvailability } = capabilities;
   const place = (id: string) => { const at = products.findIndex((product) => product.id === id); return at < 0 ? products.length : at; };
   const berries = [...volume?.byProduct ?? []].sort((a, b) => place(a.productId) - place(b.productId));
+  // Without orders today, or with money still to collect, the day is only quiet.
+  const finished = funnel && funnel.done.count > 0 && funnel.intake.count + funnel.confirm.count + funnel.packing.count + funnel.ready.count === 0 && !financials?.outstandingCents
+    ? { orders: funnel.done.count, paid: Boolean(financials) } : undefined;
   return (
     <main className="ui-dash" data-phone={phone || undefined}>
       {heading}
@@ -136,7 +139,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
       </ul> : <section className="ui-dash-card" aria-label="Today's orders by stage"><PartFailed onRetry={refresh} /></section>}
 
       <div className="ui-dash-columns ui-dash-top">
-        {needsAction ? <NeedsYouNow needsAction={needsAction} products={products} capabilities={capabilities} phone={phone} confirming={confirming} onConfirm={(item) => void confirm(item)}
+        {needsAction ? <NeedsYouNow needsAction={needsAction} products={products} capabilities={capabilities} phone={phone} confirming={confirming} onConfirm={(item) => void confirm(item)} finished={finished}
           automation={capabilities.canTransitionOrders && <AdminButton size="small" saving={running} onClick={() => void runAutomation()}>Run automation</AdminButton>} />
           : <Card title="Needs you now"><PartFailed onRetry={refresh} /></Card>}
 
