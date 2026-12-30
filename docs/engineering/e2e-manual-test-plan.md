@@ -117,7 +117,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | AU-05 | API without session | — | GET `/api/admin/users` | 401 `UNAUTHORIZED` |
 | AU-06 | Disabled auth endpoints | — | POST `/api/auth/better/sign-up/email` | 404 `ENDPOINT_DISABLED` |
 | AU-07 | Forced password change | New user | Sign in with the temporary password | `/admin/change-password` without the menu; every other admin page leads back to it; admin APIs return 403 `FORBIDDEN` with `detail.reason` `PASSWORD_CHANGE_REQUIRED` |
-| AU-08 | Password rules | New user | Type a weak password, then a good one; save with a wrong current password | A tick for each rule that is met, and saving only with all four; the current password is asked again and the new one stays |
+| AU-08 | Password rules | New user | Type a weak password, then a good one; save with a wrong current password; save the current password as the new one | A tick for each rule that is met, and saving only with all four; the current password is asked again and the new one stays; another new password is asked for |
 | AU-09 | Password change success | New user | Change password | Sign-in page says "Password saved." with the email filled in, and the address does not hold the email; all sessions revoked; audit `user.password_changed` |
 | AU-10 | Suspended user | Staff (suspended) | Sign in with the right, then a wrong password | Right: says the account is suspended. Wrong: same message as for an unknown email |
 | AU-11 | Sign out | Admin | Sign out from navigation | Login page; `/admin` redirects to login |

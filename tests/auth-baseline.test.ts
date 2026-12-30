@@ -999,6 +999,24 @@ describe("Better Auth baseline", () => {
     });
   });
 
+  it("refuses the current password as the new one, so the first change cannot keep a first password", async () => {
+    const { email, password } = await provision("same-password");
+    await database.update(users).set({ mustChangePassword: true, temporaryPasswordIssuedAt: new Date().toISOString(), temporaryPasswordExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() }).where(eq(users.id, "same-password"));
+    const { cookie } = await signIn(email, password);
+    const change = (currentPassword: string) => changePassword(new Request("http://localhost:3000/api/auth/change-password", {
+      method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ currentPassword, newPassword: password }),
+    }));
+    const same = await change(password);
+    expect(same.status).toBe(422);
+    expect(await same.json()).toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { newPassword: expect.any(String) } });
+    const wrong = await change(`${password}x`);
+    expect(wrong.status).toBe(401);
+    expect((await wrong.json()).fieldErrors).toEqual({ currentPassword: expect.any(String) });
+    expect((await database.query.users.findFirst({ where: eq(users.id, "same-password") }))?.mustChangePassword).toBe(true);
+    expect(await database.select().from(authSessions)).toHaveLength(1);
+    expect((await database.select().from(auditEntries).where(eq(auditEntries.entityId, "same-password"))).map(({ action }) => action)).not.toContain("user.password_changed");
+  });
+
   it("tells a wrong current password apart from an ended session, and changes nothing (#962)", async () => {
     const { email, password } = await provision("wrong-current");
     const { cookie } = await signIn(email, password);

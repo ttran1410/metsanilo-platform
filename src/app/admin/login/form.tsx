@@ -85,7 +85,8 @@ export function LoginForm({ next, passwordChanged = false }: { next: string; pas
     <h1>Sign in</h1>
     {problem && <AdminNote kind="blocking-error" title={problem.title} text={problem.text} />}
     {passwordChanged && !problem && <div className="ui-note ui-note-good" role="status"><CircleCheck aria-hidden="true" /><p><strong>Password saved.</strong> Sign in with the new one.</p></div>}
-    <form noValidate onSubmit={(event) => void submit(event)}>
+    {/* `post`, because a form sent before the page is ready would otherwise put the password in the address. */}
+    <form method="post" noValidate onSubmit={(event) => void submit(event)}>
       <AdminField label="Email" error={missing.email}>{(control) => <input {...control} ref={emailRef} name="email" type="email" autoComplete="username" defaultValue={email} />}</AdminField>
       <PasswordField ref={passwordRef} label="Password" name="password" autoComplete="current-password" error={missing.password} wrong={problem === WRONG} />
       <AdminButton type="submit" kind="main" size="large" aria-disabled={busy || undefined}>{busy ? "Signing in…" : "Sign in"}</AdminButton>

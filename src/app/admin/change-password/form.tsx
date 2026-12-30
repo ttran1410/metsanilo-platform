@@ -17,9 +17,11 @@ type Problem = { title: string; text: string; signIn?: boolean };
 export function ChangePasswordForm({ first, email, next }: { /** The current password came from an admin. */ first: boolean; email: string; next: string }) {
   const router = useRouter();
   const currentRef = useRef<HTMLInputElement>(null);
+  const newRef = useRef<HTMLInputElement>(null);
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [currentError, setCurrentError] = useState("");
+  const [newError, setNewError] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saving, setSaving] = useState(false);
   /** The last try had no usable answer, so the password may have changed. */
@@ -33,6 +35,7 @@ export function ChangePasswordForm({ first, email, next }: { /** The current pas
     event.preventDefault();
     if (saving || !ready) return;
     setProblem(null);
+    setNewError("");
     setCurrentError(current ? "" : `Write your ${currentName}.`);
     if (!current) { currentRef.current?.focus(); return; }
     setSaving(true);
@@ -50,6 +53,9 @@ export function ChangePasswordForm({ first, email, next }: { /** The current pas
         setCurrent("");
         setCurrentError(`This is not your ${currentName}.`);
         currentRef.current?.focus();
+      } else if (error.fieldErrors?.newPassword) {
+        setNewError(`This is your ${currentName}. Choose another one.`);
+        newRef.current?.focus();
       } else if (error.status === 401) setProblem({ title: "You have been signed out.", text: unsure.current ? `Sign in with the new password. If it does not work, use your ${currentName}.` : `Your password did not change. Sign in again with your ${currentName}.`, signIn: true });
       else setProblem({ title: "Your password did not change.", text: error.message });
     }
@@ -62,7 +68,7 @@ export function ChangePasswordForm({ first, email, next }: { /** The current pas
       {/* Tells a password manager whose password this is. */}
       <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
       <PasswordField ref={currentRef} label={first ? "First password" : "Current password"} name="currentPassword" autoComplete="current-password" value={current} error={currentError} onChange={(event) => { setCurrent(event.target.value); setCurrentError(""); }} />
-      <PasswordField label="New password" name="newPassword" autoComplete="new-password" aria-describedby="password-rules" value={password} onChange={(event) => setPassword(event.target.value)} />
+      <PasswordField ref={newRef} label="New password" name="newPassword" autoComplete="new-password" aria-describedby="password-rules" value={password} error={newError} onChange={(event) => { setPassword(event.target.value); setNewError(""); }} />
       <ul id="password-rules" className="ui-password-rules" aria-live="polite">
         {PASSWORD_RULES.map(({ text, isMet }) => <li key={text} data-met={isMet(password) || undefined}><i aria-hidden="true"><Check /></i><span>{text}{isMet(password) && <span className="sr-only">, done</span>}</span></li>)}
       </ul>
