@@ -1957,6 +1957,42 @@ describe("order operations", () => {
     expect(JSON.parse(entry.detailsJson)).toMatchObject({ publicReference: number, reason: "Test order" });
   });
 
+  it("deletes an order with a linked review, alone and in a batch, and keeps the review (#738)", async () => {
+    await database.update(availability).set({ capacityMl: 100_000 });
+    const place = async (key: string) => {
+      const { publicReference } = await submitOrder(database, pickupInput(key));
+      return (await database.query.orders.findFirst({ where: eq(orders.publicReference, publicReference) }))!;
+    };
+    const [alone, first, second, other] = [await place("review-alone"), await place("review-batch-1"), await place("review-batch-2"), await place("review-kept")];
+    const written = "2026-08-01T10:00:00.000Z";
+    const review = (id: string, order: typeof alone, customerId: string | null) => ({
+      id, shopId: "shop-main", orderId: order.id, customerId, fulfillmentDate: order.fulfillmentDate, displayName: "Buyer", reviewerName: "Buyer", rating: 4, originalText: "Fresh berries", displayText: "Fresh berries",
+      status: "APPROVED" as const, featured: true, verifiedBuyer: true, verificationType: "DIGITAL_ORDER" as const, createdAt: written, updatedAt: written,
+    });
+    // Older reviews know their customer only through the order (#818), and an older order may have none while its review does.
+    await database.update(orders).set({ customerId: null }).where(eq(orders.id, first.id));
+    await database.insert(reviews).values([review("alone", alone, null), review("batch", first, first.customerId), review("kept", other, other.customerId)]);
+    const before = await database.select().from(reviews).orderBy(reviews.id);
+
+    await deleteManagerOrder(database, { orderId: alone.id, publicReference: alone.publicReference, reason: "Test order", actor: "test-actor" });
+
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "delete-admin@example.com", password: "Admin!pass123", role: "ADMIN" });
+    const cookie = (await authenticatedTestRequest(database, "delete-admin@example.com", "Admin!pass123")).headers.get("cookie")!;
+    const { POST: batchDelete } = await import("@/app/api/admin/orders/batch-delete/route");
+    const response = await batchDelete(new Request("http://localhost/api/admin/orders/batch-delete", {
+      method: "POST", headers: { cookie, origin: "http://localhost", "content-type": "application/json" },
+      body: JSON.stringify({ orders: [first, second].map(({ id, publicReference }) => ({ id, publicReference })), reason: "Test order" }),
+    }));
+    expect((await response.json()).data.outcomes).toEqual([{ id: first.id, status: "succeeded" }, { id: second.id, status: "succeeded" }]);
+
+    expect(await database.select({ id: orders.id }).from(orders)).toEqual([{ id: other.id }]);
+    const unlinked = { orderId: null, fulfillmentDate: null, customerId: alone.customerId, updatedAt: expect.not.stringMatching(written) };
+    expect(alone.customerId).toBeTruthy();
+    expect(await database.select().from(reviews).orderBy(reviews.id)).toEqual(before.map((row) => row.id === "kept" ? row : { ...row, ...unlinked }));
+    const entries = await database.select().from(auditEntries).where(eq(auditEntries.action, "order.permanently_deleted"));
+    expect(Object.fromEntries(entries.map(({ entityId, detailsJson }) => [entityId, JSON.parse(detailsJson).unlinkedReviews]))).toEqual({ [alone.id]: 1, [first.id]: 1, [second.id]: undefined });
+  });
+
   it.each(["missing", "under-reserved"] as const)("rejects deletion when its reservation is %s", async (reservationState) => {
     const receipt = await submitOrder(database, pickupInput(`delete-${reservationState}`));
     const [order] = await database.select().from(orders).where(eq(orders.publicReference, receipt.publicReference));
