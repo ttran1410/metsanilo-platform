@@ -202,7 +202,6 @@ If a day is full, the bot’s answer has the button “Tell me if Friday frees u
 4. The conversation is in the inbox under Needs reply, with what the bot was asked before.
 5. The answer appears in the chat. If the page is closed, staff see "Not seen yet", and call or text.
 
-
 | Moment | What the inbox does |
 | --- | --- |
 | The customer writes to staff | A conversation opens under Needs reply, marked “Website chat”. A short summary shows what they asked the bot and which topic each question reached. |

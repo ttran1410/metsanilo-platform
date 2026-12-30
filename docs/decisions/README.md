@@ -40,3 +40,5 @@ A decision records **why** the system works a certain way when there was a real 
 | [0021](0021-shared-season-ordering-policy.md) | Pause sales across channels and preserve harvest assignments | accepted (implementation gaps #757 and #760) | orders |
 | [0022](0022-refunded-orders-in-totals.md) | Refunded orders keep their litres and lose their money | accepted | reports |
 | [0023](0023-payments-on-the-day-recorded.md) | Payments count on the day the money is taken | accepted | reports |
+| [0024](0024-waiting-list-and-inbox-linked-by-person.md) | The waiting list and the inbox are separate and linked by the person | accepted (not built) | customers |
+| [0025](0025-storage-times-for-messages-and-waiting-list.md) | Storage times for messages and places in line | accepted (not built; legal check open: Q5) | customers |

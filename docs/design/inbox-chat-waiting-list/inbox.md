@@ -44,7 +44,6 @@ On a computer the list, conversation and customer stand side by side. Below abou
 | Mine | Given to me | Someone takes or gives it | Someone else gets it |
 | All | Everything except blocked people | – | – |
 
-
 ## New messages and unread
 
 Two different things are easy to mix up. **Needs reply** is shared: nobody has answered the customer yet. **New** is personal: you have not seen the message yet. Opening a conversation removes “New” for you, but it stays in Needs reply until somebody answers.

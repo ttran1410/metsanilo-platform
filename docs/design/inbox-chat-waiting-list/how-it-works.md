@@ -29,7 +29,6 @@ flowchart LR
   Order -->|shown beside the chat| Inbox
 ```
 
-
 ## What goes where
 
 | What happens | Waiting list | Inbox |
@@ -75,7 +74,6 @@ A message goes into the website chat only when the link is certain or staff have
 5. No: staff press Archive. Nothing in two hours: No answer, and the next person is asked.
 6. Yes: **staff press Make the order**. New order opens, already filled in.
 7. The place in line closes, the order is linked to the chat, and a ready reply waits. Staff send it.
-
 
 The two steps in bold are the ones only staff can do. The admin finds the person and prepares the texts, but it never sends a question or makes an order alone.
 

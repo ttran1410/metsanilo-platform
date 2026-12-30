@@ -152,7 +152,6 @@ The waiting list and the inbox each keep their own tables. The link is three col
 - The place in line, “Write now” and the grey lines are also worked out, never saved.
 - Both plans save phone numbers with one shared function. #1157 changes that function, so it goes first.
 
-
 ### `waiting_list_entries`
 
 | Column | Note |
@@ -368,7 +367,6 @@ A provider’s refusal is not an API error: the message is saved, and the answer
 | `POST /api/admin/orders/external` | `waitingEntry` closes the place, and links the order to the conversation, in the same transaction | `orders.create` and `waiting_list.write` |
 
 The code has one direction. `src/domain/waiting-list.ts` works without the inbox. A small file, `src/domain/inbox/waiting-link.ts`, knows both. So the list can go live first and the link comes later.
-
 
 | New error code | Status | When |
 | --- | --- | --- |
