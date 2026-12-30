@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shownText } from "./shown-text";
 
@@ -111,6 +112,11 @@ describe("signing in (#962)", () => {
     expect(button("Sign in")!.getAttribute("aria-disabled")).toBeNull();
   });
 
+  it("never puts the password in the address when it is sent before the page is ready", () => {
+    container.innerHTML = renderToString(createElement(LoginForm, { next: "/admin" }));
+    expect(container.querySelector("form")!.method).toBe("post");
+  });
+
   it("asks for what is missing before it asks the shop", async () => {
     await show(createElement(LoginForm, { next: "/admin" }));
     await signIn("  ", "");
@@ -164,6 +170,19 @@ describe("changing the password (#962)", () => {
     expect([input("currentPassword").value, input("newPassword").value]).toEqual(["", NEW]);
     expect(document.activeElement).toBe(input("currentPassword"));
     expect(container.querySelector("[role=alert] a")).toBeNull();
+  });
+
+  it.each([[true, "Save password", "first"], [false, "Change password", "current"]])("asks for another password when the new one is the old one (first: %s)", async (first, save, name) => {
+    answer = () => json(422, { code: "VALIDATION_ERROR", message: "New password must differ from the current password", fieldErrors: { newPassword: "New password must differ from the current password" } });
+    await show(page(first));
+    await fill(OLD, OLD);
+    await click(button(save));
+    expect(errorOf("newPassword")).toBe(`This is your ${name} password. Choose another one.`);
+    expect(input("newPassword").getAttribute("aria-describedby")).toContain("password-rules");
+    expect(document.activeElement).toBe(input("newPassword"));
+    expect(container.querySelector("[role=alert].ui-note")).toBeNull();
+    await type("newPassword", NEW);
+    expect(errorOf("newPassword")).toBeUndefined();
   });
 
   it("sends somebody whose sign-in ended to sign in again, with the old password", async () => {

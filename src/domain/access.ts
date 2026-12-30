@@ -323,6 +323,11 @@ export async function changeOwnPassword(
   if (!currentPasswordHash || !verifyPassword(input.currentPassword, currentPasswordHash)) {
     throw new DomainError("UNAUTHORIZED", "Current password is incorrect", 401, { currentPassword: "Current password is incorrect" });
   }
+  // Otherwise the admin who made a first password would still know it.
+  if (input.newPassword === input.currentPassword) {
+    const message = "New password must differ from the current password";
+    throw new DomainError("VALIDATION_ERROR", message, 422, { newPassword: message });
+  }
 
   const nowIso = now.toISOString();
   const hashedPassword = hashPassword(input.newPassword);
