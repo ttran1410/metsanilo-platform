@@ -24,7 +24,7 @@ export function CloseDayDialog({ berry, day, today, phone, saving, onClose, onSu
   const stay = `${orderLitres(day.reservedMl)} you already have stay.`;
   return <AdminDialog title={phone ? `Close ${lowerFirst(berry)} ${onDay(day.date, today)}?` : `Close ${longDay(day.date)}?`} description={phone ? "Customers cannot reserve it." : berry} busy={saving} cancelLabel={null} onClose={onClose}
     onSubmit={() => { if (reason.length < 2) setTried(true); else onSubmit(reason); }}
-    actions={<div className="ui-avail-actions"><AdminButton kind={phone ? "second" : "quiet"} disabled={saving} onClick={onClose}>Keep open</AdminButton><AdminButton type="submit" kind="main" saving={saving}>Close the day</AdminButton></div>}>
+    actions={(close) => <div className="ui-avail-actions"><AdminButton kind={phone ? "second" : "quiet"} disabled={saving} onClick={close}>Keep open</AdminButton><AdminButton type="submit" kind="main" saving={saving}>Close the day</AdminButton></div>}>
     {phone
       ? <AdminField label="Reason">{(control) => <AdminSelect {...control} value={choice} onChange={(event) => setChoice(event.target.value)}>{[...CLOSE_REASONS, OTHER].map((item) => <option key={item}>{item}</option>)}</AdminSelect>}</AdminField>
       : <AdminRadioCards label="Reason" value={choice} options={[...CLOSE_REASONS, OTHER].map((item) => ({ value: item, label: item }))} onChange={setChoice} />}

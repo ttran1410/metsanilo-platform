@@ -334,6 +334,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Notifications | Open one; "Mark all as read" with and without a search; an order that is gone; a role without orders | Opens the order and reads it; the dialog says how many and that the orders still wait; no button; the message with "Mark as read" | — |
 | Search everything (⌘K) | "äijälä", `040…`, a berry; each role; Enter and the arrow keys | Groups for the modules the role may open; the lists find the same | — |
 | Read state | Two users | Each has their own | OPS-04 |
+| Popups with a form | Change a value, then Escape, a click outside, the close button and Cancel; the same unchanged, and after a save | Asks first, starts on staying and keeps the text; closes at once | — |
 | Report dates | Last day before first day, in the API and in the period dialog | `422`; the dialog says so and stays | OPS-05 |
 | Report rights | Staff on sales, on capacity | `403`; `200` | OPS-06 |
 | Season report | Order linked to another season | Counts in the linked season | — |

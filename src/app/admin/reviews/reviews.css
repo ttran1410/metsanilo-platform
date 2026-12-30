@@ -17,7 +17,6 @@
 .ui-review-quote:not(#_) { display: grid; gap: 6px; margin: 0; padding: 14px 16px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-sunk); overflow-wrap: anywhere; }
 .ui-review-quote > p:not(#_) { margin: 0; color: var(--ui-ink); font-size: 16px; line-height: 1.45; white-space: pre-line; }
 .ui-review-quote > footer { color: var(--ui-ink-quiet); font-size: 13px; }
-.ui-dialog:has(.ui-review-quote, .ui-radio-cards) .ui-dialog-actions > .ui-button-quiet { margin-right: auto; }
 .ui-review-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
 .ui-review-fields > :is(.ui-review-check, .ui-note, :has(textarea)) { grid-column: 1 / -1; }
 .ui-dialog:has(.ui-review-fields):not(#_) { width: 560px; max-width: calc(100vw - 32px); }
