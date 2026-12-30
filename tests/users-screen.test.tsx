@@ -400,6 +400,14 @@ describe("starting and leaving", () => {
     expect(sent).toEqual([{ method: "PATCH", path: "/pekka", body: { action: "update", displayName: "Pekka Uusi" } }]);
   });
 
+  it("has New, short for New user, in the header of a phone (#1117)", async () => {
+    phone = true;
+    await show("");
+    expect(document.querySelector(".ui-header-new > span > span")?.textContent).toBe(" user");
+    expect(button("New user")).toBeDefined();
+    expect(button("Add user")).toBeUndefined();
+  });
+
   it("has every step of the panel on a phone", async () => {
     phone = true;
     await show();

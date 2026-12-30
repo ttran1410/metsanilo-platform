@@ -36,7 +36,6 @@
 .ui-report-list { padding: 0; }
 .ui-report-list > header { padding: 11px 16px; }
 .ui-report-rest { flex: 1; }
-.ui-report-list > footer { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; color: var(--ui-ink-quiet); }
 
 /* Tables */
 .ui-report .ui-report-table th:not(#_) { position: static; }

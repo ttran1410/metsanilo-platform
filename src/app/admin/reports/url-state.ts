@@ -1,4 +1,5 @@
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
+import { ADMIN_PAGE_SIZES } from "../shared/use-admin-list";
 
 export const REPORT_KEYS = ["sales", "capacity", "payments", "customers"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
@@ -17,6 +18,9 @@ export type ReportsUrlState = {
   productId: string;
   method: string;
   source: string;
+  /** Of the report's long table. */
+  page: number;
+  pageSize: number;
 };
 
 export function parseReportsUrlState(params: URLSearchParams, defaultDates: { from: string; to: string }): ReportsUrlState {
@@ -25,6 +29,7 @@ export function parseReportsUrlState(params: URLSearchParams, defaultDates: { fr
     const value = params.get(name) ?? "";
     return !sharedSeasonId && isSupportedCalendarDate(value) ? value : defaultDates[name];
   };
+  const page = Number(params.get("page"));
   return {
     report: REPORT_KEYS.find((key) => key === params.get("report")) ?? null,
     sharedSeasonId,
@@ -34,6 +39,8 @@ export function parseReportsUrlState(params: URLSearchParams, defaultDates: { fr
     productId: params.get("productId") ?? "",
     method: params.get("method") ?? "",
     source: params.get("source") ?? "",
+    page: Number.isInteger(page) && page >= 1 ? page : 1,
+    pageSize: ADMIN_PAGE_SIZES.find((size) => String(size) === params.get("pageSize")) ?? ADMIN_PAGE_SIZES[0],
   };
 }
 
@@ -42,5 +49,7 @@ export function serializeReportsUrlState(state: ReportsUrlState) {
   const params = new URLSearchParams(state.sharedSeasonId ? { sharedSeasonId: state.sharedSeasonId } : { from: state.from, to: state.to });
   if (state.report) params.set("report", state.report);
   for (const key of ["groupBy", "productId", "method", "source"] as const) if (state[key]) params.set(key, state[key]);
+  if (state.page > 1) params.set("page", String(state.page));
+  if (state.pageSize !== ADMIN_PAGE_SIZES[0]) params.set("pageSize", String(state.pageSize));
   return params;
 }
