@@ -47,9 +47,9 @@ function closingActions(season: SharedSeason, assignments: SeasonAssignment[]): 
 
 const berries = (count: number) => `${count} ${count === 1 ? "berry" : "berries"}`;
 
-export function SeasonPanel({ seasonId, access, enforced, today, onChanged, onOpen }: { seasonId: string; access: SeasonAccess; enforced: boolean; today: string; /** The list shows the season's name and state too. */ onChanged: () => void; /** Another season, or none after deleting this one. */ onOpen: (id: string) => void }) {
+export function SeasonPanel({ seasonId, access, enforced, today, startsWithCopy, onChanged, onOpen }: { seasonId: string; access: SeasonAccess; enforced: boolean; today: string; /** Opens the form that copies it. */ startsWithCopy: boolean; /** The list shows the season's name and state too. */ onChanged: () => void; /** Another season, or none after deleting this one. */ onOpen: (id: string) => void }) {
   const detail = useAdminListData<SeasonDetail>(`/api/admin/seasons/${encodeURIComponent(seasonId)}`, "season-detail", "The season");
-  if (detail.data) return <LoadedSeason detail={detail.data} access={access} enforced={enforced} today={today} reload={() => { detail.reload(); onChanged(); }} onOpen={onOpen} />;
+  if (detail.data) return <LoadedSeason detail={detail.data} access={access} enforced={enforced} today={today} startsWithCopy={startsWithCopy} reload={() => { detail.reload(); onChanged(); }} onOpen={onOpen} />;
   if (!detail.failure) return <section className="ui-season-panel"><div className="ui-season-loading" role="status"><span className="sr-only">Loading the season</span><i /><i /><i /></div></section>;
   const missing = detail.failure.code === "NOT_FOUND";
   return <section className="ui-season-panel"><AdminListState tone={missing ? undefined : "blocked"} icon={missing ? <FileQuestion aria-hidden="true" /> : <CircleAlert aria-hidden="true" />} title={missing ? "This season does not exist" : "The season did not load"} text={missing ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The season did not load")}>
@@ -57,9 +57,9 @@ export function SeasonPanel({ seasonId, access, enforced, today, onChanged, onOp
   </AdminListState></section>;
 }
 
-function LoadedSeason({ detail: { season, totals, assignments }, access: { canManage, canPlanCapacity, moduleAccess }, enforced, today, reload, onOpen }: { detail: SeasonDetail; access: SeasonAccess; enforced: boolean; today: string; reload: () => void; onOpen: (id: string) => void }) {
+function LoadedSeason({ detail: { season, totals, assignments }, access: { canManage, canPlanCapacity, moduleAccess }, enforced, today, startsWithCopy, reload, onOpen }: { detail: SeasonDetail; access: SeasonAccess; enforced: boolean; today: string; startsWithCopy: boolean; reload: () => void; onOpen: (id: string) => void }) {
   const phone = usePhone();
-  const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [dialog, setDialog] = useState<OpenDialog | null>(startsWithCopy && canManage ? { kind: "duplicate" } : null);
   const [failure, setFailure] = useState<{ title: string; text: string } | null>(null);
   const [openHarvest, setOpenHarvest] = useState("");
   const [busy, setBusy] = useState(false);
@@ -109,14 +109,16 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
   const add: ActionMenuItem = { id: "add", label: "Add a berry", icon: <Plus aria-hidden="true" />, onClick: () => setDialog({ kind: "add" }) };
   const pause: ActionMenuItem = { id: "pause", label: "Pause", icon: <Pause aria-hidden="true" />, onClick: () => setDialog({ kind: "pause", season }) };
   const begin: ActionMenuItem = { id: "start", label: `${start.verb} season`, icon: season.status === "PAUSED" ? <Play aria-hidden="true" /> : undefined, onClick: openStart };
-  const duplicate: ActionMenuItem = { id: "duplicate", label: "Duplicate season", onClick: () => setDialog({ kind: "duplicate" }) };
+  const duplicate: ActionMenuItem = { id: "duplicate", label: season.status === "COMPLETED" ? "Copy to next year" : "Duplicate season", onClick: () => setDialog({ kind: "duplicate" }) };
   const active = season.status === "ACTIVE";
   const completed = season.status === "COMPLETED";
+  // A completed season takes no more berries until it is reopened.
+  const canAdd = editable && !completed;
   const closing = first ? [first, ...others] : [];
   const buttons: { main?: ActionMenuItem; second: ActionMenuItem[]; more: ActionMenuItem[] } = !canManage ? { second: [], more: [] }
     : season.archivedAt ? { second: [duplicate], more: closing }
       : ended ? { main: first, second: [edit, add], more: [active ? pause : begin, duplicate, ...others] }
-        : completed ? { second: [edit, duplicate], more: [add, begin, ...closing] }
+        : completed ? { main: duplicate, second: [edit], more: [begin, ...closing] }
           : active ? { second: [pause, add], more: [edit, duplicate, ...closing] }
             // An empty season has its next step in the middle of the page.
             : { main: assignments.length ? begin : undefined, second: assignments.length ? [edit, add] : [edit], more: [...(assignments.length ? [] : [begin]), duplicate, ...closing] };
@@ -156,11 +158,12 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
     <PauseNote title="Nobody can order from this season." record={season} />
     {ended && <AdminNote kind="blocking-warning" title="This season has ended." text={`Its last day was ${formatStorefrontDate(season.endDate, "en")}. Complete it when its orders are finished.`} />}
     {season.notes && <p className="ui-season-quiet">{season.notes}</p>}
+    {editable && completed && <AdminNote kind="information" id="season-completed" text="This season is completed. To plan the next one, copy it: the berries and their days come along, one year later." />}
 
     {assignments.length === 0
-      ? <div className="ui-season-card"><AdminListState icon={<CalendarPlus aria-hidden="true" />} title={editable ? "Which berries are in this season?" : "No berries in this season"} text={editable ? "Add each berry with its harvest days. You can change them later." : "Nobody has added a berry yet."}>{editable && <AdminButton kind="main" icon={add.icon} onClick={add.onClick}>Add berries</AdminButton>}</AdminListState></div>
+      ? <div className="ui-season-card"><AdminListState icon={<CalendarPlus aria-hidden="true" />} title={canAdd ? "Which berries are in this season?" : "No berries in this season"} text={canAdd ? "Add each berry with its harvest days. You can change them later." : "Nobody has added a berry yet."}>{canAdd && <AdminButton kind="main" icon={add.icon} onClick={add.onClick}>Add berries</AdminButton>}</AdminListState></div>
       : <Timeline season={season} assignments={assignments} phone={phone} open={openHarvest} onOpen={setOpenHarvest} menuOf={menuOf} details={(assignment) => <HarvestDetails assignment={assignment} season={season} today={today} moduleAccess={moduleAccess} stepAction={(step) => stepAction(assignment, step)} />} />}
-    {phone && editable && assignments.length > 0 && <AdminButton size="large" icon={add.icon} onClick={add.onClick}>Add a berry</AdminButton>}
+    {phone && canAdd && assignments.length > 0 && <AdminButton size="large" icon={add.icon} onClick={add.onClick}>Add a berry</AdminButton>}
     {assignments.length > 0 && <SeasonProgress totals={totals} />}
     <AdminNote kind="information" id={`seasons-${enforced ? "enforced" : "not-enforced"}`} text={enforced ? "Pausing or completing a season stops new orders on its days." : "Pausing a season stops new orders on its days. Completing it does not."} action={<AdminButton kind="quiet" size="small" onClick={() => setDialog({ kind: "help" })}>How seasons work</AdminButton>} />
     {phone && buttons.main && <div className="ui-season-bar">{button(buttons.main, "main")}</div>}
@@ -170,12 +173,12 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
       await saveSeason(dialog.season, dialog.harvests, values, moves);
       succeed(`${values.nameEn} saved${moves.length > 0 ? `, with new days for ${berries(moves.length)}` : ""}`);
     }} />}
-    {dialog?.kind === "duplicate" && <DuplicateSeasonDialog name={name} initial={{ ...seasonFormValues(season), startDate: nextYear(season.startDate), endDate: nextYear(season.endDate) }} onClose={close} onSave={async (values) => {
+    {dialog?.kind === "duplicate" && <DuplicateSeasonDialog name={name} completed={completed} initial={{ ...seasonFormValues(season), startDate: nextYear(season.startDate), endDate: nextYear(season.endDate) }} onClose={close} onSave={async (values) => {
       const made = await sendNamed<{ season: SharedSeason }>("", "POST", { action: "clone", sourceSeasonId: season.id, ...values });
       succeed(`${values.nameEn} created`);
       onOpen(made.season.id);
     }} />}
-    {dialog?.kind === "add" && <AddBerriesDialog season={season} enforced={enforced} onClose={close} onSeasonSaved={reload} onAdded={(names) => succeed(names.length === 1 ? `${names[0]} added` : `${berries(names.length)} added`)} />}
+    {dialog?.kind === "add" && <AddBerriesDialog season={season} enforced={enforced} canPlanLitres={canPlanCapacity && enforced} today={today} onClose={close} onSeasonSaved={reload} onAdded={(names) => succeed(names.length === 1 ? `${names[0]} added` : `${berries(names.length)} added`)} />}
     {dialog?.kind === "start" && <StartSeasonDialog season={dialog.season} harvests={dialog.harvests} enforced={enforced} canPlanCapacity={canPlanCapacity} today={today} onClose={close} onLoadLatest={loadLatest} onSave={async (harvests, notReady) => {
       await sendNamed(path, "PATCH", { action: "status", status: "ACTIVE", ...loadedOf(dialog.season), ...(harvests.length > 0 && { harvests }) }, dialog.harvests);
       succeed(`${name} ${startCopy(dialog.season).past}${notReady.length > 0 ? `. Cannot be ordered yet: ${notReady.join(", ")}.` : ""}`);

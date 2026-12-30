@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { CalendarPlus, Plus } from "lucide-react";
 import { permissionLabel } from "@/lib/permissions";
@@ -14,7 +14,7 @@ import { SeasonFormDialog } from "./season-dialogs";
 import { seasonDates, sendSeasonCommand, targetProgress, type SeasonListItem, type SharedSeason } from "./season-model";
 import { SeasonPanel, type SeasonAccess } from "./season-panel";
 import { seasonState, StateBadge } from "./season-parts";
-import { seasonUrl } from "./season-url";
+import { seasonUrl, type SeasonForm } from "./season-url";
 import "./seasons.css";
 
 /** Without a choice: the season of today, else the next one, else the newest. */
@@ -34,11 +34,14 @@ function berryLine({ productCount, pausedCount, archivedAt, progress }: SeasonLi
 export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAccess; enforced: boolean; today: string }) {
   const { canManage, canLinkOrders } = access;
   const phone = usePhone();
-  const chosen = useSearchParams().get("open") ?? "";
+  const address = useSearchParams();
+  const chosen = address.get("open") ?? "";
+  /** The form a link asked for. It leaves the address at once, so going back or loading again does not open it a second time. */
+  const [asked, setAsked] = useState(address.get("form") as SeasonForm | null);
   const list = useAdminListData<SeasonListItem[]>("/api/admin/seasons", "seasons-list", "Seasons");
   // Loaded apart from the list, so a failure only leaves out the number.
   const review = useAdminListData<{ waiting: number }>(canLinkOrders ? "/api/admin/seasons/reconciliation/count" : null, "season-review-count", "The orders to review");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(asked === "new" && canManage);
   const [showsArchived, setShowsArchived] = useState(false);
   const seasons = list.data ?? list.latest;
   const openId = chosen || (seasons && seasonToShow(seasons, today)?.id) || "";
@@ -51,7 +54,8 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
   const row = useCurrentInView<HTMLElement>(shown);
   const rows = useCurrentInView<HTMLUListElement>(shown);
 
-  const open = (id: string) => window.history.pushState(null, "", id ? seasonUrl(id) : "/admin/seasons");
+  useEffect(() => { if (asked) window.history.replaceState(null, "", chosen ? seasonUrl(chosen) : "/admin/seasons"); }, [asked, chosen]);
+  const open = (id: string) => { setAsked(null); window.history.pushState(null, "", id ? seasonUrl(id) : "/admin/seasons"); };
   const follow = (id: string) => (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -81,7 +85,7 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
           <div className="ui-season-side">
             {list.failure && <AdminNote kind="blocking-error" title="The list of seasons may be out of date." text={formatAdminQueryError(list.failure, "Seasons did not load")} action={<AdminButton size="small" onClick={list.reload}>Try again</AdminButton>} />}
             {!canManage && <AdminNote kind="information" id="seasons-view-only" title="You can look, but not change seasons." text={`Ask an admin for the permission “${permissionLabel("catalog.product.write")}”.`} />}
-            <SeasonPanel key={openId} seasonId={openId} access={access} enforced={enforced} today={today} onChanged={list.reload} onOpen={(id) => { list.reload(); open(id); }} />
+            <SeasonPanel key={openId} seasonId={openId} access={access} enforced={enforced} today={today} startsWithCopy={asked === "copy"} onChanged={list.reload} onOpen={(id) => { list.reload(); open(id); }} />
             {phone && reviewLink}
           </div>
         </>}
