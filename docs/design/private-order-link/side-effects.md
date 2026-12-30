@@ -22,7 +22,7 @@ Found by reading the code of `main` at `3fb5c00f` on 30 December 2026. Tick a ro
 |---|---|---|
 | Confirm on the order page (`orders/[id]/order-detail-view.tsx`), in the orders list for one or several, and on the dashboard (`dashboard-workspace.tsx`). The day board has no new orders | One press becomes a small window with a question. All of them use the same window | #925 |
 | "Create and confirm" for an order that staff type | Nothing. The source of the order is already saved as the way of contact (`order-intake.ts`) | #925 |
-| `contactChannel` in the status call takes PHONE, SMS, EMAIL, OTHER, and may be missing | WHATSAPP and FACEBOOK are added, OTHER is gone, and staff must send one to confirm. Old orders keep what they have | #925 |
+| `contactChannel` in the status call takes PHONE, SMS, EMAIL, OTHER, and may be missing | WHATSAPP and FACEBOOK are added, OTHER and EMAIL are gone, and staff must send one to confirm. Old orders keep what they have | #925, #1263 |
 | Old browser tabs that are open during the release | Confirm answers `CONTACT_REQUIRED` with a clear message. Reloading helps | #925 |
 | The question who is ordering, on an unclear website order (#1177) | It comes first. The confirm window opens when it is answered | #925 |
 | The automatic step that starts picking (`operations.ts`) | Nothing. It never confirms an order | |

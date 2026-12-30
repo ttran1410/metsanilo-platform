@@ -51,7 +51,7 @@ source: text("source", { enum: ["PUBLIC_FORM", "MANUAL_IMPORT", "ORDER_LINK"] })
 | Deleted together with the order | The database does it, so it also works if the previous release is brought back. |
 | The order's delete also removes it in code | Whether Turso enforces foreign keys is not proven (#738), so `deleteManagerOrder` deletes the row itself too. |
 | One column on the shop: `order_page_visible`, off by default | The tick in Settings. Saved by the same call as the other page ticks. |
-| No table for “how did you contact” | `orders.contact_channel` exists. The status call gets two more allowed values, `WHATSAPP` and `FACEBOOK`, and loses `OTHER`. No SQL change. |
+| No table for “how did you contact” | `orders.contact_channel` exists. The status call gets two more allowed values, `WHATSAPP` and `FACEBOOK`, and loses `OTHER` and `EMAIL` (#1263). No SQL change. |
 | No link to the review in the table | The review already stores its order. |
 
 ### When the link ends
@@ -116,7 +116,7 @@ export function takeReviewRight(tx, token: string, now: Date): Promise<{ order: 
 | `GET /api/admin/customers/{id}` | Adds `customerLink` to each order | `customers.read`; the field also needs `orders.read` |
 | `POST /api/public/orders` | Makes the link with the order and adds `linkPath` to the answer | None |
 | `POST /api/public/reviews` | Takes an optional `linkToken` | None; the token |
-| `POST /api/admin/orders/{id}/status` | To confirm, staff must send `contactChannel`: PHONE, SMS or WHATSAPP; EMAIL or FACEBOOK for an order without a phone number | orders.transition, as today |
+| `POST /api/admin/orders/{id}/status` | To confirm, staff must send `contactChannel`: PHONE, SMS, WHATSAPP or FACEBOOK | orders.transition, as today |
 | `POST /api/admin/reviews` | No change. “Add their answer” uses it as it is | reviews.create, as today |
 | `PUT /api/admin/shop-settings` | Takes the new tick | As today |
 

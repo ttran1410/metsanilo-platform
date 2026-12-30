@@ -1,6 +1,6 @@
 /* The window before Confirm and the ready messages (#925). */
 .ui-contact-how .ui-radio-cards { display: flex; flex-wrap: wrap; }
-.ui-contact-how .ui-radio-cards > label { flex: 1; }
+.ui-contact-how .ui-radio-cards > label { flex: 1 1 40%; } /* Two by two. */
 .ui-contact-how .ui-radio-cards > .ui-field-error { flex-basis: 100%; }
 .ui-contact-ways { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 639px) {

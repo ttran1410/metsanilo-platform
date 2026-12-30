@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { CircleCheck, Copy, MessageSquare } from "lucide-react";
 import { firstName, orderMessage, type MessageMoment } from "@/domain/order-message";
-import type { ContactChannel, OrderStatus } from "@/domain/order-transitions";
+import { CONTACT_CHANNELS, type ContactChannel, type OrderStatus } from "@/domain/order-transitions";
 import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import { CHANNELS } from "../../customers/[id]/customer-activity";
 import { AdminDialog } from "../../presentation";
@@ -19,16 +19,15 @@ import "./contact-customer.css";
 
 /** Staff contact the customer before they confirm, and tell them when the berries are ready or on their way (#925). */
 
-/** By phone number, or else the ways the order has. */
-function waysToContact({ mobile, email, facebookProfile }: AdminOrder): ContactChannel[] {
-  const others: ContactChannel[] = [...(email ? ["EMAIL" as const] : []), ...(facebookProfile ? ["FACEBOOK" as const] : [])];
-  return mobile || others.length === 0 ? ["PHONE", "SMS", "WHATSAPP"] : others;
-}
+/** A message can also go by email, which is not a way to confirm (#1263). */
+type MessageWay = ContactChannel | "EMAIL";
+/** Where a message after Mark ready or Send out can go: to the phone number, or else what the order has. */
+const waysToWrite = ({ mobile }: AdminOrder): MessageWay[] => mobile ? ["SMS", "WHATSAPP"] : ["EMAIL", "FACEBOOK"];
 const contactOf = ({ mobile, email, facebookProfile }: AdminOrder) => mobile ? formatPhone(mobile) : email ?? facebookProfile;
 
-const OPEN: Partial<Record<ContactChannel, string>> = { SMS: "Open text message", WHATSAPP: "Open WhatsApp", EMAIL: "Open email", FACEBOOK: "Open Facebook" };
+const OPEN: Partial<Record<MessageWay, string>> = { SMS: "Open text message", WHATSAPP: "Open WhatsApp", EMAIL: "Open email", FACEBOOK: "Open Facebook" };
 /** Opens the message in the person's own app. Facebook takes no text, so there staff copy it first. */
-function messageLink({ mobile, email, facebookProfile }: AdminOrder, way: ContactChannel, text: string) {
+function messageLink({ mobile, email, facebookProfile }: AdminOrder, way: MessageWay, text: string) {
   const body = encodeURIComponent(text);
   if (way === "SMS" && mobile) return `sms:${mobile}?&body=${body}`; // iPhone reads "&body", Android "?body".
   if (way === "WHATSAPP" && mobile) return `https://wa.me/${phoneDigits(mobile)}?text=${body}`;
@@ -37,7 +36,7 @@ function messageLink({ mobile, email, facebookProfile }: AdminOrder, way: Contac
 }
 
 /** The ready message, which can be changed, and the ways to send it. Nothing is sent or kept by the system. */
-function ReadyMessage({ order, ways, text, onText }: { order: AdminOrder; ways: ContactChannel[]; text: string; onText: (text: string) => void }) {
+function ReadyMessage({ order, ways, text, onText }: { order: AdminOrder; ways: MessageWay[]; text: string; onText: (text: string) => void }) {
   const [copied, setCopied] = useState("");
   return <>
     <AdminField label="Message">{(control) => <textarea {...control} rows={5} lang={order.locale} value={text} onChange={(event) => onText(event.target.value)} />}</AdminField>
@@ -68,7 +67,6 @@ export function ConfirmOrdersDialog({ orders, saving = false, failure, onConfirm
   /** Until somebody changes the message it follows the order, which loads again when somebody else changed it. */
   const [typed, setTyped] = useState<string | null>(null);
   const who = one ? firstName(order.customerName) : "the customers";
-  const ways = [...new Set(orders.flatMap(waysToContact))];
   function submit() {
     setChecked(true);
     if (channel) onConfirm(channel);
@@ -80,7 +78,7 @@ export function ConfirmOrdersDialog({ orders, saving = false, failure, onConfirm
       {children}
       <div className="ui-field ui-contact-how">
         <span className="ui-field-label">How did you contact {who}?</span>
-        <AdminRadioCards label={`How did you contact ${who}?`} value={channel} options={ways.map((value) => ({ value, label: CHANNELS[value] }))} error={checked && !channel ? `Choose how you contacted ${who}.` : undefined} onChange={setChannel} />
+        <AdminRadioCards label={`How did you contact ${who}?`} value={channel} options={CONTACT_CHANNELS.map((value) => ({ value, label: CHANNELS[value] }))} error={checked && !channel ? `Choose how you contacted ${who}.` : undefined} onChange={setChannel} />
       </div>
       {one && channel && channel !== "PHONE" && <ReadyMessage order={order} ways={[channel]} text={typed ?? orderMessage(order, "CONFIRMED", shopToday())} onText={setTyped} />}
       {!one && <p className="ui-field-hint">Confirm an order by itself to get a ready message for its customer.</p>}
@@ -113,6 +111,6 @@ export function CustomerMessageRegion() {
 function WriteDialog({ order, moment, onClose }: { order: AdminOrder; moment: MessageMoment; onClose: () => void }) {
   const [text, setText] = useState(() => orderMessage(order, moment, shopToday()));
   return <AdminDialog title={`Write to ${firstName(order.customerName)}`} description={contactOf(order)} onClose={onClose} onSubmit={() => {}}>
-    <ReadyMessage order={order} ways={waysToContact(order)} text={text} onText={setText} />
+    <ReadyMessage order={order} ways={waysToWrite(order)} text={text} onText={setText} />
   </AdminDialog>;
 }
