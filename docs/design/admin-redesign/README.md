@@ -1,27 +1,27 @@
 ---
-status: future
+status: current
 area: design
 code:
   - src/app/admin
-last_verified: 2026-12-28
+last_verified: 2026-12-30
 ---
 
 # Admin redesign
 
-The agreed design for the whole admin portal, for computer and phone. It is the target; [../current.md](../current.md) describes what the code does today. When a module is rebuilt, move its facts there and mark it done below.
+The agreed design for the whole admin portal, for computer and phone. **It is built**: every module follows it since 30 December 2026 (#939). [../current.md](../current.md) describes the parts in the code, and [../../product/](../../product/overview.md) how each screen behaves. The rules here also hold for new admin screens.
 
 | File | Holds |
 |---|---|
-| [rules.md](rules.md) | The design rules: colour, buttons, messages, lists, forms, menu, phone |
-| [screens.md](screens.md) | Every screen as a picture, with what it shows and the issue that builds it |
-| [api-changes.md](api-changes.md) | What APIs, types and tables must change, and where the design gives way to the code |
+| [rules.md](rules.md) | The design rules, still in force: colour, buttons, messages, lists, forms, menu, phone |
+| [screens.md](screens.md) | A record: every screen as a picture, with what it shows and the issue that built it |
+| [api-changes.md](api-changes.md) | A record: what APIs, types and tables changed, and where the design gives way to the code |
 | [screens/](screens) | The pictures (WebP, example data only) |
 | [source.tar.xz](source.tar.xz) | The screens as HTML (`project/*.dc.html`) and the scripts that make them, for exact sizes and markup. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
 
 ## How to use it
 
-1. Start from the GitHub issue. It names its screens, API rows and rules.
-2. Read [rules.md](rules.md) once, then the issue's screens. The picture shows layout and words; the rules decide everything it does not show.
+1. Start from the GitHub issue.
+2. Read [rules.md](rules.md) once, then the pictures of the screen you change in [screens.md](screens.md). The picture shows layout and words; the rules decide everything it does not show.
 3. If the picture and the domain rules disagree, the code wins: see [Where the design gives way to the code](api-changes.md#where-the-design-gives-way-to-the-code).
 4. Build every state: loading, empty, no match, failed, view only, saved, conflict.
 5. Check at 1440 × 900, 1280 × 720 and 390 × 844, with the keyboard, and in a role that may only view.

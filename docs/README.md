@@ -3,7 +3,7 @@ status: current
 area: docs
 code:
   - scripts/verify-repository-policy.ts
-last_verified: 2026-12-27
+last_verified: 2026-12-30
 ---
 
 # Documentation
@@ -19,7 +19,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | [engineering/](engineering/workflow.md) | How to work: workflow, standards, testing, migrations, release, operations | current |
 | [testing/](testing/README.md) | How to test: functional, integration and end-to-end, by hand and automated | current |
 | [design/](design/current.md) | The UI and design system as implemented | current |
-| [design/admin-redesign/](design/admin-redesign/README.md) | The agreed new admin design: rules, screens, API changes | future |
+| [design/admin-redesign/](design/admin-redesign/README.md) | The admin design: rules in force, and a record of its screens and API changes | current or historical |
 | [decisions/](decisions/README.md) | Lasting choices and why (ADRs) | current or historical |
 | [roadmap/](roadmap/backlog.md) | Features not built, open questions, future plans | future |
 | [release-notes/](release-notes/) | Notes the owner must read before the next release; deleted once released | current |
@@ -40,7 +40,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | How do I test a module, a link between modules, or a whole flow? | [testing/README.md](testing/README.md) |
 | Which users and data do I need for a test? | [engineering/e2e-test-data.md](engineering/e2e-test-data.md) |
 | How do I run and record an end-to-end test? | [engineering/e2e-manual-test-plan.md](engineering/e2e-manual-test-plan.md), [engineering/e2e-test-data.md](engineering/e2e-test-data.md) |
-| How should a redesigned admin screen look and behave? | [design/admin-redesign/README.md](design/admin-redesign/README.md) |
+| How should an admin screen look and behave? | [design/admin-redesign/README.md](design/admin-redesign/README.md) |
 | Is feature X planned? | [roadmap/backlog.md](roadmap/backlog.md) |
 | Which docs describe file X? | `grep -rl "src/path/to/file.ts" docs` |
 

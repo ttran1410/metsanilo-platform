@@ -7,7 +7,7 @@ import "./admin-menu.css";
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const entry = (id: string, minutes: number, who: string, action: string, actionTitle: string, entityType: string, label: string, href: string | undefined, diff: Partial<AuditDiff>): FormattedAuditItem => ({
-  id, actor: who, actorInfo: { name: who, type: who === "System" ? "SYSTEM" : "STAFF", ...(who !== "System" && { subtitle: `${who.split(" ")[0].toLowerCase()}@example.com` }) }, action, actionTitle, actionIcon: "Activity", entityType, entityId: id,
+  id, actor: who, actorInfo: { name: who, type: who === "System" ? "SYSTEM" : "STAFF", ...(who !== "System" && { subtitle: `${who.split(" ")[0].toLowerCase()}@example.com` }) }, action, actionTitle, entityType, entityId: id,
   targetInfo: { label, href }, detailsJson: "{}", createdAt: ago(minutes), severity: "STANDARD", category: "ORDERS", diff: { summary: "", ...diff },
 });
 const change = (field: string, oldVal: unknown, newVal: unknown) => ({ field, oldVal, newVal });

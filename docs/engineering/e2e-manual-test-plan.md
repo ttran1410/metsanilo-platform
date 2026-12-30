@@ -336,15 +336,41 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 
 ## Known issues
 
-Problems found by runs that are not fixed yet. Remove a row when its fix is verified in a run.
-
-| ID | Issue | Evidence | Issue |
-|---|---|---|---|
-| KI-02 | Bulk transitions stopped at the first error with no partial-success summary. Fixed in code; confirm in the next run, then remove this row | `src/app/admin/orders/actions/move-orders.ts` | #663 |
+Problems found by runs that are not fixed yet. Remove a row when its fix is verified in a run. None are open.
 
 ## Run log
 
 Record each run with date, branch, and environment. Use the case IDs above.
+
+### 2026-12-30 · Admin redesign, last check (#963) · `main` at `6964b14d`, then `chore/963-final-check` · local, throwaway database
+
+Every admin module after the redesign (#939), against `next dev` with Staff, Manager, Admin, Content creator, a Staff user with five rights taken away, and a view-only user (Staff with only the `*.read` permissions). API cases ran from a script with one session per role, screens with `playwright-cli`.
+
+| Case | Result | Notes |
+|---|---|---|
+| Every admin page, no case ID | PASS | 32 addresses, each of the six people at 1440 × 900 and 390 × 844. No page error, no server error, no sideways scrolling, no control without a name. In the background, some pages ask for a list the person may not read and get a 403 that the screen handles: `order-sources` on Reviews (Content creator, limited Staff) and on New and Past order (limited Staff), `reports/filters` on Reports (Content creator) |
+| View-only role, no case ID | PASS | No screen offered a change. Every write route answered 403, except the person's own profile and read marks. Every admin route answered 401 without a session |
+| Keyboard, no case ID | PASS (partial) | Visible focus in the menu, search, a list preview, ticking rows, the day grid, and Escape back to the button in dialogs. No screen reader |
+| AU-02 … AU-13, AU-16 | PASS (partial) | AU-05 and AU-06 through the API; audit entries not checked; AU-16 without the second request |
+| US-01 … US-12 | PASS (partial) | US-04 without the own permissions; US-03 to US-09, US-11 and US-12 through the API; US-01 without the audit entry |
+| OL-01 … OL-20, OL-22 | PASS (partial) | Mostly API. By screen: OL-10, OL-12, OL-16 with one order failing (#663, KI-02 confirmed fixed), OL-18, OL-20 |
+| OL-21 | PASS | **Nobody home** and the delivery on the order page, not on Deliveries |
+| OP-01 … OP-08 | PASS (partial) | OP-01, OP-07 and OP-08 also by screen; OP-05 without the list row and the CSV; OP-07 saved through the API |
+| MO-01 … MO-07 | PASS (partial) | MO-02 with a phone number; MO-01 on a computer and a phone; MO-03, MO-05 and MO-06 through the API |
+| CI-01, CI-02, CI-04, CI-05 | PASS (partial) | API |
+| CU-01 … CU-08 | PASS (partial) | CU-01 by screen, without the filters; the rest through the API, CU-02 without renewing |
+| PR-01, PR-02, PR-03, PR-05 … PR-08, PR-11 … PR-13 | PASS (partial) | PR-01: empty form only; PR-05 without archiving; PR-08: a damaged file and one photo; PR-12: pause, resume and duplicate, a berry paused on its own stayed paused; PR-13: finishing a season only |
+| SE-01 … SE-09 | PASS (partial) | API with the switch off. SE-06 without more litres on the open order. With the switch on: a berry in the season sells, a paused harvest and a berry without a harvest do not |
+| AV-01 … AV-08, AV-10 | PASS (partial) | AV-10 without saving; the rest through the API |
+| OI-01 … OI-11, PRV-01, PRV-02, PRV-05 | PASS | API |
+| RM-01 … RM-09, RM-11 | PASS (partial) | RM-01 on a phone and RM-09 by screen, the rest through the API; RM-03 without hiding; RM-06 not checked in the shop; RM-08 without the note in the admin |
+| ST-01 … ST-10 | PASS (partial) | ST-01: the wrong email only; ST-02 with How it works; ST-04: adding two places, no default; ST-07: a new logo, not seen in the shop; audit entries not checked |
+| OPS-01 … OPS-10 | PASS (partial) | OPS-03 by hand at another time than after 10.00; OPS-04 with a search; OPS-10 with a name; reports by screen on a phone |
+| **Change price** for Staff | FAIL, fixed in this branch | Offered where Staff could change neither amount, so nothing could be saved |
+| Audit title of featuring a review | FAIL, fixed in this branch | It said "Published the review" |
+| Audit log on a computer | FAIL, fixed in this branch | An arrow back that no other list has |
+| Edit order without `orders.read` | FAIL, fixed in this branch | It showed the raw permission message with **Try again**; now the usual page that says it cannot be opened. No standard role is affected |
+| Not run | NOT RUN | AU-14, AU-15, AU-17, AU-18, CI-03, CI-06 … CI-14, PR-04, PR-09, PR-10, SE-10 … SE-15, AV-09, AV-11, RM-10, PRV-03, PRV-04, SF-*; a real phone and a screen reader |
 
 ### 2026-12-30 · PR #1127 (`bugfix/1112-review-conflicts`) at `cdb67066` · local, throwaway database
 

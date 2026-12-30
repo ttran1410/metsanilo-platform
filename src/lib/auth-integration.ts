@@ -45,23 +45,6 @@ export {
   recordTemporaryCredentialExpired,
 };
 
-export function maskIpAddress(ip: string | null | undefined): string {
-  if (!ip) return "Unknown IP";
-  const trimmed = ip.trim();
-  if (trimmed === "127.0.0.1" || trimmed === "::1" || trimmed === "localhost") {
-    return "127.0.0.***";
-  }
-  if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(trimmed)) {
-    const parts = trimmed.split(".");
-    return `${parts[0]}.${parts[1]}.***.***`;
-  }
-  if (trimmed.includes(":")) {
-    const parts = trimmed.split(":");
-    return parts.length >= 3 ? `${parts[0]}:${parts[1]}:${parts[2]}:****` : "IPv6:****";
-  }
-  return "Masked IP";
-}
-
 export function normalizeUserAgent(ua: string | null | undefined): string {
   if (!ua || typeof ua !== "string") return "Unknown device";
   const str = ua.trim();

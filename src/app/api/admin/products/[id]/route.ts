@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getAdminProductDetailWithAvailability, archiveProduct, deleteProduct, restoreProduct, updateProduct } from "@/domain/admin-products-actions";
+import { getAdminProductDetail, archiveProduct, deleteProduct, restoreProduct, updateProduct } from "@/domain/admin-products-actions";
 import { products } from "@/db/schema";
 import { hasUserPermission } from "@/domain/access";
 import { DomainError, fromZodError } from "@/domain/errors";
@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     permission: "catalog.product.read",
     parse: async () => (await params).id,
     run: async (productId, { database, context }) => {
-      const detail = await getAdminProductDetailWithAvailability(database, { actor: context.actor, shop: { id: context.shop.shopId } }, productId);
+      const detail = await getAdminProductDetail(database, { actor: context.actor, shop: { id: context.shop.shopId } }, productId);
       if (!detail) throw new DomainError("NOT_FOUND", "Product not found", 404);
       return detail;
     },

@@ -50,7 +50,6 @@ export interface FormattedAuditItem {
   actorInfo: { name: string; subtitle?: string; type: "SYSTEM" | "PUBLIC" | "STAFF" };
   action: string;
   actionTitle: string;
-  actionIcon: string;
   entityType: string;
   entityId: string;
   targetInfo: { label: string; href?: string };
@@ -60,19 +59,6 @@ export interface FormattedAuditItem {
   category: AuditCategory;
   diff: AuditDiff;
   correlationId?: string;
-}
-
-/** The first part that an action's name starts with. */
-const ACTION_ICONS: ReadonlyArray<[string, string]> = [
-  ["payment_method.", "Settings"], ["order.payment_recorded", "CreditCard"], ["order.refund", "ReceiptRefund"], ["order.pric", "Tag"], ["order.delivery_fee_set", "Tag"],
-  ["order.status_", "RefreshCw"], ["user.permission_revoked", "Lock"], ["user.permission", "KeyRound"], ["user.role_updated", "UserCheck"],
-  ["availability.", "Calendar"], ["capacity.", "Calendar"], ["sold_out.", "Calendar"],
-];
-
-export function formatAuditActionTitle(action: string, details?: Record<string, unknown>): { title: string; icon: string } {
-  const name = action.toLowerCase();
-  const icon = ACTION_ICONS.find(([start]) => name.startsWith(start))?.[1] ?? (name.endsWith("deleted") ? "Trash2" : name.endsWith("created") ? "PlusCircle" : "Activity");
-  return { title: auditActionTitle(action, details), icon };
 }
 
 export function formatAuditActor(
@@ -394,7 +380,6 @@ async function formatAuditRows(database: Database, shopId: string, access: Audit
     const matchedUser = findActorUser(entry.actor);
     const missing = missingDetailPermission(entry.entityType, access);
     const detailsJson = missing ? "{}" : entry.detailsJson;
-    const actionMeta = formatAuditActionTitle(entry.action, parseDetails(detailsJson));
     const actorInfo = formatAuditActor(entry.actor, matchedUser);
     // An order's number is not hidden, and a deleted order has it only in its details.
     const targetInfo = auditTarget(entry, targets, parseDetails(entry.entityType.toLowerCase() === "order" ? entry.detailsJson : detailsJson));
@@ -406,8 +391,7 @@ async function formatAuditRows(database: Database, shopId: string, access: Audit
       actorDisplayName: matchedUser?.displayName ?? entry.actor,
       actorEmail: matchedUser?.email ?? undefined,
       actorInfo,
-      actionTitle: actionMeta.title,
-      actionIcon: actionMeta.icon,
+      actionTitle: auditActionTitle(entry.action, parseDetails(detailsJson)),
       targetInfo,
       severity: getAuditSeverity(entry.action),
       category: getAuditCategory(entry.entityType),

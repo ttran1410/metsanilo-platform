@@ -7,7 +7,6 @@ import { hashPassword, randomPassword } from "./passwords";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import {
   evaluateSessionTiming,
-  maskIpAddress,
   normalizeUserAgent,
   revokeAllUserSessions,
   setCredentialPassword,
@@ -788,7 +787,6 @@ export async function getUserSessions(
 
       return {
         id: s.id,
-        ipAddress: maskIpAddress(s.ipAddress),
         userAgent: normalizeUserAgent(s.userAgent),
         createdAt: new Date(s.createdAt).toISOString(),
         lastActivityAt: lastActivityDate.toISOString(),
@@ -961,7 +959,6 @@ export async function getUserAccessDetail(
 
       return {
         id: s.id,
-        ipAddress: maskIpAddress(s.ipAddress),
         userAgent: normalizeUserAgent(s.userAgent),
         createdAt: new Date(s.createdAt).toISOString(),
         lastActivityAt: lastActivityDate.toISOString(),

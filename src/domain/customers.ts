@@ -267,7 +267,6 @@ export async function listCustomers(
     vipCount: allWithMetrics.filter((c) => c.metrics.level === "VIP").length,
     regularCount: allWithMetrics.filter((c) => c.metrics.level === "REGULAR").length,
     duplicateCount: duplicates.size,
-    totalLitres: allWithMetrics.reduce((acc, c) => acc + c.metrics.lifetimeLitres, 0),
     consentCount: allWithMetrics.filter((c) => c.marketingConsent).length,
   };
 
