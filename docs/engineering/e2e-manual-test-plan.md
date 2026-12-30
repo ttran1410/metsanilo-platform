@@ -300,6 +300,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | RM-08 | Visibility toggle | Admin | Hide reviews | Storefront page 404; admin indicator reads hidden |
 | RM-09 | Content creator | Content creator | Moderate a review; open orders | Moderation works; orders and dashboard not available; `/admin` opens the first permitted module |
 | RM-10 | Edit verified review | Manager | Edit the display text of a `HISTORICAL_MATCH` review with the order field empty; then tick Verified Buyer on an unverified review with no order or customer | First save keeps `HISTORICAL_MATCH`; second is refused until an order reference is entered |
+| RM-11 | Two people | Manager | Open one pending review in two sessions; reject it in the first, publish it in the second | Not published; the second session names the first person and shows the rejection |
 
 ## 14. Settings (ST)
 

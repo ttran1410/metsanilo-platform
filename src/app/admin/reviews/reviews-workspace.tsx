@@ -14,8 +14,8 @@ import { AdminHeaderActions } from "../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AddReviewDialog, EditReviewDialog, LinkBuyerDialog, PublicNameDialog, PublishDialog, RejectDialog } from "./review-dialogs";
-import { ReviewPreview, ReviewStars, ReviewStatus, reviewDate, reviewerName, type Review, type ReviewDialog, type ReviewDraft, type ReviewPermissions } from "./review-preview";
-import { sendReview } from "./review-requests";
+import { ReviewPreview, ReviewStars, ReviewStatus, draftedText, reviewDate, reviewerName, type Review, type ReviewDialog, type ReviewDraft, type ReviewPermissions } from "./review-preview";
+import { loadReview, readCopy, sendReview, type ReviewRefusal } from "./review-requests";
 import { REVIEWS_ADDRESS, reviewsRequestPath, type ReviewView } from "./url-state";
 import "./reviews.css";
 
@@ -46,7 +46,10 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
   const review = useOpenRecord(row ?? detailReview, address.open, detail.failure !== null);
 
   const phone = usePhone();
-  const [dialog, setDialog] = useState<ReviewDialog | null>(null);
+  // With the review as it was when the popup opened: the person decides on what the popup shows, not on what loads behind it.
+  const [opened, setOpened] = useState<{ dialog: ReviewDialog; review: Review } | null>(null);
+  const asked = opened && opened.review.id === review?.id ? opened.review : null;
+  const dialog = asked && opened!.dialog;
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -73,28 +76,61 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
 
   function open(id: string) {
     setError("");
-    setDialog(null);
+    setOpened(null);
     change({ open: id });
   }
 
   function finish(done: string) {
-    setDialog(null);
+    setOpened(null);
     setError("");
-    list.reload();
-    detail.reload();
+    reload();
     window.dispatchEvent(new Event("metsanilo:reviews-updated"));
     showAdminToast(done);
   }
 
+  function reload() {
+    list.reload();
+    detail.reload();
+  }
+
+  /** What is on the screen may be old, whatever the reason was, so it loads again. */
+  function refuse({ failure, conflict }: ReviewRefusal) {
+    setError(conflict ? `${failure} Check the latest version, then try again.` : failure);
+    setOpened(null);
+    reload();
+  }
+
   async function update(patch: Record<string, unknown>, done: string) {
-    if (!review) return false;
+    const read = asked ?? review;
+    if (!read) return false;
     setBusy(true);
     setError("");
-    const { failure } = await sendReview("PATCH", { id: review.id, ...patch });
+    const answer = await sendReview("PATCH", { ...readCopy(read), ...patch });
     setBusy(false);
-    if (failure) { setError(failure); setDialog(null); return false; }
+    if (!answer.data) { refuse(answer); return false; }
     finish(done);
     return true;
+  }
+
+  async function saveDraft({ field, text, saved, updatedAt }: ReviewDraft) {
+    if (!review) return;
+    setBusy(true);
+    setError("");
+    // Another change to the review does not matter, but a text that somebody else wrote meanwhile does.
+    const answer = await sendReview("PATCH", { ...readCopy(draftedText(review, field) === saved ? review : { id: review.id, updatedAt }), [field]: text });
+    if (answer.data) {
+      onDraft(null);
+      finish(field === "displayText" ? "Published text saved" : "Reply saved");
+    } else {
+      const now = answer.conflict ? await loadReview(review.id) : null;
+      refuse(answer);
+      // The person is told about the change, so the next Save is made on it. Not when they left the text meanwhile.
+      if (now && new URLSearchParams(window.location.search).get("open") === review.id) {
+        onDraft({ field, text, saved: draftedText(now, field), updatedAt: now.updatedAt });
+        setError(`${answer.failure} Your text is kept. Check the latest version, then save again.`);
+      }
+    }
+    setBusy(false);
   }
 
   /** The next review opens, so the queue is read from top to bottom. A phone goes back to the list. */
@@ -107,9 +143,9 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
     change({ open: next?.id ?? "" });
   }
 
-  async function remove(id: string) {
-    const { failure } = await sendReview("DELETE", id);
-    if (failure) { setError(failure); setDialog(null); return; }
+  async function remove(read: Review) {
+    const answer = await sendReview("DELETE", readCopy(read));
+    if (!answer.data) return refuse(answer);
     drop();
     change({ open: "" });
     finish("Review deleted for good");
@@ -160,7 +196,7 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
         </>}
         openId={address.open}
         preview={address.open && (review
-          ? <ReviewPreview review={review} sources={sources} permissions={permissions} busy={busy} error={error} draft={draft} onDraft={onDraft} onUpdate={update} onDialog={(next) => { setError(""); setDialog(next); }} onClose={() => open("")} />
+          ? <ReviewPreview review={review} sources={sources} permissions={permissions} busy={busy} error={error} draft={draft} onDraft={onDraft} onUpdate={update} onSaveDraft={(written) => void saveDraft(written)} onDialog={(next) => { setError(""); setOpened({ dialog: next, review }); }} onClose={() => open("")} />
           : detail.failure && <AdminListPreview id={address.open} title="Review" onClose={() => open("")}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This review does not exist" : "The review did not load"} text={missing || !detail.failure ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The review did not load")}>{missing ? <AdminButton onClick={() => open("")}>Back to reviews</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}
@@ -168,12 +204,12 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
 
       {question && <AdminConfirmDialog open title="Leave without saving?" description="The text you wrote is not saved." confirmLabel="Discard the text" cancelLabel="Keep writing" destructive onCancel={question.onStay} onConfirm={question.onDiscard} />}
       {adding && <AddReviewDialog sources={sources} onClose={() => setAdding(false)} onSaved={added} />}
-      {review && dialog === "approve" && <PublishDialog review={review} hidden={visible === false} busy={busy} onClose={() => setDialog(null)} onPublish={() => void decide({ status: "APPROVED" }, visible === false ? "Review published" : phone ? "Review is on the shop page" : `Review by ${reviewerName(review)} is on the shop page`)} />}
-      {review && dialog === "reject" && <RejectDialog busy={busy} onClose={() => setDialog(null)} onReject={(rejectionReason) => void decide({ status: "REJECTED", rejectionReason }, "Review rejected")} />}
-      {review && dialog === "delete" && <AdminConfirmDialog open title="Delete this review for good?" description={`The review by ${reviewerName(review)} cannot be brought back. Reject it instead to keep its history.`} confirmLabel="Delete for good" destructive onCancel={() => setDialog(null)} onConfirm={() => remove(review.id)} />}
-      {review && dialog === "edit" && <EditReviewDialog review={review} sources={sources} onClose={() => setDialog(null)} onSaved={() => finish("Review saved")} />}
-      {review && dialog === "identity" && <PublicNameDialog review={review} sources={sources} onClose={() => setDialog(null)} onSaved={(updated) => finish(updated.isAnonymous ? "Reviewer is now anonymous" : "Reviewer name saved. Decide the review again.")} />}
-      {review && dialog === "link" && <LinkBuyerDialog review={review} onClose={() => setDialog(null)} onLinked={() => finish("Review linked")} />}
+      {asked && dialog === "approve" && <PublishDialog review={asked} hidden={visible === false} busy={busy} onClose={() => setOpened(null)} onPublish={() => void decide({ status: "APPROVED" }, visible === false ? "Review published" : phone ? "Review is on the shop page" : `Review by ${reviewerName(asked)} is on the shop page`)} />}
+      {asked && dialog === "reject" && <RejectDialog busy={busy} onClose={() => setOpened(null)} onReject={(rejectionReason) => void decide({ status: "REJECTED", rejectionReason }, "Review rejected")} />}
+      {asked && dialog === "delete" && <AdminConfirmDialog open title="Delete this review for good?" description={`The review by ${reviewerName(asked)} cannot be brought back. ${asked.status === "APPROVED" || asked.status.startsWith("PENDING") ? "Reject it instead to keep its history." : "Visitors do not see it now, so you can also leave it as it is to keep its history."}`} confirmLabel="Delete for good" destructive onCancel={() => setOpened(null)} onConfirm={() => remove(asked)} />}
+      {asked && dialog === "edit" && <EditReviewDialog review={asked} sources={sources} onRefused={reload} onClose={() => setOpened(null)} onSaved={() => finish("Review saved")} />}
+      {asked && dialog === "identity" && <PublicNameDialog review={asked} sources={sources} onRefused={reload} onClose={() => setOpened(null)} onSaved={(updated) => finish(updated.isAnonymous ? "Reviewer is now anonymous" : "Reviewer name saved. Decide the review again.")} />}
+      {asked && dialog === "link" && <LinkBuyerDialog review={asked} onRefused={reload} onClose={() => setOpened(null)} onLinked={() => finish("Review linked")} />}
     </main>
   );
 }

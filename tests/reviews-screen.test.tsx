@@ -18,8 +18,10 @@ import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 const base: Review = {
   id: "r1", displayName: "Aino K.", reviewerName: "Aino K.", isAnonymous: false, contact: null, rating: 5, originalText: "Good berries", displayText: null, source: "MANUAL_IMPORT",
   acknowledgementSource: "WHATSAPP", verifiedBuyer: false, orderId: null, status: "PENDING", publicationAcknowledgement: true, featured: false, rejectionReason: null,
-  sellerReplyText: null, sellerRepliedAt: null, createdAt: "2026-08-01T10:00:00.000Z",
+  sellerReplyText: null, sellerRepliedAt: null, createdAt: "2026-08-01T10:00:00.000Z", updatedAt: "2026-08-01T10:00:00.000Z",
 };
+/** Every change names the copy it is made on (#1112). */
+const copy = { expectedUpdatedAt: base.updatedAt };
 const order = { id: "order-1", publicReference: "R-1", fulfillmentDate: "2026-12-14", productNameEn: "Blueberry", volumeMl: 5000 };
 const sources = [{ key: "WHATSAPP", labelEn: "WhatsApp" }, { key: "PHONE", labelEn: "Phone call" }];
 const answer = (data: unknown, status = 200) => new Response(JSON.stringify(status < 400 ? { data } : { code: "INTERNAL", message: "No" }), { status });
@@ -44,7 +46,7 @@ beforeEach(() => {
   }
   server = () => answer(base);
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    if (init?.method) sent.push(JSON.parse(String(init.body)));
+    if (init?.method) sent.push(init.body ? JSON.parse(String(init.body)) : Object.fromEntries(new URL(String(input), "http://localhost").searchParams));
     return server(new URL(String(input), "http://localhost"), init);
   });
   container = document.createElement("div");
@@ -103,7 +105,7 @@ describe("the preview of a review (#955)", () => {
   it("features a review without an end date (#750)", async () => {
     await show({ ...base, status: "APPROVED" });
     await click(button("Feature"));
-    expect(sent).toEqual([{ id: "r1", featured: true }]);
+    expect(sent).toEqual([{ ...copy, id: "r1", featured: true }]);
   });
 
   it("goes back to the list after a decision on a phone", async () => {
@@ -129,7 +131,7 @@ describe("editing a review", () => {
   ])("keeps a buyer verified by %s without asking for an order", async (_name, state) => {
     await edit({ ...base, ...state });
     await submit();
-    expect(sent).toEqual([{ id: "r1", rating: 5, acknowledgementSource: "WHATSAPP", orderId: "", verifiedBuyer: true, displayName: "Aino K." }]);
+    expect(sent).toEqual([{ ...copy, id: "r1", rating: 5, acknowledgementSource: "WHATSAPP", orderId: "", verifiedBuyer: true, displayName: "Aino K." }]);
   });
 
   it("asks for an order to verify a buyer who has no link", async () => {
@@ -190,7 +192,7 @@ describe("other forms", () => {
     expect(field("Asked through").value).toBe("OLD_FAIR");
     await type(field("Why"), "Asked for it");
     await submit();
-    expect(sent).toEqual([{ id: "r1", action: "publication_identity", isAnonymous: true, reviewerName: "Aino K.", consentSource: "OLD_FAIR", consentNote: "Asked for it" }]);
+    expect(sent).toEqual([{ ...copy, id: "r1", action: "publication_identity", isAnonymous: true, reviewerName: "Aino K.", consentSource: "OLD_FAIR", consentNote: "Asked for it" }]);
   });
 });
 
@@ -254,8 +256,177 @@ describe("linking a review to a buyer (#808)", () => {
     server = () => answer(base);
     await click(button("Link Aino Laine"));
     expect(sent).toEqual([
-      { id: "r1", action: "link_identity", orderId: "order-1", verifiedBuyer: true },
-      { id: "r1", action: "link_identity", customerId: "c-Aino Laine", verifiedBuyer: true },
+      { ...copy, id: "r1", action: "link_identity", orderId: "order-1", verifiedBuyer: true },
+      { ...copy, id: "r1", action: "link_identity", customerId: "c-Aino Laine", verifiedBuyer: true },
     ]);
+  });
+});
+
+describe("somebody else changed the review meanwhile (#1112)", () => {
+  const LATER = "2026-08-01T11:00:00.000Z";
+  const said = "Maija changed the decision (1 Aug, 14.00).";
+  /** The server's review. Every change is refused until it is made on this copy. */
+  let now: Review;
+  let changedFields: string[];
+  const show = async (first: Review, view = "all") => {
+    now = first;
+    changedFields = ["status", "rejectionReason"];
+    window.history.replaceState(null, "", `/admin/reviews?status=${view}&open=r1`);
+    server = (url, init) => {
+      if (url.pathname !== "/api/admin/reviews") return answer([]);
+      if (init?.method) return sent.at(-1)!.expectedUpdatedAt === now.updatedAt ? answer(now) : Response.json({ code: "STALE_VERSION", message: "Changed", detail: { changedFields, updatedBy: "Maija", updatedAt: LATER } }, { status: 409 });
+      if (url.searchParams.has("id")) return answer({ review: now, season: null, order: null });
+      const here = view === "all" || now.status === "PENDING";
+      return answer({ items: here ? [now] : [], total: here ? 1 : 0 });
+    };
+    await render(createElement(ReviewsWorkspace, { canCreate: false, canModerate: true, canFeature: true, canLinkIdentity: true }));
+  };
+  const colleague = (change: Partial<Review>) => { now = { ...now, ...change, updatedAt: LATER }; };
+  const more = async (item: string) => { await click(button("More actions for Aino K.")); await click([...document.querySelectorAll("[role=menuitem]")].find((element) => shownText(element) === item)); };
+  const versions = () => sent.map(({ expectedUpdatedAt }) => expectedUpdatedAt);
+  const area = () => container.querySelector<HTMLTextAreaElement>("aside textarea")!;
+
+  it.each(["all", "pending"])("does not publish, says who rejected it, and shows the rejection in the view %s", async (view) => {
+    await show(base, view);
+    await click(button("Publish"));
+    colleague({ status: "REJECTED", rejectionReason: "SPAM" });
+    await submit();
+    expect(container.querySelector("[role=dialog]")).toBeNull();
+    expect(text()).toContain(said);
+    expect(facts()).toContain("Rejected becauseSpam");
+    await click(button("Publish"));
+    await submit();
+    expect(versions()).toEqual([base.updatedAt, LATER]);
+  });
+
+  it("loads the list and the review again after any refusal, also of a deletion", async () => {
+    await show(base);
+    await more("Delete for good");
+    colleague({ status: "REJECTED", rejectionReason: "SPAM" });
+    await click(button("Delete for good"));
+    expect(sent).toEqual([{ ...copy, id: "r1" }]);
+    expect(text()).toContain(said);
+    expect(facts()).toContain("Rejected becauseSpam");
+    const usual = server;
+    server = (url, init) => init?.method ? answer(null, 500) : usual(url, init);
+    now = { ...now, rejectionReason: "COMPETITOR" };
+    await click(button("Publish"));
+    await submit();
+    expect(facts()).toContain("Rejected becauseFrom a competitor");
+  });
+
+  it("decides on what the popup showed, not on what loaded behind it", async () => {
+    await show(base);
+    // The list of the last change is still on its way when the next popup opens.
+    await click(button("Reject"));
+    const usual = server;
+    let arrive = () => {};
+    server = (url, init) => init?.method || url.pathname !== "/api/admin/reviews" ? usual(url, init) : new Promise((resolve) => { arrive = () => resolve(usual(url)); });
+    await click(container.querySelector("[role=dialog] input[type=radio]"));
+    colleague({ displayText: "Other words" });
+    changedFields = ["displayText"];
+    await submit();
+    await click(button("Publish"));
+    await act(async () => arrive());
+    await settle();
+    expect(container.querySelector("aside .ui-review-text")?.textContent).toBe("Other words");
+    expect(container.querySelector("[role=dialog] blockquote p")?.textContent).toBe("Good berries");
+    await submit();
+    expect(versions()).toEqual([base.updatedAt, base.updatedAt]);
+    expect(text()).toContain("Maija changed the published text");
+  });
+
+  it("keeps the text being written, shows the other one, and saves over it only on the second try", async () => {
+    await show(base);
+    await click(button("Edit the published text"));
+    await type(area(), "My words");
+    colleague({ displayText: "Her words" });
+    changedFields = ["displayText"];
+    await click(button("Save"));
+    expect(text()).toContain("Maija changed the published text (1 Aug, 14.00). Your text is kept.");
+    expect(area().value).toBe("My words");
+    expect(container.querySelector("aside .ui-review-text")?.textContent).toBe("Her words");
+    await click(button("Save"));
+    expect(sent).toEqual([{ ...copy, id: "r1", displayText: "My words" }, { id: "r1", displayText: "My words", expectedUpdatedAt: LATER }]);
+    expect(area()).toBeNull();
+  });
+
+  it("does not take a newer copy as read when another text loads while writing", async () => {
+    await show({ ...base, status: "APPROVED" });
+    await click(button("Edit the published text"));
+    colleague({ displayText: "Her words" });
+    changedFields = ["displayText"];
+    // Featuring is refused and loads the new text, which the person has not read in the form.
+    await click(button("Feature"));
+    await type(area(), "My words");
+    await click(button("Save"));
+    expect(versions()).toEqual([base.updatedAt, base.updatedAt]);
+  });
+
+  it("keeps what was typed in the details, and takes in what the colleague changed", async () => {
+    await show(base);
+    await more("Edit review");
+    await type(field("Reviewer"), "Aino Korhonen");
+    await type(field("Note about"), "Asked by phone");
+    colleague({ rating: 2 });
+    changedFields = ["rating"];
+    await submit();
+    expect(text()).toContain("Maija changed the rating (1 Aug, 14.00).");
+    expect([field("Reviewer").value, field("Rating").value, field("Note about").value]).toEqual(["Aino Korhonen", "2", "Asked by phone"]);
+    await submit();
+    expect(sent.at(-1)).toMatchObject({ rating: 2, reviewerName: "Aino Korhonen", expectedUpdatedAt: LATER });
+    expect(container.querySelector("[role=dialog]")).toBeNull();
+  });
+
+  it("still hides the name when a colleague did it first", async () => {
+    await show(base);
+    await more("Make anonymous");
+    await type(field("Why"), "Asked for it");
+    colleague({ isAnonymous: true });
+    changedFields = ["isAnonymous"];
+    await submit();
+    expect(text()).toContain("Maija changed the name");
+    await submit();
+    expect(sent.at(-1)).toMatchObject({ isAnonymous: true, consentNote: "Asked for it", expectedUpdatedAt: LATER });
+  });
+
+  it("says that somebody else linked the review, before it links it again", async () => {
+    await show(base);
+    const usual = server;
+    server = (url, init) => url.pathname.endsWith("/orders") ? answer({ items: [{ ...order, customerName: "Aino", mobile: null, email: null }] }) : url.pathname.endsWith("/customers") ? answer({ items: [] }) : usual(url, init);
+    await more("Link to a buyer");
+    await settle(300);
+    colleague({ orderId: "order-9" });
+    changedFields = ["orderId", "customerId", "verifiedBuyer"];
+    await click(button("Link R-1"));
+    expect(text()).toContain("Maija changed the buyer (1 Aug, 14.00). It is linked to a buyer now.");
+    await click(button("Link R-1"));
+    expect(versions()).toEqual([base.updatedAt, LATER]);
+  });
+
+  it("says that somebody else changed it when nobody is known", async () => {
+    await show(base);
+    await click(button("Publish"));
+    server = (url, init) => init?.method ? Response.json({ code: "STALE_VERSION", message: "Changed", detail: { changedFields: [], updatedBy: null, updatedAt: null } }, { status: 409 }) : answer({ items: [base], total: 1 });
+    await submit();
+    expect(text()).toContain("Somebody else changed this review.");
+  });
+
+  it.each<[string, Partial<Review>]>([["to decide", {}], ["published", { status: "APPROVED" }]])("has one main button and a quiet Cancel while the text of a review %s is edited", async (_name, state) => {
+    await show({ ...base, ...state });
+    await click(button("Edit the published text"));
+    await type(area(), "My words");
+    expect([...container.querySelectorAll("aside .ui-button-main")].map((element) => shownText(element))).toEqual(["Save"]);
+    expect(button("Cancel")!.className).toContain("ui-button-quiet");
+    await click(button("Cancel"));
+    expect([...container.querySelectorAll("aside .ui-button-main")]).toHaveLength(1);
+  });
+
+  it.each<[Review["status"], boolean]>([["PENDING", true], ["APPROVED", true], ["REJECTED", false], ["HIDDEN", false]])("advises to reject instead of deleting a review that is %s: %s", async (status, reject) => {
+    await show({ ...base, status });
+    await more("Delete for good");
+    const advice = container.querySelector("[role=alertdialog]")!.textContent!;
+    expect(advice.includes("Reject it instead")).toBe(reject);
+    expect(advice.includes("leave it as it is")).toBe(!reject);
   });
 });
