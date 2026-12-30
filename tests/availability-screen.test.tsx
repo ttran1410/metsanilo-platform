@@ -29,7 +29,7 @@ type PlanBody = { productId: string; dates: string[]; capacityMl: number; capaci
 const TODAY = "2099-08-12";
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
 const everything = { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true, canReadProducts: true };
-const harvest = { id: "h1", productId: "blue", startDate: "2099-08-01", endDate: "2099-08-31", archivedAt: null };
+const harvest = { id: "h1", productId: "blue", startDate: "2099-08-01", endDate: "2099-08-31", archivedAt: null, effectiveStatus: "ACTIVE" };
 
 function row(date: string, values: Partial<Day> = {}, mask: Row["mask"] = null): Row {
   const day = { id: `blue-${date}`, productId: "blue", businessDate: date, seasonId: null, capacityMl: 100_000, reservedMl: 30_000, acceptsOrders: true, manualSoldOut: false, manualSoldOutReason: null, cutoffOverride: null, version: 4, ...values };
@@ -43,6 +43,7 @@ let phone: boolean;
 let rows: Row[];
 let enforced: boolean;
 let harvests: object[];
+let saleDates: [string, string];
 let reads: string[];
 let writes: Array<{ path: string; body: Record<string, unknown> & { plans?: PlanBody[] } }>;
 /** What the next changes answer instead of being done. */
@@ -61,7 +62,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit) {
   if (!init?.method || init.method === "GET") {
     reads.push(url.search);
     const startDate = url.searchParams.get("startDate")!;
-    return Response.json({ data: { startDate, today: TODAY, rows, sharedSeasonsEnforced: enforced, products: products.map(({ id, nameFi, nameEn }) => ({ id, nameFi, nameEn, active: true, availableFrom: "2099-08-01", availableThrough: "2099-08-31", seasons: id === "blue" ? harvests : [] })) } });
+    return Response.json({ data: { startDate, today: TODAY, rows, sharedSeasonsEnforced: enforced, products: products.map(({ id, nameFi, nameEn }) => ({ id, nameFi, nameEn, active: true, availableFrom: saleDates[0], availableThrough: saleDates[1], seasons: id === "blue" ? harvests : [] })) } });
   }
   const body = JSON.parse(String(init.body));
   writes.push({ path, body });
@@ -136,6 +137,7 @@ beforeEach(() => {
   phone = false;
   enforced = false;
   harvests = [];
+  saleDates = ["2099-08-01", "2099-08-31"];
   reads = [];
   writes = [];
   refusals = [];
@@ -274,8 +276,8 @@ describe("the capacity of one day", () => {
   });
 
   it.each([
-    ["outside the sale dates", "2099-09-02", false, [], "This day is outside the sale dates, 1 Aug – 31 Aug."],
-    ["without a harvest", "2099-09-02", true, [harvest], "No harvest covers this day."],
+    ["after the sale dates", "2099-09-02", false, [], "Sales end on Monday 31 August. Litres can be set only for 1 Aug – 31 Aug"],
+    ["without a harvest", "2099-09-02", true, [harvest], "No harvest covers this day. Litres can be set only for days of a harvest."],
     ["in two harvests", "2099-08-15", true, [harvest, { ...harvest, id: "h2" }], "More than one harvest covers this day. Correct the harvest dates first."],
     ["that is over", "2099-08-11", false, [], "A past day cannot be changed."],
   ])("says why a day %s takes no litres", async (_label, date, switchOn, covering, why) => {
@@ -285,6 +287,62 @@ describe("the capacity of one day", () => {
     expect(panel()).toContain(why);
     expect(control("5 litres more")).toBeUndefined();
     expect(control("Close this day to customers")).toBeUndefined();
+    expect(control("Go to 1 August")).toBeUndefined();
+  });
+
+  it("says when sales start, also of an active season, and opens that day", async () => {
+    rows = [];
+    saleDates = ["2100-01-04", "2100-01-31"];
+    harvests = [{ ...harvest, startDate: "2100-01-04", endDate: "2100-01-31" }];
+    await open();
+    expect(panel()).toContain("Sales start on Monday 4 January 2100. Litres can be set only for 4 Jan – 31 Jan, also when the season is already active.");
+    await press("Go to 4 January");
+    expect(address()).toEqual({ productId: "blue", startDate: "2100-01-04" });
+    expect(panel()).toContain("Mon 4 January");
+    expect(control("5 litres more")).toBeDefined();
+    // The button is gone, so the keyboard goes on from the day it opened.
+    expect(document.activeElement).toBe(cell("2100-01-04"));
+  });
+
+  it("says that sales have ended", async () => {
+    rows = [];
+    saleDates = ["2099-07-01", "2099-08-10"];
+    await open();
+    expect(panel()).toContain("Sales ended on Monday 10 August.");
+  });
+
+  it("names the next harvest that takes litres once shared seasons decide", async () => {
+    rows = [];
+    enforced = true;
+    const later = (id: string, startDate: string, values = {}) => ({ ...harvest, id, startDate, endDate: startDate, effectiveStatus: "UPCOMING", ...values });
+    harvests = [later("h4", "2099-09-20"), later("h3", "2099-09-10"), later("h2", "2099-09-05", { effectiveStatus: "COMPLETED" }), later("h1", "2099-09-04", { archivedAt: "2099-01-01", effectiveStatus: "ARCHIVED" })];
+    await open();
+    expect(panel()).toContain("No harvest covers this day. The next one starts on Thursday 10 September.");
+    await press("Go to 10 September");
+    expect(control("5 litres more")).toBeDefined();
+  });
+
+  it("does not say that sales ended for a new berry, which gets a passed day until it has dates", async () => {
+    rows = [];
+    saleDates = ["2099-08-11", "2099-08-11"];
+    await open();
+    expect(panel()).toContain("No sale dates cover this day. Add the berry to a season first.");
+    expect(panel()).not.toContain("Sales ended");
+  });
+
+  it.each([["this week", "2099-08-14", "Fri 14 August", "14 August"], ["another week", "2099-08-20", "Thu 20 August", "20 August"]])("opens the first day of sales on a phone too, %s", async (_label, first, shown, name) => {
+    phone = true;
+    saleDates = [first, "2099-08-31"];
+    rows = [];
+    await open();
+    await act(async () => container.querySelector<HTMLButtonElement>(".ui-avail-berries button")!.click());
+    await settle();
+    expect(dialog()).toContain("Sales start on ");
+    control(`Go to ${name}`)!.focus();
+    await press(`Go to ${name}`);
+    expect(dialog()).toContain(`Blueberry, ${shown}`);
+    expect(control("5 litres more")).toBeDefined();
+    expect(document.querySelector("[role=dialog]")!.contains(document.activeElement)).toBe(true);
   });
 
   it("asks before unsaved litres are lost", async () => {

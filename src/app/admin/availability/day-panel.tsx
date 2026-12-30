@@ -4,8 +4,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, LoaderCircle, Minus, Plus } from "lucide-react";
 import { orderLitres } from "../orders/list/order-presentation";
 import { AdminButton, AdminButtonLink, AdminHelp, AdminIconButton, AdminProductName } from "../ui/admin-controls";
+import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
-import { panelDay, parseLitres, litresText, reasonText, type BerryDay } from "./day-model";
+import { dayAndMonth, panelDay, parseLitres, litresText, reasonText, type BerryDay } from "./day-model";
 import type { ReactNode } from "react";
 
 type Color = Parameters<typeof AdminProductName>[0]["color"];
@@ -33,6 +34,8 @@ export type DayPanelProps = {
   /** Asks for the reason, or whether to reopen. */
   onClosing: () => void;
   onCutoff: (open: boolean) => void;
+  /** Opens another day of the same berry. */
+  onDay: (date: string) => void;
   /** Why the last change did not go through. */
   failure: ReactNode;
 };
@@ -109,9 +112,11 @@ function Figures(props: DayPanelProps) {
 
 const CAPACITY_HELP = "The most litres you will sell that day. It cannot go below what is already reserved.";
 
-function DayNotes({ day, failure }: DayPanelProps) {
+function DayNotes({ day, failure, onDay }: DayPanelProps) {
+  const opensOn = day.block?.opensOn;
   return <>
     {failure}
+    {day.block && <AdminNote kind="blocking-warning" title={day.block.title} text={day.block.text} action={opensOn && <AdminButton onClick={() => onDay(opensOn)}>Go to {dayAndMonth(opensOn)}</AdminButton>} />}
     {day.note && <p className="ui-avail-quiet">{day.note}</p>}
     {day.past && <p className="ui-avail-quiet">A past day cannot be changed.</p>}
   </>;

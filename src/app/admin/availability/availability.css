@@ -50,6 +50,9 @@
 .ui-avail-panel > header h2:not(#_) { color: var(--ui-ink); font-family: inherit; font-size: 14px; font-weight: 650; letter-spacing: 0; line-height: 1.45; }
 .ui-avail-panel > header p { color: var(--ui-ink-quiet); }
 .ui-avail-panel > form { display: grid; gap: 14px; padding: 14px 16px; }
+/* The panel is too narrow for a note's button beside its text. */
+.ui-avail-panel .ui-note { flex-wrap: wrap; align-items: flex-start; }
+.ui-avail-panel .ui-note > .ui-button { flex: 1 0 100%; order: 1; }
 .ui-avail-panel .ui-field-hint:empty, .ui-dialog .ui-field-hint:empty { display: none; }
 .ui-avail-stepper { display: flex; align-items: center; gap: 8px; }
 .ui-avail-stepper > span:not(.ui-tooltip-anchor) { display: flex; min-width: 0; flex: 1; align-items: baseline; justify-content: center; gap: 5px; font-size: 22px; font-weight: 650; }
