@@ -1,6 +1,6 @@
 import type { orders } from "@/db/schema";
 
-export type OrderDetailOrder = typeof orders.$inferSelect & { paidCents?: number; outstandingCents?: number | null; paymentStatus?: string; pendingIdentityReview?: boolean };
+export type OrderDetailOrder = Omit<typeof orders.$inferSelect, "deliveryOriginSnapshotJson"> & { paidCents?: number; outstandingCents?: number | null; paymentStatus?: string; pendingIdentityReview?: boolean };
 /** `actorName` is null for the customer, automation and people whose account is gone (#946). */
 type By = { actor: string; actorName?: string | null };
 /** The answer of `GET /api/admin/orders/{id}`. */

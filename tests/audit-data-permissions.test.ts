@@ -53,7 +53,7 @@ async function signIn(role: Role, overrides: Record<string, boolean> = {}) {
   return signedIn.headers.get("cookie")!;
 }
 const request = (path: string, cookie: string) => new Request(`http://localhost/api/admin/audit${path}`, { headers: { cookie } });
-type Item = { id: string; detailsJson: string; targetInfo: { label: string }; diff: { summary: string; reason?: string; rawPayload?: unknown } };
+type Item = { id: string; targetInfo: { label: string }; diff: { summary: string; reason?: string; rawPayload?: unknown } };
 async function read(cookie: string, query = "") {
   const response = await list(request(`?limit=50${query}`, cookie));
   expect(response.status).toBe(200);
@@ -96,8 +96,8 @@ describe("customer and order data in the audit log", () => {
 
   it("still says who did what to which record, and which permission shows the rest", async () => {
     const { item } = await read(await signIn("CONTENT_CREATOR", AUDITOR));
-    expect(item("of-customer")).toMatchObject({ action: "customer.merged", entityId: "customer-1", targetInfo: { label: "Customer customer" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “See customers and their history”." } });
-    expect(item("of-order")).toMatchObject({ action: "order.permanently_deleted", targetInfo: { label: "REF-1" }, detailsJson: "{}", diff: { summary: "Details are hidden. They need the permission “See orders”." } });
+    expect(item("of-customer")).toMatchObject({ action: "customer.merged", entityId: "customer-1", targetInfo: { label: "Customer customer" }, diff: { summary: "Details are hidden. They need the permission “See customers and their history”." } });
+    expect(item("of-order")).toMatchObject({ action: "order.permanently_deleted", targetInfo: { label: "REF-1" }, diff: { summary: "Details are hidden. They need the permission “See orders”." } });
   });
 
   it("does not find hidden details by searching for them", async () => {
@@ -114,6 +114,6 @@ describe("customer and order data in the audit log", () => {
     const cookie = await signIn("MANAGER");
     expect((await read(cookie, "&q=beta")).ids).toEqual(["of-old-order", "of-order"]);
     expect((await read(cookie, "&q=alpha")).ids).toEqual(["of-customer"]);
-    expect((await read(cookie)).item("of-order").detailsJson).toBe(ENTRIES[2].detailsJson);
+    expect((await read(cookie)).item("of-order").diff.rawPayload).toEqual(JSON.parse(ENTRIES[2].detailsJson));
   });
 });

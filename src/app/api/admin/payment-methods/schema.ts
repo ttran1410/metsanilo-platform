@@ -6,6 +6,5 @@ export const paymentMethodCommand = z.object({
   enabled: z.boolean(),
   instructionsFi: z.string().nullable().optional(),
   instructionsEn: z.string().nullable().optional(),
-  merchantDetailsJson: z.string().nullable().optional(),
   expectedUpdatedAt: z.string().optional(),
 });

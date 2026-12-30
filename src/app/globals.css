@@ -36,23 +36,17 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
   /* METSÄNILO Operations semantic aliases. High contrast modern SaaS standard tokens. */
   --ops-canvas: #f8fafc;
-  --ops-surface: #ffffff;
   --ops-ink: #0f172a;
   --ops-danger: #b91c1c;
   --ops-control-height: 2.75rem;
   --ops-control-height-mobile: 3rem;
-  --ops-radius: .85rem;
   /* Shared admin foundation aliases. Modules should consume these semantic names. */
   --admin-canvas: #f5f6f4;
-  --admin-surface: #ffffff;
-  --admin-surface-muted: #eef1ee;
   --admin-ink: #171a18;
   --admin-ink-muted: #58615b;
   --admin-primary: var(--forest);
   --admin-accent: var(--berry);
-  --admin-border: #d6dcd7;
   --admin-focus: #005fcc;
-  --admin-radius: .5rem;
 }
 
 * { box-sizing: border-box; }
@@ -365,12 +359,7 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 .form-control, .field :is(input, select, textarea), .review-form-field :is(input, select, textarea) { width: 100%; }
 /* Icon-led search fields need an explicit gutter. The broad admin input rule
  * above otherwise wins over Tailwind's per-input padding utilities. */
-.admin-app .relative:has(> input + svg) > input { padding-left: 2.75rem !important; }
-.admin-app .relative:has(> input + svg) > svg { top: 50%; transform: translateY(-50%); }
-/* Cover the alternate search markup used by older admin modules as well. */
-.admin-app input:has(+ svg) { padding-left: 2.75rem !important; }
 .admin-app :has(> svg + input) > input { padding-left: 2.75rem !important; }
-.admin-app :has(> input + svg) > svg,
 .admin-app :has(> svg + input) > svg { top: 50%; transform: translateY(-50%); }
 .form-control:hover,
 .field :is(input, select, textarea):hover,
@@ -513,7 +502,6 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 .pill { display: inline-flex; border-radius: 999px; padding: .3rem .6rem; background: #e2ece5; color: var(--forest); font-size: .76rem; font-weight: 700; }
 .admin-app { --form-control-background: #fffefa; --form-control-border: #c8d2ca; --form-control-radius: .7rem; --form-control-min-height: var(--ops-control-height); --form-control-padding-block: .55rem; --form-field-gap: .45rem; --form-textarea-min-height: 6.5rem; min-height: 100vh; background: var(--ops-canvas); color: var(--ops-ink); }
 .admin-app label:has(input[type="checkbox"], input[type="radio"]) { min-height: var(--form-control-min-height); cursor: pointer; }
-.admin-app .shell { width: min(100% - 3rem, 78rem); }
 .admin-app { min-height: 100vh; background: var(--ops-canvas); }
 .admin-brand { display: inline-flex; align-items: center; gap: .75rem; color: var(--ink); text-decoration: none; }
 .admin-brand > span:last-child { display: grid; gap: .15rem; }
@@ -524,15 +512,8 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 .admin-brand-mark i:nth-child(1) { top: .55rem; left: .12rem; transform: rotate(-42deg) scale(.86); }
 .admin-brand-mark i:nth-child(2) { top: .03rem; left: .68rem; }
 .admin-brand-mark i:nth-child(3) { top: .55rem; left: 1.2rem; transform: rotate(82deg) scale(.86); background: var(--berry); }
-.admin-app .card { border-color: #dce3db; border-radius: var(--ops-radius); background: var(--ops-surface); box-shadow: 0 8px 24px rgb(23 55 43 / 6%); }
-.ops-tabular { font-variant-numeric: tabular-nums; }
-.admin-app .btn { min-height: 2.8rem; border-radius: .7rem; gap: .6rem; padding: .65rem 1rem; font-size: .8rem; }
-.admin-app .btn-secondary { background: #e4ece5; }
 .admin-app section > h2 { color: var(--forest); font-family: var(--sans); font-size: clamp(1.7rem, 2.7vw, 2.25rem); font-weight: 750; letter-spacing: -.025em; }
-.admin-app .card[role="status"] { border-color: #b8d8c1; background: #eff9f0; color: var(--forest); }
-.admin-app .card[role="alert"] { border-color: var(--form-control-error-border); background: var(--error-surface); color: var(--error-surface-text); }
 .profile-muted { margin: .25rem 0 0; color: var(--muted); font-size: .85rem; line-height: 1.55; }
-.admin-customer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .admin-dialog { width: min(100%, 32rem); max-width: 32rem; max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; padding: 1.5rem; }
 .admin-dialog :is(button, a, input, select, textarea):focus-visible { outline: 3px solid var(--admin-focus, var(--focus)); outline-offset: 3px; }
 .admin-dialog > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
@@ -546,7 +527,6 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 .admin-header-badge { display: inline-grid; min-width: 1.35rem; height: 1.35rem; place-items: center; border-radius: 999px; background: var(--ops-danger); color: white; padding-inline: .3rem; font-size: .65rem; font-variant-numeric: tabular-nums; }
 
 .row-action-menu { position: relative; }
-tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right; }
 .product-gallery { position: relative; width: 100%; height: 100%; min-height: 22rem; overflow: hidden; border-radius: 1.2rem; background: var(--store-primary-soft); }
 .product-gallery img { width: 100%; height: 100%; object-fit: cover; }
 .gallery-control { position: absolute; top: 50%; display: grid; width: 2.75rem; height: 2.75rem; min-height: 2.75rem; transform: translateY(-50%); place-items: center; border: 1px solid rgb(255 255 255 / 70%); border-radius: 999px; background: rgb(23 55 43 / 78%); color: white; font-size: 1.55rem; line-height: 1; cursor: pointer; backdrop-filter: blur(6px); }
@@ -669,7 +649,6 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 }
 
 @media (max-width: 760px) {
-  .admin-customer-actions { justify-content: flex-start; width: 100%; }
   .footer-grid { grid-template-columns: 1fr 1fr; }
   .footer-grid > div:first-child { grid-column: 1 / -1; }
 }
@@ -677,8 +656,6 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 @media (max-width: 620px) {
   .shell { width: min(100% - 1.25rem, 75rem); }
   .admin-app { --form-control-min-height: var(--ops-control-height-mobile); --form-control-padding-block: .65rem; }
-  .admin-app .shell { width: min(100% - 1.25rem, 76rem); }
-  .admin-app .btn { min-height: 3rem; }
   .admin-dialog { width: 100%; max-height: calc(100dvh - 1rem); border-radius: 1rem 1rem .75rem .75rem; padding: 1.15rem; }
   .admin-brand small { display: none; }
   .admin-brand strong { font-size: .78rem; }
@@ -778,44 +755,6 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
   color: var(--ops-ink, #0f172a);
 }
 
-/* Secondary Ink: Dark Slate (Contrast Ratio > 10:1 on White) */
-.admin-app .text-muted,
-.admin-app .muted,
-.admin-app small.muted,
-.admin-app span.muted,
-.admin-app p.muted,
-.admin-app label.muted {
-  color: #334155 !important;
-}
-
-.admin-app .eyebrow {
-  color: #15803d;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
-
-/* Crisp Slate Cards & Borders */
-.admin-app .card {
-  border-color: #cbd5e1;
-  border-radius: var(--ops-radius, 0.85rem);
-  background: var(--ops-surface, #ffffff);
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.04);
-}
-
-/* Tactile Secondary Buttons */
-.admin-app .btn-secondary {
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  color: #0f172a;
-  font-weight: 700;
-}
-
-.admin-app .btn-secondary:hover {
-  background: #e2e8f0;
-  border-color: #94a3b8;
-  color: #0f172a;
-}
-
 /* Customer Address Grid 100% Full Width Styles */
 .customer-address-fieldset {
   width: 100%;
@@ -866,13 +805,6 @@ tbody tr:last-child .row-action-menu .absolute { transform-origin: bottom right;
 /* Production shell: the shared workbench frame used by every admin module. */
 .admin-app { background: var(--admin-canvas); color: var(--admin-ink); font-size: .9375rem; }
 .admin-app :focus-visible { outline-color: var(--admin-focus); }
-.admin-app .eyebrow { color: var(--admin-ink-muted); font-size: .75rem; font-weight: 600; letter-spacing: 0; text-transform: none; }
-.admin-app .card { border-color: var(--admin-border); border-radius: var(--admin-radius); background: var(--admin-surface); box-shadow: none; }
-.admin-app .btn { min-height: 2.5rem; gap: .45rem; border-radius: var(--admin-radius); padding: .5rem .8rem; font-size: .8125rem; font-weight: 650; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
-.admin-app .btn:hover { transform: none; }
-.admin-app .btn svg { width: 1rem; height: 1rem; stroke-width: 1.8; }
-.admin-app .btn-secondary { border: 1px solid var(--admin-border); background: var(--admin-surface); color: var(--admin-ink); }
-.admin-app .btn-secondary:hover { border-color: #aeb7b0; background: var(--admin-surface-muted); color: var(--admin-ink); }
 .admin-brand strong { color: var(--admin-primary); font-family: var(--sans); font-size: .9rem; font-weight: 700; letter-spacing: -.01em; }
 .admin-brand small { color: var(--admin-ink-muted); font-size: .68rem; letter-spacing: 0; }
 .admin-brand-mark i { background: var(--admin-primary); }.admin-brand-mark i:nth-child(3) { background: var(--admin-accent); }

@@ -1,14 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import type { AuditDiff, FormattedAuditItem } from "@/domain/audit";
+import type { AuditDiff, AuditListItem } from "@/domain/audit";
 import { AuditLog } from "../audit/audit-log";
 import { adminFont } from "./admin-font";
 import { AdminToastRegion } from "./admin-messages";
 import "./admin-menu.css";
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-const entry = (id: string, minutes: number, who: string, action: string, actionTitle: string, entityType: string, label: string, href: string | undefined, diff: Partial<AuditDiff>): FormattedAuditItem => ({
-  id, actor: who, actorInfo: { name: who, type: who === "System" ? "SYSTEM" : "STAFF", ...(who !== "System" && { subtitle: `${who.split(" ")[0].toLowerCase()}@example.com` }) }, action, actionTitle, entityType, entityId: id,
-  targetInfo: { label, href }, detailsJson: "{}", createdAt: ago(minutes), severity: "STANDARD", category: "ORDERS", diff: { summary: "", ...diff },
+const entry = (id: string, minutes: number, who: string, action: string, actionTitle: string, entityType: string, label: string, href: string | undefined, diff: Partial<AuditDiff>): AuditListItem => ({
+  id, actorInfo: { name: who, type: who === "System" ? "SYSTEM" : "STAFF", ...(who !== "System" && { subtitle: `${who.split(" ")[0].toLowerCase()}@example.com` }) }, action, actionTitle, entityType, entityId: id,
+  targetInfo: { label, href }, createdAt: ago(minutes), diff: { summary: "", ...diff },
 });
 const change = (field: string, oldVal: unknown, newVal: unknown) => ({ field, oldVal, newVal });
 const events = [
@@ -22,7 +22,7 @@ const events = [
 ];
 
 /** Answers the screen's requests, because Storybook has no server. */
-function answerWith(items: FormattedAuditItem[], fails = false) {
+function answerWith(items: AuditListItem[], fails = false) {
   return () => {
     const original = window.fetch;
     window.fetch = async (input, init) => {

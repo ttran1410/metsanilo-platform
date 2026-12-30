@@ -13,19 +13,19 @@ vi.mock("next/navigation", () => ({
 import { AuditLog } from "@/app/admin/audit/audit-log";
 import { auditWords, exactMoment } from "@/app/admin/audit/audit-words";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
-import { parseAuditDiff, type FormattedAuditItem } from "@/domain/audit";
+import { parseAuditDiff, type AuditListItem } from "@/domain/audit";
 
-const entry = (id: string, action: string, details: Record<string, unknown> = {}, values: Partial<FormattedAuditItem> = {}): FormattedAuditItem => ({
-  id, actor: "maria", actorInfo: { name: "Maria Example", type: "STAFF" }, action, actionTitle: `Title of ${id}`, entityType: "order", entityId: "o1",
-  targetInfo: { label: "R-D7EF5FC18", href: "/admin/orders/o1" }, detailsJson: "{}", createdAt: "2026-12-28T09:31:08.000Z", severity: "STANDARD", category: "ORDERS", diff: parseAuditDiff(JSON.stringify(details)), ...values,
+const entry = (id: string, action: string, details: Record<string, unknown> = {}, values: Partial<AuditListItem> = {}): AuditListItem => ({
+  id, actorInfo: { name: "Maria Example", type: "STAFF" }, action, actionTitle: `Title of ${id}`, entityType: "order", entityId: "o1",
+  targetInfo: { label: "R-D7EF5FC18", href: "/admin/orders/o1" }, createdAt: "2026-12-28T09:31:08.000Z", diff: parseAuditDiff(JSON.stringify(details)), ...values,
 });
 const price = entry("price", "order.pricing_updated", { fromItemSubtotalCents: 4000, toItemSubtotalCents: 3500, reason: "Own crate" });
 const hidden = entry("hidden", "customer.updated", {}, { diff: { summary: "Details are hidden. They need the permission “See customers”.", hidden: true } });
 
 let container: HTMLDivElement;
 let root: Root;
-let entries: FormattedAuditItem[];
-let elsewhere: FormattedAuditItem[];
+let entries: AuditListItem[];
+let elsewhere: AuditListItem[];
 let phone: boolean;
 let exportWorks: boolean;
 let asked: string[];

@@ -25,10 +25,10 @@ Reports give period figures for sales, capacity, payments, and customers from ex
 | --- | --- | --- |
 | `sales` | `reports.sales.read` | Fulfilled orders, litres, sales, average order value, timeline (each entry also by product), product/method/source mix, prior-period comparison |
 | `capacity` | `reports.capacity.read` | Per date × product configured/reserved/remaining ml, manual sold-out, utilization, prior-period comparison |
-| `payments` | `reports.payments.read` | Recorded payments, refunds, net cash, counts, the same by payment method, event list |
+| `payments` | `reports.payments.read` | Recorded payments, refunds, net cash, number of refunds, the same by payment method, event list |
 | `customers` | `reports.customers.read` | Fulfilled linked customers, repeat customers and rate, unlinked order count |
 
-Rules (`src/domain/reports.ts`, `formulaVersion: reporting-v2`):
+Rules (`src/domain/reports.ts`):
 - Sales and customers: orders are selected by `orders.fulfillmentDate` in `[from, to]`, optional product, method, source, and outcome filters. Grouping by `day`, `week` (ISO Monday), or `month` uses the fulfillment date.
 - A season (`sharedSeasonId`, #488) replaces the dates. The report then covers exactly the orders that [count towards the season](#season-figures-srcdomainseason-reportingts-488), whatever their date, with no prior-period comparison. Capacity covers the days planned in the season's harvest seasons, inside each one's dates. `meta.season` names it, `meta.from`/`to` are its dates, and the CSV file name says `season`. A season the shop does not have is `NOT_FOUND`. The other filters still apply.
 - `GET /api/admin/reports/filters` returns the products (with their colour), the seasons and the order sources to choose from, to any report permission. Archived seasons are included. The sources are the shop's own, turned off ones included, then any that only old orders carry; a shop without its own list has the defaults (#739).

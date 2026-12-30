@@ -196,7 +196,7 @@ describe("payments by dates", () => {
     const day = { from: "2026-08-03", to: "2026-08-03" };
 
     const { payments, sales } = await getReport(database, day);
-    expect(payments).toMatchObject({ recordedPaymentsCents: 1110, refundsCents: 4, netCashCents: 1106, paymentCount: 3, refundCount: 1 });
+    expect(payments).toMatchObject({ recordedPaymentsCents: 1110, refundsCents: 4, netCashCents: 1106, refundCount: 1 });
     expect(payments.byMethod).toEqual([{ method: "CASH", paymentsCents: 1010, refundsCents: 4 }, { method: "CARD", paymentsCents: 100, refundsCents: 0 }]);
     expect(payments.events.map(({ id, orderReference }) => [id, orderReference])).toEqual([["last", "for-the-day"], ["refund", "long-gone"], ["card", "for-later"], ["first", "for-later"]]);
     // Sales keep the day of the order.
@@ -348,23 +348,21 @@ describe("sales by berry", () => {
 });
 
 describe("sales report order outcomes", () => {
-  it("counts only cancellation statuses as cancelled orders", async () => {
+  it("counts only orders that were handed over", async () => {
     await database.insert(orders).values(ORDER_STATUSES.map((status) => order(`order-${status}`, { status })));
 
     const report = await getReport(database, period);
 
-    // Of the 13 lifecycle statuses, only staff cancellation, customer cancellation, and a declined order are cancellations.
-    expect(report.sales.cancelledOrders).toBe(3);
     // Picked up, delivered, and refunded after either.
     expect(report.sales.fulfilledOrders).toBe(3);
   });
 
-  it("applies the outcome filter to cancelled orders", async () => {
-    await database.insert(orders).values([order("a", { status: "CANCELLED" }), order("b", { status: "CANCELLED_BY_CUSTOMER" }), order("c", { status: "NEW" })]);
+  it("applies the outcome filter", async () => {
+    await database.insert(orders).values([order("a", { status: "PICKED_UP" }), order("b", { status: "DELIVERED" }), order("c", { status: "NEW" })]);
 
-    const report = await getReport(database, { ...period, outcome: "CANCELLED_BY_CUSTOMER" });
+    const report = await getReport(database, { ...period, outcome: "DELIVERED" });
 
-    expect(report.sales.cancelledOrders).toBe(1);
+    expect(report.sales.fulfilledOrders).toBe(1);
   });
 });
 
@@ -387,10 +385,10 @@ describe("report CSV export", () => {
   });
   it("quotes cells and keeps capacity annotations separate from litres", () => {
     const report = {
-      meta: { from: "2026-08-01", to: "2026-08-07", groupBy: "day", currency: "EUR", timezone: "Europe/Helsinki", generatedAt: "2026-08-08T00:00:00.000Z", formulaVersion: "reporting-v1" },
-      sales: { fulfilledOrders: 0, fulfilledLitresMl: 0, fulfilledSalesCents: 0, averageOrderValueCents: 0, deliveryFeeCents: 0, cancelledOrders: 0, timeline: [], productMix: [], methodMix: [], sourceMix: [] },
+      meta: { from: "2026-08-01", to: "2026-08-07", groupBy: "day", currency: "EUR", timezone: "Europe/Helsinki" },
+      sales: { fulfilledOrders: 0, fulfilledLitresMl: 0, fulfilledSalesCents: 0, averageOrderValueCents: 0, deliveryFeeCents: 0, timeline: [], productMix: [], methodMix: [], sourceMix: [] },
       capacity: { rows: [{ date: "2026-08-01", productId: "berries", configuredMl: 10000, reservedMl: 5000, remainingMl: 5000, manualSoldOut: true, manualSoldOutReason: "Weather" }], configuredMl: 10000, reservedMl: 5000, remainingMl: 5000, utilizationPercent: 50 },
-      payments: { recordedPaymentsCents: 0, refundsCents: 0, netCashCents: 0, paymentCount: 0, refundCount: 0, events: [] },
+      payments: { recordedPaymentsCents: 0, refundsCents: 0, netCashCents: 0, refundCount: 0, events: [] },
       customers: { fulfilledCustomers: 0, repeatCustomers: 0, repeatRatePercent: 0, unlinkedOrders: 0, groups: [] },
     } as never;
     expect(reportCsv(report, "capacity")).toBe('"Date","Product ID","Configured (ml)","Reserved (ml)","Remaining (ml)","Annotation"\n"2026-08-01","berries","10000","5000","5000","manual sold-out"');

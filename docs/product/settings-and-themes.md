@@ -81,12 +81,12 @@ An update of a location, payment method or order channel takes an optional `expe
 - Type `PICKUP` or `DELIVERY_ORIGIN`; bilingual name and instructions; address; `active`; `isDefault` (one default per type — setting a new default clears the old and changes its `updatedAt`).
 - The default location cannot be deleted; a location used by orders cannot be deleted (deactivate instead).
 - The active default pickup location is what customers and staff see: on the reserve page, on the receipt and on the admin order page. Without one, the reserve page and receipt use the pickup fields on `shops`. The pickup time always comes from `shops` (`src/domain/pickup-details.ts`, #728).
-- Orders store the location when they are created or change method: a snapshot for staff (`pickupLocationSnapshotJson`, `deliveryOriginSnapshotJson`) and, for pickup, the details in the order's language for the receipt and CSV (`pickupName`, `pickupAddress`, `pickupInstructions`, `pickupTime`). A later change in Settings does not touch existing orders.
+- Orders store the location when they are created or change method: a snapshot for staff (`pickupLocationSnapshotJson`; `deliveryOriginSnapshotJson` is stored only, and the admin API does not send it) and, for pickup, the details in the order's language for the receipt and CSV (`pickupName`, `pickupAddress`, `pickupInstructions`, `pickupTime`). A later change in Settings does not touch existing orders.
 - Create, update, and delete write one `settings.fulfillment_location.created|updated|deleted` audit (entity `fulfillment_location`, actor, before/after of the audited fields, plus `clearedDefaultIds` when a new default replaced another) in the same transaction; an update that changes nothing and a refused action write no audit.
 
 ## Payment methods (`shop_payment_methods`)
 
-- Methods: `CASH`, `BANK_TRANSFER`, `MOBILEPAY`, `CARD`, `OTHER`, each with `enabled`, bilingual instructions, merchant details.
+- Methods: `CASH`, `BANK_TRANSFER`, `MOBILEPAY`, `CARD`, `OTHER`, each with `enabled` and bilingual instructions. `merchantDetailsJson` is an old column: saved values stay, but the API neither sends nor changes it (#963).
 - At least one method must stay enabled. A method cannot be deleted, only turned off (#793).
 - Payments and refunds can only use an enabled method. Changes are audited.
 - There is no payment gateway; methods describe how the customer pays outside the system.

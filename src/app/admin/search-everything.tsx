@@ -120,7 +120,7 @@ export function SearchEverything({ items, onClose }: { items: AdminNavigationIte
   const pages = items.filter(({ id, label, enabled }) => enabled && id !== "storefront" && label.toLowerCase().includes(q.toLowerCase()));
   const found = shown.reduce((sum, { answer }) => sum + ("failed" in answer ? 0 : answer.total), 0) + pages.length;
   const failed = shown.filter(({ answer }) => "failed" in answer).map(({ label }) => label);
-  const linkTo = (href: string) => ({ href, onClick: (event: Parameters<ReturnType<typeof onVisit>>[0]) => { onClose(); onVisit(href)(event); } });
+  const linkTo = (href: string) => ({ href, onClick: (event: Parameters<ReturnType<typeof onVisit>>[0]) => { onClose(); onVisit()(event); } });
 
   function onKeyDown(event: KeyboardEvent) {
     const links = [...dialogRef.current?.querySelectorAll<HTMLElement>(".ui-search-results a") ?? []];

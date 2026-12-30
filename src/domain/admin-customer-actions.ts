@@ -9,13 +9,18 @@ import { assertLevelRule, type CustomerLevelRule } from "./customer-levels";
 import { DomainError } from "./errors";
 import { anonymizeCustomer, clearCustomerRetentionHold, confirmCustomerContact, countCustomerLevels, createCustomer, findRetentionEligibleCustomers, getCustomerProfile, listCustomers, mergeCustomers, renewCustomerContact, setCustomerRetentionHold, updateCustomer } from "./customers";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
+import { withoutFields } from "./without-fields";
 
 function actorId(context: AdminActionContext) { assertAdminActionContext(context); return context.actor.id; }
+
+/** Stored, but no screen reads them (#963). */
+const UNSHOWN_FIELDS = ["matchStatus", "contactConfirmedBy"] as const;
 
 export type AdminCustomersQuery = Parameters<typeof listCustomers>[1];
 export async function getAdminCustomers(database: Database, context: AdminActionContext, query?: AdminCustomersQuery) {
   assertAdminActionContext(context);
-  return listCustomers(database, query);
+  const list = await listCustomers(database, query);
+  return { ...list, items: list.items.map((customer) => withoutFields(customer, UNSHOWN_FIELDS)) };
 }
 
 export async function getAdminCustomerLevelCounts(database: Database, context: AdminActionContext, rule: CustomerLevelRule) {
@@ -28,8 +33,8 @@ export async function getAdminCustomerLevelCounts(database: Database, context: A
 export async function getAdminCustomerProfile(database: Database, context: AdminActionContext, id: string, options: { canReadReviews: boolean }) {
   assertAdminActionContext(context);
   const profile = await getCustomerProfile(database, id);
-  if (!profile || options.canReadReviews) return profile;
-  return { ...profile, reviews: undefined };
+  if (!profile) return null;
+  return { ...profile, customer: withoutFields(profile.customer, UNSHOWN_FIELDS), reviews: options.canReadReviews ? profile.reviews : undefined };
 }
 
 export async function getAdminRetentionEligibleCustomers(database: Database, context: AdminActionContext) {
@@ -40,7 +45,7 @@ export async function getAdminRetentionEligibleCustomers(database: Database, con
 /** What a change answers: the profile only with `customers.read`, else no more than the next change needs (#1050). */
 export async function visibleChangedCustomer(database: Database, context: AdminActionContext, customer: typeof customers.$inferSelect) {
   assertAdminActionContext(context);
-  if (await hasUserPermission(database, context.actor, "customers.read")) return customer;
+  if (await hasUserPermission(database, context.actor, "customers.read")) return withoutFields(customer, UNSHOWN_FIELDS);
   return { id: customer.id, version: customer.version, consentVersion: customer.consentVersion };
 }
 

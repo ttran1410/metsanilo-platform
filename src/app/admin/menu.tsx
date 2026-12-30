@@ -82,11 +82,11 @@ function isInside(item: AdminNavigationItem, pathname: string) {
   return roots.some((root) => pathname === root || pathname.startsWith(`${root}/`));
 }
 
-/** Says where the click leads, unless it opens another tab. */
-export function onVisit(href: string, then?: () => void) {
+/** Says that the click opens a page, unless it opens another tab. */
+export function onVisit(then?: () => void) {
   return (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    visitFromMenu(href);
+    visitFromMenu();
     then?.();
   };
 }
@@ -97,7 +97,7 @@ function Count({ waiting }: { waiting: Waiting | null }) {
 
 function Shortcuts({ id, shortcuts, activeId, counts, onOpen }: { id?: string; shortcuts: AdminShortcut[]; activeId?: string; counts: MenuCounts; onOpen?: () => void }) {
   return <ul id={id} className="ui-menu-shortcuts">{shortcuts.map((shortcut) => (
-    <li key={shortcut.id}><Link href={shortcut.href} aria-current={shortcut.id === activeId ? "page" : undefined} onClick={onVisit(shortcut.href, onOpen)}><span>{shortcut.label}</span><Count waiting={waitingFor(shortcut.id, counts)} /></Link></li>
+    <li key={shortcut.id}><Link href={shortcut.href} aria-current={shortcut.id === activeId ? "page" : undefined} onClick={onVisit(onOpen)}><span>{shortcut.label}</span><Count waiting={waitingFor(shortcut.id, counts)} /></Link></li>
   ))}</ul>;
 }
 
@@ -181,7 +181,7 @@ function MenuModule({ item, layout, keptOpen, counts }: { item: AdminNavigationI
     }
     stopPeeking();
     setClosedHere(false);
-    visitFromMenu(href);
+    visitFromMenu();
   }
 
   return (
@@ -251,7 +251,7 @@ export function AdminMenu({ items, counts, role, displayName, onOpenShortcutHelp
   return <>
     <nav className="ui-tabs" aria-label="Main">
       {tabs.map(({ id, label, Icon, href, current, waiting }) => (
-        <Link key={id} href={href} aria-current={current && !phoneMenuOpen ? "page" : undefined} onClick={onVisit(href)}><Icon aria-hidden="true" /><span>{label}</span><Count waiting={waiting} /></Link>
+        <Link key={id} href={href} aria-current={current && !phoneMenuOpen ? "page" : undefined} onClick={onVisit()}><Icon aria-hidden="true" /><span>{label}</span><Count waiting={waiting} /></Link>
       ))}
       <button ref={menuTabRef} type="button" aria-expanded={phoneMenuOpen} aria-controls="admin-navigation" data-current={(phoneMenuOpen || !tabs.some(({ current }) => current)) || undefined} onClick={() => setPhoneMenuOpen((open) => !open)}><Menu aria-hidden="true" /><span>Menu</span></button>
     </nav>
@@ -288,13 +288,13 @@ function AccountMenu({ displayName, role, phone, onOpenShortcutHelp }: { display
   </>;
   return <div className="ui-account">
     {phone ? <>
-      <Link href="/admin/profile" className="ui-account-button" aria-current={pathname === "/admin/profile" ? "page" : undefined} onClick={onVisit("/admin/profile")}>{person}</Link>
+      <Link href="/admin/profile" className="ui-account-button" aria-current={pathname === "/admin/profile" ? "page" : undefined} onClick={onVisit()}>{person}</Link>
       <AdminIconButton label="More about your account" kind="quiet" icon={<Ellipsis aria-hidden="true" />} popoverTarget={id} />
       <SignOutButton button="second" />
     </> : <button type="button" className="ui-account-button" popoverTarget={id} aria-label={`Account of ${displayName}`}>{person}<Ellipsis aria-hidden="true" /></button>}
     <div ref={panelRef} id={id} popover="auto" className="ui-menu-panel ui-account-panel">
-      {!phone && <Link href="/admin/profile" onClick={(event) => onVisit("/admin/profile", closePanel)(event)}><User aria-hidden="true" />My profile</Link>}
-      <Link href="/admin/change-password" onClick={(event) => onVisit("/admin/change-password", closePanel)(event)}><KeyRound aria-hidden="true" />Change password</Link>
+      {!phone && <Link href="/admin/profile" onClick={(event) => onVisit(closePanel)(event)}><User aria-hidden="true" />My profile</Link>}
+      <Link href="/admin/change-password" onClick={(event) => onVisit(closePanel)(event)}><KeyRound aria-hidden="true" />Change password</Link>
       <hr />
       <Link href="/fi"><Store aria-hidden="true" />View storefront</Link>
       <button type="button" onClick={() => { closePanel(); onOpenShortcutHelp(); }}><Keyboard aria-hidden="true" />Keyboard shortcuts</button>

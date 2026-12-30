@@ -15,8 +15,8 @@ const levelRule = { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, r
 const at = "2026-08-20T10:00:00.000Z";
 type Level = "VIP" | "REGULAR" | null;
 const person = (id: string, name: string, mobile: string | null, [orders, ml, cents]: [number, number, number], level: Level, values: Partial<CustomerRow> = {}): CustomerRow => ({
-  id, name, mobile, email: null, matchStatus: "MATCHED", marketingConsent: false, marketingConsentStatus: "UNKNOWN", notes: null, facebookProfile: null, version: 1, consentVersion: 1, updatedAt: at,
-  metrics: { totalOrders: orders, completedOrders: orders, noShowCount: 0, reliabilityRatePercent: 100, lifetimeLitres: ml, totalSpendCents: cents, lastFulfillmentDate: orders ? "2026-08-20" : null, level, preferredMethod: "PICKUP", reviewCount: 0, averageRating: null, primaryAddress: null }, ...values,
+  id, name, mobile, email: null, marketingConsent: false, marketingConsentStatus: "UNKNOWN", notes: null, facebookProfile: null, version: 1, consentVersion: 1, updatedAt: at,
+  metrics: { totalOrders: orders, completedOrders: orders, noShowCount: 0, lifetimeLitres: ml, totalSpendCents: cents, lastFulfillmentDate: orders ? "2026-08-20" : null, level, preferredMethod: "PICKUP", reviewCount: 0, averageRating: null, primaryAddress: null }, ...values,
 });
 const aino = person("aino", "Aino Korhonen", "+358 40 123 4567", [12, 86_000, 71_250], "VIP", { email: "aino@example.com", streetAddress: "Metsätie 5", postalCode: "28100", city: "Pori", notes: "Wants the berries in two boxes. Calls before she comes.", preferredFulfillmentMethod: "PICKUP", preferredLanguage: "fi", marketingConsent: true, marketingConsentStatus: "CONSENTED", marketingConsentAt: at, marketingConsentSource: "ORDER_FORM" });
 const matti = person("matti", "Matti Laine", "+358 40 555 0101", [3, 15_000, 14_400], "REGULAR", { duplicate: { pairedWith: ["matti-2"], reasons: ["PHONE"] }, preferredLanguage: "fi" });

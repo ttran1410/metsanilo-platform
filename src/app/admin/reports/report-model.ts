@@ -1,4 +1,4 @@
-import type { getReport, listReportProductOptions, listReportSourceOptions } from "@/domain/reports";
+import type { getReport, getReportView, listReportProductOptions, listReportSourceOptions } from "@/domain/reports";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { subtractCalendarDays } from "@/lib/format";
 import { shopToday } from "../orders/list/orders-url-state";
@@ -6,8 +6,10 @@ import type { SeasonOption } from "../seasons/season-model";
 import type { ReportGrouping, ReportsUrlState } from "./url-state";
 
 type Report = Awaited<ReturnType<typeof getReport>>;
+type Sales = NonNullable<Extract<Awaited<ReturnType<typeof getReportView>>, { sales?: unknown }>["sales"]>;
 /** The server sends only the report asked for, with its own comparison. */
-export type ReportData = Pick<Report, "meta"> & Partial<Omit<Report, "meta">> & {
+export type ReportData = Pick<Report, "meta"> & Partial<Omit<Report, "meta" | "sales">> & {
+  sales?: Sales;
   comparison?: { from: string; to: string; fulfilledSalesCents?: number; fulfilledLitresMl?: number; fulfilledOrders?: number; capacityUtilizationPercent?: number };
 };
 export type ReportOptions = {
@@ -15,7 +17,7 @@ export type ReportOptions = {
   sources: Awaited<ReturnType<typeof listReportSourceOptions>>;
   seasons: SeasonOption[];
 };
-export type TimelineEntry = Pick<Report["sales"]["timeline"][number], "date" | "litres" | "byProduct">;
+export type TimelineEntry = Pick<Sales["timeline"][number], "date" | "litres" | "byProduct">;
 
 export function lastDays(days: number, today = shopToday()) {
   return { from: subtractCalendarDays(today, days - 1), to: today };

@@ -152,12 +152,10 @@ function orderTotals(customerOrders: Array<Pick<typeof orders.$inferSelect, "sta
   const pickupCount = completed.filter((order) => order.fulfillmentMethod === "PICKUP").length;
   const deliveryCount = completed.filter((order) => order.fulfillmentMethod === "DELIVERY").length;
   const lifetimeLitres = completed.reduce((sum, order) => sum + order.volumeMl, 0);
-  const totalFinished = completed.length + noShowCount;
   return {
     totalOrders: customerOrders.length,
     completedOrders: completed.length,
     noShowCount,
-    reliabilityRatePercent: totalFinished > 0 ? Math.round((completed.length / totalFinished) * 100) : 100,
     lifetimeLitres,
     totalSpendCents: completed.reduce((sum, order) => sum + order.revenueCents, 0),
     /** The latest day, not the day of the newest order. */

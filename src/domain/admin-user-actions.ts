@@ -14,6 +14,7 @@ import {
 import { PERMISSIONS, defaultPermissionsForRole, normalizePermission, resolveUserPermissions, type Permission, type Role } from "@/lib/permissions";
 import { normalizeEmail } from "@/lib/email";
 import { searchUsers } from "./admin-search";
+import { withoutFields } from "./without-fields";
 
 export async function getScopedUserOrThrow(database: Pick<Database, "query">, shopId: string, userId: string) {
   const user = await database.query.users.findFirst({
@@ -37,6 +38,9 @@ export function assertCanManageTarget(
   }
 }
 
+/** No screen shows when an account was made (#963). */
+const visibleUser = <T extends { createdAt: string }>(user: T) => withoutFields(user, ["createdAt"]);
+
 export async function getAdminUsers(
   database: Database,
   context: AdminActionContext,
@@ -44,7 +48,8 @@ export async function getAdminUsers(
   filters?: Parameters<typeof searchUsers>[2]
 ) {
   assertAdminActionContext(context);
-  return searchUsers(database, query, filters, context.shop.id);
+  const list = await searchUsers(database, query, filters, context.shop.id);
+  return { ...list, items: list.items.map(visibleUser) };
 }
 
 function assertCanAssignRole(actorRole: Role, role: Role) {
@@ -236,7 +241,7 @@ export async function createUser(
     throw error;
   }
 
-  return { user: await getScopedUserOrThrow(database, context.shop.id, id), temporaryPassword, temporaryPasswordExpiresAt: expiresAt };
+  return { user: visibleUser(await getScopedUserOrThrow(database, context.shop.id, id)), temporaryPassword, temporaryPasswordExpiresAt: expiresAt };
 }
 
 export async function updateUserProfileAndRole(
@@ -281,7 +286,7 @@ export async function updateUserProfileAndRole(
   }
 
   if (!roleChanged && !nameChanged) {
-    return target;
+    return visibleUser(target);
   }
 
   const updatedAt = new Date().toISOString();
@@ -343,7 +348,7 @@ export async function updateUserProfileAndRole(
     }
   });
 
-  return getScopedUserOrThrow(database, context.shop.id, input.userId);
+  return visibleUser(await getScopedUserOrThrow(database, context.shop.id, input.userId));
 }
 
 export async function updateUserRole(
@@ -374,7 +379,7 @@ export async function toggleUserActive(
   }
 
   if (target.active === input.active) {
-    return target;
+    return visibleUser(target);
   }
 
   const updatedAt = new Date().toISOString();
@@ -402,7 +407,7 @@ export async function toggleUserActive(
     });
   });
 
-  return getScopedUserOrThrow(database, context.shop.id, input.userId);
+  return visibleUser(await getScopedUserOrThrow(database, context.shop.id, input.userId));
 }
 
 export async function updateUserProfile(
@@ -489,7 +494,7 @@ export async function setUserAccess(
   });
 
   const user = await getScopedUserOrThrow(database, context.shop.id, input.userId);
-  return { user, ...resolveUserPermissions(user.role, await permissionRows(database, context.shop.id, user.id)) };
+  return { user: visibleUser(user), ...resolveUserPermissions(user.role, await permissionRows(database, context.shop.id, user.id)) };
 }
 
 export async function resetUserPermissionsToRole(
@@ -843,5 +848,5 @@ export async function getUserAccessDetail(
   assertAdminActionContext(context);
   const target = await getScopedUserOrThrow(database, context.shop.id, userId);
   assertCanManageTarget(context.actor, target);
-  return { user: target, ...resolveUserPermissions(target.role, await permissionRows(database, context.shop.id, userId)) };
+  return { user: visibleUser(target), ...resolveUserPermissions(target.role, await permissionRows(database, context.shop.id, userId)) };
 }

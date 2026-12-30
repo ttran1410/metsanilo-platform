@@ -1,4 +1,4 @@
-import type { AuditChange, FormattedAuditItem } from "@/domain/audit";
+import type { AuditChange, AuditListItem } from "@/domain/audit";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
 import { PERMISSION_LABELS, permissionLabel, type Permission } from "@/lib/permissions";
@@ -65,7 +65,7 @@ const NOT_FACTS = new Set(["before", "after", "changedFields", "summary", "messa
 export type AuditFact = { label: string; text: string };
 export type AuditWords = { changes: Array<{ label: string; before: string; after: string }>; facts: AuditFact[]; reason: string | null; /** One line for the list. */ line: string };
 
-export function auditWords({ action, diff }: Pick<FormattedAuditItem, "action" | "diff">): AuditWords {
+export function auditWords({ action, diff }: Pick<AuditListItem, "action" | "diff">): AuditWords {
   if (diff.hidden) return { changes: [], facts: [], reason: null, line: "Hidden" };
   const name = action.toLowerCase();
   const stored = diff.rawPayload ?? {};

@@ -45,8 +45,6 @@ type PlanAssignment = {
   startDate: string;
   endDate: string;
   effectiveStatus: EffectiveAssignmentStatus;
-  seasonNameFi: string | null;
-  seasonNameEn: string | null;
   seasonVersion: number | null;
 };
 
@@ -117,8 +115,6 @@ async function resolvePlanTargets(
       startDate: window.startDate,
       endDate: window.endDate,
       effectiveStatus: effectiveAssignmentStatus(window, parent),
-      seasonNameFi: parent?.nameFi ?? null,
-      seasonNameEn: parent?.nameEn ?? null,
       seasonVersion: parent?.version ?? null,
     };
   };
