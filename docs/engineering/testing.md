@@ -32,16 +32,18 @@ Vitest runs every automated test in the Node environment, four test files at a t
 
 ## In CI
 
-`.github/workflows/verify.yml` runs on every PR and every push to `main`. Its jobs run side by side, so the whole run should stay under 3 minutes.
+`.github/workflows/verify.yml` runs on every PR and every push to `main`. Its jobs run side by side, so the whole run should stay under 3 minutes and usually takes less than 2.
 
 | Job | Runs |
 |---|---|
 | `checks` | `node scripts/verify-local.mjs checks origin/main`: typecheck, lint, policy, database-change rules, and the full migration chain when the database changed |
-| `tests (1/3)` to `tests (3/3)` | A third of the test files each: `npm run test -- --shard=1/3` |
-| `build` | `node scripts/verify-local.mjs build`: the production build |
+| `tests (1/6)` to `tests (6/6)` | A sixth of the test files each, with their databases in memory: `npm run test -- --shard=1/6` |
+| `build` | `node scripts/verify-local.mjs build`: the production build, starting from the build cache of `main`. It also checks the types of pages and route handlers, which `checks` cannot |
 | `verify` | Passes only when every other job passed |
 
 Every job reuses the installed packages of an earlier run while `package-lock.json` and `.nvmrc` are the same (`.github/actions/setup`).
+
+The free GitHub plan runs 20 jobs at a time and one run needs 8, so with three or more runs at once some jobs wait. More test parts would not make a run faster, because `build` is the slowest job.
 
 ## Where tests live
 
