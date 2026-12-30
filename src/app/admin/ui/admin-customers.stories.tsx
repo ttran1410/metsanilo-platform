@@ -30,7 +30,7 @@ const before = [order("0611", "2025-08-14", "blue", 20_000, 17_000)];
 function profileOf(customer: CustomerRow, values: Partial<CustomerProfile> = {}): CustomerProfile {
   const orders = customer.metrics!.totalOrders ? [...summer, ...before] : [];
   return {
-    customer, anonymized: customer.id === "erased", levelRule, erasableReviewCount: customer.id === "aino" ? 1 : 0, orders, metrics: customer.metrics!,
+    customer, anonymized: customer.id === "erased", levelRule, erasableReviewCount: customer.id === "aino" ? 1 : 0, orders, dataEnd: customer.id === "erased" ? null : orders.length ? { on: "2028-08-20", because: "ORDER", from: "2026-08-20" } : { on: "2027-08-10", because: "ADDED", from: "2025-08-10" }, metrics: customer.metrics!,
     reviews: customer.id === "aino" ? [{ id: "review", rating: 5, originalText: "Fresh berries and a friendly pickup.", displayText: null, status: "APPROVED", featured: true, verifiedBuyer: true, orderId: "1042", sellerReplyText: "Thank you, Aino!", sellerRepliedAt: at, createdAt: at }] : [],
     timelineBySeason: orders.length ? [
       { sharedSeasonId: "2026", nameFi: "Kesä 2026", nameEn: "Summer 2026", startDate: "2026-06-15", endDate: "2026-09-30", archivedAt: null, orderCount: 3, fulfilledMl: 15_000, orders: summer },
@@ -93,7 +93,7 @@ export const Profile: Story = { render: page("aino") };
 export const ProfileLoading: Story = { render: page("aino"), beforeEach: answer({ waits: true }) };
 export const ProfileMayBeDuplicate: Story = { render: page("matti") };
 /** An open order and a hold stand in the way of erasing. */
-export const ProfileCannotBeErased: Story = { render: page("aino"), beforeEach: answer({ change: { customer: { ...aino, retentionHoldUntil: "2099-01-31T23:59:59.000Z", retentionHoldReason: "Dispute about an order" }, orders: [order("1050", "2026-08-28", "blue", 10_000, 8_900, "CONFIRMED"), ...summer] } }) };
+export const ProfileCannotBeErased: Story = { render: page("aino"), beforeEach: answer({ change: { dataEnd: null, customer: { ...aino, retentionHoldUntil: "2099-01-31T23:59:59.000Z", retentionHoldReason: "Dispute about an order" }, orders: [order("1050", "2026-08-28", "blue", 10_000, 8_900, "CONFIRMED"), ...summer] } }) };
 export const ProfileErased: Story = { render: page("erased") };
 export const ProfileViewOnly: Story = { render: page("aino"), args: { permissions: viewOnly } };
 export const ProfileGone: Story = { render: page("nobody") };

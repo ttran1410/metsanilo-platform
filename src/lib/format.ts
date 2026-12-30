@@ -69,6 +69,13 @@ export function subtractCalendarDays(dateKey: string, days: number) {
   return date.toISOString().slice(0, 10);
 }
 
+/** The same day of another month, or the last day of a shorter one. */
+export function addCalendarMonths(dateKey: string, months: number) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + months, Math.min(day, lastDay))).toISOString().slice(0, 10);
+}
+
 export function todayInTimezone(timezone: string, now = new Date()) {
   return dateKeyInTimezone(timezone, now);
 }

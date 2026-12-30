@@ -10,7 +10,9 @@ last_verified: 2026-12-30
 
 # Data ends soon
 
-**Not built yet.** A list in Customers of the people whose personal data reaches its end within 3 months. Admin and Manager decide for each one: keep, or erase. Nothing is erased by itself. Agreed with the owner on 30 December 2026.
+**Built:** the rule, and the end day on the customer's page (#1224, [customers](../../../product/customers.md#retention-and-anonymization)). **Not built yet:** the list, its number in the menu, Keep and Erase (#1225).
+
+The plan is a list in Customers of the people whose personal data reaches its end within 3 months. Admin and Manager decide for each one: keep, or erase. Nothing is erased by itself. Agreed with the owner on 30 December 2026.
 
 | File | Holds |
 |---|---|
@@ -25,8 +27,8 @@ People, phone numbers and orders are made up. Never add pictures of real custome
 
 1. **A customer appears 3 months before the end.** Summer orders then appear in March to June, before the season.
 2. **When nobody decides in time, the customer stays first in the list** with a red "Time is over". Somebody must still press Keep or Erase. The privacy notice will say 24 months, so the list should be empty before the season.
-3. **A customer who never ordered counts from the day the profile was added.** Today the system never finds these people, so their data would stay for ever.
-4. **An order that was cancelled or not picked up counts from its planned day.** Today it counts from the last change of that order, so only archiving an old cancelled order starts the 24 months again.
+3. **A customer who never ordered counts from the day the profile was added.** Before #1224 the system never found these people, so their data would have stayed for ever.
+4. **An order that was cancelled or not picked up counts from its planned day.** Before #1224 it counted from the last change of that order, so only archiving an old cancelled order started the 24 months again.
 
 ## When the data ends
 

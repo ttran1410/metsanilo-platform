@@ -9,6 +9,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { auditEntries, customers, orders, packages, products, reviews, shops } from "@/db/schema";
 import { anonymizeCustomer, clearCustomerRetentionHold, confirmCustomerContact, findRetentionEligibleCustomers, renewCustomerContact, setCustomerRetentionHold } from "@/domain/customers";
 import { CLOSED_ORDER_STATUSES, ORDER_STATUSES, isClosedOrderStatus } from "@/domain/order-transitions";
+import { archiveManagerOrder, unarchiveManagerOrder } from "@/domain/orders";
 import { listPublishedReviews, updateReviewPublicationIdentity } from "@/domain/reviews";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
@@ -249,6 +250,42 @@ describe("retention notes stay out of anonymized profiles and new audit entries 
     expect(await profile.text()).not.toContain("SENTINEL");
     expect(JSON.stringify(await database.select().from(auditEntries))).not.toContain("SENTINEL");
     expect((await state()).orders).toEqual(snapshots);
+  });
+});
+
+describe("the day a customer's data ends (#1224)", () => {
+  const profile = async (requestCookie = cookie, id = "c1") => (await (await GET(new Request(`http://localhost/api/admin/customers/${id}`, { headers: { cookie: requestCookie } }), { params: Promise.resolve({ id }) })).json()).data;
+
+  it("is the same on the page and in the retention script, and archiving an old order does not move it", async () => {
+    await insertOrder("cancelled", "c1", "CANCELLED", "2020-08-20");
+    const end = { on: "2022-08-20", because: "ORDER", from: "2020-08-20" };
+    const both = async () => [(await profile()).dataEnd, (await findRetentionEligibleCustomers(database)).find(({ customerId }) => customerId === "c1")?.dataEnd];
+    expect(await both()).toEqual([end, end]);
+    await archiveManagerOrder(database, "cancelled", actor);
+    expect(await both()).toEqual([end, end]);
+    await unarchiveManagerOrder(database, "cancelled", actor);
+    expect(await both()).toEqual([end, end]);
+
+    // An open order counts also when a closed one is for a later day.
+    await insertOrder("open", "c1", "NEW", "2020-01-01");
+    expect(await both()).toEqual([null, undefined]);
+  });
+
+  it("counts a customer without an order from the shop's day they were added, not from a later change", async () => {
+    await insertCustomer("night", { createdAt: "2020-05-10T22:30:00.000Z", updatedAt: "2026-05-10T09:00:00.000Z" });
+    const end = { on: "2022-05-11", because: "ADDED", from: "2020-05-11" };
+    expect((await profile(cookie, "night")).dataEnd).toEqual(end);
+    expect(await findRetentionEligibleCustomers(database)).toEqual([{ customerId: "night", dataEnd: end }]);
+  });
+
+  it("is told only to people who may keep data longer, and is gone with the data", async () => {
+    const staff = await provisionAuthenticatedTestUser(database, { id: "staff", shopId: "shop-main", role: "STAFF", email: "staff@example.test", password: "Disposable-test-password-1224!" });
+    const seen = await profile(staff.headers.get("cookie")!);
+    expect(seen.customer.id).toBe("c1");
+    expect(seen).not.toHaveProperty("dataEnd");
+    expect((await profile()).dataEnd).toEqual({ on: "2028-01-01", because: "ADDED", from: "2026-01-01" });
+    await post();
+    expect((await profile()).dataEnd).toBeNull();
   });
 });
 

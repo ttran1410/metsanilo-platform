@@ -3,12 +3,12 @@ import { findDuplicateCustomers, forgetDistinctPairs, type DuplicateReason } fro
 import { customerLevel, levelRuleOf, type CustomerLevelRule } from "./customer-levels";
 import { canonicalMobile, resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, max, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
 import { dateKeyInTimezone, todayInTimezone } from "@/lib/format";
-import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "./customer-data-periods";
+import { CONTACT_CONFIRMATION_MONTHS, customerDataEnd } from "./customer-data-periods";
 import { DomainError } from "./errors";
 import { settingsConflict } from "./settings-conflict";
 import { normalizeEmail, normalizeMobile } from "./order-input";
@@ -59,36 +59,26 @@ export async function renewCustomerContact(database: Database, customerId: strin
   return confirmCustomerContact(database, customerId, actor, current.contactConfirmationChannel as ContactConfirmationChannel, current.contactConfirmationNote, now);
 }
 
+/** Everybody whose personal data was kept until a day that is over, longest ago first. */
 export async function findRetentionEligibleCustomers(database: Database, now = new Date()) {
-  const timezone = await shopTimezone(database, env().SHOP_ID);
+  const { SHOP_ID } = env();
+  const timezone = await shopTimezone(database, SHOP_ID);
   const today = todayInTimezone(timezone, now);
-  const cutoff = new Date(`${today}T00:00:00Z`);
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - PROFILE_KEPT_MONTHS);
-  const lastDay = cutoff.toISOString().slice(0, 10);
-  const rows = await database.all<{ customerId: string; handedOver: string | null; ended: string | null }>(sql`
-    SELECT c.id as customerId,
-      MAX(CASE WHEN o.status IN ('PICKED_UP', 'DELIVERED') THEN o.fulfillment_date END) as handedOver,
-      MAX(CASE WHEN o.status NOT IN ('PICKED_UP', 'DELIVERED') THEN o.updated_at END) as ended
-    FROM customers c
-    JOIN orders o ON o.customer_id = c.id AND o.shop_id = c.shop_id
-    WHERE c.shop_id = ${env().SHOP_ID}
-      AND o.status IN ('PICKED_UP', 'DELIVERED', 'CANCELLED', 'CANCELLED_BY_CUSTOMER', 'REJECTED', 'NO_SHOW', 'CUSTOMER_DECLINED', 'REFUNDED')
-      AND (c.mobile IS NULL OR c.mobile NOT LIKE 'ANONYMIZED-%')
-      AND (c.contact_confirmation_expires_at IS NULL OR c.contact_confirmation_expires_at <= ${now.toISOString()})
-      AND (c.retention_hold_until IS NULL OR c.retention_hold_until <= ${today})
-      AND NOT EXISTS (
-        SELECT 1 FROM orders open_order
-        WHERE open_order.customer_id = c.id AND open_order.shop_id = c.shop_id
-          AND open_order.status NOT IN ('PICKED_UP', 'DELIVERED', 'CANCELLED', 'CANCELLED_BY_CUSTOMER', 'REJECTED', 'NO_SHOW', 'CUSTOMER_DECLINED', 'REFUNDED')
-      )
-    GROUP BY c.id
-    ORDER BY c.id ASC
-  `);
-  // An order that was not handed over counts on the shop's day it ended, which SQLite cannot tell.
-  return rows
-    .map(({ customerId, handedOver, ended }) => ({ customerId, lastOrderDate: [handedOver ?? "", ended ? dateKeyInTimezone(timezone, ended) : ""].sort()[1] }))
-    .filter(({ lastOrderDate }) => lastOrderDate <= lastDay)
-    .sort((one, other) => one.lastOrderDate.localeCompare(other.lastOrderDate));
+  const [people, lastOrders] = await Promise.all([
+    database.select({
+      id: customers.id, mobile: customers.mobile, createdAt: customers.createdAt,
+      contactConfirmedAt: customers.contactConfirmedAt, contactConfirmationExpiresAt: customers.contactConfirmationExpiresAt, retentionHoldUntil: customers.retentionHoldUntil,
+    }).from(customers).where(eq(customers.shopId, SHOP_ID)),
+    database.select({ customerId: orders.customerId, status: orders.status, fulfillmentDate: max(orders.fulfillmentDate).mapWith(String) })
+      .from(orders).where(and(eq(orders.shopId, SHOP_ID), isNotNull(orders.customerId))).groupBy(orders.customerId, orders.status),
+  ]);
+  const ordersOf = Map.groupBy(lastOrders, ({ customerId }) => customerId);
+  return people.filter(isCustomerLinkEligible)
+    .flatMap((customer) => {
+      const dataEnd = customerDataEnd(customer, ordersOf.get(customer.id) ?? [], timezone);
+      return dataEnd && dataEnd.on < today ? [{ customerId: customer.id, dataEnd }] : [];
+    })
+    .sort((one, other) => one.dataEnd.on.localeCompare(other.dataEnd.on) || one.customerId.localeCompare(other.customerId));
 }
 
 export async function setCustomerRetentionHold(database: Database, customerId: string, actor: string, until: string, reason: string) {
@@ -492,6 +482,8 @@ export async function getCustomerProfile(database: Database, customerId: string)
     levelRule: shop.rule,
     /** Reviews that lose their name when the customer is erased. */
     erasableReviewCount: erasable.count,
+    /** Null for an erased customer, and while an order is open. */
+    dataEnd: anonymized ? null : customerDataEnd(customer, customerOrders, await shopTimezone(database, SHOP_ID)),
     orders: customerOrders,
     reviews: customerReviews,
     timelineBySeason,
@@ -720,6 +712,8 @@ export async function mergeCustomers(
           contactConfirmationExpiresAt: duplicate.contactConfirmationExpiresAt,
         } : {}),
         notes: combinedNotes || null,
+        // Without an order the data is kept from this day, so the later one counts (#1224).
+        createdAt: duplicate.createdAt > primary.createdAt ? duplicate.createdAt : primary.createdAt,
         matchStatus: "ACTIVE",
         version: primary.version + 1,
         updatedAt: now,

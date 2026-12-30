@@ -1043,10 +1043,10 @@ describe("Review Engine & Social Proof Trust System", () => {
     // The review list needs reviews.read; the rating summary stays, as in the customer list (#604 C1).
     const { getAdminCustomerProfile } = await import("@/domain/admin-customer-actions");
     const context = { actor: { id: "staff", role: "STAFF" as const, shopId: "shop-main" }, shop: { id: "shop-main" } };
-    const withoutReviews = await getAdminCustomerProfile(database, context, "cust-rev-1", { canReadReviews: false });
+    const withoutReviews = await getAdminCustomerProfile(database, context, "cust-rev-1", { canReadReviews: false, canManageRetention: false });
     expect(JSON.parse(JSON.stringify(withoutReviews))).not.toHaveProperty("reviews");
     expect(withoutReviews?.metrics).toMatchObject({ reviewCount: 2, averageRating: 4.5 });
-    expect((await getAdminCustomerProfile(database, context, "cust-rev-1", { canReadReviews: true }))?.reviews).toHaveLength(2);
+    expect((await getAdminCustomerProfile(database, context, "cust-rev-1", { canReadReviews: true, canManageRetention: false }))?.reviews).toHaveLength(2);
   });
 
   it("supports full review editing via updateFullReview and deletion via deleteReview", async () => {

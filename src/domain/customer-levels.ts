@@ -1,4 +1,5 @@
 import type { shops } from "@/db/schema";
+import { addCalendarMonths } from "@/lib/format";
 import { DomainError } from "./errors";
 import { FULFILLED_STATUSES } from "./order-transitions";
 
@@ -26,10 +27,7 @@ export function assertLevelRule(rule: CustomerLevelRule) {
 
 /** The first fulfilment day that counts: the same day of the month `months` ago, or the last day of a shorter month. Null is all time. */
 export function levelPeriodStart(months: number | null, today: string): string | null {
-  if (months === null) return null;
-  const [year, month, day] = today.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(year, month - months, 0)).getUTCDate();
-  return new Date(Date.UTC(year, month - 1 - months, Math.min(day, lastDay))).toISOString().slice(0, 10);
+  return months === null ? null : addCalendarMonths(today, -months);
 }
 
 /** Worked out when shown and never stored, so a new rule applies at once. Only orders that were handed over count. */

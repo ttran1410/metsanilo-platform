@@ -472,7 +472,7 @@ Issue: [#1229](https://github.com/ttran1410/metsanilo-platform/issues/1229). Cli
 
 ## Data ends soon
 
-Not built yet. Issues: [#1224](https://github.com/ttran1410/metsanilo-platform/issues/1224) and [#1225](https://github.com/ttran1410/metsanilo-platform/issues/1225). The plan, the pictures and the clickable prototype are in [data-ends-soon/](data-ends-soon/README.md#pictures).
+The end day on the customer's page is built ([#1224](https://github.com/ttran1410/metsanilo-platform/issues/1224)), the list is not ([#1225](https://github.com/ttran1410/metsanilo-platform/issues/1225)). The plan, the pictures and the clickable prototype are in [data-ends-soon/](data-ends-soon/README.md#pictures).
 
 ## Remove the old design and check everything
 

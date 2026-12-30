@@ -240,7 +240,7 @@ WhatsApp adds three things: a phone number for linking, a charge per reply, and 
 
 Decided on 30 December 2026: a conversation with a phone number always has a customer. It uses `resolveCustomerIdentity`, the same function as website orders, with `preserveExistingProfile`, so a chat never changes a saved profile. No marketing consent is given.
 
-**Storage.** `findRetentionEligibleCustomers` joins orders, so today a customer without any order is never selected and would stay for ever. It must also select customers without orders. The date becomes the latest of the last closed order, the last message and, if there is neither, the day the customer was made. An open place in line also protects the customer. ADR-0018 and `docs/product/customers.md` change with it. The script is still run by hand. Messages and notes older than 24 months are deleted also when the customer stays, by the cleanup that runs when staff open the inbox.
+**Storage.** `customerDataEnd` in `src/domain/customer-data-periods.ts` works out the last day, also for a customer without any order (#1224). The last message becomes one more day in it: the latest of the last order, the last message and, if there is neither, the day the customer was made. An open place in line also protects the customer. ADR-0018 and `docs/product/customers.md` change with it. The script is still run by hand. Messages and notes older than 24 months are deleted also when the customer stays, by the cleanup that runs when staff open the inbox.
 
 `mergeCustomers` moves contacts to the primary. `anonymizeCustomer` deletes contacts, conversations and messages in its transaction, and the places in line that have one of the customer’s numbers. Stored files are removed after it, with a repeat by the timer.
 
