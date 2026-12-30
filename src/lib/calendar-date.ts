@@ -40,3 +40,13 @@ export function suggestedFulfillmentDate(dates: string[], today: string) {
   const tomorrow = addCalendarDays(today, 1);
   return dates.find((date) => date >= tomorrow) ?? dates.find((date) => date === today) ?? dates[0];
 }
+
+/** Monday-first weeks for a `YYYY-MM` month; `null` pads days outside the month. */
+export function calendarMonthWeeks(month: string): Array<Array<string | null>> {
+  const first = `${month}-01`;
+  const leading = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const cells: Array<string | null> = Array.from({ length: leading }, () => null);
+  for (let date = first; date.slice(0, 7) === month; date = addCalendarDays(date, 1)) cells.push(date);
+  while (cells.length % 7 !== 0) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
+}

@@ -7,19 +7,20 @@ code:
   - src/domain/shared-seasons.ts
   - src/domain/seasons.ts
   - src/domain/availability.ts
+  - src/app/admin/ui/admin-calendar.tsx
+  - src/app/admin/ui/calendar-limits.ts
 last_verified: 2026-12-30
 ---
 
 # Simple seasons
 
-**Not built yet.** A simpler way for staff to connect a berry, its harvest and the season. Asked for and decided by the owner on 30 December 2026, after the first real season was set up in the new admin. The work is in #1245, with the issues #1246, #1247, #1248, #830 and #1249.
+**Partly built.** The calendar that blocks wrong days (#1246) is built; [availability.md](../../product/availability.md#season-and-harvest-days-calendar-1246) says how it behaves. #1247, #1248, #830 and #1249 are not built. A simpler way for staff to connect a berry, its harvest and the season. Asked for and decided by the owner on 30 December 2026, after the first real season was set up in the new admin. The work is in #1245, with the issues #1246, #1247, #1248, #830 and #1249.
 
 [prototype.html](prototype.html) is the clickable prototype: download it and open it in a browser. Pick a case at the top, and switch between computer and phone. Berries, days and litres are made up. Never add pictures of the live admin or of real customers here.
 
 ## Why
 
 - The owner could not find where to add a harvest. The buttons say "Add a berry" and "Add to a season", and lead nowhere when every berry is already in the only season.
-- Staff can pick a day outside the season and learn it only from an error after saving.
 - A new season takes several jobs on two pages. Staff do it once a year and do not remember the order.
 
 ## The idea in one line

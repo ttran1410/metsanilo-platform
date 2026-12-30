@@ -105,8 +105,8 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 
 | # | Role | UI | API | Expected |
 |---|---|---|---|---|
-| 1 | Manager | Seasons → **New season** | `POST /seasons` | Upcoming |
-| 2 | Manager | **Add berries**, harvest dates | `POST /seasons/{id}/products` | Upcoming |
+| 1 | Manager | Seasons → **New season**; first and last day in the calendar | `POST /seasons` | Upcoming |
+| 2 | Manager | **Add berries**, tick the product; its days start as the whole season | `POST /seasons/{id}/products` | Upcoming |
 | 3 | Manager | The berry's bar → **Plan litres** → preview, apply | `POST /availability/plan` twice | Days planned |
 | 4 | Manager | **Start season** with the product ticked | `PATCH /seasons/{id}` `status`, `harvests` | Active; the product shows On sale |
 | 5 | Customer | Order a day | `POST /api/public/orders` | `201` |

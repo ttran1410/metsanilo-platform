@@ -1,20 +1,22 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { CircleCheck, TriangleAlert } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import type { listSeasonProductOptions } from "@/domain/shared-seasons";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { formatStorefrontDate } from "@/lib/format";
-import { litresText, parseLitres } from "../availability/day-model";
+import { litresText, parseLitres, shortRange } from "../availability/day-model";
 import { AdminRequestError } from "../shared/admin-response";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { useAdminListData } from "../shared/use-admin-list";
+import { AdminCalendar } from "../ui/admin-calendar";
 import { AdminButton, AdminButtonLink, AdminField, AdminProductName, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
+import { noFreeDay, overlaps, wholeSeason, type CalendarLimits } from "../ui/calendar-limits";
 import { AdminConfirmDialog, AdminDialog } from "../ui/primitives";
 import {
-  availabilityHref, dayOrderError, formatRange, gapReasons, gapsAfterSeasonStart, leftOutHarvests, loadedOf, productName, removalBlockers, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonDates, sendSeasonCommand, suggestHarvestDates, toFormFailure,
-  type DateRange, type FormFailure, type Loaded, type SeasonAssignment, type SeasonStatus, type SharedSeason,
+  asStaleSeasonForm, availabilityHref, formatRange, gapReasons, gapsAfterSeasonStart, harvestLimits, leftOutHarvests, loadedOf, nameProducts, NO_DAYS, productName, removalBlockers, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonDates, seasonLimits, sendSeasonCommand, suggestHarvestDates, toFormFailure, withFittingDays,
+  type DateRange, type FormFailure, type HeldDays, type Loaded, type SeasonAssignment, type SeasonDetail, type SeasonStatus, type SharedSeason,
 } from "./season-model";
 
 /** Every form about a season or a harvest. A refused save keeps what was typed. */
@@ -22,8 +24,8 @@ import {
 type Errors = Record<string, string | undefined>;
 type DialogProps = { title: string; description?: string; /** After someone else's change. */ onLoadLatest?: () => void; onClose: () => void };
 
-/** Once the messages are on the page. */
-const showFirst = () => setTimeout(() => document.querySelector<HTMLElement>(':is(.ui-season-form, .ui-season-add) [aria-invalid="true"]')?.focus());
+/** The first wrong field of the form on top, once the messages are on the page. A closed calendar has its button instead. */
+const showFirst = () => setTimeout(() => [...document.querySelectorAll(":is(.ui-season-form, .ui-season-add)")].at(-1)?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')?.focus());
 
 /** `busy` stays on after success, because the dialog then closes or the page changes and must not save twice. */
 export function useDialogForm(wrong: () => Errors, save: () => Promise<void>) {
@@ -56,22 +58,30 @@ export function FormDialog({ title, description, onClose, onLoadLatest, form, su
   </AdminDialog>;
 }
 
-const SEASON_DAYS = ["First day", "Last day"] as const;
-const HARVEST_DAYS = ["First harvest day", "Last harvest day"] as const;
+type DayNames = readonly [first: string, last: string];
+const DAY_NAMES: DayNames = ["startDate", "endDate"];
 
-function wrongDays(labels: readonly [string, string], { startDate, endDate }: DateRange, names: readonly [string, string] = ["startDate", "endDate"]): Errors {
-  return {
-    ...(!isSupportedCalendarDate(startDate) && { [names[0]]: `Choose the ${labels[0].toLowerCase()}.` }),
-    ...(!isSupportedCalendarDate(endDate) ? { [names[1]]: `Choose the ${labels[1].toLowerCase()}.` } : dayOrderError(labels, { startDate, endDate }) && { [names[1]]: dayOrderError(labels, { startDate, endDate }) }),
-  };
+/** Without a free day the calendar has nothing to choose, so the message is why. */
+function wrongDays({ startDate, endDate }: DateRange, names = DAY_NAMES, limits: CalendarLimits = {}): Errors {
+  if (!isSupportedCalendarDate(startDate)) return { [names[0]]: noFreeDay(limits) ?? "Choose the first and the last day." };
+  return isSupportedCalendarDate(endDate) ? {} : { [names[1]]: "Choose the last day." };
 }
 
-/** A first and a last day. The wrong order shows at once, at the last day (#827). */
-function DayFields({ labels, names = ["startDate", "endDate"], values, errors, onChange }: { labels: readonly [string, string]; names?: readonly [string, string]; values: DateRange; errors: Errors; onChange: (days: Partial<DateRange>) => void }) {
-  return <div className="ui-season-pair">
-    <AdminField label={labels[0]} error={errors[names[0]]}>{(control) => <input {...control} type="date" max="9999-12-31" value={values.startDate} onChange={(event) => onChange({ startDate: event.target.value })} />}</AdminField>
-    <AdminField label={labels[1]} error={dayOrderError(labels, values) ?? errors[names[1]]}>{(control) => <input {...control} type="date" min={values.startDate} max="9999-12-31" value={values.endDate} onChange={(event) => onChange({ endDate: event.target.value })} />}</AdminField>
+/** A first and a last day in one calendar. */
+function DaysField({ label, names = DAY_NAMES, values, errors, onChange, ...calendar }: { label: string; names?: DayNames; values: DateRange; limits: CalendarLimits; opensOn?: string; firstFocus?: boolean; errors: Errors; onChange: (days: DateRange) => void; onSeasonDays?: () => void }) {
+  const id = useId();
+  const error = errors[names[0]] ?? errors[names[1]];
+  return <div className="ui-field">
+    <div className="ui-field-label" aria-hidden="true">{label}</div>
+    <AdminCalendar {...calendar} label={label} value={values} errorId={error ? id : undefined} onChange={onChange} />
+    {error && <p className="ui-field-error" id={id} role="alert"><CircleAlert aria-hidden="true" />{error}</p>}
   </div>;
+}
+
+/** The days in a list of berries: a button that opens their calendar below. */
+function DaysButton({ name, values, open, controls, invalid, describedBy, disabled, onToggle }: { name: string; values: DateRange; open: boolean; controls: string; invalid: boolean; describedBy?: string; disabled?: boolean; onToggle: () => void }) {
+  const days = values.endDate ? shortRange(values.startDate, values.endDate) : values.startDate ? `From ${shortRange(values.startDate, values.startDate)}` : "Choose days";
+  return <button type="button" className="ui-control" disabled={disabled} aria-expanded={open} aria-controls={open ? controls : undefined} aria-label={`${name}, ${values.endDate ? `days ${days}` : days.toLowerCase()}`} aria-describedby={describedBy} data-invalid={invalid || undefined} onClick={onToggle}>{days}</button>;
 }
 
 /** Staff seldom write one, so it opens from a link. */
@@ -88,21 +98,27 @@ export const Check = ({ checked, disabled, onChange, children }: { checked: bool
 
 type SeasonFormValues = { nameFi: string; nameEn: string; startDate: string; endDate: string; notes: string };
 type SeasonHarvestMove = DateRange & Loaded & { assignmentId: string };
+type SeasonSaved = Omit<SeasonFormValues, "notes"> & { notes: string | null };
 
 /**
  * Names, dates and notes of a season; used to create, duplicate and edit one. When editing, `harvests` that the new
  * dates leave out get their own dates here, because neither can be saved without the other (#710).
  */
-export function SeasonFormDialog({ initial, submitLabel, harvests = [], harvestNote, onSave, children, ...dialog }: DialogProps & { initial: SeasonFormValues; submitLabel: string; children?: ReactNode; harvests?: SeasonAssignment[]; harvestNote?: string; onSave: (values: Omit<SeasonFormValues, "notes"> & { notes: string | null }, moves: SeasonHarvestMove[]) => Promise<void> }) {
+export function SeasonFormDialog({ initial, opensOn, startsOnDays, submitLabel, harvests = [], harvestNote, onSave, children, ...dialog }: DialogProps & { initial: SeasonFormValues; /** The day its calendar shows before one is chosen. */ opensOn?: string; startsOnDays?: boolean; submitLabel: string; children?: ReactNode; harvests?: SeasonAssignment[]; harvestNote?: string; onSave: (values: SeasonSaved, moves: SeasonHarvestMove[]) => Promise<void> }) {
   const [values, setValues] = useState(initial);
-  // Only dates staff typed; the others keep following the season dates.
-  const [moved, setMoved] = useState<Record<string, Partial<DateRange>>>({});
-  const moves = leftOutHarvests(values, harvests).map((harvest) => ({ harvest, dates: { ...suggestHarvestDates(initial, values, harvest), ...moved[harvest.id] } }));
+  // Only days staff chose; the others keep following the season.
+  const [moved, setMoved] = useState<Record<string, DateRange>>({});
+  const [openMove, setOpenMove] = useState("");
+  const movesId = useId();
   const names = (id: string) => [`harvests.${id}.startDate`, `harvests.${id}.endDate`] as const;
+  const moves = leftOutHarvests(values, harvests).map((harvest) => {
+    const limits = harvestLimits({ season: values, berry: productName(harvest), others: harvest.otherHarvests ?? [], orderDays: harvest.usage?.orderDays });
+    return { harvest, limits, dates: withFittingDays(moved[harvest.id] ?? suggestHarvestDates(initial, values, harvest), limits) };
+  });
   const wrong = () => ({
     ...(values.nameFi.trim().length < 2 && { nameFi: "Write the name in Finnish." }), ...(values.nameEn.trim().length < 2 && { nameEn: "Write the name in English." }),
-    ...wrongDays(SEASON_DAYS, values),
-    ...Object.assign({}, ...moves.map(({ harvest, dates }) => wrongDays(HARVEST_DAYS, dates, names(harvest.id)))),
+    ...wrongDays(values),
+    ...Object.assign({}, ...moves.map(({ harvest, dates, limits }) => wrongDays(dates, names(harvest.id), limits))),
   });
   const form = useDialogForm(wrong, () => onSave({ ...values, nameFi: values.nameFi.trim(), nameEn: values.nameEn.trim(), notes: values.notes.trim() || null }, moves.map(({ harvest, dates }) => ({ assignmentId: harvest.id, ...loadedOf(harvest), ...dates }))));
   const set = (change: Partial<SeasonFormValues>) => { setValues((current) => ({ ...current, ...change })); form.typed(...Object.keys(change)); };
@@ -111,20 +127,53 @@ export function SeasonFormDialog({ initial, submitLabel, harvests = [], harvestN
       <AdminField label="Name in Finnish" error={form.errors.nameFi}>{(control) => <input {...control} name="nameFi" autoComplete="off" lang="fi" placeholder="Kesä 2027" maxLength={120} value={values.nameFi} onChange={(event) => set({ nameFi: event.target.value })} />}</AdminField>
       <AdminField label="Name in English" error={form.errors.nameEn}>{(control) => <input {...control} name="nameEn" autoComplete="off" lang="en" placeholder="Summer 2027" maxLength={120} value={values.nameEn} onChange={(event) => set({ nameEn: event.target.value })} />}</AdminField>
     </div>
-    <DayFields labels={SEASON_DAYS} values={values} errors={form.errors} onChange={set} />
+    <DaysField label="First and last day of the season" values={values} limits={seasonLimits(harvests)} opensOn={opensOn} firstFocus={startsOnDays} errors={form.errors} onChange={set} />
     {moves.length > 0 && <section className="ui-season-moves" aria-label="Harvests to move">
       <p>{moves.length === 1 ? "This harvest does" : "These harvests do"} not fit the new dates. Check the new days; they are saved together with the season.{harvestNote && ` ${harvestNote}`}</p>
-      {moves.map(({ harvest, dates }) => <fieldset key={harvest.id}>
-        <legend><AdminProductName color={harvest.product?.color ?? null}>{productName(harvest)}</AdminProductName><small>now {formatRange(harvest)}</small></legend>
-        <DayFields labels={HARVEST_DAYS} names={names(harvest.id)} values={dates} errors={form.errors} onChange={(days) => { setMoved((current) => ({ ...current, [harvest.id]: { ...current[harvest.id], ...days } })); form.typed(...names(harvest.id)); }} />
-      </fieldset>)}
+      {moves.map(({ harvest, limits, dates }) => {
+        const [first, last] = names(harvest.id);
+        const error = form.errors[first] ?? form.errors[last];
+        const open = openMove === harvest.id;
+        const id = `${movesId}-${harvest.id}`;
+        return <fieldset key={harvest.id}>
+          <legend className="sr-only">{productName(harvest)}</legend>
+          <div><AdminProductName color={harvest.product?.color ?? null}>{productName(harvest)}</AdminProductName><small>now {formatRange(harvest)}</small></div>
+          <DaysButton name={productName(harvest)} values={dates} open={open} controls={id} invalid={Boolean(error)} describedBy={error && `${id}-error`} onToggle={() => setOpenMove(open ? "" : harvest.id)} />
+          {error && <p id={`${id}-error`} className="ui-field-error" role="alert"><TriangleAlert aria-hidden="true" />{error}</p>}
+          {open && <div id={id}><AdminCalendar label={`${productName(harvest)} days`} value={dates} limits={limits} onChange={(days) => { setMoved((current) => ({ ...current, [harvest.id]: days })); form.typed(first, last); }} /></div>}
+        </fieldset>;
+      })}
     </section>}
     <NotesField value={values.notes} error={form.errors.notes} onChange={(notes) => set({ notes })} />
     {children}
   </FormDialog>;
 }
 
-type DuplicateSeasonValues = Parameters<Parameters<typeof SeasonFormDialog>[0]["onSave"]>[0] & { copyProducts: boolean; copyTargets: boolean };
+/** Saves names and days of a season, with the harvests that move along. A refusal names the berries it is about. */
+export async function saveSeason(season: SharedSeason, harvests: SeasonAssignment[], values: SeasonSaved, moves: SeasonHarvestMove[]) {
+  try { await sendSeasonCommand(`/${encodeURIComponent(season.id)}`, "PATCH", { action: "update", ...loadedOf(season), ...values, ...(moves.length > 0 && { harvests: moves }) }); } catch (error) {
+    throw nameProducts(asStaleSeasonForm(error, harvests, moves.map(({ assignmentId }) => assignmentId)), harvests);
+  }
+}
+export const seasonFormValues = ({ nameFi, nameEn, startDate, endDate, notes }: SharedSeason): SeasonFormValues => ({ nameFi, nameEn, startDate, endDate, notes: notes ?? "" });
+
+/** What another form needs to go on after its season changed. */
+export type SeasonChange = { season: DateRange & { nameEn: string }; moves: SeasonHarvestMove[] };
+
+/** The season's own form, on top of a harvest form that needs a day outside the season (#1246). It reads the season again, because that form may be older. */
+export function ChangeSeasonDaysDialog({ seasonId, enforced, onSaved, onClose }: { seasonId: string; enforced: boolean; onSaved: (change: SeasonChange) => void; onClose: () => void }) {
+  const { data, failure, reload, retry } = useAdminListData<SeasonDetail>(`/api/admin/seasons/${encodeURIComponent(seasonId)}`, "season-days", "The season");
+  if (!data) return <AdminDialog title="Change the season’s days" onClose={onClose} onSubmit={onClose}>
+    {failure ? <AdminNote kind="blocking-error" title="The season did not load." text={formatAdminQueryError(failure, "The season did not load")} action={<AdminButton size="small" onClick={retry}>Try again</AdminButton>} /> : <p role="status">Loading the season</p>}
+  </AdminDialog>;
+  const { season, assignments } = data;
+  return <SeasonFormDialog key={season.version} title={`Edit ${season.nameEn}`} description="Save it to go on with the form behind this one." startsOnDays harvests={assignments} harvestNote={enforced ? undefined : SALE_DATES_WARNING} initial={seasonFormValues(season)} submitLabel="Save season" onClose={onClose} onLoadLatest={reload} onSave={async (values, moves) => {
+    await saveSeason(season, assignments, values, moves);
+    onSaved({ season: values, moves });
+  }} />;
+}
+
+type DuplicateSeasonValues = SeasonSaved & { copyProducts: boolean; copyTargets: boolean };
 
 /** Duplicating a season: its new names and dates, and what to copy (#788). */
 export function DuplicateSeasonDialog({ name, onSave, ...dialog }: Pick<DialogProps, "onClose"> & { name: string; initial: SeasonFormValues; onSave: (values: DuplicateSeasonValues) => Promise<void> }) {
@@ -197,37 +246,57 @@ const ReasonField = ({ value, error, onChange }: { value: string; error?: string
 /* Harvests */
 
 type HarvestValues = DateRange & { status: SeasonStatus; target: string; notes: string };
-export const newHarvest = (range: DateRange): HarvestValues => ({ startDate: range.startDate, endDate: range.endDate, status: "UPCOMING", target: "", notes: "" });
+/** Starts with the free days it gets, or with none. */
+export const newHarvest = (free: DateRange | null): HarvestValues => ({ ...(free ?? NO_DAYS), status: "UPCOMING", target: "", notes: "" });
 export const harvestValues = (harvest: Omit<SeasonAssignment, "product">): HarvestValues => ({ startDate: harvest.startDate, endDate: harvest.endDate, status: harvest.status, target: harvest.targetVolumeMl === null ? "" : litresText(harvest.targetVolumeMl), notes: harvest.notes ?? "" });
 export const harvestPayload = ({ startDate, endDate, status, target, notes }: HarvestValues) => ({ startDate, endDate, status, targetVolumeMl: target.trim() ? parseLitres(target) : null, notes: notes.trim() || null });
 const wrongTarget = (target: string): Errors => target.trim() && !parseLitres(target) ? { targetVolumeMl: "Write the litres, such as 900." } : {};
-export const wrongHarvest = (values: HarvestValues): Errors => ({ ...wrongDays(HARVEST_DAYS, values), ...wrongTarget(values.target) });
+export const wrongHarvest = (values: HarvestValues, limits: CalendarLimits): Errors => ({ ...wrongDays(values, DAY_NAMES, limits), ...wrongTarget(values.target) });
 
 const TARGET_HELP = "What you hope to sell. It limits nothing: the litres you plan for each day do.";
 
-/** The dates and the target of one harvest. */
-export function HarvestFields({ values, errors, seasonRange, onChange }: { values: HarvestValues; errors: Errors; seasonRange?: DateRange; onChange: (change: Partial<HarvestValues>) => void }) {
+/** The days and the target of one harvest. */
+export function HarvestFields({ values, limits, errors, firstFocus, onChange, onSeasonDays }: { values: HarvestValues; limits: CalendarLimits; errors: Errors; firstFocus?: boolean; onChange: (change: Partial<HarvestValues>, names: readonly string[]) => void; onSeasonDays?: () => void }) {
   return <>
-    <div>
-      <DayFields labels={HARVEST_DAYS} values={values} errors={errors} onChange={onChange} />
-      {seasonRange && <p className="ui-field-hint">The season runs {seasonDates(seasonRange)}. For other days, change its dates first.</p>}
-    </div>
-    <AdminField label="Target, litres" optional help={TARGET_HELP} error={errors.targetVolumeMl}>{(control) => <input {...control} name="target" inputMode="decimal" autoComplete="off" value={values.target} onChange={(event) => onChange({ target: event.target.value })} />}</AdminField>
+    <DaysField label="First and last harvest day" values={values} limits={limits} firstFocus={firstFocus} errors={errors} onChange={(days) => onChange(days, DAY_NAMES)} onSeasonDays={onSeasonDays} />
+    <AdminField label="Target, litres" optional help={TARGET_HELP} error={errors.targetVolumeMl}>{(control) => <input {...control} name="target" inputMode="decimal" autoComplete="off" value={values.target} onChange={(event) => onChange({ target: event.target.value }, ["targetVolumeMl"])} />}</AdminField>
   </>;
 }
 
-export function HarvestDialog({ harvest, seasonRange, onSave, ...dialog }: DialogProps & { harvest: Omit<SeasonAssignment, "product">; seasonRange?: DateRange; onSave: (payload: ReturnType<typeof harvestPayload> & { reason?: string }) => Promise<void> }) {
+/** Changes one harvest. `onSave` gets the version it is about, which the season's form can have moved on. */
+export function HarvestDialog({ harvest, berry, season: opened, others, enforced, onSave, onSeasonSaved, ...dialog }: Omit<DialogProps, "description"> & { harvest: Omit<SeasonAssignment, "product">; berry: string; season: SharedSeason | null; /** The berry's other harvests. */ others: HeldDays[]; enforced: boolean; onSave: (payload: ReturnType<typeof harvestPayload> & { reason?: string } & Loaded) => Promise<void>; onSeasonSaved: () => void }) {
+  const [season, setSeason] = useState<SeasonChange["season"] | null>(opened);
+  /** The harvest as last saved: its version and its days. */
+  const [saved, setSaved] = useState({ loaded: loadedOf(harvest), days: harvest as DateRange });
+  const [changing, setChanging] = useState(false);
   const [values, setValues] = useState(() => harvestValues(harvest));
   const [reason, setReason] = useState("");
   const pausing = values.status === "PAUSED" && harvest.status !== "PAUSED";
-  const form = useDialogForm(() => ({ ...wrongHarvest(values), ...(pausing && reason.trim().length < 2 && { reason: "Write a short reason. It is kept in the audit log." }) }), () => onSave({ ...harvestPayload(values), ...(pausing && { reason: reason.trim() }) }));
-  const set = (change: Partial<HarvestValues>) => { setValues((current) => ({ ...current, ...change })); form.typed(...Object.keys(change), ...("target" in change ? ["targetVolumeMl"] : [])); };
-  return <FormDialog {...dialog} form={form} submitLabel="Save harvest">
-    <HarvestFields values={values} errors={form.errors} seasonRange={seasonRange} onChange={set} />
-    <AdminField label="State" error={form.errors.status}>{(control) => <AdminSelect {...control} value={values.status} onChange={(event) => set({ status: event.target.value as SeasonStatus })}>{(["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"] as const).map((status) => <option key={status} value={status}>{SEASON_STATUS_LABELS[status]}</option>)}</AdminSelect>}</AdminField>
-    {pausing && <ReasonField value={reason} error={form.errors.reason} onChange={(value) => { setReason(value); form.typed("reason"); }} />}
-    <NotesField value={values.notes} error={form.errors.notes} onChange={(notes) => set({ notes })} />
-  </FormDialog>;
+  const limitsIn = (parent: typeof season) => harvestLimits({ season: parent, berry, others, orderDays: harvest.usage?.orderDays });
+  const limits = limitsIn(season);
+  const form = useDialogForm(() => ({ ...wrongHarvest(values, limits), ...(pausing && reason.trim().length < 2 && { reason: "Write a short reason. It is kept in the audit log." }) }), () => onSave({ ...harvestPayload(values), ...(pausing && { reason: reason.trim() }), ...saved.loaded }));
+  const set = (change: Partial<HarvestValues>, names: readonly string[] = Object.keys(change)) => { setValues((current) => ({ ...current, ...change })); form.typed(...names); };
+  function seasonSaved({ season: changed, moves }: SeasonChange) {
+    setChanging(false);
+    setSeason(changed);
+    // Our own move made the next version. After somebody else's change the versions differ, and saving says so.
+    const move = moves.find(({ assignmentId, expectedVersion }) => assignmentId === harvest.id && expectedVersion === saved.loaded.expectedVersion);
+    if (move) setSaved({ loaded: { expectedVersion: move.expectedVersion + 1 }, days: move });
+    // Days nobody changed here follow what was just saved in the season's form.
+    const days = move && values.startDate === saved.days.startDate && values.endDate === saved.days.endDate ? { startDate: move.startDate, endDate: move.endDate } : {};
+    setValues((current) => withFittingDays({ ...current, ...days }, limitsIn(changed)));
+    form.typed(...DAY_NAMES);
+    onSeasonSaved();
+  }
+  return <>
+    <FormDialog {...dialog} description={enforced ? undefined : SALE_DATES_WARNING} form={form} submitLabel="Save harvest">
+      <HarvestFields values={values} limits={limits} errors={form.errors} firstFocus onChange={set} onSeasonDays={() => setChanging(true)} />
+      <AdminField label="State" error={form.errors.status}>{(control) => <AdminSelect {...control} value={values.status} onChange={(event) => set({ status: event.target.value as SeasonStatus })}>{(["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"] as const).map((status) => <option key={status} value={status}>{SEASON_STATUS_LABELS[status]}</option>)}</AdminSelect>}</AdminField>
+      {pausing && <ReasonField value={reason} error={form.errors.reason} onChange={(value) => { setReason(value); form.typed("reason"); }} />}
+      <NotesField value={values.notes} error={form.errors.notes} onChange={(notes) => set({ notes })} />
+    </FormDialog>
+    {changing && opened && <ChangeSeasonDaysDialog seasonId={opened.id} enforced={enforced} onClose={() => setChanging(false)} onSaved={seasonSaved} />}
+  </>;
 }
 
 /** Archive and delete confirmations; they offer no confirm button while orders or planned litres stand in the way. */
@@ -245,28 +314,31 @@ export function CloseHarvestDialog({ action, name, removal, harvest, enforced, o
 
 type ProductOption = Awaited<ReturnType<typeof listSeasonProductOptions>>[number];
 
-/** The one thing to fix before this berry can join: wrong or taken days we already know of, else why the server refused it. */
-function problemOf(product: ProductOption, values: HarvestValues, failure: FormFailure | undefined) {
-  const { startDate, endDate } = values;
-  const order = dayOrderError(HARVEST_DAYS, values);
-  if (order) return order;
-  const taken = startDate && startDate <= endDate && product.harvests.find((harvest) => harvest.startDate <= endDate && startDate <= harvest.endDate);
-  if (taken) return `Overlaps ${taken.label}`;
+const optionName = (product: ProductOption) => product.nameEn || product.nameFi;
+
+/** The one thing to fix before this berry can join: days taken since they were chosen, else why the server refused it. */
+function problemOf(values: HarvestValues, { taken = [] }: CalendarLimits, failure: FormFailure | undefined) {
+  const holder = values.endDate && taken.find((harvest) => overlaps(harvest, values));
+  if (holder) return `These days are taken. ${holder.by} on ${shortRange(holder.startDate, holder.endDate)}.`;
   return failure && (Object.values(failure.fields).join(". ") || failure.message);
 }
 
 /** Adds several berries at once, each with its own days: all of them or none. After a refusal every choice stays, with the reason at the berry it is about. */
-export function AddBerriesDialog({ season, enforced, onAdded, onClose }: { season: SharedSeason; enforced: boolean; onAdded: (names: string[]) => void; onClose: () => void }) {
-  const options = useAdminListData<ProductOption[]>(`/api/admin/seasons/${encodeURIComponent(season.id)}/product-options`, "season-product-options", "The products");
+export function AddBerriesDialog({ season: opened, enforced, onAdded, onSeasonSaved, onClose }: { season: SharedSeason; enforced: boolean; onAdded: (names: string[]) => void; onSeasonSaved: () => void; onClose: () => void }) {
+  const [season, setSeason] = useState<SeasonChange["season"]>(opened);
+  const options = useAdminListData<ProductOption[]>(`/api/admin/seasons/${encodeURIComponent(opened.id)}/product-options`, "season-product-options", "The products");
   const [selected, setSelected] = useState<Record<string, HarvestValues>>({});
+  const [openId, setOpenId] = useState("");
+  const [changing, setChanging] = useState(false);
   const [startNow, setStartNow] = useState(false);
   const [failure, setFailure] = useState<FormFailure & { /** The one product the server refused. */ productId?: string } | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const products = options.data;
   const chosen = products?.filter(({ id }) => selected[id]) ?? [];
-  const missing = (values: HarvestValues) => Object.values(wrongHarvest(values)).find(Boolean);
-  const problem = (product: ProductOption) => problemOf(product, selected[product.id], failure?.productId === product.id ? failure : undefined) ?? (tried ? missing(selected[product.id]) : undefined);
+  const limitsOf = (product: ProductOption, parent = season) => harvestLimits({ season: parent, berry: optionName(product), others: product.harvests });
+  const missing = (product: ProductOption) => Object.values(wrongHarvest(selected[product.id], limitsOf(product))).find(Boolean);
+  const problem = (product: ProductOption) => problemOf(selected[product.id], limitsOf(product), failure?.productId === product.id ? failure : undefined) ?? (tried ? missing(product) : undefined);
 
   /** Undefined values take the berry out again. A refusal was about the old values, so it goes with them. */
   function change(id: string, values: HarvestValues | undefined) {
@@ -274,14 +346,27 @@ export function AddBerriesDialog({ season, enforced, onAdded, onClose }: { seaso
     if (failure?.productId === id) setFailure(null);
   }
 
+  function seasonSaved({ season: saved }: SeasonChange) {
+    setChanging(false);
+    setSeason(saved);
+    setSelected((current) => Object.fromEntries(Object.entries(current).map(([id, values]) => {
+      const product = products?.find((one) => one.id === id);
+      return [id, product ? withFittingDays(values, limitsOf(product, saved)) : values];
+    })));
+    setFailure(null);
+    // Other harvests can hold days that are new in the season.
+    options.reload();
+    onSeasonSaved();
+  }
+
   async function submit() {
     setTried(true);
     setFailure(null);
-    if (!chosen.length || chosen.some((product) => problemOf(product, selected[product.id], undefined) || missing(selected[product.id]))) return showFirst();
+    if (!chosen.length || chosen.some((product) => problemOf(selected[product.id], limitsOf(product), undefined) || missing(product))) return showFirst();
     setBusy(true);
     try {
-      await sendSeasonCommand(`/${season.id}/products`, "POST", { items: chosen.map(({ id }) => ({ productId: id, ...harvestPayload({ ...selected[id], status: startNow ? "ACTIVE" : "UPCOMING" }) })) });
-      onAdded(chosen.map((product) => product.nameEn || product.nameFi));
+      await sendSeasonCommand(`/${encodeURIComponent(opened.id)}/products`, "POST", { items: chosen.map(({ id }) => ({ productId: id, ...harvestPayload({ ...selected[id], status: startNow ? "ACTIVE" : "UPCOMING" }) })) });
+      onAdded(chosen.map(optionName));
     } catch (error) {
       const productId = error instanceof AdminRequestError ? (error.detail as { productId?: string } | null | undefined)?.productId : undefined;
       const known = chosen.some(({ id }) => id === productId) ? productId : undefined;
@@ -292,37 +377,38 @@ export function AddBerriesDialog({ season, enforced, onAdded, onClose }: { seaso
   }
 
   const empty = products?.length === 0;
-  return <AdminDialog title="Add berries" description={`The season runs ${seasonDates(season)}.`} busy={busy} cancelLabel={empty ? "Close" : undefined} onClose={onClose} onSubmit={() => void submit()}
+  return <><AdminDialog title="Add berries" description={`The season runs ${seasonDates(season)}.`} busy={busy} cancelLabel={empty ? "Close" : undefined} onClose={onClose} onSubmit={() => void submit()}
     actions={empty || !products ? undefined : <AdminButton type="submit" kind="main" saving={busy} aria-disabled={!chosen.length || undefined}>{chosen.length > 1 ? `Add ${chosen.length} berries` : "Add berry"}</AdminButton>}>
     {failure && <AdminNote kind="blocking-error" title="Nothing was added." text={failure.productId ? "See the reason below, then try again." : failure.message} />}
     {options.failure && <AdminNote kind="blocking-error" title="The products did not load." text={formatAdminQueryError(options.failure, "The products did not load")} action={<AdminButton size="small" onClick={options.retry}>Try again</AdminButton>} />}
     {!products && !options.failure && <p role="status">Loading the products</p>}
     {empty && <p>Every product in use is already in this season.</p>}
     {products && products.length > 0 && <div className="ui-season-add">
-      <div className="ui-season-add-head" aria-hidden="true"><span>Berry</span><span>First day</span><span>Last day</span><span>Target L</span></div>
-      {products.map((product) => <BerryRow key={product.id} product={product} values={selected[product.id]} problem={selected[product.id] && problem(product)} disabled={busy} onChange={(values) => change(product.id, values)} season={season} />)}
+      <div className="ui-season-add-head" aria-hidden="true"><span>Berry</span><span>Days</span><span>Target L</span></div>
+      {products.map((product) => <BerryRow key={product.id} product={product} values={selected[product.id]} limits={limitsOf(product)} problem={selected[product.id] && problem(product)} disabled={busy} open={openId === product.id} onToggle={() => setOpenId(openId === product.id ? "" : product.id)} onChange={(values) => change(product.id, values)} onSeasonDays={() => setChanging(true)} />)}
     </div>}
-    {products && products.length > 0 && season.status === "ACTIVE" && <Check checked={startNow} disabled={busy} onChange={setStartNow}>Start {chosen.length === 1 ? "it" : "them"} at once</Check>}
+    {products && products.length > 0 && opened.status === "ACTIVE" && <Check checked={startNow} disabled={busy} onChange={setStartNow}>Start {chosen.length === 1 ? "it" : "them"} at once</Check>}
     {!enforced && !empty && <p className="ui-field-hint">{SALE_DATES_WARNING}</p>}
-  </AdminDialog>;
+  </AdminDialog>
+  {changing && <ChangeSeasonDaysDialog seasonId={opened.id} enforced={enforced} onClose={() => setChanging(false)} onSaved={seasonSaved} />}</>;
 }
 
-function BerryRow({ product, values, problem, disabled, season, onChange }: { product: ProductOption; values: HarvestValues | undefined; problem: string | undefined; disabled: boolean; season: SharedSeason; onChange: (values: HarvestValues | undefined) => void }) {
-  const name = product.nameEn || product.nameFi;
-  const problemId = `season-add-${product.id}`;
+function BerryRow({ product, values, limits, problem, disabled, open, onToggle, onChange, onSeasonDays }: { product: ProductOption; values: HarvestValues | undefined; limits: CalendarLimits; problem: string | undefined; disabled: boolean; open: boolean; onToggle: () => void; onChange: (values: HarvestValues | undefined) => void; onSeasonDays: () => void }) {
+  const name = optionName(product);
+  const id = `season-add-${product.id}`;
+  const free = wholeSeason(limits);
   const badTarget = values && problem ? problem === wrongTarget(values.target).targetVolumeMl : false;
-  const control = (wrong: boolean) => ({ className: "ui-control", disabled, "aria-invalid": wrong || undefined, "aria-describedby": wrong ? problemId : undefined });
-  const day = control(Boolean(problem) && !badTarget);
-  const set = (change: Partial<HarvestValues>) => values && onChange({ ...values, ...change });
+  const wrong = (is: boolean) => is ? `${id}-problem` : undefined;
   return <fieldset data-chosen={values ? true : undefined}>
     <legend className="sr-only">{name}</legend>
-    <Check checked={Boolean(values)} disabled={disabled} onChange={(checked) => onChange(checked ? newHarvest(season) : undefined)}><AdminProductName color={product.color}>{name}</AdminProductName></Check>
+    <Check checked={Boolean(values)} disabled={disabled || (!free && !values)} onChange={(checked) => onChange(checked && free ? newHarvest(free) : undefined)}><AdminProductName color={product.color}>{name}</AdminProductName></Check>
     {values && <>
-      <label><span>First day</span><input {...day} type="date" max="9999-12-31" value={values.startDate} onChange={(event) => set({ startDate: event.target.value })} /></label>
-      <label><span>Last day</span><input {...day} type="date" min={values.startDate} max="9999-12-31" value={values.endDate} onChange={(event) => set({ endDate: event.target.value })} /></label>
-      <label><span>Target, litres</span><input {...control(badTarget)} inputMode="decimal" autoComplete="off" value={values.target} onChange={(event) => set({ target: event.target.value })} /></label>
+      <div className="ui-season-days"><span aria-hidden="true">Days</span><DaysButton name={name} values={values} open={open} controls={`${id}-days`} disabled={disabled} invalid={Boolean(problem) && !badTarget} describedBy={wrong(Boolean(problem) && !badTarget)} onToggle={onToggle} /></div>
+      <label><span>Target, litres</span><input className="ui-control" disabled={disabled} aria-invalid={badTarget || undefined} aria-describedby={wrong(badTarget)} inputMode="decimal" autoComplete="off" value={values.target} onChange={(event) => onChange({ ...values, target: event.target.value })} /></label>
     </>}
-    {problem && <p id={problemId} className="ui-field-error" role="alert"><TriangleAlert aria-hidden="true" />{problem}</p>}
+    {problem && <p id={`${id}-problem`} className="ui-field-error" role="alert"><TriangleAlert aria-hidden="true" />{problem}</p>}
+    {!values && !free && <p className="ui-field-hint">{noFreeDay(limits)}</p>}
+    {values && open && <div id={`${id}-days`}><AdminCalendar label={`${name} days`} value={values} limits={limits} onChange={(days) => onChange({ ...values, ...days })} onSeasonDays={onSeasonDays} /></div>}
   </fieldset>;
 }
 

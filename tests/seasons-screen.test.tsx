@@ -19,6 +19,7 @@ import { availabilityHref, nextYear, ordersHref, seasonMonths, suggestHarvestDat
 import type { SeasonAccess } from "@/app/admin/seasons/season-panel";
 import { SeasonsWorkspace } from "@/app/admin/seasons/seasons-workspace";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { calendar, chosenIn, dayIn, pressDays, saidIn } from "./admin-calendar-helpers";
 import { shownText } from "./shown-text";
 
 type Sent = { path: string; method: string; body: Record<string, unknown> | undefined };
@@ -35,7 +36,7 @@ let options: object[];
 let instead: (request: Sent) => Answer | Promise<Answer> | undefined;
 
 const summer: SharedSeason = { id: "s1", nameFi: "Kesä 2027", nameEn: "Summer 2027", startDate: "2027-06-01", endDate: "2027-08-31", status: "ACTIVE", notes: null, version: 4, archivedAt: null };
-const idle = { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 0 };
+const idle = { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 0, orderDays: null };
 const everything: SeasonAccess = { canManage: true, canPlanCapacity: true, canLinkOrders: false, moduleAccess: {} };
 const berry = (id: string, values: Partial<SeasonAssignment> = {}): SeasonAssignment => ({ id: `a-${id}`, productId: id, product: { id, nameFi: `${id}-fi`, nameEn: id, color: null }, startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, targetVolumeMl: null, notes: null, version: 2, archivedAt: null, usage: idle, ...values });
 const upcoming = (id: string, missing: SeasonAssignment["sale"]["missing"] = []) => berry(id, { status: "UPCOMING", effectiveStatus: "UPCOMING", sale: { state: "SEASON_NOT_STARTED", missing: ["SEASON_NOT_STARTED", "HARVEST_NOT_STARTED", ...missing] } });
@@ -111,16 +112,25 @@ function field(label: string, scope: ParentNode = dialog()!) {
   expect(input, label).toBeTruthy();
   return input as HTMLInputElement;
 }
-const errorOf = (input: HTMLElement) => input.getAttribute("aria-invalid") === "true" ? (input.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").find((message) => message !== "") : undefined;
+const errorOf = (input: HTMLElement) => input.matches('[aria-invalid="true"], [data-invalid]') ? (input.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").find((message) => message !== "") : undefined;
 async function type(input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
     input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
   });
 }
+/** The day of a calendar that Tab stops at; it carries what is wrong with the days. */
+const dayStop = (label: string) => calendar(label).querySelector<HTMLElement>('[data-day][tabindex="0"]')!;
+const SEASON_DAYS = "First and last day of the season";
+const HARVEST_DAYS = "First and last harvest day";
 const tick = (label: string) => act(async () => field(label).click());
 async function submit() {
   await act(async () => { dialog()!.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  await settle();
+}
+/** The form on top of another one. */
+async function submitTop() {
+  await act(async () => { [...document.querySelectorAll("[role=dialog] form")].at(-1)!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
   await settle();
 }
 const refuse = (code: string, more: object = {}, status = 409) => (request: Sent) => request.method === "GET" ? undefined : { status, body: { code, message: "Refused", ...more } };
@@ -261,7 +271,8 @@ describe("the list of seasons", () => {
     // A phone hides the inner part, so it reads "New" (#1117).
     expect(document.querySelector(".ui-header-new > span > span")?.textContent).toBe(" season");
     await press("New season");
-    for (const [label, value] of [["Name in Finnish", "Uusi"], ["Name in English", "New"], ["First day", "2028-06-01"], ["Last day", "2028-08-31"]]) await type(field(label), value);
+    for (const [label, value] of [["Name in Finnish", "Uusi"], ["Name in English", "New"]]) await type(field(label), value);
+    await pressDays(SEASON_DAYS, "2028-06-01", "2028-08-31");
     instead = (request) => { if (request.method !== "POST") return undefined; list = [listed("first"), listed("new")]; return { body: { data: { ...summer, id: "new" } } }; };
     await submit();
     expect(current()).toEqual(["new"]);
@@ -303,12 +314,17 @@ describe("the list of seasons", () => {
     await open();
     await press("New season");
     await submit();
-    expect(["Name in Finnish", "Name in English", "First day", "Last day"].map((label) => errorOf(field(label)))).toEqual(["Write the name in Finnish.", "Write the name in English.", "Choose the first day.", "Choose the last day."]);
+    expect(["Name in Finnish", "Name in English"].map((label) => errorOf(field(label)))).toEqual(["Write the name in Finnish.", "Write the name in English."]);
+    expect(errorOf(dayStop(SEASON_DAYS))).toBe("Choose the first and the last day.");
+    expect(dayStop(SEASON_DAYS).dataset.day).toBe("2027-05-01");
     expect(writes()).toEqual([]);
     await type(field("Name in Finnish"), " Kesä ");
     await type(field("Name in English"), "Summer");
-    await type(field("First day"), "2028-06-01");
-    await type(field("Last day"), "2028-08-31");
+    await pressDays(SEASON_DAYS, "2028-06-01");
+    expect(errorOf(dayStop(SEASON_DAYS))).toBe("Choose the last day.");
+    await submit();
+    expect(document.activeElement).toBe(dayStop(SEASON_DAYS));
+    await pressDays(SEASON_DAYS, "2028-08-31");
     instead = (request) => { if (request.method !== "POST") return undefined; list = [listed("new")]; return { body: { data: { ...summer, id: "new", nameEn: "Summer" } } }; };
     await submit();
     expect(writes()).toEqual([{ path: "/api/admin/seasons", method: "POST", body: { nameFi: "Kesä", nameEn: "Summer", startDate: "2028-06-01", endDate: "2028-08-31", notes: null } }]);
@@ -687,19 +703,96 @@ describe("saving next to other people", () => {
 });
 
 describe("dates of a season and its harvests", () => {
-  it("shows a wrong order at the last day, in the words of its label, until it is corrected (#827)", async () => {
-    await openSeason([berry("blue")]);
-    for (const [name, action, last, message] of [["Summer 2027", "Edit dates", "Last day", "The last day cannot be before the first day"], ["blue", "Edit harvest", "Last harvest day", "The last harvest day cannot be before the first harvest day"]] as const) {
-      await pick(name, action);
-      const right = field(last).value;
-      await type(field(last), "2026-01-01");
-      expect(errorOf(field(last))).toBe(message);
-      await submit();
-      await type(field(last), right);
-      expect(errorOf(field(last))).toBeUndefined();
-      await press("Cancel");
-    }
+  it("offers a harvest only days it can have, for the same reasons the server has (#1246)", async () => {
+    await openSeason([berry("blue", { usage: { ...idle, hasOrders: true, orderDays: { first: "2027-07-01", last: "2027-07-20" } }, otherHarvests: [{ startDate: "2027-08-20", endDate: "2027-09-10", seasonName: "Autumn" }] })]);
+    await pick("blue", "Edit harvest");
+    expect(document.activeElement).toBe(dayStop(HARVEST_DAYS));
+    for (const [day, why] of [
+      ["2027-07-05", "5 July has orders before and after it, so it stays in the harvest."],
+      ["2027-08-25", "25 August is taken. blue is in Autumn on 20 Aug – 10 Sept."],
+    ]) { await pressDays(HARVEST_DAYS, day); expect(saidIn(calendar(HARVEST_DAYS))).toBe(why); }
+    expect(chosenIn(calendar(HARVEST_DAYS))).toBe("1 Jul – 31 Jul 2027");
+    await pressDays(HARVEST_DAYS, "2027-06-25", "2027-08-19");
+    await submit();
+    expect(writes()[0].body).toMatchObject({ action: "update", assignmentId: "a-blue", startDate: "2027-06-25", endDate: "2027-08-19", expectedVersion: 2 });
+  });
+
+  it("keeps the days with orders of every harvest inside an edited season (#1246)", async () => {
+    await openSeason([berry("blue", { usage: { ...idle, orderDays: { first: "2027-07-10", last: "2027-07-12" } } }), berry("rasp", { usage: { ...idle, orderDays: { first: "2027-07-20", last: "2027-07-20" } } })]);
+    await pick("Summer 2027", "Edit dates");
+    await pressDays(SEASON_DAYS, "2027-07-15");
+    expect(saidIn(calendar(SEASON_DAYS))).toBe("15 July has orders before and after it, so it stays in the season.");
+    await pressDays(SEASON_DAYS, "2027-07-10", "2027-07-20");
+    // Each harvest is cut to the season, and still holds its own orders.
+    expect([...dialog()!.querySelectorAll("fieldset button[aria-expanded]")].map(nameOf)).toEqual(["blue, days 10 Jul – 20 Jul", "rasp, days 10 Jul – 20 Jul"]);
+  });
+
+  it("changes the season's days from a harvest and goes on with everything typed (#1246)", async () => {
+    await openSeason([berry("blue"), berry("rasp")]);
+    await pick("blue", "Edit harvest");
+    await type(field("Target"), "12");
+    await press("Add a note for staff");
+    await type(dialog()!.querySelector("textarea")!, "North field");
+    await pressDays(HARVEST_DAYS, "2027-07-05", "2027-08-31", "2027-08-10");
+    const outside = async () => { await act(async () => dialog()!.querySelector<HTMLElement>('[aria-label^="Later month"]')!.click()); await press("Change the season’s days"); };
+    await outside();
+    // Cancel changes nothing.
+    expect(document.activeElement).toBe(dayStop(SEASON_DAYS));
+    await press("Cancel");
     expect(writes()).toEqual([]);
+    expect(saidIn(calendar(HARVEST_DAYS))).toBe("The season ends in August.");
+    await press("Change the season’s days");
+    // Longer at the end and shorter at the start: the harvest behind moves along with the season.
+    await pressDays(SEASON_DAYS, "2027-07-10", "2027-10-10");
+    await submitTop();
+    expect(writes()[0]).toMatchObject({ path: "/api/admin/seasons/s1", method: "PATCH", body: { startDate: "2027-07-10", endDate: "2027-10-10", expectedVersion: 4, harvests: [{ assignmentId: "a-blue", expectedVersion: 2 }, { assignmentId: "a-rasp" }] } });
+    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1);
+    expect([field("Target").value, dialog()!.querySelector("textarea")!.value]).toEqual(["12", "North field"]);
+    // The first day chosen before the way to the season still waits for its last day.
+    await pressDays(HARVEST_DAYS, "2027-10-10");
+    await submit();
+    // Our own change of the season made the next version of this harvest.
+    expect(writes()[1].body).toMatchObject({ assignmentId: "a-blue", startDate: "2027-08-10", endDate: "2027-10-10", targetVolumeMl: 12_000, notes: "North field", expectedVersion: 3 });
+  });
+
+  it("takes over the days staff gave this harvest in the season's form, unless they had chosen others before (#1246)", async () => {
+    for (const [before, after] of [[[], { startDate: "2027-09-10", endDate: "2027-09-20" }], [["2027-08-01", "2027-08-20"], { startDate: "2027-08-15", endDate: "2027-08-20" }]] as const) {
+      sent = [];
+      await openSeason([berry("blue")]);
+      await pick("blue", "Edit harvest");
+      await pressDays(HARVEST_DAYS, ...before);
+      await act(async () => { for (let turn = 0; turn < 3; turn += 1) dialog()!.querySelector<HTMLElement>('[aria-label^="Later month"]')!.click(); });
+      await act(async () => dialog()!.querySelector<HTMLElement>('[aria-label^="Later month"]')!.click());
+      await press("Change the season’s days");
+      await pressDays(SEASON_DAYS, "2027-08-15", "2027-10-31");
+      await press("blue, days 14 Sept – 14 Oct");
+      await pressDays("blue days", "2027-09-10", "2027-09-20");
+      await submitTop();
+      await submit();
+      expect(writes().map(({ body }) => body)).toMatchObject([{ harvests: [{ startDate: "2027-09-10", endDate: "2027-09-20" }] }, { ...after, expectedVersion: 3 }]);
+    }
+  });
+
+  it("asks before it drops days that are not saved, and keeps the focus in the calendar (#1246)", async () => {
+    await openSeason([berry("blue")]);
+    await pick("blue", "Edit harvest");
+    await press("Use the whole season");
+    expect((document.activeElement as HTMLElement).dataset.day).toBe("2027-06-01");
+    await press("Cancel");
+    expect(text()).toContain("Leave without saving?");
+  });
+
+  it("does not hide somebody else's change of the harvest behind a change of the season", async () => {
+    await openSeason([berry("blue")]);
+    await pick("blue", "Edit harvest");
+    await press("Earlier month");
+    await press("Earlier month. The season starts in June.");
+    shown = { ...shown, assignments: [berry("blue", { version: 7 })] };
+    await press("Change the season’s days");
+    await pressDays(SEASON_DAYS, "2027-07-10", "2027-08-31");
+    await submitTop();
+    await submit();
+    expect(writes().map(({ body }) => (body?.harvests as Array<{ expectedVersion: number }> | undefined)?.[0].expectedVersion ?? body?.expectedVersion)).toEqual([7, 2]);
   });
 
   it("keeps the typed values and marks the date when harvest dates conflict, until that date changes", async () => {
@@ -709,34 +802,34 @@ describe("dates of a season and its harvests", () => {
     await type(field("Target"), "0,5");
     await submit();
     expect(writes()[0].body).toMatchObject({ targetVolumeMl: 500, startDate: "2027-07-01", expectedVersion: 2 });
-    expect(errorOf(field("First harvest day"))).toBe("Overlaps July");
-    expect(document.activeElement).toBe(field("First harvest day"));
-    await type(field("First harvest day"), "2027-07-02");
-    expect(errorOf(field("First harvest day"))).toBeUndefined();
+    expect(errorOf(dayStop(HARVEST_DAYS))).toBe("Overlaps July");
+    expect(document.activeElement).toBe(dayStop(HARVEST_DAYS));
+    await pressDays(HARVEST_DAYS, "2027-07-02", "2027-07-31");
+    expect(errorOf(dayStop(HARVEST_DAYS))).toBeUndefined();
     expect(field("Target").value).toBe("0,5");
   });
 
   it("saves new dates for the harvests a moved season leaves out, and only those (#710)", async () => {
     await openSeason([berry("blue", { startDate: "2027-06-01", endDate: "2027-08-31" }), berry("rasp", { startDate: "2027-06-10" }), berry("fits"), berry("old", { startDate: "2027-06-01", archivedAt: "2027-01-01" })]);
     await pick("Summer 2027", "Edit dates");
-    const dates = () => [...dialog()!.querySelectorAll<HTMLInputElement>("input[type=date]")];
-    const moved = () => [...dialog()!.querySelectorAll("legend")].map((legend) => legend.textContent!.replace(/now .*/, ""));
-    expect(moved()).toEqual([]);
-    await type(dates()[0], "2027-07-01");
-    await type(dates()[1], "2027-09-30");
-    expect(moved()).toEqual(["blue", "rasp"]);
-    expect(dates().slice(2).map((input) => input.value)).toEqual(["2027-07-01", "2027-09-30", "2027-07-10", "2027-08-30"]);
-    await type(dates()[4], "2027-07-20");
-    // Untouched dates keep following the season; typed ones stay. A half-typed year must not break the form.
-    await type(dates()[1], "12027-09-30");
-    expect(moved()).toEqual([]);
-    await type(dates()[1], "2027-08-15");
-    expect(dates().slice(2).map((input) => input.value)).toEqual(["2027-07-01", "2027-08-15", "2027-07-20", "2027-08-15"]);
-    await type(dates()[1], "2027-09-30");
+    const moves = () => [...dialog()!.querySelectorAll<HTMLElement>("fieldset button[aria-expanded]")];
+    expect(moves()).toEqual([]);
+    await pressDays(SEASON_DAYS, "2027-07-01");
+    // Without a last day nobody knows yet what fits.
+    expect(moves()).toEqual([]);
+    await pressDays(SEASON_DAYS, "2027-09-30");
+    expect(moves().map(nameOf)).toEqual(["blue, days 1 Jul – 30 Sept", "rasp, days 10 Jul – 30 Aug"]);
+    await act(async () => moves()[1].click());
+    await pressDays("rasp days", "2027-07-20", "2027-08-30");
+    // Untouched days keep following the season; chosen ones stay, cut to the season.
+    await pressDays(SEASON_DAYS, "2027-07-01", "2027-08-15");
+    expect(moves().map(nameOf)).toEqual(["blue, days 1 Jul – 15 Aug", "rasp, days 20 Jul – 15 Aug"]);
+    await pressDays(SEASON_DAYS, "2027-07-01", "2027-09-30");
     instead = refuse("SEASON_WINDOW_CONFLICT", { fieldErrors: { "harvests.a-rasp.startDate": "Overlaps July" }, detail: { productId: "rasp" } });
     await submit();
     expect(dialogText()).toContain("rasp: Refused");
-    expect(dates().map((input) => errorOf(input))).toEqual([undefined, undefined, undefined, undefined, "Overlaps July", undefined]);
+    expect(moves().map(errorOf)).toEqual([undefined, "Overlaps July"]);
+    expect(document.activeElement).toBe(moves()[1]);
     instead = () => undefined;
     await submit();
     expect(writes().at(-1)?.body).toMatchObject({ action: "update", expectedVersion: 4, startDate: "2027-07-01", endDate: "2027-09-30", harvests: [
@@ -763,7 +856,7 @@ describe("dates of a season and its harvests", () => {
     await openSeason([berry("blue")]);
     instead = (request) => request.method === "GET" ? undefined : { body: { data: { season: { ...summer, id: "copy" } } } };
     await pick("Summer 2027", "Duplicate season");
-    expect([field("First day").value, field("Last day").value]).toEqual(["2028-06-01", "2028-08-31"]);
+    expect(chosenIn(calendar(SEASON_DAYS))).toBe("1 Jun – 31 Aug 2028");
     const targets = () => { const { checked, disabled } = field("Copy their targets"); return { checked, disabled }; };
     expect(targets()).toEqual({ checked: true, disabled: false });
     await tick("Copy the berries");
@@ -774,17 +867,18 @@ describe("dates of a season and its harvests", () => {
 });
 
 describe("adding berries (#826)", () => {
-  const winter = { startDate: "2027-05-20", endDate: "2027-06-10", label: "Spring 2027 (Kevät 2027), 20 May 2027 – 10 Jun 2027" };
+  const winter = { startDate: "2027-05-20", endDate: "2027-06-10", seasonName: "Spring 2027" };
   const option = (id: string, harvests: object[] = []) => ({ id, nameFi: `${id}-fi`, nameEn: id, color: null, harvests });
   const row = (index: number) => dialog()!.querySelectorAll<HTMLElement>("fieldset")[index];
   const inRow = (index: number, label: string) => field(label, row(index));
+  const daysOf = (index: number) => row(index).querySelector<HTMLElement>("button[aria-expanded]")!;
   async function openAdd(...products: object[]) { options = products; await openSeason([berry("blue")]); await press("Add a berry"); }
 
   it("adds several together, and after a refusal keeps them all with one reason", async () => {
     await openAdd(option("rasp"), option("straw"), option("cloud"));
     await tick("rasp");
     await tick("straw");
-    instead = refuse("SEASON_WINDOW_CONFLICT", { fieldErrors: { startDate: `Overlaps ${winter.label}` }, detail: { productId: "straw" } });
+    instead = refuse("SEASON_WINDOW_CONFLICT", { fieldErrors: { startDate: "Overlaps Spring 2027" }, detail: { productId: "straw" } });
     await press("Add 2 berries");
     await submit();
     expect(dialogText()).toContain("Nothing was added.");
@@ -792,7 +886,9 @@ describe("adding berries (#826)", () => {
     expect(row(0).textContent).not.toContain("Overlaps");
     expect(row(1).textContent!.match(/overlap/gi)).toHaveLength(1);
     // The reason was about the old dates.
-    await type(inRow(1, "First day"), "2027-06-11");
+    expect(document.activeElement).toBe(daysOf(1));
+    await act(async () => daysOf(1).click());
+    await pressDays("straw days", "2027-06-11", "2027-08-31");
     expect(row(1).textContent).not.toContain("Overlaps");
     instead = () => undefined;
     sent = [];
@@ -804,18 +900,42 @@ describe("adding berries (#826)", () => {
     expect(toast()).toBe("2 berries added");
   });
 
-  it("shows an overlap before saving, until the dates no longer share a day", async () => {
-    await openAdd(option("rasp", [winter]));
-    expect(dialogText()).not.toContain("Overlaps");
+  it("starts a berry with the longest free part of the season, and takes no berry without a free day (#1246)", async () => {
+    await openAdd(option("rasp", [winter]), option("full", [{ ...winter, endDate: "2027-12-31" }]));
+    expect(field("full").disabled).toBe(true);
+    expect(row(1).textContent).toContain("full is in Spring 2027 on 20 May – 31 Dec, so no day is free.");
     await tick("rasp");
-    expect(errorOf(inRow(0, "First day"))).toBe(`Overlaps ${winter.label}`);
-    expect(errorOf(inRow(0, "Target"))).toBeUndefined();
-    await type(inRow(0, "First day"), "2027-06-10");
-    expect(row(0).textContent).toContain("Overlaps");
+    expect(nameOf(daysOf(0))).toBe("rasp, days 11 Jun – 31 Aug");
+    await act(async () => daysOf(0).click());
+    await pressDays("rasp days", "2027-06-10");
+    expect(saidIn(calendar("rasp days"))).toBe("10 June is taken. rasp is in Spring 2027 on 20 May – 10 Jun.");
+    expect(nameOf(daysOf(0))).toBe("rasp, days 11 Jun – 31 Aug");
+    await pressDays("rasp days", "2027-06-20");
     await submit();
+    expect(errorOf(daysOf(0))).toBe("Choose the last day.");
     expect(writes()).toEqual([]);
-    await type(inRow(0, "First day"), "2027-06-11");
-    expect(row(0).textContent).not.toContain("Overlaps");
+  });
+
+  it("changes the season's days on the way, keeps every berry, and shows days that others hold there (#1246)", async () => {
+    await openAdd(option("rasp"), option("straw"));
+    await tick("rasp");
+    await tick("straw");
+    await type(inRow(1, "Target"), "40");
+    await act(async () => daysOf(0).click());
+    await press("Later month");
+    await press("Later month. The season ends in August.");
+    await press("Change the season’s days");
+    await pressDays(SEASON_DAYS, "2027-06-01", "2027-10-31");
+    options = [option("rasp", [{ startDate: "2027-09-10", endDate: "2027-09-20", seasonName: "Autumn" }]), option("straw")];
+    await submitTop();
+    expect(["rasp", "straw"].map((name) => field(name).checked)).toEqual([true, true]);
+    expect(inRow(1, "Target").value).toBe("40");
+    await pressDays("rasp days", "2027-09-10");
+    expect(saidIn(calendar("rasp days"))).toBe("10 September is taken. rasp is in Autumn on 10 Sept – 20 Sept.");
+    await pressDays("rasp days", "2027-09-01", "2027-09-09");
+    expect(dayIn(calendar("rasp days"), "2027-09-25")!.hasAttribute("aria-disabled")).toBe(false);
+    await submit();
+    expect(writes()[1].body).toMatchObject({ items: [{ productId: "rasp", startDate: "2027-09-01", endDate: "2027-09-09" }, { productId: "straw", startDate: "2027-06-01", endDate: "2027-08-31", targetVolumeMl: 40_000 }] });
   });
 
   it("marks only the target when that is wrong, and starts the harvest at once when asked", async () => {
@@ -824,7 +944,7 @@ describe("adding berries (#826)", () => {
     await type(inRow(0, "Target"), "many");
     await submit();
     expect(errorOf(inRow(0, "Target"))).toBe("Write the litres, such as 900.");
-    expect(errorOf(inRow(0, "First day"))).toBeUndefined();
+    expect(errorOf(daysOf(0))).toBeUndefined();
     await type(inRow(0, "Target"), "40");
     await tick("Start it at once");
     await submit();

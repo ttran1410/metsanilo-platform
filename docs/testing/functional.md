@@ -124,18 +124,19 @@ What each standard user can open:
 
 ## 5. Seasons and harvests
 
-**UI** `/admin/seasons` with one season open (`?open=ID`), product → Harvest, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/seasons/{id}/product-options`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `harvest-sale-state`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`, `season-reconciliation-view`, `season-reconciliation-page`, `seasons-screen`, `product-harvests-panel`
+**UI** `/admin/seasons` with one season open (`?open=ID`), product → Harvest, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/seasons/{id}/product-options`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `harvest-sale-state`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`, `season-reconciliation-view`, `season-reconciliation-page`, `seasons-screen`, `product-harvests-panel`, `admin-calendar`
 
 Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to change it.
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
-| Dates | Last day before first day, in New, Edit and Duplicate season, Edit harvest and Add berries | Shown at the last day until corrected; `422` on `endDate` from the API | SE-01 |
+| Dates | Last day before first day, in every season and harvest form and through the API; save with only a first day | The calendar starts again from the earlier day; "Choose the last day."; `422` on `endDate` from the API | SE-01 |
+| Days calendar | Every form, by mouse, touch and keyboard, also at 375 px: outside the season, another harvest's days, past them, between days with orders; **Change the season's days** and back | None can be chosen and each says why; what was typed stays and the new days open ([rules](../product/availability.md#season-and-harvest-days-calendar-1246)) | — |
 | Actions | Season and product in every status, with sales, with a credited order only, with capacity only, unused; by keyboard | One main button, at most two others, the rest behind the three dots; Delete and Remove only without sales; Escape and closing a dialog return to the button | — |
 | Harvest inside its season | One day too early or late | `409 SEASON_OUTSIDE_PARENT` | SE-02 |
 | One harvest per product and season | Add the product twice | `409 SEASON_ASSIGNMENT_EXISTS` | SE-03 |
 | Harvests of one product in different seasons never share a day | Next one starts the same day, or the day after | `409 SEASON_WINDOW_CONFLICT`; saved | SE-04 |
-| Add several products | 1, 3 and 20 ticked; one overlaps another season at the start, at the end and on one day; one conflict made by someone else meanwhile | The overlap shows before saving, with the other season's name and dates, and goes when the dates no longer share a day; a refusal adds nothing, keeps every choice and shows one reason | SE-15 |
+| Add several products | 1, 3 and 20 ticked; one with a harvest in another season at the start, middle or end of this one; one with no free day; one conflict made by someone else meanwhile | Days start as the whole season or its longest free part; a berry with no free day cannot be ticked and says why; a refusal adds nothing, keeps every choice and shows one reason | SE-15 |
 | Default status | Add without a status | `UPCOMING` | SE-05 |
 | Pause | Harvest, season, both | New orders refused; open orders continue | SE-06 |
 | Pause reason | None, 1, 2, 500 and 501 characters | `422 VALIDATION_ERROR` on `reason` below 2 or above 500; otherwise saved and shown until resumed | SE-06 |

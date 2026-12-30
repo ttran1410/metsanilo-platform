@@ -23,7 +23,7 @@ function berry(id: string, nameEn: string, nameFi: string, color: ProductColor, 
   return {
     id: `h-${id}`, productId: id, product: { id, nameEn, nameFi, color }, startDate, endDate, status: "UPCOMING", effectiveStatus: "UPCOMING", sale: { state: missing[0] ?? "ON_SALE", missing }, targetVolumeMl: target && target * 1000, notes: null, version: 1, archivedAt: null,
     plannedVolumeMl: missing.includes("NO_CAPACITY") ? 0 : 420_000, lastPlannedDate: missing.includes("NO_CAPACITY") ? null : endDate, reservedVolumeMl: missing.includes("NO_CAPACITY") ? 0 : 60_000, orderMetrics: { orderCount: 6, orderedVolumeMl: 60_000, fulfilledVolumeMl: 0 },
-    usage: { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 0 }, ...more,
+    usage: { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 0, orderDays: null }, otherHarvests: [], ...more,
   };
 }
 const berries = (steps: SaleGap[], more: Partial<SeasonAssignment> = {}) => [
@@ -39,7 +39,7 @@ function detailOf(one: SharedSeason, assignments: SeasonAssignment[]): SeasonDet
   return { season: one, assignments, totals: { harvestCount: assignments.length, targetCount: targeted.length, targetVolumeMl: targeted.reduce((sum, row) => sum + row.targetVolumeMl!, 0), reservedVolumeMl: 180_000, orderMetrics: { orderCount: 18, orderedVolumeMl: 180_000, fulfilledVolumeMl: 0, fulfilledTowardsTargetMl: 0 } } };
 }
 const listed = (one: SharedSeason, productCount: number, pausedCount = 0): SeasonListItem => ({ ...one, productCount, pausedCount, progress: { targetCount: productCount, targetVolumeMl: 1_950_000, fulfilledTowardsTargetMl: 0 } });
-const options = berries([]).map(({ product }) => ({ ...product!, harvests: product!.id === "raspberry" ? [{ startDate: "2027-06-20", endDate: "2027-06-30", label: "Early summer (Alkukesä), 20 Jun 2027 – 30 Jun 2027" }] : [] }));
+const options = berries([]).map(({ product }) => ({ ...product!, harvests: product!.id === "raspberry" ? [{ startDate: "2027-06-20", endDate: "2027-06-30", seasonName: "Early summer" }] : product!.id === "cloudberry" ? [{ startDate: "2027-05-01", endDate: "2027-10-15", seasonName: "Long season" }] : [] }));
 const harvests = ([
   { ...running[2], season: { ...summer, status: "PAUSED", pauseReason: "Heavy rain this week" }, sale: { state: "SEASON_PAUSED", missing: ["SEASON_PAUSED", "NO_CAPACITY"] }, nameFi: "", nameEn: "" },
   { ...running[2], id: "h-winter", startDate: "2026-12-20", endDate: "2027-02-15", season: winter, nameFi: "", nameEn: "", targetVolumeMl: null },
@@ -90,7 +90,7 @@ export const Upcoming: Story = { render: () => page() };
 export const Empty: Story = { render: () => page(), beforeEach: answer({ open: detailOf(summer, []) }) };
 export const Running: Story = { render: () => page(), parameters: at({ open: "s26" }) };
 export const Paused: Story = { render: () => page(), beforeEach: answer({ open: detailOf({ ...summer, status: "PAUSED", pauseReason: "heavy rain this week" }, berries(["SEASON_PAUSED"], { status: "ACTIVE" })) }) };
-export const Ended: Story = { render: () => page(), beforeEach: answer({ open: detailOf({ ...summer, startDate: "2026-06-01", endDate: "2026-09-30", status: "ACTIVE" }, berries([], { status: "ACTIVE", usage: { hasUnfinishedOrders: true, hasSales: true, hasOrders: true, orderCount: 4, plannedDays: 0 } }).map((row) => ({ ...row, startDate: row.startDate.replace("2027", "2026"), endDate: row.endDate.replace("2027", "2026"), sale: { state: "ENDED", missing: [] } }))) }) };
+export const Ended: Story = { render: () => page(), beforeEach: answer({ open: detailOf({ ...summer, startDate: "2026-06-01", endDate: "2026-09-30", status: "ACTIVE" }, berries([], { status: "ACTIVE", usage: { hasUnfinishedOrders: true, hasSales: true, hasOrders: true, orderCount: 4, plannedDays: 0, orderDays: null } }).map((row) => ({ ...row, startDate: row.startDate.replace("2027", "2026"), endDate: row.endDate.replace("2027", "2026"), sale: { state: "ENDED", missing: [] } }))) }) };
 /** Seasons do not control sales yet. */
 export const NotEnforced: Story = { render: () => page(all, false), beforeEach: answer({ open: detailOf(summer, berries([])) }) };
 export const ViewOnly: Story = { render: () => page(readOnly) };
@@ -105,7 +105,7 @@ export const DidNotLoad: Story = { render: () => page(), beforeEach: answer({ fa
 /** Add raspberry, and the server refuses it. */
 export const AddRefused: Story = { render: () => page(), beforeEach: answer({ open: detailOf(summer, []), refuses: { code: "SEASON_WINDOW_CONFLICT", message: "Harvest dates overlap another harvest window of this product", detail: { productId: "raspberry" }, fieldErrors: { startDate: "Overlaps Early summer" } } }) };
 /** The Harvest section of a product's page. */
-export const OnProduct: Story = { render: () => <Frame><main style={{ padding: 20 }}><section className="ui-product-card"><header><h2>Harvest</h2></header><ProductHarvests productId="blueberry" canManage canPlanCapacity enforced today={TODAY} onChanged={() => {}} onVisibility={() => {}} /></section></main></Frame> };
+export const OnProduct: Story = { render: () => <Frame><main style={{ padding: 20 }}><section className="ui-product-card"><header><h2>Harvest</h2></header><ProductHarvests productId="blueberry" berry="Blueberry" canManage canPlanCapacity enforced today={TODAY} onChanged={() => {}} onVisibility={() => {}} /></section></main></Frame> };
 /** Saving is refused. */
 export const ReviewOrders: Story = { render: () => <Frame title="Review orders"><ReconciliationView canReadOrders /></Frame>, parameters: at(), beforeEach: answer({ refuses: { code: "STALE_VERSION", message: "Changed" } }) };
 export const ReviewSeveralMatches: Story = { ...ReviewOrders, parameters: at({ group: "AMBIGUOUS" }) };

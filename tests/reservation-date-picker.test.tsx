@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { calendarMonthWeeks, ReservationDatePicker } from "@/app/[locale]/reservation-date-picker";
-import { addCalendarDays } from "@/lib/calendar-date";
+import { ReservationDatePicker } from "@/app/[locale]/reservation-date-picker";
+import { addCalendarDays, calendarMonthWeeks } from "@/lib/calendar-date";
 
 const consecutive = (start: string, count: number) => Array.from({ length: count }, (_, day) => addCalendarDays(start, day));
 const render = (dates: string[], selectedDate = dates[0], locale: "fi" | "en" = "en") =>

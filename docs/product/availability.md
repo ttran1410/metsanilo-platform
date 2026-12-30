@@ -17,6 +17,8 @@ code:
   - src/app/admin/products/seasons
   - src/app/api/admin/availability
   - src/app/admin/availability
+  - src/app/admin/ui/admin-calendar.tsx
+  - src/app/admin/ui/calendar-limits.ts
 last_verified: 2026-12-30
 ---
 
@@ -125,7 +127,7 @@ What a day counts:
 - Deleting a harvest season is refused (`SEASON_IN_USE`) while an order or reporting link uses it, any of its days has reserved litres, or a day from today on has planned litres. Setting those planned days to 0 L clears them. Days with nothing reserved that are empty or already past are then deleted with the harvest and listed in the audit entry as `removedDates` (#733, #839). Otherwise archive it.
 - Shared seasons: pausing or resuming changes only the shared season's status, never its products'. Completing or archiving a season or one harvest waits for its orders to finish (`SEASON_HAS_UNFINISHED_ORDERS`), both those sold from it and those credited to it by a reviewed link; an order sold from one harvest and credited to another blocks both (#778); archiving requires `COMPLETED` (`SEASON_NOT_COMPLETED`) and every product's harvest season completed or archived (`SEASON_WINDOWS_OPEN`, listing the open ones). It leaves those harvest seasons unarchived but frozen: editing or deleting them is `SEASON_ARCHIVED`, archiving them still works. Season dates that leave out a product's harvest dates are `SEASON_WINDOW_CONFLICT` with the affected harvest seasons, unless the same `update` sends new dates for them in `harvests` (`assignmentId`, `startDate`, `endDate`, `expectedVersion`). The season and those harvests then save in one transaction, or not at all; a refusal names the product, and each change has its own audit entry (#710). Archived harvests cannot move, so the season must keep covering them. Deletion needs no member products. Each update, archive or deletion checks `expectedVersion` (`STALE_VERSION`) and commits with its audit entry.
 - See [shared season API](#shared-season-api) for permissions, commands and concurrency checks.
-- Season detail returns `usage` per harvest season: `hasUnfinishedOrders`, `hasSales` for orders sold from it, `hasOrders` for those and credited ones, `orderCount` for their number, and `plannedDays` for the days that block removal (reserved litres, or litres planned from today on). It is `null` for viewers with neither `catalog.product.write` nor `orders.read`; `orderCount` is `null` without `orders.read` (#790).
+- Season detail returns `usage` per harvest season: `hasUnfinishedOrders`, `hasSales` for orders sold from it, `hasOrders` for those and credited ones, `orderCount` for their number, `plannedDays` for the days that block removal (reserved litres, or litres planned from today on), and `orderDays` (`{ first, last }` or `null`): the first and last fulfilment day of those orders, in any status. A day outside the harvest's dates does not count, nor does a finished order sold from it but credited to another harvest. `usage` is `null` for viewers with neither `catalog.product.write` nor `orders.read`; `orderCount` is `null` without `orders.read` (#790). Season detail also returns `otherHarvests` per harvest season: the product's harvests outside this season, archived ones too (`startDate`, `endDate`, `seasonName`).
 - The list returns `productCount` and `pausedCount` (#790), counted by the state products behave with: in a paused season every open product counts as paused. `progress` holds the target figures of the season page (`targetTotals`): fulfilled litres of the products that have a target against those targets, never a missing target as zero. It is `null` without `orders.read`.
 - Harvest seasons made before shared seasons are mapped by an operator (`src/domain/season-mapping.ts`, [runbook](../engineering/operations.md#mapping-harvest-seasons-to-shared-seasons), #480), not from a screen. Preview suggests groups from dates and products, never from names; only groups the operator confirms are applied, each in one transaction. Mapping changes a harvest season's `sharedSeasonId` and `version` and nothing else: its ID, dates and status, and all orders, reservations and capacity stay. The harvest season rules above apply, and one conflict blocks its whole group. Mapped harvest dates must then stay inside the shared season.
 - Order metrics (`orderCount`, `orderedVolumeMl`, `fulfilledVolumeMl`) on the season detail and the product season summary are `null` unless the viewer has `orders.read`; the product's harvest panel then hides them.
@@ -146,11 +148,35 @@ One page shows every season beside the open one. The address says which one is o
 - **Buttons:** the next step is the main button: Start, Resume, or Complete once the season has ended. At most two others stand beside it, and the rest is in the menu (#827). A phone keeps the main button at the bottom. Starting is called Start, Resume or Reopen everywhere, by the status it starts from. **Delete season** and **Remove from season** are left out once orders were sold from the harvest, because archiving is then the only way to close it.
 - **Complete, archive and delete** name the berries that block them, and then offer no confirm button. The server still decides.
 - **Start** lists the berries with what still stops each one, and links to planning its litres. Afterwards the message names those that cannot be ordered yet.
-- **Edit dates:** when new season dates leave out harvests, the form lists those with their days moved by as many days as the season's first day and cut to fit. Staff can change them and save everything together (#710). A last day before the first shows at the last day while staff type; the server answers `422 VALIDATION_ERROR` on `endDate`.
+- **Edit dates:** when new season dates leave out harvests, the form lists those with their days moved by as many days as the season's first day and cut to fit. Staff can change them in the same [calendar](#season-and-harvest-days-calendar-1246) and save everything together (#710). Through the API, a last day before the first is `422 VALIDATION_ERROR` on `endDate`.
 - **Someone else's change:** a form names the person and the fields they changed, keeps what was typed and offers the latest version, also when its harvest is gone (#761, #1118). An action without a form saves nothing, says who changed what and shows the latest version.
 - While `SHARED_SEASONS_ENFORCED` is off, the page says that only a pause stops orders, and warns where a harvest change can move the berry's sale dates and close days outside them.
 
 The product page's Harvest section uses the same states, forms and menu for one berry across its seasons.
+
+## Season and harvest days calendar (#1246)
+
+Every form for a season or a harvest chooses its first and last day in one calendar (`src/app/admin/ui/admin-calendar.tsx`, rules in `calendar-limits.ts`): New, Edit and Duplicate season, Add berries, Add to a season and Edit harvest.
+
+| Form | Limits |
+| --- | --- |
+| New and Duplicate season | None |
+| Edit season | Days with orders in any of its harvests |
+| Add berries, Add to a season | The season, and the berry's other harvests |
+| Edit harvest | The season, the berry's other harvests, and its own days with orders |
+
+| Day that cannot be chosen | Reason shown |
+| --- | --- |
+| Outside the season | When the season starts or ends, with **Change the season's days** |
+| In another harvest of the berry, archived ones too | Whose days they are |
+| Past another harvest, seen from the chosen first day or from the days with orders | A harvest cannot jump over it |
+| Between the first and last day with an order (`usage.orderDays`) | It stays in the harvest, or the season |
+
+- The first press sets the first day and the second the last; the same day twice is one day. A press before the first day starts again. With days that have orders, a press before them moves the first day and one after them the last.
+- A new harvest starts with the whole season, or its longest free part. **Use the whole season** brings that back. A berry with no free day cannot be added, and the form says why.
+- **Change the season's days** opens the season's form on top. After saving, the first form keeps what was typed, its days are cut to what is allowed, and the new days are open.
+- A computer shows two months, a phone one. Days are one Tab stop: arrows move by day and week, Page Up and Page Down by month, Home and End to the ends of the week. A refused day can be reached, and its name includes the reason.
+- Only the calendar keeps the days with orders. The server rules above are unchanged, so dates sent to the API may still leave out finished orders.
 
 ## Sale state of a harvest (`src/domain/harvest-sale-state.ts`, #820)
 
@@ -199,7 +225,7 @@ POST to the collection creates a season by default. To duplicate one, send all f
 
 A copy takes the source's staff notes unless `notes` is sent, and every product that is not archived with its harvest dates, target and notes. Two optional flags, both true when left out, copy less (#788): `copyProducts: false` creates an empty season, whose dates then need to fit no harvest, and `copyTargets: false` copies the products without targets. `copyTargets: true` with `copyProducts: false` is `422 VALIDATION_ERROR` on `copyTargets`. The new season and its harvests are always `UPCOMING`, and the audit entry records both choices. The Duplicate dialog offers both choices, ticked.
 
-POST to `/{id}/products` takes `{ items }`, 1 to 100 products with their own dates, each at most once, and adds all of them or none (#954). A refusal names its product in `detail.productId`. The dialog reads `GET /{id}/product-options` (`catalog.product.write`): the active products outside the season, each with its `color` and the `harvests` that hold days inside the season's dates (`startDate`, `endDate`, `label`), archived ones too. It shows an overlap while staff choose; the server still checks on save, and its `SEASON_WINDOW_CONFLICT` names the other harvest the same way: "Overlaps Summer 2027 (Kesä 2027), 1 Aug 2027 – 31 Aug 2027" (#826). The forms start a new harvest as upcoming, or as active when staff ask for it in an active season. If raspberry conflicts, blueberry is not added either, and the form keeps both. A combined parent and harvest date change also commits atomically.
+POST to `/{id}/products` takes `{ items }`, 1 to 100 products with their own dates, each at most once, and adds all of them or none (#954). A refusal names its product in `detail.productId`. The dialog reads `GET /{id}/product-options` (`catalog.product.write`): the active products outside the season, each with its `color` and the `harvests` that hold days inside the season's dates (`startDate`, `endDate`, `seasonName`), archived ones too. The calendar refuses those days; the server still checks on save, and its `SEASON_WINDOW_CONFLICT` names the other harvest: "Overlaps Summer 2027 (Kesä 2027), 1 Aug 2027 – 31 Aug 2027" (#826). The forms start a new harvest as upcoming, or as active when staff ask for it in an active season. If raspberry conflicts, blueberry is not added either, and the form keeps both. A combined parent and harvest date change also commits atomically.
 
 PATCH `/{id}` accepts update, status or archive. PATCH `/{id}/products/{productId}` accepts update or archive. Both require `expectedVersion` in the body, and the product address also requires `assignmentId`. DELETE uses `?expectedVersion=N`, for a product `?assignmentId=ID&expectedVersion=N`. Every `expectedVersion` can come with `expectedUpdatedAt`, the `updatedAt` loaded with it; a `409 STALE_VERSION` then has the [conflict detail](settings-and-themes.md#conflicts) of the season or harvest, and for a harvest changed through its season also `assignmentId` and `productId` (#1118). `status` `ACTIVE` also takes `harvests` (`assignmentId`, `expectedVersion`), the products to activate together with the season (#821): one transaction, one audit entry for the season and one per harvest, and a refusal names the product and saves nothing. The dialog ticks upcoming products when a season starts for the first time and never ticks paused ones; when a season is resumed or reopened it ticks nothing. A product without capacity can start, with a warning. A season update refuses unknown fields and a harvest listed twice in `harvests` (`422 VALIDATION_ERROR`) before any write (#763). Create, clone and initial assignment do not require a version. Responses distinguish `sharedSeasonId` and `assignmentId`.
 
