@@ -1,4 +1,4 @@
-import type { OrderStatus } from "@/domain/order-transitions";
+import type { ContactChannel, OrderStatus } from "@/domain/order-transitions";
 import { AdminRequestError } from "@/app/admin/shared/admin-response";
 import { transitionOrder } from "./order-admin-actions";
 
@@ -10,13 +10,13 @@ export type MoveFailure<Order extends MovableOrder> = { order: Order; reason: st
  * stale version) and stops at an unexpected failure, because the next requests would fail too. The rest are then
  * reported as not tried. The open screens load again once, also after a failure, because then they showed something old.
  */
-export async function moveOrders<Order extends MovableOrder>(orders: Order[], status: OrderStatus, onProgress: (current: number) => void = () => {}) {
+export async function moveOrders<Order extends MovableOrder>(orders: Order[], status: OrderStatus, { contactChannel, onProgress = () => {} }: { /** Needed to confirm: how staff reached the customers. */ contactChannel?: ContactChannel; onProgress?: (current: number) => void } = {}) {
   const failures: MoveFailure<Order>[] = [];
   let moved = 0;
   for (const [index, order] of orders.entries()) {
     onProgress(index + 1);
     try {
-      await transitionOrder({ orderId: order.id, status, expectedVersion: order.version });
+      await transitionOrder({ orderId: order.id, status, expectedVersion: order.version, contactChannel });
       moved += 1;
     } catch (error) {
       if (error instanceof AdminRequestError && error.status < 500) {

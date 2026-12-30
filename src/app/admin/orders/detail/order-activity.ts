@@ -1,4 +1,5 @@
 import { ORDER_STATUSES, type OrderStatus } from "@/domain/order-transitions";
+import { CHANNELS } from "../../customers/[id]/customer-activity";
 import { orderDay, orderLitres, orderMoney, orderStatusLabel } from "../list/order-presentation";
 import { methodName } from "./payment-method-names";
 
@@ -40,7 +41,7 @@ export function describeActivity({ action, actor, detailsJson }: OrderActivityEn
     case "order.status_changed": {
       const { from, to } = details;
       if (!isStatus(to)) return { title: "Changed the status", lines: reasonLine(details) };
-      return { title: `${ORDER_MOVED[to]}${details.handedOverUnpaid === true ? " without payment" : ""}`, lines: [...(isStatus(from) ? changed("Status", orderStatusLabel(from), orderStatusLabel(to)) : []), ...reasonLine(details)] };
+      return { title: `${ORDER_MOVED[to]}${details.handedOverUnpaid === true ? " without payment" : ""}`, lines: [...(isStatus(from) ? changed("Status", orderStatusLabel(from), orderStatusLabel(to)) : []), ...(text(details.contactChannel) ? [`How the customer was contacted: ${CHANNELS[String(details.contactChannel)] ?? String(details.contactChannel)}`] : []), ...reasonLine(details)] };
     }
     case "order.updated": {
       const before = record(details.before); const after = record(details.after);

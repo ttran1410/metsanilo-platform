@@ -39,7 +39,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 1 | Customer | `/en/reserve`: choose product, 5 L, day, Pickup; name and phone; **Send reservation request** | `POST /api/public/orders` | `201`; `R-` reference; Pending confirmation |
 | 2 | Staff | Harvest availability, that day | `GET /availability` | Reserved +5 L |
 | 3 | Staff | Bell | `GET /notifications` | "New order" |
-| 4 | Staff | Orders → To confirm → order → **Confirm** | `POST /orders/{id}/status` `CONFIRMED` | Confirmed |
+| 4 | Staff | Orders → To confirm → order → **Confirm** → Phone → **Confirm order** | `POST /orders/{id}/status` `CONFIRMED`, `contactChannel` | Confirmed |
 | 5 | Staff | **Start Picking**, **Mark Ready** | `PICKING`, `READY` | Ready |
 | 6 | Staff | **Take payment** → Cash → **Record …€** | `POST /orders/{id}/payment` | Paid, balance 0 |
 | 7 | Staff | **Hand over** | `PICKED_UP` | Picked up; litres stay reserved |
@@ -129,7 +129,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 2 | Staff | Orders → **More** → Needs a person: Customer to choose | `/status` `CONFIRMED` | No confirm button; `409 CUSTOMER_IDENTITY_AMBIGUOUS` |
 | 3 | Staff | Try to resolve | `POST /orders/{id}/customer-identity` | A manager must do it; `403` |
 | 4 | Manager | Choose A, give a reason | same | Linked; contact on the order unchanged |
-| 5 | Staff | **Confirm** | `/status` | Confirmed |
+| 5 | Staff | **Confirm** → Phone → **Confirm order** | `/status` | Confirmed |
 | 6 | Admin | Customers → B → **Erase personal data** | `POST /customers/{id}` | Personal data gone |
 
 **Variations:** merge A and B; order again with the old email of B → linked to the merged profile.

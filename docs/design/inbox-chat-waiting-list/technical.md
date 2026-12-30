@@ -405,7 +405,7 @@ What staff see and do is in [inbox.md](inbox.md). This is how it is built.
 - `/updates` is asked every 5 seconds with a conversation open and every 15 seconds on the list, never while the page is hidden. Each row carries your own number of new messages. The menu count is Needs reply, never unread, and joins `navigation-summary`.
 - Drafts stay in the browser for that person until sent, and are removed at sign-out.
 - New order opens `/admin/manual-orders?customer=ID&source=FACEBOOK&conversation=ID`, or `WHATSAPP`.
-- `contactChannel` on order status accepts only PHONE, SMS, EMAIL and OTHER. Add WHATSAPP and FACEBOOK for #925.
+- `contactChannel` on order status accepts PHONE, SMS, WHATSAPP, EMAIL and FACEBOOK (#925).
 
 ## Security and personal data
 

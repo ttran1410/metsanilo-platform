@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Archive, Download, FileQuestion, Printer, UserSearch } from "lucide-react";
 import { getAdminOrderStatusFilterValues, UNASSIGNED_SEASON } from "@/domain/admin-order-status-filter";
-import type { OrderStatus } from "@/domain/order-transitions";
+import type { ContactChannel, OrderStatus } from "@/domain/order-transitions";
 import type { PaymentMethod } from "@/domain/payment-methods";
 import { formatStorefrontDate } from "@/lib/format";
 import { permissionLabel } from "@/lib/permissions";
@@ -20,6 +20,7 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { moveOrders } from "../actions/move-orders";
 import { useOrderBulkActionController, type BatchFailure, type BulkActionNotice } from "../actions/use-order-bulk-action-controller";
+import { ConfirmOrdersDialog, writeToCustomer } from "../detail/contact-customer";
 import { DeleteOrderDialog } from "../detail/delete-order-dialog";
 import type { OrderDetail } from "../detail/order-detail-query";
 import { orderEditLabel } from "../detail/order-detail-capabilities";
@@ -155,27 +156,30 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   }
 
   /** Runs one step on several orders, after the person has seen which. */
-  async function runStep(step: Step, orders: AdminOrder[]) {
+  async function runStep(step: Step, orders: AdminOrder[], contactChannel?: ContactChannel) {
     if (running.current) return;
     running.current = true;
     setChecking(null);
     setResult(null);
-    const { moved, failures } = await moveOrders(orders, step, (current) => setProgress({ step, current, total: orders.length }));
+    const { moved, failures } = await moveOrders(orders, step, { contactChannel, onProgress: (current) => setProgress({ step, current, total: orders.length }) });
     running.current = false;
     setProgress(null);
     const failed = new Set(failures.map(({ order }) => order.id));
     setSelectedIds((ids) => ids.filter((id) => failed.has(id) || !orders.some((order) => order.id === id)));
-    if (failures.length === 0) showAdminToast(moved === 1 ? `Order ${STEPS[step].past}` : `${moved} orders ${STEPS[step].past}`);
+    if (failures.length === 0) showAdminToast(moved === 1 ? `Order ${STEPS[step].past}` : `${moved} orders ${STEPS[step].past}`, moved === 1 ? writeToCustomer(orders[0], step) : undefined);
     else setResult({ title: `${moved} ${STEPS[step].past}, ${failures.length} not.`, text: `${failures.map(({ order, reason }) => `${order.publicReference}, ${order.customerName}: ${reason}`).join("; ")}.`, orderId: failures.length === 1 ? failures[0].order.id : undefined });
   }
   /** One order from its preview: the answer shows there. */
-  async function stepOpenOrder(order: AdminOrder, step: Step) {
+  async function stepOpenOrder(order: AdminOrder, step: Step, contactChannel?: ContactChannel) {
     const version = `${order.id}:${order.version}`;
     setSteppedVersion(version);
     setStepError("");
-    const { failures } = await moveOrders([order], step);
+    const { failures } = await moveOrders([order], step, { contactChannel });
     if (failures.length) { setSteppedVersion(""); setStepError(`${failures[0].reason[0].toUpperCase()}${failures[0].reason.slice(1)}.`); }
-    else showAdminToast(`Order ${STEPS[step].past}`);
+    else {
+      setSelectedIds((ids) => ids.filter((id) => id !== order.id));
+      showAdminToast(`Order ${STEPS[step].past}`, writeToCustomer(order, step));
+    }
   }
   /** Asks before the step. One unpaid order leaving the shop is offered with its payment instead (O7). */
   function ask(step: Step, orders: AdminOrder[]) {
@@ -184,8 +188,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
     else setChecking({ step, orders });
   }
   function takeStep(order: AdminOrder, step: Step) {
-    // Berries that left the shop cannot be taken back, so that step asks first.
-    if (isHandover(step)) ask(step, [order]);
+    if (asksFirst(step)) ask(step, [order]);
     else void stepOpenOrder(order, step);
   }
 
@@ -255,7 +258,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
   function rowMenu(order: AdminOrder): ActionMenuItem[] {
     const next = canTransition ? nextStep(order) : null;
     return [
-      ...(next && "step" in next ? [{ id: "step", label: STEPS[next.step].one, onClick: () => isHandover(next.step) ? ask(next.step, [order]) : void runStep(next.step, [order]) }] : []),
+      ...(next && "step" in next ? [{ id: "step", label: STEPS[next.step].one, onClick: () => asksFirst(next.step) ? ask(next.step, [order]) : void runStep(next.step, [order]) }] : []),
       { id: "open", label: "Open order", onClick: () => router.push(`/admin/orders/${order.id}`) },
       ...(canUpdate ? [{ id: "edit", label: orderEditLabel(order.status), onClick: () => router.push(`/admin/orders/${order.id}/edit`) }] : []),
       { id: "copy", label: "Copy order number", onClick: () => void navigator.clipboard.writeText(order.publicReference).then(() => showAdminToast(`${order.publicReference} copied`), () => undefined) },
@@ -340,11 +343,14 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
       />}
 
       {progress && <div className="ui-toast-region ui-orders-progress" role="status"><div className="ui-toast"><span>{STEPS[progress.step].doing} {progress.current} of {progress.total}</span><progress aria-hidden="true" max={progress.total} value={progress.current} /></div></div>}
-      {checking && check && <AdminConfirmDialog open title={`${stepLabel(checking.step, checking.orders.length)}${checking.orders.length === 1 ? ` ${checking.orders[0].publicReference}` : ""}?`} description={check.summary} cancelLabel="Back" confirmLabel={stepLabel(checking.step, checking.orders.length)} onCancel={() => setChecking(null)} onConfirm={() => { void runStep(checking.step, checking.orders); }}>
-        <table className="ui-orders-check">
-          <thead><tr><th scope="col">Customer</th><th scope="col">Berries</th><th scope="col">Total</th></tr></thead>
-          <tbody>{checking.orders.map((order) => <tr key={order.id}><td>{order.customerName}</td><td><OrderBerries order={order} products={products} /></td><td>{orderTotal(order)}</td></tr>)}</tbody>
-        </table>
+      {checking?.step === "CONFIRMED" ? <ConfirmOrdersDialog orders={checking.orders} onClose={() => setChecking(null)} onConfirm={(channel) => {
+        const [order] = checking.orders;
+        if (checking.orders.length > 1 || order.id !== open?.id) return void runStep("CONFIRMED", checking.orders, channel);
+        setChecking(null);
+        void stepOpenOrder(order, "CONFIRMED", channel);
+      }}>{checking.orders.length > 1 && <><p>{check?.summary}</p><CheckTable orders={checking.orders} products={products} /></>}</ConfirmOrdersDialog>
+      : checking && check && <AdminConfirmDialog open title={`${stepLabel(checking.step, checking.orders.length)}${checking.orders.length === 1 ? ` ${checking.orders[0].publicReference}` : ""}?`} description={check.summary} cancelLabel="Back" confirmLabel={stepLabel(checking.step, checking.orders.length)} onCancel={() => setChecking(null)} onConfirm={() => { void runStep(checking.step, checking.orders); }}>
+        <CheckTable orders={checking.orders} products={products} />
         {isHandover(checking.step) && check.later && <AdminNote kind="blocking-warning" title={check.later} text={checking.orders.length === 1 ? "Check that you have the right order." : "Check that you have the right orders."} />}
         {isHandover(checking.step) && check.unpaid > 0 && <AdminNote kind="blocking-warning" title={check.unpaid === 1 ? "One order is not paid." : `${check.unpaid} orders are not paid.`} text="You can still go on, and take the payment later." />}
       </AdminConfirmDialog>}
@@ -355,6 +361,16 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
       {slip && <BatchPackingSlip orders={slip.orders} date={slip.date} onClose={() => setSlip(null)} />}
     </main>
   );
+}
+
+/** Confirm asks how the customer was contacted. Berries that left the shop cannot be taken back. */
+const asksFirst = (step: Step) => step === "CONFIRMED" || isHandover(step);
+
+function CheckTable({ orders, products }: { orders: AdminOrder[]; products: ProductLabel[] }) {
+  return <table className="ui-orders-check">
+    <thead><tr><th scope="col">Customer</th><th scope="col">Berries</th><th scope="col">Total</th></tr></thead>
+    <tbody>{orders.map((order) => <tr key={order.id}><td>{order.customerName}</td><td><OrderBerries order={order} products={products} /></td><td>{orderTotal(order)}</td></tr>)}</tbody>
+  </table>;
 }
 
 const ArchivedMark = () => <span className="ui-order-archived"><Archive aria-hidden="true" />Archived</span>;

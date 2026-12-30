@@ -1059,7 +1059,7 @@ describe.each([false, true])("a pause stops every new order (#757, enforced: %s)
 
     const existing = (await database.query.orders.findFirst({ where: eq(orders.publicReference, accepted.publicReference) }))!;
     const renamed = await updateManagerOrder(database, { orderId: existing.id, expectedVersion: 1, actor: "admin-1", customerName: "Still editable" });
-    await transitionOrder(database, { orderId: existing.id, status: "CONFIRMED", expectedVersion: renamed.version, actor: "admin-1" });
+    await transitionOrder(database, { orderId: existing.id, status: "CONFIRMED", contactChannel: "PHONE", expectedVersion: renamed.version, actor: "admin-1" });
 
     // Resuming the season keeps a separately paused harvest paused.
     await pause("season", "ACTIVE");

@@ -184,37 +184,90 @@ describe("a day that needs nobody", () => {
   });
 });
 
-describe("confirming with one click", () => {
+describe("confirming from the list", () => {
+  const loaded = (id: string, more: object = {}) => ok({ order: { id, status: "NEW", version: 2, customerName: `Customer-${id}`, mobile: "+358401234567", email: null, facebookProfile: null, locale: "fi", productNameFi: "Mustikka", productNameEn: "Blueberry", volumeMl: 5000, fulfillmentDate: "2026-08-20", fulfillmentMethod: "PICKUP", pickupName: null, pickupTime: null, itemSubtotalCents: 4000, finalTotalCents: 4000, ...more } });
+  const windowOpen = () => container.querySelector("[role=dialog]");
+  const contacted = (way: string) => act(async () => [...windowOpen()!.querySelectorAll("label")].find((label) => shownText(label) === way)!.querySelector("input")!.click());
+  /** Loads the order, answers how the customer was contacted, and confirms (#925). */
+  async function confirm(id: string, way = "Phone") {
+    await click(`Confirm, R-${id}`);
+    const request = pending.at(-1)!;
+    expect(request.url).toBe(`/api/admin/orders/${id}`);
+    await answer(request, loaded(id));
+    await contacted(way);
+    await click("Confirm order");
+    return pending.at(-1)!;
+  }
+
   it("sends the version, says so, and puts the focus on the next order when the row leaves", async () => {
     await render();
     control("Confirm, R-a").focus();
-    await click("Confirm, R-a");
-    expect(pending[0]).toMatchObject({ url: "/api/admin/orders/a/status", body: { status: "CONFIRMED", expectedVersion: 2 } });
+    const first = await confirm("a", "Text message");
+    expect(first).toMatchObject({ url: "/api/admin/orders/a/status", body: { status: "CONFIRMED", expectedVersion: 2, contactChannel: "SMS" } });
     expect(control("Confirm, R-a").getAttribute("aria-busy")).toBe("true");
     await click("Confirm, R-a");
-    expect(pending).toHaveLength(1);
+    expect(pending.at(-1)).toBe(first);
 
-    await answer(pending[0], ok({}));
+    await answer(first, ok({}));
     expect(text()).toContain("R-a confirmed");
     // Until the list is new, the button must not invite a second click.
     expect(control("Confirm, R-a").getAttribute("aria-busy")).toBe("true");
-    await answer(pending[1], ok(dashboard({}, [newItem("b", 9)])));
+    await answer(pending.at(-1)!, ok(dashboard({}, [newItem("b", 9)])));
     expect(document.activeElement).toBe(control("Confirm, R-b"));
 
-    await click("Confirm, R-b");
-    await answer(pending[2], ok({}));
-    await answer(pending[3], ok(dashboard({}, [])));
+    await answer(await confirm("b"), ok({}));
+    await answer(pending.at(-1)!, ok(dashboard({}, [])));
     expect(text()).toContain("Nothing needs you now.");
     expect(shownText(document.activeElement!)).toBe("Needs you now 0");
   });
 
   it("names the order that somebody else changed, and loads the list again", async () => {
     await render();
-    await click("Confirm, R-a");
-    await answer(pending[0], new Response(JSON.stringify({ code: "STALE_VERSION", message: "Order changed" }), { status: 409 }));
+    await answer(await confirm("a"), new Response(JSON.stringify({ code: "STALE_VERSION", message: "Order changed" }), { status: 409 }));
     expect(text()).toContain("The order was not confirmed.");
     expect(text()).toContain("R-a, Customer a: changed by someone else while you were working.");
     expect(control("Confirm, R-a").getAttribute("aria-busy")).toBeNull();
+    expect(pending.at(-1)!.url).toBe("/api/admin/dashboard");
+  });
+
+  it("confirms nothing when the order did not load or the window was closed (#925)", async () => {
+    await render();
+    await click("Confirm, R-a");
+    await answer(pending[0], new Response("Bad gateway", { status: 502 }));
+    expect(text()).toContain("R-a, Customer a: the order did not load.");
+    expect(windowOpen()).toBeNull();
+
+    await click("Confirm, R-a");
+    await answer(pending[1], loaded("a"));
+    await click("Cancel");
+    expect(windowOpen()).toBeNull();
+    expect(control("Confirm, R-a").getAttribute("aria-busy")).toBeNull();
+    expect(pending).toHaveLength(2);
+  });
+
+  it("keeps the open window when the order of another row loads later (#925)", async () => {
+    await render();
+    await click("Confirm, R-a");
+    await click("Confirm, R-b");
+    await answer(pending[0], loaded("a"));
+    await contacted("WhatsApp");
+    await answer(pending[1], loaded("b"));
+    expect(shownText(windowOpen()!)).toContain("How did you contact Customer-a?");
+    expect(windowOpen()!.querySelector("textarea")!.value).toContain("Hei Customer-a!");
+    await click("Confirm order");
+    expect(pending[2]).toMatchObject({ url: "/api/admin/orders/a/status", body: { contactChannel: "WHATSAPP" } });
+  });
+
+  it.each([
+    ["was cancelled", loaded("a", { status: "CANCELLED" })],
+    ["waits for somebody to choose the customer", loaded("a")],
+  ])("offers no message when the order %s after the list loaded (#925)", async (_case, response) => {
+    const { order } = (await response.json()).data;
+    await render();
+    await click("Confirm, R-a");
+    await answer(pending[0], ok({ order, ...(order.status === "NEW" && { identityReview: { reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[]" } }) }));
+    expect(windowOpen()).toBeNull();
+    expect(text()).toContain("R-a, Customer a: changed by someone else while you were working.");
     expect(pending[1].url).toBe("/api/admin/dashboard");
   });
 });

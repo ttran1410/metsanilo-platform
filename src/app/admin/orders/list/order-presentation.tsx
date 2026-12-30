@@ -81,6 +81,16 @@ export function OrderPackages({ order, products }: { order: AdminOrder; products
 export const orderDueCents = (order: AdminOrder) => order.paymentStatus === "UNPAID" && !isCapacityReleasingStatus(order.status) ? order.outstandingCents ?? order.finalTotalCents ?? 0 : 0;
 export const orderAddress = (order: AdminOrder) => [order.streetAddress, [order.postalCode, order.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
+/** A profile name, a handle or an address, as staff typed it. */
+export function facebookLink(profile: string | null) {
+  const typed = profile?.trim();
+  if (!typed) return null;
+  if (/^https?:\/\//.test(typed)) return typed;
+  if (/(facebook|fb)\.com\//.test(typed)) return `https://${typed}`;
+  const handle = typed.replace(/^@/, "");
+  return /^[a-zA-Z0-9.]+$/.test(handle) ? `https://facebook.com/${handle}` : null;
+}
+
 export const orderMethod = (order: AdminOrder) => order.fulfillmentMethod === "PICKUP" ? "Pickup" : "Delivery";
 export function orderDay(date: string, { names = true } = {}) {
   const today = shopToday();

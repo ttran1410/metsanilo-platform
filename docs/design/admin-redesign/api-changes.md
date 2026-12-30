@@ -138,7 +138,7 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Needs you now | New orders from the first minute; three reasons | Show new orders at once and turn them yellow after 15 minutes; keep every reason in `src/domain/order-triage.ts` |
 | Take payment | Always MobilePay, Cash, Card | Only the methods that are turned on (#926) |
 | Refund | Shown to everybody | Only with `orders.refund`; Staff do not have it (Q4) |
-| Confirm with one click | Nothing about contact | Do not record a phone call nobody made (#925) |
+| Confirm with one click | Nothing about contact | Ask how the customer was contacted before Confirm, and never record a call nobody made (#925) |
 | Delivery "by 20.00" | A delivery time | Drop it; only pickup has a time |
 | Phone menu | An arrow to the right on every module; no way to Change password or View storefront | Modules with sub-items keep the arrow down that opens them; three dots beside Sign out open the rest of the account menu (#989) |
 | Money today | Reads as money taken today | Keep "Orders for today"; its link opens the payments report for today, which counts the money taken (#929) |

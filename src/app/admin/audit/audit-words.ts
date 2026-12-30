@@ -4,6 +4,7 @@ import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
 import { PERMISSION_LABELS, permissionLabel, type Permission } from "@/lib/permissions";
 import { countryName } from "../../phone-countries";
+import { CHANNELS } from "../customers/[id]/customer-activity";
 import { methodName } from "../orders/detail/payment-method-names";
 import { clock, orderDay, orderLitres, orderMoment, orderMoney, ORDER_STATUS_OPTIONS } from "../orders/list/order-presentation";
 import { shopTimezone, shopToday } from "../shared/shop-location";
@@ -47,6 +48,7 @@ export function valueText(field: string, value: unknown, action = ""): string {
   const text = String(value);
   if (field === "permission" && Object.hasOwn(PERMISSION_LABELS, text)) return permissionLabel(text as Permission);
   if (field === "method") return methodName(text);
+  if (field === "contactChannel" && Object.hasOwn(CHANNELS, text)) return CHANNELS[text];
   if (field === "country" && isPhoneCountry(text)) return countryName(text, "en");
   if (field === "themeKey" && Object.hasOwn(THEME_NAMES, text)) return THEME_NAMES[text as keyof typeof THEME_NAMES];
   if (field === "status" || field === "value") {
