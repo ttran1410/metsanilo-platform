@@ -96,6 +96,9 @@ describe("what an entry says (#959)", () => {
     ["product.updated", { changedFields: ["descriptionFi"] }, "Finnish description"],
     ["season.updated", { before: { endDate: "2027-01-15", nameEn: "A" }, after: { endDate: "2027-01-31", nameEn: "B" } }, "Last day: 15 Jan 2027 to 31 Jan 2027, and 1 more"],
     ["order.note_added", {}, ""],
+    ["order.refund_recorded", { amountCents: 500, reason: "Bad box", fullyRefunded: false }, "5 €, In part"],
+    ["order.refund_recorded", { amountCents: 3500, reason: "Bad box", fullyRefunded: true }, "35 €, In full"],
+    ["user.sessions_revoked", { reason: "password_changed", selfService: true }, "Password changed"],
   ])("%s %j", (action, details, expected) => expect(line(action, details)).toBe(expected));
 
   it("never shows bare record IDs as facts or changes", () => {
