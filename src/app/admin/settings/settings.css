@@ -10,7 +10,17 @@
 /* One main button in the header. */
 .ui-header-row:has(.ui-settings-save) > .ui-header-new { display: none; }
 .ui-settings-save { display: flex; align-items: center; gap: 8px; }
-.ui-settings-save p:not(#_) { padding: 0 2px 0 8px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); white-space: nowrap; }
+/* When the header is short of room, the count takes a second line before the title gets shorter. */
+.ui-header-actions:has(> .ui-settings-save) { flex: 0 1000 auto; }
+.ui-settings-save p:not(#_) { min-width: 78px; padding: 0 2px 0 8px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); text-wrap: balance; }
+@media (min-width: 640px) {
+  @container ui-header (max-width: 703px) {
+    .ui-settings-save p:not(#_) { min-width: 68px; padding: 0; }
+    .ui-settings-save .ui-button { padding-inline: 12px; }
+    /* A record with a save button leaves out the bell, as on a phone. */
+    .ui-header-row:has(> .ui-header-back:not(.ui-header-back-phone)):has(.ui-settings-save) > .ui-header-bell { display: none; }
+  }
+}
 
 .ui-settings-nav { position: sticky; top: calc(var(--ui-header-height) + 16px); display: grid; width: 190px; flex: none; gap: 2px; }
 .ui-settings-nav a { display: flex; height: 32px; align-items: center; gap: 10px; padding: 0 10px; border-radius: 7px; color: #36413b; font-weight: 500; text-decoration: none; }

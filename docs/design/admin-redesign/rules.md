@@ -137,7 +137,7 @@ Seasons is not such a list: its few rows stand beside the open season, without s
 - The number beside Orders is today's orders that are not finished, so it reaches zero.
 - Storefront has the sub-items Photos and Theme, because each has its own permission.
 - The account menu (My profile, Change password, View storefront, Keyboard shortcuts, Contact support, Sign out) opens from the person's name at the bottom. A phone splits it up, see below.
-- The header has search, notifications and New order on every page. Orders needing attention are on the dashboard; the header has them only for people who cannot open it.
+- The header has search, notifications and New order on every page. When it is short of room, as on a tablet with the menu open, the search is only its icon, and a product leaves out notifications (#1228). Orders needing attention are on the dashboard; the header has them only for people who cannot open it.
 
 ## Phone (under 640 px)
 
@@ -158,7 +158,7 @@ While Menu is open:
 - The person's name opens My profile, and Sign out is a button beside it. Three dots between them open the rest of the account menu, which the picture leaves out.
 - An arrow to the right means the module only opens its page. A module with sub-items keeps the arrow down, because a tap on it is the only way to them.
 
-Everything to tap is at least 44 px. Text is 15 px, and 16 px in fields. Tablets keep the computer layout with the menu collapsed.
+Everything to tap is at least 44 px. Text is 15 px, and 16 px in fields. Tablets keep the computer layout with the menu collapsed; the title and the buttons of the header also fit when it is open.
 
 ## Accessibility
 

@@ -1,11 +1,11 @@
 /* The frame of every admin page (#944): menu, header, phone tabs. */
-.admin-app { --ui-menu-width: 208px; --ui-header-height: 56px; --ui-tabs-height: 0px; }
+.admin-app { --ui-menu-width: 208px; --ui-header-height: 56px; --ui-tabs-height: 0px; --ui-header-icon: 36px; }
 .admin-app:has(.ui-menu[data-collapsed]) { --ui-menu-width: 64px; }
 .ui-shell-header, .ui-shell-content { margin-left: var(--ui-menu-width); }
 .ui-shell-content { min-height: calc(100vh - var(--ui-header-height)); padding-bottom: var(--ui-tabs-height); }
 
 /* Header */
-.ui-shell-header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--ui-line); background: var(--ui-panel); color: var(--ui-ink); font-family: var(--ui-font), sans-serif; }
+.ui-shell-header { container: ui-header / inline-size; position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--ui-line); background: var(--ui-panel); color: var(--ui-ink); font-family: var(--ui-font), sans-serif; }
 .ui-header-row { display: flex; height: calc(var(--ui-header-height) - 1px); align-items: center; justify-content: flex-end; gap: 8px; padding: 0 20px; }
 .ui-header-row > .admin-brand { display: none; }
 .ui-header-menu-title { display: none; }
@@ -27,6 +27,19 @@
 .ui-header-dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border: 1px solid var(--ui-panel); border-radius: 50%; background: var(--ui-new); }
 .ui-header-count.is-attention { border-color: var(--ui-blocked); color: var(--ui-blocked); }
 .ui-header-count .admin-header-badge { position: absolute; top: -6px; right: -6px; }
+/* The name of a record needs the room beside up to four buttons, so the search is only its icon, as on a phone. */
+@media (min-width: 640px) and (max-width: 1199px) {
+  .admin-app:has(.ui-order-detail, .ui-product-page) .ui-header-search { width: var(--ui-header-icon); justify-content: center; padding: 0; }
+  .admin-app:has(.ui-order-detail, .ui-product-page) .ui-header-search > :is(span, kbd) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+/* The same on every page while the open menu leaves the header short of room, as on a tablet (#1228). A tablet of 768 px with the menu collapsed has 704 px. */
+@media (min-width: 640px) {
+  @container ui-header (max-width: 703px) {
+    .ui-header-row { gap: 6px; }
+    .ui-header-search { width: var(--ui-header-icon); justify-content: center; padding: 0; }
+    .ui-header-search > :is(span, kbd) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+}
 
 /* The keyboard shortcuts, in the shared dialog. */
 .ui-shortcuts:not(#_) { margin: 0; }
@@ -93,6 +106,7 @@
 /* The page's name keeps its room on the smallest phones. */
 @media (max-width: 359px) { .ui-header-row:not(#_) { gap: 4px; } }
 @media (pointer: coarse) {
+  .admin-app { --ui-header-icon: 44px; }
   .ui-menu-row, .ui-menu-shortcuts a { height: 44px; }
   .ui-menu-arrow { width: 44px; }
 }

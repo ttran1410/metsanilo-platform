@@ -158,6 +158,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 - The bell opens Notifications and has a blue dot while something is unread. **Search everything** (`search-everything.tsx`, ⌘K) shows results in groups by module, then pages by name; it covers the screen on a phone. Enter opens the first result, the arrow keys move between them (#961).
 - A link in the menu, the header or search gets `onVisit()`; code that opens a page from there calls `visitFromMenu()`. That signal closes the phone menu, also when the link leads to the page you are on.
 - While the phone menu is open, the header has only "Menu", search and notifications: the title, back arrow, logo and buttons of the page behind it are hidden (#989). The name at the bottom opens My profile and Sign out has its own button; the account menu, under the three dots, holds the rest.
+- A header of 703 px or less, as on a tablet with the menu open, shows the search as an icon, so the title and the page's buttons keep their room (`@container ui-header`, #1228). The pages of one order and one product do so up to a window of 1199 px. The count beside Save changes may take a second line, and a page of one record with a save button then leaves out the bell, as on a phone. Check a new header button at 768 px with the menu open, with mouse and touch sizes.
 - A bar fixed to the bottom of a page must sit above the phone tabs: add `--ui-tabs-height`, which is 0 on wider screens.
 
 ### List (#943)
