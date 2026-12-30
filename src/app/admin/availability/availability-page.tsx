@@ -159,17 +159,17 @@ export function Availability({ products, today, permissions }: { products: Produ
     void change(() => presses.save(row, capacityMl), (savedMl) => { setSavedStep(cell); sayLitres(savedMl); }, "step");
   }
   function close(reason: string) {
-    const { row, sells } = day!;
+    const { row } = day!;
     void change(() => updateDay(row!.id, { operation: "SOLD_OUT", expectedVersion: row!.version, manualSoldOut: true, soldOutReason: reason }), () => {
       setSheetOpen(false);
-      showAdminToast(`${date === today ? "Today" : longDay(date)} is closed for ${lowerFirst(berry.nameEn)}${sells ? "" : ". Sales did not change"}`, { href: availabilityUrl({ startDate: date, productId: berry.id, reopen: true }), label: "Reopen" });
+      showAdminToast(`${date === today ? "Today" : longDay(date)} is closed for ${lowerFirst(berry.nameEn)}${noSales(day!)}`, { href: availabilityUrl({ startDate: date, productId: berry.id, reopen: true }), label: "Reopen" });
     });
   }
   function reopen() {
-    const { row, sells } = day!;
+    const { row } = day!;
     void change(() => updateDay(row!.id, { operation: "SOLD_OUT", expectedVersion: row!.version, manualSoldOut: false }), () => {
       setSheetOpen(false);
-      showAdminToast(`${date === today ? "Today" : longDay(date)} is open again for ${lowerFirst(berry.nameEn)}${sells ? "" : ". Sales did not change"}`);
+      showAdminToast(`${date === today ? "Today" : longDay(date)} is open again for ${lowerFirst(berry.nameEn)}${day!.resumes ? `. Customers cannot order until ${day!.resumes}` : noSales(day!)}`);
     });
   }
   function setCutoff(open: boolean) {
@@ -296,6 +296,8 @@ function useFocusWhenShown(cell: string, loaded: boolean) {
 
 /** Nothing was planned for the day, and no order holds litres on it. */
 const isEmpty = (day: BerryDay) => day.state === "unplanned" && !day.capacityMl && !day.reservedMl;
+/** Said after closing or reopening a day that never sells. */
+const noSales = ({ sells, resumes }: BerryDay) => sells || resumes ? "" : ". Sales did not change";
 /** Planned days that customers cannot order. */
 const NO_ORDERS = { closed: "Closed", paused: "Paused", upcoming: "Not started" };
 const stateWord = ({ state }: BerryDay) => state === "open" ? null : state === "unplanned" ? "No plan" : NO_ORDERS[state];

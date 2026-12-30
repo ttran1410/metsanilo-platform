@@ -29,7 +29,7 @@ export function CloseDayDialog({ berry, day, today, phone, saving, onClose, onSu
       ? <AdminField label="Reason">{(control) => <AdminSelect {...control} value={choice} onChange={(event) => setChoice(event.target.value)}>{[...CLOSE_REASONS, OTHER].map((item) => <option key={item}>{item}</option>)}</AdminSelect>}</AdminField>
       : <AdminRadioCards label="Reason" value={choice} options={[...CLOSE_REASONS, OTHER].map((item) => ({ value: item, label: item }))} onChange={setChoice} />}
     {choice === OTHER && <AdminField label="Your reason" error={error}>{(control) => <input {...control} value={own} maxLength={500} autoFocus onChange={(event) => setOwn(event.target.value)} />}</AdminField>}
-    {!day.sells ? <InfoNote text={NO_SALES} /> : phone ? day.reservedMl > 0 && <InfoNote text={stay} /> : <InfoNote text="Customers cannot reserve this day. Orders you already have stay." />}
+    {day.resumes ? <InfoNote text={`Customers cannot order this day now, and it stays closed when ${day.resumes}. Orders you already have stay.`} /> : !day.sells ? <InfoNote text={NO_SALES} /> : phone ? day.reservedMl > 0 && <InfoNote text={stay} /> : <InfoNote text="Customers cannot reserve this day. Orders you already have stay." />}
   </AdminDialog>;
 }
 
@@ -40,6 +40,6 @@ export function ReopenDayDialog({ berry, day, saving, onClose, onSubmit }: DayDi
     actions={<div className="ui-avail-actions"><AdminButton kind="quiet" disabled={saving} onClick={onClose}>Keep closed</AdminButton><AdminButton type="submit" kind="main" saving={saving} disabled={leftMl <= 0}>Reopen the day</AdminButton></div>}>
     {leftMl <= 0
       ? <AdminNote kind="blocking-error" title="No litres are left to sell." text={row.capacityMl > 0 ? `All ${orderLitres(row.capacityMl)} are reserved. Raise the capacity first.` : "Raise the capacity first."} />
-      : <AdminNote kind="blocking-warning" text={day.sells ? `Customers can reserve again at once. ${orderLitres(leftMl)} will be on sale.` : NO_SALES} />}
+      : <AdminNote kind="blocking-warning" text={day.sells ? `Customers can reserve again at once. ${orderLitres(leftMl)} will be on sale.` : day.resumes ? `Customers still cannot reserve until ${day.resumes}. The day has ${orderLitres(leftMl)} free.` : NO_SALES} />}
   </AdminDialog>;
 }

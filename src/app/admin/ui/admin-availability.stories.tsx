@@ -21,7 +21,7 @@ const berries = [
 type HarvestStory = { berry: string; status: "COMPLETED" | "PAUSED" | "UPCOMING" };
 const data = (closed: string, startsLater = "", harvest?: HarvestStory) => (start: string) => ({
   startDate: start, endDate: subtractCalendarDays(start, -6), today, sharedSeasonsEnforced: harvest !== undefined,
-  products: berries.map(({ id, nameFi, nameEn }) => ({ id, nameFi, nameEn, active: true, availableFrom: id === startsLater ? day(12) : "2000-01-01", availableThrough: "2099-12-31", seasons: harvest ? [{ id: `${id}-harvest`, productId: id, startDate: day(-6), endDate: day(9), archivedAt: null, status: id === harvest.berry ? harvest.status : "ACTIVE", effectiveStatus: id === harvest.berry ? harvest.status : "ACTIVE" }] : [] })),
+  products: berries.map(({ id, nameFi, nameEn }) => ({ id, nameFi, nameEn, active: true, availableFrom: id === startsLater ? day(12) : "2000-01-01", availableThrough: "2099-12-31", seasons: harvest ? [{ id: `${id}-harvest`, productId: id, startDate: day(-6), endDate: day(9), archivedAt: null, status: id === harvest.berry ? harvest.status : "ACTIVE", effectiveStatus: id === harvest.berry ? harvest.status : "ACTIVE", pause: id === harvest.berry && harvest.status === "PAUSED" ? "ASSIGNMENT_NOT_ACTIVE" : null }] : [] })),
   // Six days before today and nine after it; later days have no plan yet.
   rows: berries.filter(({ id }) => id !== startsLater).flatMap(({ id, litres, reserved }) => Array.from({ length: 16 }, (_, index) => {
     const businessDate = day(index - 6);

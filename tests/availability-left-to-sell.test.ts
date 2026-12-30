@@ -80,8 +80,8 @@ describe("litres left to sell on the availability page (#1238)", () => {
     ["a paused harvest outside the sale dates", { product: outside, harvest: { status: "PAUSED" } }, paused, closed],
     ["no harvest", { harvest: null }, closed, open],
     ["no harvest, outside the sale dates", { harvest: null, product: outside }, closed, closed],
-    ["a berry that is switched off", { product: { active: false } }, closed, closed],
-    ["a paused harvest of a berry that is switched off", { product: { active: false }, harvest: { status: "PAUSED" } }, closed, closed],
+    ["a berry that is archived", { product: { active: false } }, closed, closed],
+    ["a paused harvest of a berry that is archived", { product: { active: false }, harvest: { status: "PAUSED" } }, closed, closed],
     ["a paused harvest, closed by staff", { harvest: { status: "PAUSED" }, day: { manualSoldOut: true, acceptsOrders: false } }, ["closed", 0, 100], ["closed", 0, 100]],
   ])("agrees with the report and checkout on a day of %s", async (_label, setup, on, off) => {
     await plan(true, setup);
@@ -95,10 +95,36 @@ describe("litres left to sell on the availability page (#1238)", () => {
     }
   });
 
+  it.each<[string, Setup, boolean, boolean]>([
+    ["an active harvest", {}, true, true],
+    ["a paused harvest", { harvest: { status: "PAUSED" } }, false, false],
+    ["a harvest archived while paused", { harvest: { status: "PAUSED", archivedAt: stamp } }, false, false],
+    ["a season archived while paused", { season: { status: "PAUSED", archivedAt: stamp } }, false, false],
+    ["a completed season with a paused harvest", { harvest: { status: "PAUSED" }, season: { status: "COMPLETED" } }, false, false],
+    ["a harvest that has not started", { harvest: { status: "UPCOMING" } }, false, true],
+    ["a harvest without a season", { harvest: { sharedSeasonId: null } }, false, true],
+    ["a berry that is archived", { product: { active: false } }, false, false],
+  ])("knows before litres are planned whether they would sell on a day of %s", async (_label, setup, on, off) => {
+    await plan(true, setup);
+    for (const [enforced, expected] of [[true, on], [false, off]] as const) {
+      process.env.SHARED_SEASONS_ENFORCED = String(enforced);
+      resetEnvForTests();
+      const workspace = await getAvailabilityWorkspace(database, { startDate: tomorrow, days: 1 });
+      expect(berryDay(workspace, workspace.products[0], tomorrow).sells).toBe(expected);
+      expect(berryDay({ ...workspace, rows: [] }, workspace.products[0], tomorrow)).toMatchObject({ state: "unplanned", leftMl: 0, sells: expected });
+    }
+  });
+
+  it("adds only the reserved litres of an old row next to a paused harvest", async () => {
+    await plan(true, { harvest: { status: "PAUSED" } });
+    await database.insert(availability).values({ id: "old", shopId: "shop-main", productId: "berry", seasonId: null, businessDate: tomorrow, capacityMl: 50_000, reservedMl: 20_000, updatedAt: stamp });
+    expect(await shown(tomorrow)).toMatchObject({ state: "paused", left: 0, capacity: 120, reported: 0 });
+  });
+
   it("keeps today's litres after the same-day cutoff, because staff can still sell them (#847)", async () => {
     await plan(true, { day: { businessDate: today } });
     await database.update(shops).set({ sameDayCutoffEnabled: true, sameDayCutoffTime: "00:00" });
-    expect(await shown(today)).toEqual({ state: "open", left: 70, capacity: 100, reported: 70 });
+    expect(await shown(today)).toMatchObject({ state: "open", left: 70, capacity: 100, reported: 70 });
   });
 
   it("keeps what was planned on a past day of a harvest that is over", async () => {

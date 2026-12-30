@@ -19,6 +19,7 @@ import {
   type EffectiveAssignmentStatus,
   type PlanDateBlock,
   rowMask,
+  salePause,
   storefrontSaleWindow,
 } from "./availability-resolver";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
@@ -360,7 +361,11 @@ export async function getAvailabilityWorkspace(database: Database, { startDate, 
         availableThrough: product.availableThrough,
         seasons: harvestRows
           .filter((harvest) => harvest.productId === product.id)
-          .map((harvest) => ({ ...harvest, effectiveStatus: effectiveAssignmentStatus(harvest, harvest.sharedSeasonId ? seasonById.get(harvest.sharedSeasonId) : undefined) })),
+          .map((harvest) => {
+            const season = harvest.sharedSeasonId ? seasonById.get(harvest.sharedSeasonId) : undefined;
+            /** `pause` also tells of one that `effectiveStatus` hides, such as in a harvest archived while paused (#1238). */
+            return { ...harvest, effectiveStatus: effectiveAssignmentStatus(harvest, season), pause: salePause(harvest, season) };
+          }),
       })),
     sharedSeasonsEnforced: SHARED_SEASONS_ENFORCED,
   };

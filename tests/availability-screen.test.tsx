@@ -29,7 +29,7 @@ type PlanBody = { productId: string; dates: string[]; capacityMl: number; capaci
 const TODAY = "2099-08-12";
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
 const everything = { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true, canReadProducts: true };
-const harvest = { id: "h1", productId: "blue", startDate: "2099-08-01", endDate: "2099-08-31", archivedAt: null, effectiveStatus: "ACTIVE" };
+const harvest = { id: "h1", productId: "blue", startDate: "2099-08-01", endDate: "2099-08-31", archivedAt: null, status: "ACTIVE", effectiveStatus: "ACTIVE", pause: null };
 
 /** `sells` is the server's answer: false for a day that customers cannot order, whatever its litres (#1238). */
 function row(date: string, values: Partial<Day> = {}, mask: Row["mask"] = null, sells = mask === null): Row {
@@ -45,6 +45,7 @@ let rows: Row[];
 let enforced: boolean;
 let harvests: object[];
 let saleDates: [string, string];
+let active: boolean;
 let reads: string[];
 let writes: Array<{ path: string; body: Record<string, unknown> & { plans?: PlanBody[] } }>;
 /** What the next changes answer instead of being done. */
@@ -63,7 +64,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit) {
   if (!init?.method || init.method === "GET") {
     reads.push(url.search);
     const startDate = url.searchParams.get("startDate")!;
-    return Response.json({ data: { startDate, today: TODAY, rows, sharedSeasonsEnforced: enforced, products: products.map(({ id, nameFi, nameEn }) => ({ id, nameFi, nameEn, active: true, availableFrom: saleDates[0], availableThrough: saleDates[1], seasons: id === "blue" ? harvests : [] })) } });
+    return Response.json({ data: { startDate, today: TODAY, rows, sharedSeasonsEnforced: enforced, products: products.map(({ id, nameFi, nameEn }) => ({ id, nameFi, nameEn, active, availableFrom: saleDates[0], availableThrough: saleDates[1], seasons: id === "blue" ? harvests : [] })) } });
   }
   const body = JSON.parse(String(init.body));
   writes.push({ path, body });
@@ -139,6 +140,7 @@ beforeEach(() => {
   enforced = false;
   harvests = [];
   saleDates = ["2099-08-01", "2099-08-31"];
+  active = true;
   reads = [];
   writes = [];
   refusals = [];
@@ -651,8 +653,8 @@ describe("days with rows customers cannot order from", () => {
 
 describe("days of a harvest that does not take orders now (#1238)", () => {
   const states: Array<[string, string, object, string]> = [
-    ["a paused harvest", "Paused", { status: "PAUSED", effectiveStatus: "PAUSED" }, "The harvest of this day is paused, so customers cannot order. The litres do not sell until it is resumed."],
-    ["a paused season", "Paused", { status: "ACTIVE", effectiveStatus: "PAUSED" }, "The season of this day is paused, so customers cannot order. The litres do not sell until it is resumed."],
+    ["a paused harvest", "Paused", { status: "PAUSED", effectiveStatus: "PAUSED", pause: "ASSIGNMENT_NOT_ACTIVE" }, "The harvest of this day is paused, so customers cannot order. The litres do not sell until it is resumed."],
+    ["a paused season", "Paused", { status: "ACTIVE", effectiveStatus: "PAUSED", pause: "SEASON_NOT_ACTIVE" }, "The season of this day is paused, so customers cannot order. The litres do not sell until it is resumed."],
     ["a harvest that has not started", "Not started", { status: "UPCOMING", effectiveStatus: "UPCOMING" }, "The harvest of this day has not started, so customers cannot order. The litres do not sell until it starts."],
     ["a season that has not started", "Not started", { status: "ACTIVE", effectiveStatus: "UPCOMING" }, "The season of this day has not started, so customers cannot order. The litres do not sell until it starts."],
   ];
@@ -687,15 +689,40 @@ describe("days of a harvest that does not take orders now (#1238)", () => {
     expect(dialog()).toContain("Left to sell0 L");
   });
 
-  it("shows a day that staff closed as closed, and does not promise sales when it is reopened", async () => {
-    harvests = [{ ...harvest, status: "PAUSED", effectiveStatus: "PAUSED" }];
-    rows = [day(closed)];
-    await open("reopen=1");
+  it.each([["the harvest is resumed", 0], ["the harvest starts", 2]])("says that closing or reopening a day counts when %s", async (resumes, state) => {
+    harvests = [{ ...harvest, ...states[state][2] }];
+    rows = [day()];
+    await open();
+    await press("Close this day to customers");
+    expect(dialog()).toContain(`it stays closed when ${resumes}`);
+    await press("Close the day");
+    expect(text()).toContain("Today is closed for blueberry");
+    expect(text()).not.toContain("Sales did not change");
     expect(cellText(TODAY)).toBe("Blueberry, Today: closed, 30 L of 100 L reserved");
-    expect(dialog()).toContain("this does not change sales");
-    expect(dialog()).not.toContain("Customers can reserve again at once");
+
+    await open("reopen=1");
+    expect(dialog()).toContain(`Customers still cannot reserve until ${resumes}. The day has 70 L free.`);
     await press("Reopen the day");
-    expect(text()).toContain("Today is open again for blueberry. Sales did not change");
+    expect(text()).toContain(`Today is open again for blueberry. Customers cannot order until ${resumes}`);
+  });
+
+  it.each([
+    ["an archived berry", () => { active = false; }, "This berry is archived, so customers cannot order it. A change here does not open or close sales."],
+    ["a harvest archived while paused", () => { harvests = [{ ...harvest, status: "PAUSED", archivedAt: "2099-08-01", effectiveStatus: "ARCHIVED", pause: "ASSIGNMENT_NOT_ACTIVE" }]; }, "The harvest or season of this day is paused and archived, so customers cannot order from it."],
+    ["a season archived while paused", () => { harvests = [{ ...harvest, effectiveStatus: "ARCHIVED", pause: "SEASON_NOT_ACTIVE" }]; }, "The harvest or season of this day is paused and archived, so customers cannot order from it."],
+  ])("says before the season switch why a day of %s never sells", async (_label, set, why) => {
+    enforced = false;
+    set();
+    rows = [day()];
+    await open();
+    expect(cellText(TODAY)).toBe("Blueberry, Today: closed, 30 L of 30 L reserved");
+    for (const date of [TODAY, "2099-08-13"]) {
+      await choose(date);
+      await type("Capacity", "140");
+      expect(panel()).toContain(why);
+      expect(panel()).toContain("Left to sell0 L");
+      await press("Discard");
+    }
   });
 
   it("does not hold sales back for a harvest that has not started before shared seasons decide", async () => {
