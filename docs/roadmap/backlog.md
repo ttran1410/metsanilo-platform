@@ -3,7 +3,7 @@ status: future
 area: roadmap
 code:
   - src/lib/permissions.ts
-last_verified: 2026-12-27
+last_verified: 2026-12-30
 ---
 
 # Feature backlog (not built)
@@ -19,7 +19,7 @@ last_verified: 2026-12-27
 ## Storefront
 
 - **Contact form with an admin message queue.** Blockers: consent, spam control, routing, retention.
-- **"Become a Picker" page and application workflow.** Blockers: picker identity, privacy, ownership.
+- **"Become a Picker" page and application workflow.** Designed and approved: [design/pickers](../design/pickers/README.md), #1182. Before the page is turned on: the privacy notice, and the answers in [Rules to check](../design/pickers/plan.md#rules-to-check-before-you-invite-people).
 - **Fixed-page CMS (fi/en drafts, preview, publish, revision restore).** Today, content is edited in Settings. Placeholder permissions: `cms.read`, `cms.edit`, `cms.publish`, `cms.preview`.
 - **Customer accounts, online payment, promotions, markets.** Blockers: payment provider, consumer terms (Q6).
 - **Analytics and cookie consent.** None exists today. Blockers: hosting region, subprocessors (Q9).
@@ -29,7 +29,7 @@ last_verified: 2026-12-27
 - **Pickup time overrides by weekday or date, and active dates for each location.** Today there is one `shops.pickup_time`. Placeholder permissions: `pickup.read`, `pickup.write`.
 - **Google driving-distance delivery pricing.** 5 km by shortest driving route, a free-delivery litre threshold, and a local fee. When anything is unclear, fall back to "Delivery to be agreed". Blockers: Google billing, EEA terms, processor agreement, credential approval; business values (Q11). Placeholder permissions: `delivery.read`, `delivery.write`. Current behavior: [orders](../product/orders.md#pricing-and-totals).
 - **Postal zones and route optimisation.**
-- **Staff picking entries and picker earnings.** Picker records, litre or kg, buy rate, approval and payment. Blockers: Q13. Placeholder permissions: `picking.read`, `picking.write`, `pickers.read`, `pickers.manage`.
+- **Staff picking entries and picker earnings.** Trips, litres, two quality levels with their own price, and payment. Designed and approved with the page above: #1182. Blockers: the accountant's answers. Placeholder permissions: `picking.read`, `picking.write`, `pickers.read`, `pickers.manage`.
 - **Restrict order hard-delete to test or draft orders.** Needs a test/draft classification. Source: ADR-0016, Q2.
 - **Shared season follow-ups.** [Delivery and acceptance checks](shared-seasons.md) under #476 cover #755, #756, #758 and #759. See [current behavior](../product/availability.md#shared-season-api) and [ADR-0021](../decisions/0021-shared-season-ordering-policy.md).
 
