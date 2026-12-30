@@ -7,13 +7,14 @@ code:
   - src/domain/customer-link-eligibility.ts
   - src/domain/customer-duplicates.ts
   - src/domain/customer-levels.ts
+  - src/domain/customer-data-periods.ts
   - src/domain/admin-customer-actions.ts
   - src/domain/order-customer-identity-review.ts
   - scripts/customer-retention.ts
   - src/app/api/admin/customers
   - src/app/admin/customers
   - src/app/admin/settings/customer-levels.tsx
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Customers
@@ -126,6 +127,8 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - Repeating the current decision keeps the original consent metadata.
 
 ## Retention and anonymization
+
+Settings → Customer data tells staff these periods as text (#1120).
 
 - Contact confirmation sets `contactConfirmationExpiresAt` to confirmation + 12 months. Renewal needs a previously verified channel (not `MIGRATION`).
 - Confirmation notes and hold reasons are stored only on the profile. Their audit entries hold the channel and expiry, or the hold's end, never the free text (#771). Entries written before that keep it.

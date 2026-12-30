@@ -235,6 +235,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
   const all = await listManagerOrdersWithPaymentSummary(database);
   return canReadPayments ? all : all.map(hidePayments);
 }
+import type { OrderDeletion } from "./order-deletion";
 import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, confirmPickup, deleteManagerOrder, handOverOrder, orderTotalCents, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
 import type { PaymentMethod } from "./payment-methods";
 
@@ -313,7 +314,7 @@ export async function updateAdminOrder(database: Database, context: OrderActionC
   return updateManagerOrder(database, { ...input, actor, canOverrideDeliveryFee: await canOverrideDeliveryFee(database, context), canChangeItemPrice: await canChangeItemPrice(database, context), canWriteCustomers: await hasUserPermission(database, context.actor, "customers.write") });
 }
 
-export async function deleteAdminOrder(database: Database, context: OrderActionContext, orderId: string) { const actor = prepare(context); return deleteManagerOrder(database, orderId, actor); }
+export async function deleteAdminOrder(database: Database, context: OrderActionContext, input: OrderDeletion & { orderId: string }) { const actor = prepare(context); return deleteManagerOrder(database, { ...input, actor }); }
 export async function archiveAdminOrder(database: Database, context: OrderActionContext, orderId: string) { const actor = prepare(context); return archiveManagerOrder(database, orderId, actor); }
 export async function unarchiveAdminOrder(database: Database, context: OrderActionContext, orderId: string) { const actor = prepare(context); return unarchiveManagerOrder(database, orderId, actor); }
 

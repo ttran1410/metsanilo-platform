@@ -246,7 +246,7 @@ In `src/app/admin/media/`, styled by `photos.css`. [catalog-and-media.md](../pro
 
 ### Settings (#960)
 
-In `src/app/admin/settings/`, styled by `settings.css`. [settings-and-themes.md](../product/settings-and-themes.md#settings-workspace-adminsettings) says how it behaves. Stories are under Admin / Settings. The section menu stands beside one card of blocks: what it is on the left, its fields on the right. The save button and the count of changes are in the header. The logo is a card of its own outside the form, because its dialog holds a form.
+In `src/app/admin/settings/`, styled by `settings.css`. [settings-and-themes.md](../product/settings-and-themes.md#settings-workspace-adminsettings) says how it behaves. Stories are under Admin / Settings. The section menu stands beside one card of blocks: what it is on the left, its fields on the right. The save button and the count of changes are in the header. The logo is a card of its own outside the form, because its dialog holds a form. Customer data is text only, in the same blocks (#1120).
 
 ### Messages (#942)
 

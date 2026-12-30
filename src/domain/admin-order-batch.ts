@@ -18,7 +18,8 @@ function classifySkip(operation: AdminOrderBatchOperation, error: DomainError) {
   }
 }
 
-function domainFailureReason(code: string) {
+function domainFailureReason(operation: AdminOrderBatchOperation, code: string) {
+  if (operation === "delete" && code === "VALIDATION_ERROR") return "The order number does not match this order.";
   return code === "NOT_FOUND"
     ? "The order is unavailable in this shop."
     : "This order could not be processed.";
@@ -44,7 +45,7 @@ export async function processAdminOrderBatch<T extends object>(
         const skip = classifySkip(operation, error);
         outcomes.push(skip
           ? { id, status: "skipped", code: skip.code, reason: skip.reason }
-          : { id, status: "failed", code: error.code, reason: domainFailureReason(error.code) });
+          : { id, status: "failed", code: error.code, reason: domainFailureReason(operation, error.code) });
         continue;
       }
 
