@@ -22,7 +22,7 @@ export function isAbortError(error: unknown) {
 }
 
 export function formatAdminQueryError(result: AdminQueryFailure, fallbackMessage: string) {
-  const base = result.message.trim() || `${fallbackMessage}${result.status ? ` (HTTP ${result.status}).` : "."}`;
+  const base = result.message.trim() || `${fallbackMessage}.`;
   return result.correlationId ? `${base} (Reference: ${result.correlationId})` : base;
 }
 
@@ -59,7 +59,7 @@ export async function fetchAdminQuery<T>({
       ok: false,
       status: response.status,
       code,
-      message: message || `${fallbackMessage} (HTTP ${response.status}).`,
+      message: message || `${fallbackMessage}.`,
       correlationId,
     };
   }

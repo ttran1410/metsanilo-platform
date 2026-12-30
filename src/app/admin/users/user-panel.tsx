@@ -64,7 +64,7 @@ export function UserPanel({ user, actor, permissions, draft, busy, failure, onDr
       {canSave && <AdminButton kind="main" disabled={!unsaved} saving={busy} onClick={onSave}>{access.role === access.base.role ? "Save permissions" : "Save role"}</AdminButton>}
       {!phone && suspend}
     </>}>
-      {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
+      {failure && <AdminNote kind="blocking-error" {...failure} />}
       {user.active && user.mustChangePassword && (hasExpired(user.temporaryPasswordExpiresAt)
         ? <AdminNote kind="blocking-warning" title="The first password has expired." text={`${name} cannot sign in until there is a new one.`} />
         : <p className="ui-user-quiet">{name} has not chosen an own password yet. The first one works until {firstPasswordEnds(user)}.</p>)}

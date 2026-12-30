@@ -2,11 +2,12 @@
 
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowUp, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, Copy, Filter, Inbox, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CheckCheck, ChevronLeft, ChevronRight, CircleAlert, Filter, Inbox, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import type { AdminQueryFailure } from "../shared/admin-query-result";
 import { DayInput } from "../shared/day-input";
 import { ADMIN_PAGE_SIZES } from "../shared/use-admin-list";
 import { AdminButton, AdminField, AdminIconButton, AdminSelect } from "./admin-controls";
+import { AdminCopySupportId } from "./admin-messages";
 import { useAdminDialogFocus } from "./primitives";
 import "./admin-list.css";
 
@@ -163,7 +164,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
         </div>
         {notice && <div className="ui-list-notice">{notice}</div>}
         <div className="ui-list-rows" aria-busy={(!rows && !failure) || undefined} onFocus={(event) => { focusedPlace.current = placeOf(event.target); }} onBlur={() => { focusedPlace.current = -1; }}>
-          {failure ? <ListFailure many={many} failure={failure} onRetry={onRetry} />
+          {failure ? <AdminListFailure many={many} failure={failure} onRetry={onRetry} />
             : rows?.length === 0 && !gone ? search.value || used.length > 0
               ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={impossible ?? elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options }) => options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${value}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
               : <AdminListState icon={empty.done ? <CheckCheck aria-hidden="true" /> : <Inbox aria-hidden="true" />} tone={empty.done ? "good" : undefined} title={empty.title} text={empty.text}>{empty.action}</AdminListState>
@@ -342,12 +343,12 @@ export function AdminListState({ icon, tone, title, text, children }: { icon: Re
   return <div className="ui-list-state" data-tone={tone} role={tone === "blocked" ? "alert" : undefined}><span>{icon}</span><h2 tabIndex={-1}>{title}</h2><p>{text}</p>{children && <div>{children}</div>}</div>;
 }
 
-function ListFailure({ many, failure, onRetry }: { many: string; failure: AdminQueryFailure; onRetry: () => void }) {
-  const [copied, setCopied] = useState(false);
+/** A list that did not load: what is safe, the support ID and another try. */
+export function AdminListFailure({ many, failure, onRetry }: { many: string; failure: AdminQueryFailure; onRetry: () => void }) {
   const name = many[0].toUpperCase() + many.slice(1);
   return (
     <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title={`${name} did not load`} text={failure.status === 0 ? "Nothing was lost or changed. Check your connection and try again." : "Nothing was lost or changed. Try again, or send the support ID if it keeps failing."}>
-      {failure.correlationId && <AdminButton icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(failure.correlationId!).then(() => setCopied(true), () => undefined)}>{copied ? "Copied" : "Copy support ID"}</AdminButton>}
+      {failure.correlationId && <AdminCopySupportId id={failure.correlationId} />}
       <AdminButton kind="main" onClick={onRetry}>Try again</AdminButton>
     </AdminListState>
   );

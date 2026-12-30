@@ -51,12 +51,12 @@ describe("season query loading", () => {
     await expect(fetchSeasonList("product-1")).resolves.toEqual({
       ok: false,
       status: 500,
-      message: "Could not load harvest seasons (HTTP 500).",
+      message: "Could not load harvest seasons.",
     });
     await expect(fetchSeasonSummary("product-1", "season-1")).resolves.toEqual({
       ok: false,
       status: 500,
-      message: "Could not load season metrics (HTTP 500).",
+      message: "Could not load season metrics.",
     });
   });
 

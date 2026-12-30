@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, CircleAlert, Clock, HandCoins, Info, MessageCircle, Monitor, Shield, Star, Store, Truck } from "lucide-react";
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
-import { AdminRequestError } from "../shared/admin-response";
+import { AdminRequestError, supportIdOf } from "../shared/admin-response";
 import { LeaveDialog } from "../shared/leave-dialog";
 import { useHeldBack } from "../shared/use-held-back";
 import { useLeavingPage } from "../shared/use-leaving-page";
@@ -26,7 +26,7 @@ import "./settings.css";
 
 export type SettingsPermissions = { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canReadMedia: boolean; canManageMedia: boolean; canManageTheme: boolean; canReadCustomers: boolean };
 type Conflict = Pick<RecordChanges, "part" | "key"> & { fields: string[] };
-type Banner = { title: string; text: string; conflicts?: Conflict[] };
+type Banner = { title: string; text: string; conflicts?: Conflict[]; supportId?: string };
 
 const SECTIONS: Array<{ id: SettingsSection; label: string; about: string; Icon: typeof Store; /** A section without one is text only. */ part?: SettingsPart; permission?: Permission }> = [
   { id: "identity", label: "Shop details", about: "Name, contact, hours", Icon: Store, part: "shop", permission: "settings.operational" },
@@ -151,9 +151,9 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
           apply((old) => takeIn(old, part, rows));
         }
         unsure.current = false;
-      } catch {
+      } catch (error) {
         void checkAdminConnection();
-        refuse({ title: "It is not known if this was saved.", text: "The shop does not answer. Trying again is safe." });
+        refuse({ title: "It is not known if this was saved.", text: "The shop does not answer. Trying again is safe.", supportId: supportIdOf(error) });
         return false;
       }
     }
@@ -170,6 +170,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
 
     const saved: string[] = [];
     const problems: Array<{ record: RecordChanges; problem: SaveProblem }> = [];
+    const supportIds: string[] = [];
     for (const record of recordsToSave(pending)) {
       try {
         const row = await saveRecord(record, now);
@@ -178,6 +179,8 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       } catch (error) {
         const problem = problemOf(error, record, now);
         problems.push({ record, problem });
+        const supportId = supportIdOf(error);
+        if (supportId) supportIds.push(supportId);
         // The next request would have no answer either.
         if (problem.kind === "unknown") { unsure.current = true; void checkAdminConnection(); break; }
       }
@@ -193,7 +196,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
     const conflicts = problems.flatMap(({ record: { part, key }, problem }) => problem.kind === "conflict" ? [{ part, key, fields: problem.fields }] : []);
     const texts = problems.map(({ problem }) => problem.kind === "fields" ? fix(Object.keys(problem.errors)) : problem.kind === "unknown" ? "It is not known if the rest was saved. Trying again is safe." : problem.text);
     refuse(
-      { title: saved.length > 0 ? `Saved ${saved.length} of ${countChanges(pending.length)}.` : problems[0].problem.kind === "unknown" ? "It is not known if this was saved." : "Not saved.", text: saved.length === 0 && problems[0].problem.kind === "unknown" ? "The shop did not answer. Trying again is safe." : texts.join(" "), conflicts },
+      { title: saved.length > 0 ? `Saved ${saved.length} of ${countChanges(pending.length)}.` : problems[0].problem.kind === "unknown" ? "It is not known if this was saved." : "Not saved.", text: saved.length === 0 && problems[0].problem.kind === "unknown" ? "The shop did not answer. Trying again is safe." : texts.join(" "), conflicts, supportId: supportIds.join(", ") },
       fieldErrors, problems[0].record.changes[0].section,
     );
     return false;
@@ -213,9 +216,9 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       setErrors({});
       form.current?.focus();
       showAdminToast("The latest version is loaded");
-    } catch {
+    } catch (error) {
       void checkAdminConnection();
-      refuse({ title: "The latest version did not load.", text: "Try again.", conflicts });
+      refuse({ title: "The latest version did not load.", text: "Try again.", conflicts, supportId: supportIdOf(error) });
     }
   }
 
@@ -232,7 +235,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       await deleteRecord(part, id);
       showAdminToast(`${name} deleted`);
     } catch (error) {
-      refuse(error instanceof AdminRequestError && error.status < 500 ? { title: `${name} was not deleted.`, text: error.message } : { title: `It is not known if ${name} was deleted.`, text: "The list shows what is there now." });
+      refuse({ ...(error instanceof AdminRequestError && error.status < 500 ? { title: `${name} was not deleted.`, text: error.message } : { title: `It is not known if ${name} was deleted.`, text: "The list shows what is there now." }), supportId: supportIdOf(error) });
     }
     await load(part);
     setDeleting(null);
@@ -252,7 +255,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
   };
   const closeAdd = () => setAdding(null);
   const added = (part: "places" | "sources", name: string) => { closeAdd(); showAdminToast(`${name} added`); void load(part); };
-  const addUnknown = (part: "places" | "sources") => { closeAdd(); refuse({ title: "It is not known if it was added.", text: "Check the list before you add it again." }); void checkAdminConnection(); void load(part); };
+  const addUnknown = (part: "places" | "sources", error?: unknown) => { closeAdd(); refuse({ title: "It is not known if it was added.", text: "Check the list before you add it again.", supportId: supportIdOf(error) }); void checkAdminConnection(); void load(part); };
   const askDelete = (part: "places" | "sources", id: string, name: string) => setDeleting({ part, id, name });
 
   function content(id: SettingsSection): ReactNode {
@@ -288,7 +291,7 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       <AdminButton id={SAVE} type="submit" form={FORM} kind="main" saving={saving} aria-disabled={!dirty}>Save changes</AdminButton>
     </div></AdminHeaderActions>}
     <main className="ui-settings">
-      {banner && <div ref={bannerRef} tabIndex={-1} className="ui-settings-banner"><AdminNote kind="blocking-error" title={banner.title} text={banner.conflicts?.length ? `${banner.text} Load the latest version to see it. Your other changes stay.` : banner.text}
+      {banner && <div ref={bannerRef} tabIndex={-1} className="ui-settings-banner"><AdminNote kind="blocking-error" supportId={banner.supportId} title={banner.title} text={banner.conflicts?.length ? `${banner.text} Load the latest version to see it. Your other changes stay.` : banner.text}
         action={banner.conflicts?.length ? <AdminButton size="small" onClick={() => void loadLatest(banner.conflicts!)}>Load the latest version</AdminButton> : undefined} /></div>}
       {(!phone || !section) && <nav className="ui-settings-nav" aria-label="Settings sections">
         {sections.map(({ id, label, about, Icon }) => <a key={id} href={settingsUrl(id)} aria-current={id === section?.id ? "true" : undefined} onClick={follow(id)}><Icon aria-hidden="true" /><span>{label}{phone && <small>{about}</small>}</span>{phone && <ChevronRight aria-hidden="true" />}</a>)}
@@ -306,8 +309,8 @@ export function SettingsWorkspace({ permissions }: { permissions: SettingsPermis
       </div>
     </main>
     {leaving && <LeaveDialog changes={changes} saving={saving} onStay={stay} onLeave={leave} onSave={() => void save().then((done) => { if (done) leave(); else stay(); })} />}
-    {adding === "places" && <AddPlaceDialog onClose={closeAdd} onAdded={(place) => added("places", place.nameEn)} onUnknown={() => addUnknown("places")} />}
-    {adding === "sources" && <AddSourceDialog sortOrder={Math.max(-1, ...state.saved.sources!.map(({ sortOrder }) => sortOrder)) + 1} onClose={closeAdd} onAdded={(source) => added("sources", source.labelEn)} onUnknown={() => addUnknown("sources")} />}
+    {adding === "places" && <AddPlaceDialog onClose={closeAdd} onAdded={(place) => added("places", place.nameEn)} onUnknown={(error?: unknown) => addUnknown("places", error)} />}
+    {adding === "sources" && <AddSourceDialog sortOrder={Math.max(-1, ...state.saved.sources!.map(({ sortOrder }) => sortOrder)) + 1} onClose={closeAdd} onAdded={(source) => added("sources", source.labelEn)} onUnknown={(error?: unknown) => addUnknown("sources", error)} />}
     {deleting && <AdminConfirmDialog open title={`Delete ${deleting.name}?`} description={deleting.part === "places" ? "Orders cannot use this place any more. A place that has orders cannot be deleted; turn it off instead." : "New orders cannot use this source any more. A source that has orders cannot be deleted; turn it off instead."} confirmLabel="Delete" destructive onCancel={() => setDeleting(null)} onConfirm={() => remove(deleting)} />}
   </>;
 }

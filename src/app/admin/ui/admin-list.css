@@ -105,6 +105,7 @@
 .ui-list-state > p:not(#_) { margin: 0; color: var(--ui-ink-quiet); }
 .ui-list-state > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
 
+.ui-page-failed { display: grid; min-height: 100dvh; background: var(--ui-canvas); }
 .ui-shell-content > main:has(> .ui-list-state) { display: grid; min-height: calc(100dvh - var(--ui-header-height) - var(--ui-tabs-height)); }
 
 /* Between a phone and a full screen the preview lies over the list, so the columns stay readable. */

@@ -5,7 +5,7 @@ import { FileQuestion, Plus } from "lucide-react";
 import type { RolePermissionReview } from "@/domain/admin-user-actions";
 import { permissionLabel } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
-import { AdminRequestError } from "../shared/admin-response";
+import { AdminRequestError, supportIdOf } from "../shared/admin-response";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/use-admin-list";
 import { LeaveDialog } from "../shared/leave-dialog";
@@ -93,7 +93,7 @@ export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissio
           onDraft(rebaseAccess(draft, now));
           reload();
         }
-        setFailure({ id: user.id, reason: now ? { title: "Not saved yet.", text: "Somebody else changed this person. Their changes are shown now, and yours are kept. Check them and save again." } : userFailure(error, "Not saved.") });
+        setFailure({ id: user.id, reason: now ? { title: "Not saved yet.", text: "Somebody else changed this person. Their changes are shown now, and yours are kept. Check them and save again.", supportId: supportIdOf(error) } : userFailure(error, "Not saved.") });
       }
     }
     setBusy(false);

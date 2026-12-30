@@ -4,6 +4,8 @@ area: design
 code:
   - src/app/globals.css
   - src/app/admin/route-frame.tsx
+  - src/app/admin/[...missing]
+  - src/app/admin/error.tsx
   - src/app/admin/presentation.tsx
   - src/app/admin/ui/primitives.tsx
   - src/app/admin/ui/admin-row-action-menu.tsx
@@ -119,6 +121,8 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | Component | File | Use |
 |---|---|---|
 | `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it. `back` is the arrow before it; with `phoneOnly` a computer leaves it out |
+| `AdminNotFound` | `[...missing]/not-found.tsx` | An admin address that does not exist: keeps the menu and links to the first page the person can open. `[...missing]/page.tsx` catches these addresses, because Next shows the root 404 for an address without a route. Not in `admin/`, where a copy made before signing in would be shown |
+| `AdminError` | `error.tsx` | A page that failed on the server: "Try again", and the error's digest as the support ID, which is also in the server log. It has no menu, because each page builds its own frame |
 | `AdminPageHeader` | `presentation.tsx` | Eyebrow, title, description, meta, actions |
 | `AdminNotice` | `presentation.tsx` | Inline notice, tones neutral/success/warning/error, optional live region. A live error takes focus, which scrolls it into view; pass `takeFocus` for another tone when the action is far from the notice |
 | `AdminViewOnlyNotice` | `presentation.tsx` | One per read-only form; names the missing permission |
@@ -178,6 +182,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. With `leadsAway` a row opens another page at once: no preview, and only screen readers hear the column names. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view |
 | `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Opening a row with the keyboard moves the focus to its title; with a mouse the focus stays on the row (#959). Escape closes it and returns the focus to the row, or to the row now in its place |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
+| `AdminListFailure` | A list that did not load: what is safe, "Copy support ID" when the answer had one, and "Try again" |
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
 | `useAdminListData` | Loads the rows, drops answers for an older address, and keeps the last counts for the tabs. `reload` keeps the rows in view |
 | `useOpenRecord` | The record of the preview. It stays the way it was while its own answer loads after it left the view |
@@ -256,7 +261,8 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 | Part | Use |
 |---|---|
 | `showAdminToast(text, next?)` | Something worked. `next` is a link, or a step such as undoing it. Leaves after 10 seconds, waits while pointed at or focused, and stays when the page changes, because `src/app/admin/layout.tsx` renders it once for every admin page. A new toast replaces the old one |
-| `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text |
+| `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text. `supportId` adds "Details" with the ID of the failed request |
+| `AdminSupportDetails`, `AdminCopySupportId` | The same "Details", and only its button, for a failure outside a note |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who has none of the menu’s counts to read, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
 Settings, Theme, Storefront photos, Reviews, the Orders list, the order boards, the dashboard, Availability, Customers, Products, Users, My profile and the audit log show success as a toast. The other screens still use `AdminNotice` for it until their own issue.

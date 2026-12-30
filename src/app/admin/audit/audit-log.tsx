@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Download, FileQuestion } from "lucide-react";
+import { Download, FileQuestion } from "lucide-react";
 import type { FormattedAuditItem } from "@/domain/audit";
 import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
 import { formatAdminQueryError } from "../shared/admin-query-result";
+import { fetchAdminFile, supportIdOf } from "../shared/admin-response";
 import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/use-admin-list";
 import { orderMoment } from "../orders/list/order-presentation";
 import { AdminButton, AdminButtonLink } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState, usePhone } from "../ui/admin-list";
-import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import { AdminCopySupportId, AdminNote, showAdminToast } from "../ui/admin-messages";
 import { auditDay, auditTime, auditWords, exactMoment } from "./audit-words";
 import { AREAS, AUDIT_ADDRESS, auditEntryPath, auditExportPath, auditRequestPath, DEFAULT_RANGE, RANGES } from "./url-state";
 import "./audit.css";
@@ -30,24 +31,23 @@ export function AuditLog({ canExport, moduleAccess }: { canExport: boolean; modu
   const missing = one.data !== null && !found;
   const entry = useOpenRecord(row ?? found, address.open, one.failure !== null || missing);
   const [exporting, setExporting] = useState(false);
-  const [exportFailed, setExportFailed] = useState("");
+  const [exportFailed, setExportFailed] = useState<{ path: string; supportId?: string } | null>(null);
 
   const total = list.data?.total ?? 0;
   const exportPath = auditExportPath(address);
   async function download() {
     if (exporting || !total) return;
     setExporting(true);
-    setExportFailed("");
+    setExportFailed(null);
     try {
-      const response = await fetch(exportPath, { cache: "no-store" });
-      if (!response.ok) throw new Error("The export failed");
+      const { file, name } = await fetchAdminFile(exportPath);
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(await response.blob());
-      link.download = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "audit-log.csv";
+      link.href = URL.createObjectURL(file);
+      link.download = name ?? "audit-log.csv";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
       showAdminToast(`${total} ${total === 1 ? "event" : "events"} downloaded`);
-    } catch { setExportFailed(exportPath); }
+    } catch (error) { setExportFailed({ path: exportPath, supportId: supportIdOf(error) }); }
     setExporting(false);
   }
 
@@ -95,7 +95,7 @@ export function AuditLog({ canExport, moduleAccess }: { canExport: boolean; modu
         empty={{ title: "No events", text: nothing, action: widen }}
         elsewhere={widen ? { text: nothing, action: widen } : undefined}
         impossible={widen ? undefined : nothing}
-        notice={exportFailed === exportPath && <AdminNote kind="partial-failure" title="The file was not downloaded." text="Check your connection and try again." onClose={() => setExportFailed("")} />}
+        notice={exportFailed?.path === exportPath && <AdminNote kind="partial-failure" supportId={exportFailed.supportId} title="The file was not downloaded." text="Check your connection and try again." onClose={() => setExportFailed(null)} />}
         openId={address.open}
         preview={address.open && (entry
           ? <Entry key={entry.id} entry={entry} canOpen={Boolean(entry.targetInfo.href && canOpenAdminHref(entry.targetInfo.href, moduleAccess))} onClose={close} />
@@ -108,7 +108,6 @@ export function AuditLog({ canExport, moduleAccess }: { canExport: boolean; modu
 }
 
 function Entry({ entry, canOpen, onClose }: { entry: FormattedAuditItem; canOpen: boolean; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
   const { changes, facts, reason } = auditWords(entry);
   const phone = usePhone();
   return (
@@ -129,7 +128,7 @@ function Entry({ entry, canOpen, onClose }: { entry: FormattedAuditItem; canOpen
         </table>}
       </section>}
       {!entry.diff.hidden && <details className="ui-audit-stored"><summary>Everything stored</summary><pre tabIndex={0} aria-label="Stored details">{JSON.stringify({ action: entry.action, record: entry.entityId, ...entry.diff.rawPayload }, null, 2)}</pre></details>}
-      <div className="ui-audit-copy"><AdminButton kind="quiet" size="small" icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(entry.id).then(() => setCopied(true), () => undefined)}>{copied ? "Copied" : "Copy support ID"}</AdminButton></div>
+      <div className="ui-audit-copy"><AdminCopySupportId id={entry.id} kind="quiet" size="small" /></div>
     </AdminListPreview>
   );
 }
