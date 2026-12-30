@@ -168,6 +168,7 @@ Does a planned day sell?
 | Day without litres | Type litres on it; the same outside the harvest or sale dates, and on a past day | Planned (#932); no litres to type, and the reason | AV-10 |
 | Somebody else changed the day | Save litres, or close the day, from an old page | Nothing saved, the typed litres go, the newest numbers show | AV-02 |
 | Staff | Close a day; change capacity | Works; `403` | AV-05 |
+| View only | Open the page without `availability.write`; without any product, with and without `catalog.product.read` | A note names the permission; a link to Products only for who may open it | — |
 | Past day | Yesterday, today | `409 HISTORICAL_DATE`; saved | AV-07 |
 | Cutoff | Override `OPEN`, then clear | Today sells only while `OPEN` | AV-06 |
 | Plan | Preview, then apply | Days created | AV-08 |
@@ -324,6 +325,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Needs attention | A New order at 14 and 15 minutes; the dashboard | In the Orders view from 15 minutes; on the dashboard at once, yellow from 15 minutes | OPS-01 |
+| Finished day | Hand over and pay every order of today; then leave one unpaid; a day without orders | "Everything is handled" with See tomorrow and Plan capacity, each with its permission; the unpaid order; "Nothing needs you now." | — |
 | Automation | Before and after 10:00 with a Confirmed order for today | Unchanged; Picking | OPS-03 |
 | Automation | Before and after 19:00 with a Picking order for today | Nothing; a "Ready review" notification | — |
 | Notifications | Open one; "Mark all as read" with and without a search; an order that is gone; a role without orders | Opens the order and reads it; the dialog says how many and that the orders still wait; no button; the message with "Mark as read" | — |

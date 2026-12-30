@@ -60,6 +60,13 @@
 .ui-dash-rest:hover { background: var(--ui-sunk); }
 .ui-dash-rest svg { width: 16px; height: 16px; color: var(--ui-ink-quiet); }
 
+/* The day is finished */
+.ui-dash-needs[data-done] { border-color: #c3e0d0; background: var(--ui-good-soft); }
+.ui-dash-needs > .ui-list-state { overflow: auto; min-height: 0; padding: 4px 20px 20px; }
+.ui-dash-needs > .ui-list-state > span { width: 28px; height: 28px; margin: 0; }
+.ui-dash-needs > .ui-list-state > span > svg { width: 28px; height: 28px; }
+.ui-dash .ui-dash-needs > .ui-list-state > h2:not(#_) { font-size: 17px; }
+
 /* Left to sell */
 .ui-dash-left ul { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: auto; }
 .ui-dash-left li { display: grid; min-height: 34px; flex: 1 0 34px; grid-template-columns: minmax(104px, auto) 1fr minmax(74px, auto); align-items: center; gap: 10px; }
@@ -106,6 +113,8 @@
   .ui-dash-columns:not(#_) { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .ui-dash-needs { margin: 0 -16px; overflow: visible; border: 0; }
   .ui-dash-needs > header { padding: 0 16px; }
+  .ui-dash-needs[data-done] { margin: 0; padding-top: 12px; border: 1px solid #c3e0d0; border-radius: 12px; }
+  .ui-dash-needs > .ui-list-state { padding-top: 14px; }
   .ui-dash-needs h2 > span { font-size: 14px; font-weight: 400; }
   .ui-dash-rows li { display: flex; min-height: 68px; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--ui-line); }
   .ui-dash-rows li > :first-child { display: grid; min-width: 0; flex: 1; gap: 2px; }

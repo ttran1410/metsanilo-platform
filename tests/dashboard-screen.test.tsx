@@ -25,7 +25,7 @@ function dashboard(more: Partial<Dashboard> = {}, items: NeedsActionItem[] = [ne
     ...more,
   };
 }
-const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true, canResolveIdentity: true };
+const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true, canResolveIdentity: true };
 const none = Object.fromEntries(Object.keys(all).map((name) => [name, false])) as DashboardCapabilities;
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
 const ok = (data: unknown) => new Response(JSON.stringify({ data }));
@@ -133,6 +133,54 @@ describe("what the dashboard shows", () => {
     expect(container.querySelectorAll("[data-step]")).toHaveLength(4);
     await click("Show all 6");
     expect(container.querySelectorAll("[data-step]")).toHaveLength(6);
+  });
+});
+
+describe("a day that needs nobody", () => {
+  const nobody = stage(0, 0);
+  const handedOver = { intake: nobody, confirm: nobody, packing: nobody, ready: nobody, done: stage(31, 230000) };
+  const settled = { outstandingCents: 0, collectedCents: 222000, grossBookedCents: 222000, pendingFeeCount: 0 };
+  const finished = (more: Partial<Dashboard> = {}) => dashboard({ funnel: handedOver, financials: settled, ...more }, []);
+  const nextSteps = () => [...container.querySelectorAll(".ui-dash-needs .ui-list-state a")].map((link) => [shownText(link), link.getAttribute("href")]);
+  const tomorrow = ["See tomorrow", "/admin/orders?view=ALL&preset=TOMORROW"];
+  const plan = ["Plan capacity", "/admin/availability?plan=1"];
+
+  it.each([["computer", false], ["phone", true]])("looks finished on a %s and offers the next steps", async (_name, small) => {
+    phone = small;
+    await render(finished());
+    expect(areaText("Needs you now")).toContain("Everything is handledAll 31 orders of today are handed over and paid.");
+    expect(nextSteps()).toEqual([tomorrow, plan]);
+    await render(finished({ funnel: { ...handedOver, done: stage(1, 5000) } }));
+    expect(areaText("Needs you now")).toContain("The only order of today is handed over and paid.");
+  });
+
+  it("offers each step only with its permission, and says nothing about payments to a person who may not see them", async () => {
+    await render(finished(), { ...all, canPlanCapacity: false });
+    expect(nextSteps()).toEqual([tomorrow]);
+    await render(finished(), { ...all, canReadOrders: false });
+    expect(nextSteps()).toEqual([plan]);
+    await render(finished(), { ...all, canReadAvailability: false });
+    expect(nextSteps()).toEqual([tomorrow]);
+    await render(finished({ financials: undefined }), none);
+    expect(nextSteps()).toEqual([]);
+    expect(areaText("Needs you now")).toContain("All 31 orders of today are handed over.");
+  });
+
+  it("keeps an order of an earlier day in sight when today is finished", async () => {
+    await render({ ...finished(), needsAction: { total: 1, items: [item("late", { reason: "OVERDUE", status: "READY", fulfillmentDate: "2026-08-19" })] } });
+    expect(control("Open, R-late")).toBeDefined();
+    expect(text()).not.toContain("Everything is handled");
+  });
+
+  it.each<[string, Partial<Dashboard>]>([
+    ["has no orders", { funnel: { ...handedOver, done: nobody } }],
+    ["still has an order to hand over", { funnel: { ...handedOver, ready: stage(1, 5000) } }],
+    ["still has money to collect", { financials: { ...settled, outstandingCents: 4000 } }],
+    ["did not load its orders", { funnel: null, financials: null }],
+  ])("does not claim that everything is handled when the day %s", async (_case, more) => {
+    await render(finished(more));
+    expect(areaText("Needs you now")).toContain("Nothing needs you now.");
+    expect(text()).not.toContain("Everything is handled");
   });
 });
 

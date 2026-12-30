@@ -5,13 +5,14 @@ import { useSearchParams } from "next/navigation";
 import { CalendarPlus, ChevronLeft, ChevronRight, CircleAlert, Package } from "lucide-react";
 import { getStartOfWeek } from "@/domain/availability-calendar";
 import { subtractCalendarDays } from "@/lib/format";
+import { permissionLabel } from "@/lib/permissions";
 import { shortDay } from "../orders/form/order-form-parts";
 import { orderLitres, type ProductLabel } from "../orders/list/order-presentation";
 import { AdminConfirmDialog } from "../presentation";
 import { useAdminListData } from "../shared/use-admin-list";
 import { useLeavingPage } from "../shared/use-leaving-page";
 import { checkAdminConnection } from "../ui/admin-connection-bar";
-import { AdminButton, AdminIconButton, AdminProductName } from "../ui/admin-controls";
+import { AdminButton, AdminButtonLink, AdminIconButton, AdminProductName } from "../ui/admin-controls";
 import { AdminHeaderActions, AdminHeading } from "../ui/admin-header-actions";
 import { AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
@@ -192,17 +193,18 @@ export function Availability({ products, today, permissions }: { products: Produ
 
   const body = loadFailure ? <AdminListState icon={<CircleAlert aria-hidden="true" />} tone="blocked" title="Availability did not load" text="Nothing was lost or changed. Check your connection and try again."><AdminButton kind="main" onClick={retry}>Try again</AdminButton></AdminListState>
     : !data ? <div className="ui-avail-loading" role="status"><span className="sr-only">Loading availability</span>{products.slice(0, 6).map(({ id }) => <i key={id} />)}</div>
-      : !berry ? <AdminListState icon={<Package aria-hidden="true" />} title="No berries yet" text="Add a product first. Then you can plan its litres here." />
+      : !berry ? <AdminListState icon={<Package aria-hidden="true" />} title="No berries yet" text={permissions.canReadProducts ? "Add a product first. Then its litres can be planned here." : "Litres can be planned here when the shop has a product."}>{permissions.canReadProducts && <AdminButtonLink kind="main" href="/admin/products">Open products</AdminButtonLink>}</AdminListState>
         : null;
 
   return <>
     {heading}
-    {permissions.canManage && !phone && <AdminHeaderActions><AdminButton kind="main" className="ui-avail-plan-open" icon={<CalendarPlus aria-hidden="true" />} onClick={openPlan}>Plan capacity</AdminButton></AdminHeaderActions>}
+    {permissions.canManage && !phone && (!data || berry) && <AdminHeaderActions><AdminButton kind="main" className="ui-avail-plan-open" icon={<CalendarPlus aria-hidden="true" />} onClick={openPlan}>Plan capacity</AdminButton></AdminHeaderActions>}
     <main className="ui-avail" aria-busy={data === null || undefined}>
       <section aria-label={`Week ${range}`}>
+        {!permissions.canManage && <AdminNote kind="information" id="availability-view-only" title="You can look, but not change capacity." text={`Ask an admin for the permission “${permissionLabel("availability.write")}”.`} />}
         {weekBar}
         {phone && <div className="ui-avail-chips" ref={chips} role="group" aria-label="Day">{dates.map((item) => <button type="button" key={item} aria-pressed={item === date} onClick={() => choose(berry?.id ?? address.productId, item)}>{shortDay(item, today)}</button>)}</div>}
-        {phone && !sheetOpen && note && <div className="ui-avail-failure">{note}</div>}
+        {phone && !sheetOpen && note}
         {body ?? (phone ? <>
           <ul className="ui-avail-berries">{berries.map((item) => { const own = item.days[dates.indexOf(date)]; return <li key={item.id}><button type="button" onClick={() => { forget(); choose(item.id, date); setSheetOpen(true); }}>
             <span className="ui-avail-line"><AdminProductName color={item.color}>{item.nameEn}</AdminProductName><strong data-closed={own.state === "closed" || undefined}>{phoneFigure(own)}</strong></span>
