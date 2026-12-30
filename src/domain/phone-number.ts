@@ -23,8 +23,14 @@ const LENGTHS: Record<string, [number, number]> = {
   "358": [7, 10], "46": [7, 9], "47": [8, 8], "45": [8, 8], "372": [7, 8], "371": [8, 8], "370": [8, 8], "1": [10, 10], "7": [10, 10], "31": [9, 9], "33": [9, 9], "34": [9, 9], "36": [8, 9], "44": [9, 10], "48": [9, 9], "49": [7, 11], "66": [8, 9], "375": [9, 9], "380": [9, 9], "993": [8, 8],
 };
 
+/** Finnish numbers that start like this belong to mobiles, which are longer than the shortest landlines (Traficom's numbering plan). */
+const FINNISH_MOBILE = /^(4[0-8]|50)/;
+const FINNISH_MOBILE_FEWEST = 8;
+/** 0600, 0700, 0800 and their neighbours: service numbers, never a customer's own. */
+const FINNISH_SERVICE = /^[678]0/;
+
 /** Why a number cannot be saved. The API sends these as the code of the field. */
-export type PhoneProblem = "PHONE_TOO_SHORT" | "PHONE_TOO_LONG" | "PHONE_UNKNOWN_COUNTRY" | "INVALID_PHONE";
+export type PhoneProblem = "PHONE_TOO_SHORT" | "PHONE_TOO_LONG" | "PHONE_UNKNOWN_COUNTRY" | "PHONE_SERVICE_NUMBER" | "INVALID_PHONE";
 export type PhoneReading = { country: PhoneCountry; /** Without the country code and its zero. */ national: string; /** The international form, such as +358401234567. */ saved: string; problem?: undefined } | { problem: PhoneProblem; saved?: undefined };
 
 /** Without spaces, dashes and brackets, and without the invisible marks that come with a pasted number. */
@@ -40,7 +46,10 @@ function splitCode(digits: string, preferred: PhoneCountry) {
 
 function checked(country: PhoneCountry, national: string): PhoneReading {
   const code = CALLING_CODES[country];
-  const [fewest, most] = LENGTHS[code] ?? [7 - code.length, 15 - code.length];
+  const [shortest, most] = LENGTHS[code] ?? [7 - code.length, 15 - code.length];
+  const finnish = code === CALLING_CODES.FI;
+  if (finnish && FINNISH_SERVICE.test(national)) return { problem: "PHONE_SERVICE_NUMBER" };
+  const fewest = finnish && FINNISH_MOBILE.test(national) ? FINNISH_MOBILE_FEWEST : shortest;
   if (national.length < fewest) return { problem: "PHONE_TOO_SHORT" };
   if (national.length > most) return { problem: "PHONE_TOO_LONG" };
   return { country, national, saved: `+${code}${national}` };
@@ -59,10 +68,8 @@ export function readPhone(text: string, country: PhoneCountry = "FI"): PhoneRead
   const international = afterPrefix(number);
   if (international !== null) return readWithCode(international, country);
   // 358 40 … without a plus. Another country needs its plus: 40 123 4567 89 is a Finnish number with too many digits, not a Romanian one.
-  if (number.startsWith(CALLING_CODES[country])) {
-    const coded = readWithCode(number, country);
-    if (coded.saved) return coded;
-  }
+  // What is wrong after the code is said, never saved as a number in Häme (03) that happens to start with 358.
+  if (number.startsWith(CALLING_CODES[country])) return readWithCode(number, country);
   return checked(country, withoutZero(number, country));
 }
 

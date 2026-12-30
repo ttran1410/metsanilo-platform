@@ -72,7 +72,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-11 | Capacity-aware dates | Raise 10 L quantity beyond remaining capacity | Dates that cannot fit disappear or a reduce-quantity hint shows |
 | SF-12 | Client validation | Submit empty name and phone | Banner "check the highlighted fields", field errors, focus on first field |
 | SF-13 | Delivery address rules | Choose Delivery; empty street; postal `123` | Street required; postal code must be 5 digits |
-| SF-14 | Phone formats | Try `040 123 4567`, `40 123 4567`, `+358401234567`, `+358 (0)40 123 4567`, `00358401234567`, `358401234567`; then `040 555` | The first six are saved as `+358401234567`; the last one says that the number is too short |
+| SF-14 | Phone formats | Try `040 123 4567`, `40 123 4567`, `+358401234567`, `+358 (0)40 123 4567`, `00358401234567`, `358401234567`; then `040 555`, `040 123 45` and `0600 123 456` | The first six are saved as `+358401234567`; the next two say that the number is too short, the last one that it is a service number |
 | SF-15 | Pickup reservation | Submit a valid pickup order | Receipt with `R-` reference, "pending confirmation", pickup details; capacity reserved |
 | SF-16 | Delivery reservation | Submit a valid delivery order | Receipt shows address and pending delivery fee; admin total is empty until a fee is set |
 | SF-17 | Marketing opt-in | Submit with the opt-in ticked | Customer consent granted with source `ORDER_FORM` |

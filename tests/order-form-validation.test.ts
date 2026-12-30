@@ -66,6 +66,7 @@ describe("reservation form validation", () => {
     ["not-a-number", "INVALID_PHONE", "Write only numbers here."],
     ["040", "PHONE_TOO_SHORT", "The number is too short. Please check it."],
     ["040 555", "PHONE_TOO_SHORT", "The number is too short. Please check it."],
+    ["0600 123 456", "PHONE_SERVICE_NUMBER", "This is a service number. Write an ordinary phone number."],
     ["040 123 4567 890", "PHONE_TOO_LONG", "The number is too long. Please check it."],
     ["+0401234567", "PHONE_UNKNOWN_COUNTRY", "We do not know this country code. Please check it."],
   ] as const)("rejects the phone %s like the server does, with the same words", (mobile, code, message) => {
