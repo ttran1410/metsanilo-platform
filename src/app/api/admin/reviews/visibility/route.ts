@@ -24,7 +24,7 @@ export async function PUT(request: Request) {
     },
     run: async ({ visible }, { database, context: { actor, shop } }) => ({
       visible: await setAdminReviewsVisibility(database, { actor, shop: { id: shop.shopId } }, visible),
-      updatedBy: actor.email ?? actor.username ?? actor.id,
+      updatedBy: actor.id,
     }),
   });
 }

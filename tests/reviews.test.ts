@@ -752,7 +752,10 @@ describe("Review Engine & Social Proof Trust System", () => {
     });
 
     expect(readReviewsVisibility(await (await getReviewsVisibilityRoute(request("GET"))).json())).toBe(true);
-    expect(readReviewsVisibility(await (await putReviewsVisibilityRoute(request("PUT", { visible: false }))).json())).toBe(false);
+    const hidden = await (await putReviewsVisibilityRoute(request("PUT", { visible: false }))).json();
+    expect(readReviewsVisibility(hidden)).toBe(false);
+    // #914: the answer names the person by ID, never by email.
+    expect(hidden.data).toEqual({ visible: false, updatedBy: "admin" });
     expect(readReviewsVisibility(await (await getReviewsVisibilityRoute(request("GET"))).json())).toBe(false);
     // #743: who changed it, and from what to what.
     const entries = await database.select().from(auditEntries);
