@@ -99,7 +99,17 @@ describe("what an entry says (#959)", () => {
     ["order.refund_recorded", { amountCents: 500, reason: "Bad box", fullyRefunded: false }, "5 €, In part"],
     ["order.refund_recorded", { amountCents: 3500, reason: "Bad box", fullyRefunded: true }, "35 €, In full"],
     ["user.sessions_revoked", { reason: "password_changed", selfService: true }, "Password changed"],
+    ["payment_method.enabled", { method: "MOBILEPAY", enabled: true, before: { enabled: false }, after: { enabled: true } }, "Off to On"],
+    ["payment_method.disabled", { method: "MOBILEPAY", enabled: false, before: { enabled: true }, after: { enabled: false } }, "On to Off"],
+    ["product.archived", { before: { active: true }, after: { active: false } }, "On to Off"],
+    ["capacity.reserved", { orderId: "o1", quantity: 1, volumeMl: 5000 }, "5 L"],
   ])("%s %j", (action, details, expected) => expect(line(action, details)).toBe(expected));
+
+  it("calls on and off the state, and keeps the number of packages in the panel", () => {
+    const words = (action: string, details: Record<string, unknown>) => auditWords({ action, diff: parseAuditDiff(JSON.stringify(details)) });
+    for (const field of ["enabled", "active"]) expect(words("settings.changed", { before: { [field]: false }, after: { [field]: true } }).changes).toEqual([{ label: "State", before: "Off", after: "On" }]);
+    expect(words("capacity.reserved", { quantity: 1, volumeMl: 5000 }).facts.map(({ label }) => label)).toEqual(["Quantity", "Litres"]);
+  });
 
   it("never shows bare record IDs as facts or changes", () => {
     const words = auditWords({ action: "order.updated", diff: parseAuditDiff(JSON.stringify({ before: { packageId: "p1", quantity: 1 }, after: { packageId: "p2", quantity: 2 }, customerId: "c1" })) });

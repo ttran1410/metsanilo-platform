@@ -64,6 +64,8 @@ const rowButtons = () => [...document.querySelectorAll<HTMLElement>(".ui-list-ro
 const placeOf = (element: Element) => { const row = element.closest("tr, li"); return row ? rowButtons().findIndex((button) => row.contains(button)) : -1; };
 /** Where the open row is, or was before it left the list. */
 const OpenPlace = createContext<RefObject<number>>({ current: 0 });
+/** The row last opened with the keyboard, until its preview has taken the focus. */
+const OpenedByKey = createContext<RefObject<string>>({ current: "" });
 /** The row, else the one now in its place, else the title that says why there are none. */
 function focusRow(id: string, place = 0) {
   const rows = rowButtons();
@@ -130,6 +132,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
   const focusedPlace = useRef(-1);
   useEffect(() => { if (rows && !gone && focusedPlace.current >= 0 && document.activeElement === document.body) focusRow("", focusedPlace.current); }, [rows, gone, selection?.ids]);
   const openPlace = useRef(0);
+  const openedByKeyRef = useRef("");
   useEffect(() => {
     const place = openId && rows ? rows.findIndex((row) => rowId(row) === openId) : -1;
     if (place >= 0) openPlace.current = place;
@@ -164,7 +167,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
             : rows?.length === 0 && !gone ? search.value || used.length > 0
               ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={impossible ?? elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options }) => options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${value}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
               : <AdminListState icon={empty.done ? <CheckCheck aria-hidden="true" /> : <Inbox aria-hidden="true" />} tone={empty.done ? "good" : undefined} title={empty.title} text={empty.text}>{empty.action}</AdminListState>
-            : phone ? <PhoneRows {...props} /> : <Table {...props} />}
+            : phone ? <PhoneRows {...props} /> : <Table {...props} openedByKeyRef={openedByKeyRef} />}
         </div>
         {selection && selection.ids.size > 0 && !phone && <div className="ui-list-selection" role="region" aria-label="Selected rows" onFocus={() => { focusedPlace.current = rows?.findIndex((row) => selection.ids.has(rowId(row))) ?? -1; }} onBlur={() => { focusedPlace.current = -1; }}><strong>{selection.ids.size} selected</strong>{selection.actions}<AdminButton size="small" kind="quiet" onClick={() => selection.onChange(new Set())}>Clear</AdminButton></div>}
         {!failure && <div className="ui-list-pager">
@@ -175,7 +178,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
           <PageButton label="Next page" icon={<ChevronRight aria-hidden="true" />} off={!rows || page >= pages} onPage={() => onChange({ page: page + 1 })} />
         </div>}
       </section>
-      <OpenPlace value={openPlace}>{preview}</OpenPlace>
+      <OpenPlace value={openPlace}><OpenedByKey value={openedByKeyRef}>{preview}</OpenedByKey></OpenPlace>
       {filtersOpen && (phone || behindMore.length > 0) && <FilterPanel filters={phone ? filters : behindMore} one={one} many={many} total={rows ? total : null} onFilter={setFilter} onClear={phone ? clear : () => onChange({ filters: filterValues((filter) => filter.more ? filter.initial ?? "" : filter.value) })} onClose={() => setFiltersOpen(false)} />}
     </div>
   );
@@ -217,13 +220,18 @@ function ListSearch({ label, value, maxLength = 160, onSearch }: { label: string
     onKeyDown={(event) => { if (event.key === "Enter") send(typed.trim()); }} /></label>;
 }
 
-function Table<Row, View extends string, Filter extends string>({ many, rows, columns, rowId, openId, leadsAway, sort, selection, onChange }: AdminListProps<Row, View, Filter>) {
+function Table<Row, View extends string, Filter extends string>({ many, rows, columns, rowId, openId, leadsAway, sort, selection, onChange, openedByKeyRef }: AdminListProps<Row, View, Filter> & { openedByKeyRef: RefObject<string> }) {
   const ids = rows?.map(rowId) ?? [];
   const selected = ids.filter((id) => selection?.ids.has(id)).length;
   const select = (changed: string[], on: boolean) => {
     const next = new Set(selection?.ids);
     for (const id of changed) if (on) next.add(id); else next.delete(id);
     selection?.onChange(next);
+  };
+  const open = (id: string, byKey: boolean) => {
+    openedByKeyRef.current = byKey ? id : "";
+    if (byKey && id === openId) document.querySelector<HTMLElement>(".ui-list-preview h2")?.focus();
+    onChange({ open: id });
   };
   return (
     <table className="ui-list-table" data-bare={leadsAway || undefined}>
@@ -242,7 +250,7 @@ function Table<Row, View extends string, Filter extends string>({ many, rows, co
           const id = rowId(row);
           return <tr key={id} data-open={id === openId ? "" : undefined} onClick={(event) => { if (!(event.target as Element).closest("a, button, input, label")) onChange({ open: id }); }}>
             {selection && <td className="ui-list-check"><input type="checkbox" aria-label={`Select ${selection.label(row)}`} checked={selection.ids.has(id)} onChange={(event) => select([id], event.target.checked)} /></td>}
-            {columns.map(({ id: column, wide, align, cell }, index) => <td key={column} data-align={align} data-wide={wide}>{index === 0 ? <button type="button" className="ui-list-open" data-row={id} aria-expanded={leadsAway ? undefined : id === openId} onClick={() => onChange({ open: id })}>{cell(row)}</button> : cell(row)}</td>)}
+            {columns.map(({ id: column, wide, align, cell }, index) => <td key={column} data-align={align} data-wide={wide}>{index === 0 ? <button type="button" className="ui-list-open" data-row={id} aria-expanded={leadsAway ? undefined : id === openId} onClick={(event) => open(id, event.detail === 0)}>{cell(row)}</button> : cell(row)}</td>)}
           </tr>;
         }) : Array.from({ length: 12 }, (_, row) => <tr key={row} aria-hidden="true">{selection && <td />}{columns.map(({ id, wide }, column) => <td key={id} data-wide={wide}><i className="ui-list-shape" style={{ width: `${55 + (row * 10 + column * 15) % 35}%` }} /></td>)}</tr>)}
       </tbody>
@@ -272,15 +280,23 @@ function FilterPanel({ filters, one, many, total, onFilter, onClear, onClose }: 
   );
 }
 
-/** Facts and the next action of one row, beside the list. On a phone it covers the page. Escape closes it and returns to the row. */
+/** Facts and the next action of one row, beside the list. On a phone it covers the page. Opened with the keyboard, it takes the focus. Escape closes it and returns to the row. */
 export function AdminListPreview({ id, title, lead, badge, onClose, actions, children }: { id: string; title: string; /** Before the title, such as a person's initials. */ lead?: ReactNode; /** The state, beside the title. */ badge?: ReactNode; onClose: () => void; /** Stay in view at the bottom. */ actions?: ReactNode; children: ReactNode }) {
   const phone = usePhone();
   const panel = useRef<HTMLElement>(null);
   const openPlace = useContext(OpenPlace);
   const latestId = useRef(id);
   useEffect(() => { latestId.current = id; }, [id]);
-  // Only a phone moves the focus, because there the list is out of sight.
+  // A phone always moves the focus, because there the list is out of sight.
   useEffect(() => { if (phone) panel.current?.querySelector<HTMLElement>("button")?.focus(); }, [phone]);
+  // With the keyboard the way here would lead through every row below. A mouse needs no focus here, so it stays on the row.
+  const openedByKeyRef = useContext(OpenedByKey);
+  useEffect(() => {
+    if (phone || openedByKeyRef.current !== id) return;
+    openedByKeyRef.current = "";
+    // The preview can come late, when the person is somewhere else already.
+    if ((document.activeElement as HTMLElement | null)?.dataset.row === id) panel.current?.querySelector<HTMLElement>("h2")?.focus();
+  }, [id, phone, openedByKeyRef]);
   useEffect(() => () => {
     // Closed by its button, Escape or Back: the focus must not fall back to the top of the page.
     const row = latestId.current;
