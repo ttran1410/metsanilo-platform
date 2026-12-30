@@ -45,7 +45,7 @@ const harvests = ([
 ] satisfies Array<ProductHarvest & { product: unknown }>) as ProductHarvest[];
 
 /** Answers the page's requests, because Storybook has no server. */
-function answer({ open = detailOf(summer, berries(["SEASON_NOT_STARTED", "HARVEST_NOT_STARTED"])), seasons = [listed(summer, 4), listed(winter, 4), listed(old, 3)], fails = false, refuses }: { open?: SeasonDetail; seasons?: SeasonListItem[]; fails?: boolean; refuses?: object } = {}) {
+function answer({ open = detailOf(summer, berries(["SEASON_NOT_STARTED", "HARVEST_NOT_STARTED"])), seasons = [listed(summer, 4), listed(winter, 4), listed(old, 3)], fails = false, waits = false, refuses }: { open?: SeasonDetail; seasons?: SeasonListItem[]; fails?: boolean; /** The seasons themselves load. */ waits?: boolean; refuses?: object } = {}) {
   return () => {
     const original = window.fetch;
     window.fetch = async (input, init) => {
@@ -58,6 +58,7 @@ function answer({ open = detailOf(summer, berries(["SEASON_NOT_STARTED", "HARVES
       if (pathname.endsWith("/count")) return Response.json({ data: { waiting: 38 } });
       if (pathname.endsWith("/product-options")) return Response.json({ data: options });
       if (pathname.endsWith("/api/admin/seasons")) return Response.json({ data: seasons });
+      if (waits) return new Promise(() => {});
       return Response.json({ data: pathname.endsWith("/s26") ? detailOf(winter, running.map((row) => ({ ...row, startDate: "2026-12-20", endDate: "2027-02-15" }))) : open });
     };
     return () => { window.fetch = original; };
@@ -86,6 +87,7 @@ export const ManySeasons: Story = { render: () => page(), parameters: at({ open:
   seasons: [listed(summer, 4), listed(winter, 4), listed(old, 3), ...Array.from({ length: 100 }, (_, index) => 2024 - index).map((year) => listed(season(`y${year}`, `Season ${year}`, `Satokausi ${year}`, `${year}-06-01`, `${year}-09-30`, "COMPLETED"), 4))],
 }) };
 export const NoSeasons: Story = { render: () => page(), beforeEach: answer({ seasons: [] }), parameters: at() };
+export const Loading: Story = { render: () => page(), beforeEach: answer({ waits: true }) };
 export const DidNotLoad: Story = { render: () => page(), beforeEach: answer({ fails: true }) };
 /** Add raspberry, and the server refuses it. */
 export const AddRefused: Story = { render: () => page(), beforeEach: answer({ open: detailOf(summer, []), refuses: { code: "SEASON_WINDOW_CONFLICT", message: "Harvest dates overlap another harvest window of this product", detail: { productId: "raspberry" }, fieldErrors: { startDate: "Overlaps Early summer" } } }) };

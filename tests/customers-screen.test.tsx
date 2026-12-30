@@ -236,7 +236,7 @@ describe("somebody else changed the profile first (#1118)", () => {
   });
 });
 
-it("shows one main button and a quiet Cancel while a note is written (#1118)", async () => {
+it("shows one main button for the customer and a quiet Cancel while a note is written (#1118)", async () => {
   const mains = () => [...document.querySelectorAll(".ui-button-main")].map((item) => shownText(item));
   await openList("?open=aino");
   expect(mains()).toEqual(["New customer", "New order"]);
