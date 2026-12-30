@@ -18,6 +18,7 @@ The agreed design for the whole admin portal, for computer and phone. **It is bu
 | [orders-all.tar.xz](orders-all.tar.xz) | The clickable prototype of All orders and the status checkboxes (#1167, #1168) with made-up orders: one HTML file. Unpack it outside the repository and open it in a browser |
 | [screens/](screens) | The pictures (WebP, example data only) |
 | [quick-capacity.tar.xz](quick-capacity.tar.xz) | The clickable prototype of − and + that save at once (#1166): open `index.html`. It is the real page with a server that is only pretended; `build.mjs` makes it again. Unpack outside the repository: `tar -xf quick-capacity.tar.xz -C <folder>` |
+| [shop-location.tar.xz](shop-location.tar.xz) | The clickable prototype of the shop's country, usual city, time zone and postcodes (#1172), and of the phone field (#1157, #1141): open `index.html`. `node bundle.mjs` makes that page again from the files beside it. Unpack outside the repository: `tar -xf shop-location.tar.xz -C <folder>` |
 | [source.tar.xz](source.tar.xz) | The screens as HTML (`project/*.dc.html`) and the scripts that make them, for exact sizes and markup. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
 
 ## How to use it
