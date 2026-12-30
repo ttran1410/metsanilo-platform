@@ -32,7 +32,7 @@ code:
   - src/app/admin/orders/form
   - src/app/admin/manual-orders
   - src/app/admin/orders/list
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Orders
@@ -110,7 +110,7 @@ Rules (`src/domain/order-intake.ts`):
 - The order page offers **Take payment** to users with `orders.payment.write` only while the order is owed: payment status `UNPAID` and not ended without a handover (`isOrderOwed`, #718). It is hidden for `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED`, and `PENDING_FEE`.
 - The order page offers **Return money** (amount, method, reason) to users with `orders.refund` on a closed order that still has money to refund: in the payment card when the order ended without a handover, else under More. With a refund window it says until when ("Money can be returned until 24 Sep, 23.59."). After that the action is hidden without `orders.refund.override`; with it, it is **Return money late** and the dialog says so. The detail response carries `refundWindowDays`.
 - Payment status (`summarizeOrderPayments` in `src/domain/order-payment-summary.ts`) is the same for the detail `paymentSummary`, the list `paymentStatus` and payment sort, and the CSV export. In order: `PENDING_FEE` (total unresolved), `REFUNDED` (refunds ≥ payments, both > 0), `UNPAID` (outstanding > 0), `PARTIALLY_REFUNDED` (any refund), else `PAID`. Outstanding is total − payments, floored at 0; refunds do not reopen a balance. A cancelled, customer-cancelled, declined, rejected or no-show order is never a debt (#718): it keeps its stored payment status, but the order page, list, preview and Pickup desk show **Nothing owed** instead of Unpaid, and the Unpaid view and count leave it out. The CSV export and payment sort keep `UNPAID`.
-- Payment, refund, note, delivery-exception, pickup-confirm, status-change, and `capacity.released` audit entries record the signed-in user (email, else user ID); `order_notes.actor`, `order_payments.actor`, `orders.contactedBy` (on `CONFIRMED`), and `orders.pickupConfirmedBy` (on `PICKED_UP` and pickup confirmation) record the same value. Automation transitions record `system`. Rows written before this change keep `manager`.
+- Payment, refund, note, delivery-exception, pickup-confirm, status-change, and `capacity.released` audit entries record the signed-in user's ID; `order_notes.actor`, `order_payments.actor`, `orders.contactedBy` (on `CONFIRMED`), and `orders.pickupConfirmedBy` (on `PICKED_UP` and pickup confirmation) record the same value. Automation transitions record `system`. Older rows keep the email (before #914) or `manager` they were written with. The entry of a deleted order keeps its number and total, not the customer's name (#742).
 - The order detail adds `actorName` to each note, payment and activity entry: the person's name in this shop, or `null` for automation and removed users. `order.updated` keeps the product and package names, litres and quantity before and after. A handover that leaves money open is marked `handedOverUnpaid: true` in its `order.status_changed` entry (#946). Older entries stay as they are.
 - Payment visibility: without `orders.payment.read` or `orders.payment.write`, order detail/edit omit `payments` and `paymentSummary`; the list omits `paidCents`, `refundedCents`, `outstandingCents`, `paymentStatus`, ignores the `unpaid` filter and payment sort; triage skips `PAYMENT_DUE`; activity-log payment/refund/pricing/fee events keep action, actor, time but empty details.
 

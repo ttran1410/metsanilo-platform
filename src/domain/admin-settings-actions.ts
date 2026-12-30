@@ -47,7 +47,7 @@ export async function updateAdminSettings(database: Database, context: AdminActi
       await tx.insert(auditEntries).values({
         id: randomUUID(),
         shopId: context.shop.id,
-        actor: context.actor.email ?? context.actor.id,
+        actor: context.actor.id,
         action: "shop.settings_updated",
         entityType: "shop",
         entityId: context.shop.id,

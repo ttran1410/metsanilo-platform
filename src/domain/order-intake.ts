@@ -552,7 +552,7 @@ async function intakeOrder(
     const locale = normalizedInput.locale || "fi";
     const pickupPlace = pickup ? pickupDetails(row.shop, configuredLocation, locale) : null;
     const canonicalActor = isExternal
-      ? normalizedInput.actor.email?.trim() || normalizedInput.actor.id
+      ? normalizedInput.actor.id
       : "public";
 
     const isConfirmed = status === "CONFIRMED";

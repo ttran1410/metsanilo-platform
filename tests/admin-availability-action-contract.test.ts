@@ -302,7 +302,7 @@ describe("Availability command authorization", () => {
     const state = await snapshot();
     expect(state.rows[0]).toMatchObject({ capacityMl: 10000, manualSoldOut: true, acceptsOrders: false, manualSoldOutReason: "Harvest paused", cutoffOverride: "OPEN", version: 7 });
     expect(state.audits).toHaveLength(6);
-    expect(state.audits.every((entry) => entry.action === "availability.cutoff_override.updated" && entry.shopId === "shop-main" && entry.actor === "restricted@example.com" && entry.entityType === "availability" && entry.entityId === "a1")).toBe(true);
+    expect(state.audits.every((entry) => entry.action === "availability.cutoff_override.updated" && entry.shopId === "shop-main" && entry.actor === "restricted" && entry.entityType === "availability" && entry.entityId === "a1")).toBe(true);
     expect(state.audits.map((entry) => JSON.parse(entry.detailsJson))).toEqual([
       { from: "OPEN", to: null },
       { from: null, to: "CLOSED" },
@@ -433,7 +433,7 @@ describe("Availability command authorization", () => {
       "2099-08-13": [3000, 2], "2099-08-14": [2000, 5], "2099-08-15": [2000, 1], "2099-08-16": [9000, 1],
     });
     expect(state.audits).toHaveLength(1);
-    expect(state.audits[0].actor).toBe("restricted@example.com");
+    expect(state.audits[0].actor).toBe("restricted");
     expect(JSON.parse(state.audits[0].detailsJson!)).toMatchObject({ capacityMl: 2000, capacityOverrides: solved.capacityOverrides });
   });
 
@@ -495,7 +495,7 @@ describe("Availability command authorization", () => {
     expect(state.rows).toHaveLength(4);
     expect(state.rows.every((row) => row.capacityMl === 40000)).toBe(true);
     expect(state.audits.filter((entry) => entry.action === "availability.planned")).toHaveLength(2);
-    expect(state.audits.every((entry) => entry.actor === "restricted@example.com")).toBe(true);
+    expect(state.audits.every((entry) => entry.actor === "restricted")).toBe(true);
   });
 
   it("rolls back earlier products when a later product snapshot is stale, then applies after re-preview", async () => {

@@ -12,7 +12,7 @@ export async function createAdminHistoricalOrder(database: Database, context: Ad
     throw new DomainError("FORBIDDEN", "Permission required: orders.payment.write", 403);
   }
   const allowIdentityResolution = Boolean(input.customerId) && await hasUserPermission(database, context.actor, "customers.identity.resolve");
-  return createHistoricalOrder(database, { ...input, allowIdentityResolution }, context.actor.email?.trim() || context.actor.id);
+  return createHistoricalOrder(database, { ...input, allowIdentityResolution }, context.actor.id);
 }
 
 export async function createAdminExternalOrder(

@@ -79,7 +79,7 @@ describe("Temporary Credential Concurrency and Transaction Rollback Integration"
 
     const adminContext: AdminActionContext = {
       shop: { id: "shop-main" },
-      actor: { id: "admin-1", role: "ADMIN", shopId: "shop-main", email: "admin@example.test" },
+      actor: { id: "admin-1", role: "ADMIN", shopId: "shop-main" },
     };
 
     // First reset: issues temporary password
@@ -159,7 +159,7 @@ describe("Temporary Credential Concurrency and Transaction Rollback Integration"
 
       const adminContext: AdminActionContext = {
         shop: { id: "shop-main" },
-        actor: { id: "admin-1", role: "ADMIN", shopId: "shop-main", email: "admin@example.test" },
+        actor: { id: "admin-1", role: "ADMIN", shopId: "shop-main" },
       };
 
     // Intercept transaction: cause error during audit insert
@@ -210,7 +210,7 @@ describe("Temporary Credential Concurrency and Transaction Rollback Integration"
 
     const adminContext: AdminActionContext = {
       shop: { id: "shop-main" },
-      actor: { id: "admin-1", role: "ADMIN", shopId: "shop-main", email: "admin@example.test" },
+      actor: { id: "admin-1", role: "ADMIN", shopId: "shop-main" },
     };
 
     // Intercept transaction: deactivate user immediately before the update query executes

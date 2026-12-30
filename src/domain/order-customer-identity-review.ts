@@ -17,7 +17,7 @@ export async function resolveOrderCustomerIdentity(
   const reason = input.reason.trim();
   if (!reason) throw new DomainError("VALIDATION_ERROR", "A resolution reason is required.", 422);
   const shopId = context.shop.id;
-  const actor = context.actor.email || context.actor.id;
+  const actor = context.actor.id;
   return database.transaction(async (tx) => {
     const review = await tx.query.orderCustomerIdentityReviews.findFirst({
       where: and(eq(orderCustomerIdentityReviews.shopId, shopId), eq(orderCustomerIdentityReviews.orderId, input.orderId), eq(orderCustomerIdentityReviews.status, "PENDING")),

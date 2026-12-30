@@ -302,7 +302,7 @@ describe("admin customer merge contract", () => {
     expect((await database.select().from(orderCustomerIdentityReviews))[0].candidateIdsJson).toBe('["customer-primary"]');
     expect(await database.select().from(auditEntries)).toMatchObject([{
       shopId: "shop-main",
-      actor: "admin@example.test",
+      actor: "admin",
       action: "customer.merged",
       entityType: "customer",
       entityId: "customer-primary",
@@ -516,7 +516,7 @@ it("versions notes and profile edits atomically without copying note text into a
   const audit = await database.select().from(auditEntries);
   expect(audit).toHaveLength(1);
   expect(JSON.parse(audit[0].detailsJson!)).toEqual({ changedFields: ["notes"] });
-  expect(audit[0]).toMatchObject({ actor: "admin@example.test", entityId: "notes-concurrency" });
+  expect(audit[0]).toMatchObject({ actor: "admin", entityId: "notes-concurrency" });
 });
 
 it("audits only the profile fields whose stored values changed", async () => {

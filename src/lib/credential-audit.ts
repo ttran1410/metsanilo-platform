@@ -20,7 +20,7 @@ export async function recordTemporaryCredentialExpired(
     try { return (JSON.parse(entry.detailsJson) as { expiresAt?: string | null }).expiresAt === expiry; } catch { return false; }
   })) return false;
   await database.insert(auditEntries).values({
-    id: randomUUID(), shopId: env().SHOP_ID, actor: user.email ?? user.id,
+    id: randomUUID(), shopId: env().SHOP_ID, actor: user.id,
     action: "user.temporary_password_expired", entityType: "user", entityId: user.id,
     detailsJson: JSON.stringify({ expiresAt: expiry, attemptedAt: now.toISOString() }), createdAt: now.toISOString(),
   });

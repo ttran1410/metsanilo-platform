@@ -806,7 +806,7 @@ export async function deleteManagerOrder(database: Database, orderId: string, ac
       action: "order.permanently_deleted",
       entityType: "order",
       entityId: orderId,
-      detailsJson: JSON.stringify({ publicReference: current.publicReference, customerName: current.customerName, totalCents: current.finalTotalCents ?? current.itemSubtotalCents }),
+      detailsJson: JSON.stringify({ publicReference: current.publicReference, totalCents: current.finalTotalCents ?? current.itemSubtotalCents }),
       createdAt: nowIso(),
     });
 

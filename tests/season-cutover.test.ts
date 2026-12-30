@@ -39,7 +39,7 @@ const orderInput = (fulfillmentDate: string, locale: "fi" | "en" = "fi") => {
 };
 const buy = (date: string, locale?: "fi" | "en") => submitOrder(database, orderInput(date, locale));
 /** A staff order that overrides a closed date. */
-const phoneOrder = (date: string) => createExternalOrder(database, { ...orderInput(date), shopId: SHOP, actor: { id: "owner", role: "ADMIN", shopId: SHOP, email: "owner@example.com" }, source: "PHONE", status: "NEW", allowDateOverride: true });
+const phoneOrder = (date: string) => createExternalOrder(database, { ...orderInput(date), shopId: SHOP, actor: { id: "owner", role: "ADMIN", shopId: SHOP }, source: "PHONE", status: "NEW", allowDateOverride: true });
 const findOrder = async (reference: string) => (await database.query.orders.findFirst({ where: eq(orders.publicReference, reference) }))!;
 const findDay = async (id: string) => (await database.query.availability.findFirst({ where: eq(availability.id, id) }))!;
 const codes = (issues: Array<{ code: string }>) => [...new Set(issues.map((issue) => issue.code))].sort();

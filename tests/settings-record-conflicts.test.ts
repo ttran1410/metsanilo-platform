@@ -137,7 +137,7 @@ it("writes a payment method's change and its audit together, and nothing for a s
   await dataOf(await saveMethod("CASH", { enabled: false, instructionsEn: "Coins only" }));
   const [entry, ...rest] = await database.select().from(auditEntries);
   expect(rest).toHaveLength(0);
-  expect(entry).toMatchObject({ actor: "admin@example.test", action: "payment_method.disabled", entityId: "CASH" });
+  expect(entry).toMatchObject({ actor: "admin", action: "payment_method.disabled", entityId: "CASH" });
   expect(JSON.parse(entry.detailsJson)).toMatchObject({ before: { enabled: true, instructionsEn: null }, after: { enabled: false, instructionsEn: "Coins only" } });
 
   await database.run("CREATE TRIGGER reject_audit BEFORE INSERT ON audit_entries BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");

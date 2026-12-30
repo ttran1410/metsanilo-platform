@@ -513,7 +513,7 @@ export async function replyToReview(
       action: "review.seller_replied",
       entityType: "review",
       entityId: input.id,
-      detailsJson: JSON.stringify({ replyText: replyText ? replyText.substring(0, 100) : null }),
+      detailsJson: JSON.stringify({ replied: Boolean(replyText) }),
       createdAt: timestamp,
     });
 
@@ -837,6 +837,9 @@ export async function updateFullReview(
 
     await tx.update(reviews).set(payload).where(and(eq(reviews.id, id), eq(reviews.shopId, SHOP_ID)));
 
+    // Audit entries are never deleted, so they say that a name or text changed, never what it says (#742).
+    const { displayName = current.displayName, displayText = current.displayText, ...details } = payload;
+    const changedFields = [displayName !== current.displayName && "displayName", displayText !== current.displayText && "displayText"].filter(Boolean);
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: SHOP_ID,
@@ -844,7 +847,7 @@ export async function updateFullReview(
       action: "review.updated",
       entityType: "review",
       entityId: id,
-      detailsJson: JSON.stringify(payload),
+      detailsJson: JSON.stringify({ ...details, changedFields }),
       createdAt: timestamp,
     });
 
@@ -880,7 +883,7 @@ export async function deleteReview(
       action: "review.deleted",
       entityType: "review",
       entityId: input.id,
-      detailsJson: JSON.stringify({ displayName: current.displayName, rating: current.rating }),
+      detailsJson: JSON.stringify({ rating: current.rating }),
       createdAt: timestamp,
     });
 

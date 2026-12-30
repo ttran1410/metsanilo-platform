@@ -251,7 +251,7 @@ function canChangeItemPrice(database: Database, context: OrderActionContext) {
 
 function prepare(context: OrderActionContext) {
   assertAdminActionContext(context);
-  return context.actor.email ?? context.actor.id;
+  return context.actor.id;
 }
 
 /** What a change answers: the order only with `orders.read`, else its number and what the next change needs (#1052). */

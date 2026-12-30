@@ -19,7 +19,7 @@ code:
   - src/app/admin/audit
   - src/proxy.ts
   - src/lib/safe-redirect.ts
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Access control, authentication, and audit
@@ -135,7 +135,8 @@ The screen (#959) is a list beside one event. The address holds the view (Everyt
 - When nothing is found, the page offers a longer period: 30 days, then all time.
 - Export downloads a CSV of everything that matches, and only people with `audit.export` see it. Severity and the JSON export are in the API only.
 
-- Audit actors are a user ID, a user email, or a reserved name (`system`, `public`, `manager`). Order actions record the signed-in user's email (else ID); season and harvest changes record the user ID, which survives an email change (#762), and older ones keep the email they were written with; `manager` (and `ADMIN`/`MANAGER` on archive and delete entries) remains only on rows written before #627 and #628. The list resolves ID/email actors to the current user for display without changing the stored actor.
+- An entry names people by ID only, because entries are never deleted (#742, #914). The actor is the signed-in user's ID, or `system` or `public`. The details hold references and the names of changed fields, never a customer's, reviewer's or staff member's name or email, a review's text or reply, or what was searched. Reasons and notes that staff type are kept as typed.
+- Entries written before that keep what they stored: an email as actor, `manager` (and `ADMIN`/`MANAGER` on archive and delete entries) from before #627 and #628, and names in some details. The list shows the current user for an ID or an email, without changing the entry.
 - Severity comes from `AUDIT_ACTION_SEVERITY` (`src/domain/audit.ts`) by exact action name; unlisted = `STANDARD`. `HIGH`: user creation/activation/suspension, role/permission/credential changes, irreversible deletions, anonymization, auth cutover, exports. `MEDIUM`: pricing, refund, delivery fee, order season link, archive, sold-out, merge, review rejection. New sensitive actions must be added to the registry.
 - Titles come from one exact table, `AUDIT_ACTION_TITLES` (`src/domain/audit-actions.ts`, #959), which also covers names that only old rows have. An order's status change is called by its step ("Handed over"). An action without a title shows its code, and a test fails when the code writes one that is missing. New actions must be added to the table.
 - `view` (`all`, `money`, `permissions`, `personal`) limits the list and the export to a fixed set of actions (`AUDIT_VIEW_ACTIONS`); an action can be in two views.
@@ -143,6 +144,6 @@ The screen (#959) is a list beside one event. The address holds the view (Everyt
 - `diff.changes` reads `before`/`after`, `xBefore`/`xAfter`, `xOld`/`xNew`, `fromX`/`toX`, plain `from`/`to` (field `value`), and two shapes of older edits: whole records in `from`/`to`, and `changedFields: { field: [old, new] }`. `diff.changedFields` lists fields whose values were not kept.
 - `actors` is `{ value, label }[]`, each person once. `actor=<user ID>` also finds entries that name the person by their current email.
 - Query (`GET /api/admin/audit`, `audit.read`; export `/api/admin/audit/export`, `audit.export`) parsed by `src/domain/audit-query.ts`: valid `severity`, `category`, `dateRange`, `view`, `format` (`csv`/`json`), `page` 1–10000, `limit` 1–100; `q` (alias `search`). Invalid → `422`.
-- List paginates in the database, newest first, ID tie-break; names loaded only for the returned page. The search matches the entry's own ID too, and finds an order by its number, a user by name and, with `customers.read`, a customer by name. Otherwise it is a case-insensitive substring of actor, action, entity, details with `%` and `_` literal (ASCII case folding).
+- List paginates in the database, newest first, ID tie-break; names loaded only for the returned page. The search matches the entry's own ID too, and finds an order by its number, a user by name or email and, with `customers.read`, a customer by name. Otherwise it is a case-insensitive substring of actor, action, entity, details with `%` and `_` literal (ASCII case folding).
 - The list and both exports show an entry about a customer without the customer's name and details unless the reader has `customers.read`, and one about an order without its details unless they have `orders.read` (#1051). Who, what, when, the record's ID and the order number stay, and the summary names the missing permission. The search does not match hidden details.
 - Export streams every match in batches of 500 by `(createdAt, id)` cursor; entries written during export are excluded; a later failure aborts the download rather than truncating. CSV cells use `csvTextCell` (quotes doubled; leading `=`, `+`, `-`, `@` prefixed with `'`).

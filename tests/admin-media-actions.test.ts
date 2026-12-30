@@ -311,7 +311,7 @@ describe("photos of a product and pictures of the shop (#953)", () => {
     expect(await remove("attachmentId=a")).toMatchObject({ status: 409, code: "PRIMARY_MEDIA_REQUIRED" });
     expect(await remove("attachmentId=a&replacementAttachmentId=c")).toMatchObject({ status: 200 });
     expect(await gallery()).toEqual([["b", false], ["c", true]]);
-    expect(await audits()).toEqual([["media.primary_changed", "admin@example.test"], ["media.deleted", "admin@example.test"]]);
+    expect(await audits()).toEqual([["media.primary_changed", "admin"], ["media.deleted", "admin"]]);
   });
 
   it("removes the only photo without a replacement", async () => {
@@ -346,7 +346,7 @@ describe("photos of a product and pictures of the shop (#953)", () => {
     vi.spyOn(database, "transaction").mockImplementationOnce(async (run, config) => { await deleteAdminMediaAttachment(database, context, { attachmentId: "b" }); return transaction(run, config); });
     await expect(setAdminMediaPrimary(database, context, "b")).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(await gallery()).toEqual([["a", true], ["c", false]]);
-    expect(await audits()).toEqual([["media.deleted", "admin@example.test"]]);
+    expect(await audits()).toEqual([["media.deleted", "admin"]]);
   });
 
   it.each([

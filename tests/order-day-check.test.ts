@@ -140,7 +140,7 @@ it("takes a staff order while the web shop is paused, with every other limit, an
 });
 
 it("tells one pause of the web shop from the next (#928)", async () => {
-  const change = (input: Parameters<typeof updateAdminSettings>[2]) => updateAdminSettings(database, { actor: { id: "admin", role: "ADMIN", shopId: SHOP, email: "admin@example.com" }, shop: { id: SHOP } }, input);
+  const change = (input: Parameters<typeof updateAdminSettings>[2]) => updateAdminSettings(database, { actor: { id: "admin", role: "ADMIN", shopId: SHOP }, shop: { id: SHOP } }, input);
   expect(await findWebShopPause(database, SHOP)).toBeNull();
   await change({ active: false });
   const first = await findWebShopPause(database, SHOP);

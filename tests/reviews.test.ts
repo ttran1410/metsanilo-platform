@@ -756,7 +756,7 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(readReviewsVisibility(await (await getReviewsVisibilityRoute(request("GET"))).json())).toBe(false);
     // #743: who changed it, and from what to what.
     const entries = await database.select().from(auditEntries);
-    expect(entries).toMatchObject([{ actor: "admin@example.test", action: "shop.settings_updated", entityId: "shop-main" }]);
+    expect(entries).toMatchObject([{ actor: "admin", action: "shop.settings_updated", entityId: "shop-main" }]);
     expect(JSON.parse(entries[0].detailsJson!)).toMatchObject({ before: { reviewsVisible: true }, after: { reviewsVisible: false } });
 
     await database.run(sql`create trigger refuse_audit before insert on audit_entries begin select raise(abort, 'refused'); end`);
