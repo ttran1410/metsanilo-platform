@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "dr
 import type { Database } from "@/db/client";
 import { auditEntries, availability, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
-import { FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, isOrderOwed, releasesCapacity } from "./order-transitions";
+import { type ContactChannel, FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, isOrderOwed, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
@@ -596,7 +596,8 @@ type TransitionInput = {
   status: "CONFIRMED" | "PICKING" | "READY" | "OUT_FOR_DELIVERY" | "PICKED_UP" | "DELIVERED" | "CUSTOMER_DECLINED" | "CANCELLED" | "CANCELLED_BY_CUSTOMER" | "REJECTED" | "NO_SHOW" | "REFUNDED";
   expectedVersion: number;
   reason?: string;
-  contactChannel?: "PHONE" | "SMS" | "EMAIL" | "OTHER";
+  /** Required to confirm, and stored only then. */
+  contactChannel?: ContactChannel;
   /** The signed-in user (email or id), or "system" for automation. */
   actor: string;
   /** Links a system transition to the automation run, and its initiating operator, that caused it. */
@@ -627,8 +628,9 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
   if (!legalTransition.available) throw new DomainError("DELIVERY_FEE_PENDING", legalTransition.blockedReason ?? "Order is not ready for handover", 409);
   const reason = input.reason?.trim() || "";
   if (legalTransition.requiresReason && reason.length < 2) throw new DomainError("VALIDATION_ERROR", "A reason is required for this transition", 422);
-  // Only what staff chose: nobody may have called (#925).
-  const { contactChannel } = input;
+  // Staff contact the customer first, and say how. The code never guesses it (#925).
+  const contactChannel = input.status === "CONFIRMED" ? input.contactChannel : undefined;
+  if (input.status === "CONFIRMED" && !contactChannel) throw new DomainError("CONTACT_REQUIRED", "Say how you contacted the customer before you confirm the order. If you are not asked, reload the page.", 422);
   const actor = input.actor;
   if (input.status === "PICKED_UP" && current.fulfillmentMethod !== "PICKUP") throw new DomainError("INVALID_TRANSITION", "Only pickup orders can be picked up", 409);
   if (input.status === "OUT_FOR_DELIVERY" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be dispatched", 409);
@@ -645,7 +647,7 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
       statusReason: reason || null,
       contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt,
       contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy,
-      contactChannel: input.status === "CONFIRMED" ? contactChannel ?? null : current.contactChannel,
+      contactChannel: contactChannel ?? current.contactChannel,
       fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt,
       readyAt: input.status === "READY" ? now : current.readyAt,
       dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt,
@@ -700,7 +702,7 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
     entityType: "order", entityId: current.id,
     detailsJson: JSON.stringify({ from: current.status, to: input.status, reason, contactChannel, ...(input.automationRun ? { automationRun: input.automationRun } : {}), ...(handover ? { handoverKey: handover.key } : {}), ...(handedOverUnpaid ? { handedOverUnpaid } : {}) }), createdAt: now,
   });
-  return { ...current, status: input.status, statusReason: reason || null, contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt, contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy, contactChannel: input.status === "CONFIRMED" ? contactChannel ?? null : current.contactChannel, fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt, readyAt: input.status === "READY" ? now : current.readyAt, dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt, completedAt, pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt, pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy, version: current.version + 1, updatedAt: now };
+  return { ...current, status: input.status, statusReason: reason || null, contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt, contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy, contactChannel: contactChannel ?? current.contactChannel, fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt, readyAt: input.status === "READY" ? now : current.readyAt, dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt, completedAt, pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt, pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy, version: current.version + 1, updatedAt: now };
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { OrderStatus } from "@/domain/order-transitions";
+import type { ContactChannel, OrderStatus } from "@/domain/order-transitions";
 import type { PaymentMethod } from "@/domain/payment-methods";
 import { AdminRequestError, readAdminResponse } from "@/app/admin/shared/admin-response";
 
@@ -7,6 +7,7 @@ export type OrderStatusTransitionCommand = {
   status: OrderStatus;
   expectedVersion: number;
   reason?: string;
+  contactChannel?: ContactChannel;
 };
 
 /** Without `payment` the order is handed over unpaid. */
@@ -17,7 +18,7 @@ export async function transitionOrder(command: OrderStatusTransitionCommand) {
   const response = await fetch(`/api/admin/orders/${command.orderId}/status`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ status: command.status, expectedVersion: command.expectedVersion, reason: command.reason?.trim() || undefined }),
+    body: JSON.stringify({ status: command.status, expectedVersion: command.expectedVersion, reason: command.reason?.trim() || undefined, contactChannel: command.contactChannel }),
   });
   const body = await readAdminResponse(response);
   if (!response.ok) throw new AdminRequestError(body.message ?? "Order transition failed.", response.status, body.code, body.correlationId);

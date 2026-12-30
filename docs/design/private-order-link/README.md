@@ -34,7 +34,7 @@ People, prices and orders are made up. Never add pictures of real customers or o
 ## The most important rules
 
 - Staff read every review before it shows in the shop.
-- Staff contact the customer before they confirm an order, and say how: phone, text message or WhatsApp.
+- Staff contact the customer before they confirm an order, and say how: phone, text message or WhatsApp, or email or Facebook when the order has no phone number.
 - One order has one link and verifies one review. Only a picked up or delivered order gives the badge.
 - The page never shows a full name, phone number, email, address or note.
 - The link is never written to logs, errors or the audit log.

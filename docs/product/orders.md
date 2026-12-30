@@ -14,6 +14,7 @@ code:
   - src/domain/order-payment-summary.ts
   - src/domain/payment-retry.ts
   - src/domain/order-transitions.ts
+  - src/domain/order-message.ts
   - src/domain/refund-window.ts
   - src/domain/shop-time.ts
   - src/domain/shop-location.ts
@@ -172,7 +173,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 - Release does not reopen a date: a past date, the same-day cutoff (unless the date has an `OPEN` override), `manualSoldOut`, and `acceptsOrders: false` still block new public orders.
 - A replayed or concurrent transition fails the version check, so capacity is never released twice.
 
-- Confirming stores a contact channel only when the request names one, else `null`: the screens do not ask, and nobody may have called (#925). `contactedAt` and `contactedBy` are still set.
+- Staff contact the customer before they confirm, and say how (#925): `CONFIRMED` needs `contactChannel`, one of `PHONE`, `SMS`, `WHATSAPP`, `EMAIL`, `FACEBOOK` (`CONTACT_CHANNELS`), else `422 CONTACT_REQUIRED` and the order stays New. It is stored with `contactedAt` and `contactedBy`, and in the audit entry. Any other step ignores it. Older orders can have no channel or `OTHER`, and until #1001 every confirmation without a channel was stored as `PHONE`, so an old `PHONE` does not prove a call. An order that staff create as confirmed is not asked about: its source is stored instead.
 - Transitions stamp `contactedAt`, `fulfillmentStartedAt`, `readyAt`, `dispatchedAt`, `completedAt`, `pickupConfirmedAt`.
 - A pickup is confirmed only by handing the order over. The separate stamp for a `CONFIRMED` order, `POST /orders/{id}/pickup-confirm`, is gone (#963); old orders keep it, with its `order.pickup_confirmed` entry.
 
@@ -200,7 +201,7 @@ An order keeps its reservation context for life ([ADR-0021](../decisions/0021-sh
 - Archive (`orders.archive`): only closed orders; active ones return `INVALID_TRANSITION`. An order in Unpaid is refused too (`409 PAYMENT_DUE`, #1169), because Unpaid leaves archived orders out; the answer names no amount. Archived orders still count in totals.
 - Batch archive/unarchive/delete (`/orders/batch-archive`, `/orders/batch-delete`): 1–100 unique non-empty IDs, unknown fields rejected. Not atomic — each order has its own transaction. Returns one outcome per ID (`succeeded`, `already_done`, `skipped`, `failed`, `not_processed`) plus counts; continues past expected business rejections, stops at an unexpected failure and marks the rest `not_processed`. Failure text never reveals cross-shop existence. `batch-delete` takes `{ orders: [{ id, publicReference }], reason }`: every order needs its own number, and the one reason goes to each entry. The Orders list sends one order at a time.
 - The client clears only succeeded/no-op selections and refreshes only if an order changed.
-- Bulk status change (#945) has no batch endpoint: the browser sends one status request per order (`actions/move-orders.ts`). Only orders with the same next step move together. A dialog lists them first, then the list counts "Confirming 2 of 4". It follows the batch rule: a 4xx rejection (stale version, illegal transition, missing fee) names that order and the reason, and the next order follows; a 5xx or network failure stops, and the rest are named as not tried. Orders that did not move stay selected. Cancelling and other steps that need a reason stay on the order page.
+- Bulk status change (#945) has no batch endpoint: the browser sends one status request per order (`actions/move-orders.ts`). Only orders with the same next step move together. A dialog lists them first, and for Confirm asks once how the customers were contacted, then the list counts "Confirming 2 of 4". It follows the batch rule: a 4xx rejection (stale version, illegal transition, missing fee) names that order and the reason, and the next order follows; a 5xx or network failure stops, and the rest are named as not tried. Orders that did not move stay selected. Cancelling and other steps that need a reason stay on the order page.
 
 ## Historical orders (`createHistoricalOrder`, `src/domain/operations.ts`)
 
@@ -250,6 +251,7 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 
 - One main button takes the next step. When the order cannot take it, the button is what it needs first: **Choose customer** (pending identity review) or **Set delivery fee** (no fee when the order should leave). An order handed over unpaid has **Take payment**; a finished one has **Back to orders**. An order that ended without a handover and still holds money has **Return 40 €** (`orders.refund`): in the payment card, on a phone at the bottom (#1114). Everything rare is under More.
 - The progress line shows each step with its time. An order that ended without a handover shows how, when and why instead.
+- **Confirm** opens a window that asks how the customer was contacted ([below](#contacting-the-customer-925)).
 - A new order that has waited 15 minutes (`TRIAGE_NEW_MINUTES`) says for how long.
 - A delivery without a fee says **Fee missing** and **Not known yet**, never paid or 0 € (#923).
 - **Send out**, **Hand over** and **Mark delivered** ask first when the day is later than today, and the last two also when money is owed (#924). With `orders.payment.write` the dialog offers **Take 40 € and hand over** in one request, or **Hand over, pay later**. Without payment access it says that the order is not paid, but no amount: the detail response then has `handoverUnpaid: true`, only for somebody with `orders.transition`, and only for an unpaid order that is ready (a delivery also needs its fee) or on its way. A paid order for today takes one click.
@@ -259,6 +261,16 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 - `customerHistory` (`customers.read`, only with a profile) counts the customer's earlier orders without those that ended without a handover, and says whether most were pickup or delivery.
 - Activity lists every entry with the person, day and time, and each old and new value in words (`detail/order-activity.ts`, #936). Without payment access it shows no amounts.
 - When somebody else changed the order, the page loads the newest version and says so. The edit form keeps what was typed, lists those changes and offers **Load newest version**, which loses them; until that version has loaded they stay (#936).
+
+## Contacting the customer (#925)
+
+The order page, the orders list and the dashboard open the same window before Confirm (`detail/contact-customer.tsx`). The system sends nothing: staff write from their own phone or app.
+
+- Nothing is chosen beforehand, and without an answer nothing is confirmed. The choices are Phone, Text message and WhatsApp. An order without a phone number has Email and Facebook instead, those that it has.
+- Every choice except Phone shows a ready message in the order's language (`src/domain/order-message.ts`): berries, day, pickup place and time or delivery, and the price, or that the delivery fee comes later. Staff can change it, copy it, or open it in the chosen app. Facebook takes no text, so there staff copy it first. The text is not stored.
+- The dashboard loads the order before it asks. When it is no longer new, or waits for somebody to choose the customer, no window opens and the list loads again.
+- Several orders get one question and no message.
+- After **Mark ready** and **Send out**, from the order page, the list or the boards, the success message offers **Write to** the customer, which opens a ready message for that step. Nothing opens by itself, and several orders at once do not offer it. After the planned day every message leaves out the day and the time.
 
 ## Message from the customer
 
@@ -329,7 +341,7 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - Status takes several choices (#1167): checkboxes in the groups Open, Handed over (Picked up, Delivered) and Ended (which has Refunded), where a group's own box ticks all of it. To confirm, In progress and Ready have no status filter. Pickup or delivery is its own filter, because it says how the customer gets the berries and the status how far the order is.
 - Archived orders are hidden until the filter shows them too, or only them. In All orders that filter stands in the row, and a line says how many archived orders are hidden, or match the search and filters too, with a button that shows them. Every archived order says "Archived" in its row. **Take out of archive** is offered when every selected order is archived (#1168).
 - The print button prints the day of the list, or today when the list covers more days; its name says which.
-- A row opens a preview with the customer, berries, handover, money and next step; on a phone it opens the order. Confirm, Start picking and Mark ready run at once. Send out, hand over and delivered ask first, and warn about an unpaid order and about a day later than today, also when several orders move together. One unpaid order handed over or marked delivered, from the preview, the row menu or a selection of one, opens the [handover panel](#packing-pickup-desk-and-deliveries) instead for somebody with `orders.payment.write` while a payment method is on: payment and handover are one request, and pay later stays possible (#1113). Without payment access the unpaid warning comes from `handoverUnpaid` and names no amount owed (#924).
+- A row opens a preview with the customer, berries, handover, money and next step; on a phone it opens the order. Start picking and Mark ready run at once. Confirm asks [how the customer was contacted](#contacting-the-customer-925). Send out, hand over and delivered ask first, and warn about an unpaid order and about a day later than today, also when several orders move together. One unpaid order handed over or marked delivered, from the preview, the row menu or a selection of one, opens the [handover panel](#packing-pickup-desk-and-deliveries) instead for somebody with `orders.payment.write` while a payment method is on: payment and handover are one request, and pay later stays possible (#1113). Without payment access the unpaid warning comes from `handoverUnpaid` and names no amount owed (#924).
 - A bulk archive, or a delete from the list, that the shop refuses says that nothing was changed. Without a clear answer (lost connection, server failure) it says that the result is not known, and the list loads again (#1113).
 - When none of the selected orders can move, the selection bar says what they wait for, such as a missing delivery fee. A list with From after To says so (#993).
 - Every view, the CSV export and Search everything match the number, name, phone and email the same way (#721, `src/domain/text-search.ts`): capital letters do not matter, also in Ä, Ö and Å; `%`, `_` and `\` are ordinary characters; `040…`, `+358…`, `358…` and `00358…` find the same number.

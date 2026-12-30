@@ -8,6 +8,7 @@ import { AdminButton } from "../../ui/admin-controls";
 import { usePhone } from "../../ui/admin-list";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { moveOrders } from "../actions/move-orders";
+import { writeToCustomer } from "../detail/contact-customer";
 import type { AdminOrder } from "../types/admin-order";
 import { Deliveries } from "./deliveries";
 import { STEPS, type ProductLabel, type Step } from "./order-presentation";
@@ -91,7 +92,7 @@ export function OrderDayBoard({ mode, methods, canRecordPayment, openId, onOpen,
     markMoving(order.id, order.version);
     setRefused("");
     const { failures } = await moveOrders([order], step);
-    if (!failures.length) { showAdminToast(`${order.publicReference} ${STEPS[step].past}`); return; }
+    if (!failures.length) { showAdminToast(`${order.publicReference} ${STEPS[step].past}`, writeToCustomer(order, step)); return; }
     markMoving(order.id, 0);
     setRefused(`${order.publicReference}, ${order.customerName}: ${failures[0].reason}.`);
   }

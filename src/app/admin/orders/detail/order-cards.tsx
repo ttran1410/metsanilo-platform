@@ -7,7 +7,7 @@ import { AdminBadge, AdminButton, AdminButtonLink, AdminIconButton, AdminProduct
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import type { OrderFailure } from "../actions/order-page-requests";
 import { CUSTOMER_MESSAGE, customerMessage } from "../list/customer-message";
-import { clock, orderDay, orderLitres, orderMoment, orderMoney, OrderStatusBadge, orderStatusLabel, STEPS, type ProductLabel } from "../list/order-presentation";
+import { clock, facebookLink, orderDay, orderLitres, orderMoment, orderMoney, OrderStatusBadge, orderStatusLabel, STEPS, type ProductLabel } from "../list/order-presentation";
 import { activityActor, describeActivity, ORDER_MOVED } from "./order-activity";
 import { NOTHING_OWED_LABEL } from "./order-detail-capabilities";
 import type { OrderDetail } from "./order-detail-query";
@@ -149,16 +149,6 @@ export function PaymentCard({ detail, facts, phone, mainDialog, onOpen }: { deta
       {facts.refundable && limited && payments?.length !== 0 && <p className="ui-order-quiet">{open ? `Money can be returned until ${lastMoment}.` : lastMoment ? `The time for returns ended ${lastMoment}.` : "The time for returns has passed: the handover has no time."}</p>}
     </section>
   );
-}
-
-/** A profile name, a handle or an address, as staff typed it. */
-export function facebookLink(profile: string | null) {
-  const typed = profile?.trim();
-  if (!typed) return null;
-  if (/^https?:\/\//.test(typed)) return typed;
-  if (/(facebook|fb)\.com\//.test(typed)) return `https://${typed}`;
-  const handle = typed.replace(/^@/, "");
-  return /^[a-zA-Z0-9.]+$/.test(handle) ? `https://facebook.com/${handle}` : null;
 }
 
 export function CustomerCard({ detail: { order, customerHistory }, canReadCustomers, phone }: { detail: OrderDetail; canReadCustomers: boolean; phone: boolean }) {
