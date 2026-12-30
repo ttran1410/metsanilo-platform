@@ -726,12 +726,14 @@ describe("days with litres that the server never changes (#1236)", () => {
     expect(shownControls()).toEqual([]);
   });
 
-  it("does not ask to reopen the closed day that its button opens", async () => {
-    saleDates = ["2099-08-13", "2099-08-31"];
+  it.each([["Go to 17 August", "2099-08-17"], ["Next week", "2099-08-17"]])("does not ask to reopen the closed day that “%s” opens", async (button, date) => {
+    saleDates = [date, "2099-08-31"];
     Object.assign(find("blue", TODAY)!, closed);
+    rows.push(row(date, closed));
     await open("reopen=1");
-    await press("Go to 13 August");
-    expect(panel()).toContain("Thu 13 August");
+    await press(button);
+    expect(panel()).toContain("Mon 17 August");
+    expect(control("Close this day to customers")).toBeDefined();
     expect(dialog()).toBe("");
   });
 });

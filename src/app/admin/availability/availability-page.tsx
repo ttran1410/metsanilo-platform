@@ -93,10 +93,11 @@ export function Availability({ products, today, permissions }: { products: Produ
   function go(change: Partial<AvailabilityAddress>, push = false) {
     // A save can end after the person has left for another page.
     if (window.location.pathname !== "/admin/availability") return;
-    const url = availabilityUrl({ ...parseAvailabilityAddress(new URLSearchParams(window.location.search)), ...change });
+    // The question to reopen is about one day, so another day leaves it behind.
+    const url = availabilityUrl({ ...parseAvailabilityAddress(new URLSearchParams(window.location.search)), ...("startDate" in change && { reopen: false }), ...change });
     if (push) window.history.pushState(null, "", url); else window.history.replaceState(null, "", url);
   }
-  const choose = (productId: string, chosen: string) => go({ productId, startDate: chosen === today ? "" : chosen, reopen: false });
+  const choose = (productId: string, chosen: string) => go({ productId, startDate: chosen === today ? "" : chosen });
   /** A week opens on its Monday, and this week on today. */
   function showWeek(monday: string) { guard(() => go({ startDate: monday === getStartOfWeek(today) ? "" : monday })); }
 

@@ -261,6 +261,10 @@ describe("assignment-aware planning (#482)", () => {
     await database.insert(availability).values(cases.map(({ name, date }) => ({ id: name, shopId: "shop-main", productId: "rows", seasonId: harvestId("rows", name), businessDate: date, capacityMl: 20000, updatedAt: now })));
 
     const refusal = (answer: Promise<unknown>) => answer.then(() => null, (error: { code: string }) => error.code);
+    const changes = [
+      { operation: "CAPACITY", capacityMl: 12000 }, { operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Rain" },
+      { operation: "SOLD_OUT", manualSoldOut: false }, { operation: "CUTOFF", cutoffOverride: "OPEN" },
+    ] as const;
     const offered: string[] = [], taken: string[] = [];
     const workspace = await getAvailabilityWorkspace(database, { startDate: "2099-07-01", days: 40 });
     const pageDay = (productId: string, date: string) => berryDay(workspace, workspace.products.find(({ id }) => id === productId)!, date);
@@ -268,14 +272,15 @@ describe("assignment-aware planning (#482)", () => {
       if (pageDay("none", date).block === null) offered.push(`plan: ${name}`);
       if (await refusal(reviewed({ productId: "none", ...days(date, date) }).then((plan) => planAvailability(database, plan))) === null) taken.push(`plan: ${name}`);
       if (pageDay("rows", date).block === null) offered.push(`change: ${name}`);
-      const answers = [
-        await refusal(updateAvailability(database, { id: name, operation: "CAPACITY", capacityMl: 12000, expectedVersion: 1 })),
-        await refusal(updateAvailability(database, { id: name, operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Rain", expectedVersion: 2 })),
-        await refusal(updateAvailability(database, { id: name, operation: "CUTOFF", cutoffOverride: "OPEN", expectedVersion: 3 })),
-      ];
+      let version = 1;
+      const answers: Array<string | null> = [];
+      for (const change of changes) {
+        const code = await refusal(updateAvailability(database, { id: name, ...change, expectedVersion: version }));
+        if (code === null) version += 1;
+        answers.push(code);
+      }
       if (answers.every((code) => code === null)) taken.push(`change: ${name}`);
-      // Refused at one of them, so refused at all: the later versions are never reached.
-      else expect(answers[0], name).toMatch(/^(PLANNING_BLOCKED|OUTSIDE_PRODUCT_WINDOW)$/);
+      else for (const code of answers) expect(code, name).toMatch(/^(PLANNING_BLOCKED|OUTSIDE_PRODUCT_WINDOW)$/);
     }
     expect(offered).toEqual(taken);
   });
