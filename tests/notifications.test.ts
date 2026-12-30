@@ -316,6 +316,23 @@ describe("notification inbox domain", () => {
     await expect(markFilteredNotificationsRead(database, { state: "UNREAD", query: `${query}x` }, "staff@example.fi")).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
   });
 
+  it("answers neither a signed-out person nor one without the permission, and marks nothing (#961)", async () => {
+    await database.insert(notifications).values({ id: "kept-unread", shopId: "shop-main", category: "NEW_ORDER", eventKey: "kept-unread", title: "New order", body: "Order waits", createdAt: "2026-12-28T10:00:00.000Z" });
+    const refused = await provisionAuthenticatedTestUser(database, { id: "no-notifications", shopId: "shop-main", role: "CONTENT_CREATOR", email: "content@example.com", password: "Disposable-test-password-349!" });
+    const url = "http://localhost/api/admin/notifications";
+    const markAll = JSON.stringify({ action: "mark-filtered-read", filters: { state: "UNREAD" } });
+    for (const [headers, status] of [[new Headers(), 401], [refused.headers, 403]] as const) {
+      const posting = new Headers(headers);
+      posting.set("content-type", "application/json");
+      const one = { params: Promise.resolve({ id: "kept-unread" }) };
+      expect((await getNotifications(new Request(url, { headers }))).status).toBe(status);
+      expect((await postNotificationAction(new Request(url, { method: "POST", headers: posting, body: markAll }))).status).toBe(status);
+      expect((await markRead(new NextRequest(`${url}/kept-unread/read`, { method: "POST", headers }), one)).status).toBe(status);
+      expect((await markUnread(new NextRequest(`${url}/kept-unread/unread`, { method: "POST", headers }), one)).status).toBe(status);
+    }
+    expect(await database.select().from(notificationReads)).toEqual([]);
+  });
+
   it("takes 25, 50 or 100 rows a page, and refuses another number", async () => {
     const { headers } = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "page-size@example.com", password: "Notification-test-123!", role: "ADMIN" });
     const get = (pageSize: string) => getNotifications(new Request(`http://localhost/api/admin/notifications?state=ALL&pageSize=${pageSize}`, { headers: { cookie: headers.get("cookie")! } }));

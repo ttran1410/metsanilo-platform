@@ -1,33 +1,15 @@
-import type { NotificationSeverity, NotificationStateFilter } from "@/domain/notifications";
-import { normalizeNotificationEnumText, normalizeNotificationFilterText } from "@/domain/notification-filters";
+import type { AdminListAddress } from "../shared/use-admin-list";
 
-export type NotificationsUrlState = {
-  state: NotificationStateFilter;
-  category?: string;
-  severity?: NotificationSeverity;
-  query?: string;
-  page: number;
-};
+const views = ["unread", "all"] as const;
+export type NotificationView = (typeof views)[number];
+type NotificationsAddress = AdminListAddress<NotificationView, "category">;
 
-export function parseNotificationsUrlState(params: URLSearchParams): NotificationsUrlState {
-  const state = normalizeNotificationEnumText(params.get("state") ?? undefined);
-  const severity = normalizeNotificationEnumText(params.get("severity") ?? undefined);
-  const category = normalizeNotificationFilterText(params.get("category") ?? undefined);
-  return {
-    state: state === "READ" || state === "ALL" ? state : "UNREAD",
-    category: category === "ALL" ? undefined : category,
-    severity: severity === "HIGH" || severity === "STANDARD" || severity === "INFO" ? severity : undefined,
-    query: normalizeNotificationFilterText(params.get("q") ?? undefined),
-    page: Math.max(1, Number(params.get("page") ?? "1") || 1),
-  };
+/** What the address of Notifications may say. `state` and `category` keep their old names, so saved links still work. */
+export const NOTIFICATIONS_ADDRESS = { views, viewKey: "state", filters: { category: /^[A-Z_]{1,80}$/ } };
+
+export function notificationsRequestPath({ view, q, filters, page, pageSize }: NotificationsAddress) {
+  return `/api/admin/notifications?${new URLSearchParams({ state: view.toUpperCase(), ...(q.trim() && { q: q.trim() }), ...(filters.category && { category: filters.category }), page: String(page), pageSize: String(pageSize) })}`;
 }
 
-export function serializeNotificationsUrlState(state: NotificationsUrlState) {
-  const params = new URLSearchParams();
-  params.set("state", state.state);
-  if (state.category && state.category !== "ALL") params.set("category", state.category);
-  if (state.severity) params.set("severity", state.severity);
-  if (state.query) params.set("q", state.query);
-  if (state.page > 1) params.set("page", String(state.page));
-  return params;
-}
+/** What "Mark all as read" covers: every unread notification, or those the search and the type leave. */
+export const markAllFilters = ({ q, filters }: Pick<NotificationsAddress, "q" | "filters">) => ({ state: "UNREAD" as const, ...(q.trim() && { query: q.trim() }), ...(filters.category && { category: filters.category }) });

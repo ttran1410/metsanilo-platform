@@ -37,7 +37,7 @@ Only these. All of them only add.
 |---|---|---|---|
 | G1 | `navigation-summary` returns `{ triageCount, unreadCount }` | Built in #944: `ordersTodayCount?` (not finished), `toConfirmCount?`, `unpaidCount?`, `pendingReviewCount?`; in #951: `duplicateCustomerCount?`; in #952: `productsNeedingWorkCount?`. Planned as: `ordersTodayCount?`, `toConfirmCount?`, `unpaidCount?`, `duplicateCustomerCount?`, `productsNeedingWorkCount?`, `pendingReviewCount?`: `number`. Polled every 30 s, so use cheap `COUNT` queries | M |
 | G2 | Notifications: page size fixed at 20, no count for All | Built for #961: `pageSize?: 25 \| 50 \| 100`, `allCount: number`, and per item `order: { publicReference: string; customerName: string; status: OrderStatus; productNameEn: string; productNameFi: string; volumeMl: number } \| null` (with `orders.read`) | S |
-| G3 | One box searches orders only (`orders/command-search`) | No new route: ask the orders, customers, reviews and products lists with `q`, only those the person may read | S |
+| G3 | One box searches orders only (`orders/command-search`) | Built in #961. No new route: ask the orders, customers, reviews and products lists with `q`, only those the person may read | S |
 
 ## Orders and dashboard
 
@@ -131,5 +131,7 @@ The pictures show the idea; these rules win. Fix the picture's behaviour when yo
 | Banner, How it works, About us photos, browser icon | They appear in the shop | The shop does not show them today. Only the logo is offered until it does (#953) |
 | User panel | No way to give a new first password | Keep today's reset; sign-in tells people to ask for it |
 | Audit export | Always there | Admin only; hide it from others |
+| Notifications | Only order number and customer on a computer | The berry and litres too, as on the phone and in the issue. "Open and confirm" only while the order is new and with `orders.transition` (#961) |
+| Search everything | Customers, orders, reviews; a phone only | Products and pages too. On a computer it is a panel over the page (#961) |
 | Settings | Business, contact, orders | Keep the sections the design left out: storefront visibility and the automation run. Built in #960, but "Run automation" stays on the dashboard: Staff use it and cannot open Settings. Customer levels wait for C7 |
 | A product before it sells | Five checks; English visitors see the Finnish text | Six checks, because litres are a step of their own. The shop shows no text when the English is missing. Texts and a photo are advice and never block saving (#952) |

@@ -59,7 +59,7 @@ describe("header badges follow the permission of each count (#604 B5)", () => {
   });
 });
 
-it("shows the number on the bell in white, like the one on orders needing attention (#977)", async () => {
+it("shows the number on orders needing attention in white (#977), and a dot on the bell that says how many are unread (#961)", async () => {
   // The real stylesheet: a general rule for bold text in the admin made the number near-black.
   const style = document.createElement("style");
   style.textContent = readFileSync("src/app/globals.css", "utf8").replace('@import "tailwindcss";', "");
@@ -69,7 +69,13 @@ it("shows the number on the bell in white, like the one on orders needing attent
   await renderNavigation([item("orders", true), item("notifications", true)]);
   const numbers = [...container.querySelectorAll(".admin-header-badge")].map((badge) => [badge.textContent, getComputedStyle(badge).color]);
   style.remove();
-  expect(numbers).toEqual([["3", "white"], ["7", "white"]]);
+  expect(numbers).toEqual([["3", "white"]]);
+  const bell = () => container.querySelector('a[href="/admin/notifications"].ui-header-bell')!;
+  expect(bell().getAttribute("aria-label")).toBe("7 unread notifications");
+  expect(bell().querySelector(".ui-header-dot")).not.toBeNull();
+  await act(async () => { window.dispatchEvent(new CustomEvent("metsanilo:notifications-updated", { detail: 0 })); });
+  expect(bell().getAttribute("aria-label")).toBe("0 unread notifications");
+  expect(bell().querySelector(".ui-header-dot")).toBeNull();
 });
 
 describe("connection bar (#942)", () => {

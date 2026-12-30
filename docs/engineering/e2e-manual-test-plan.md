@@ -321,13 +321,13 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | OPS-01 | Dashboard | Staff | Open `/admin` | "Needs you now" counts the orders at `/admin/orders?view=TRIAGE` plus the new orders younger than 15 minutes |
 | OPS-02 | Confirm with one click | Staff | Confirm from the dashboard | Order CONFIRMED |
 | OPS-03 | Run automation | Manager | Run automation after 10:00 with a CONFIRMED order for today | Order moves to PICKING with actor `system`; overdue NEW orders raise notifications |
-| OPS-04 | Notifications | Staff | Mark read, unread, filtered read | Counts update; another user's read state unchanged |
+| OPS-04 | Notifications | Staff | Open one; **Mark all as read**, also with a search | It leads to the order; the question says how many; counts update; another user's read state unchanged |
 | OPS-05 | Reports | Manager | Sales, capacity, payments, customers; CSV; empty CSV; `from` after `to` | Each loads; CSV downloads with column headers and ml/cents units; empty exports contain headers; formula-like text is neutralized; 422 for the bad range |
 | OPS-06 | Report permissions | Staff | Open the sales report | 403; the capacity report returns only capacity data |
 | OPS-07 | Audit log | Admin | Change the view, period, person and area; search by order number; open an event | Only matching events; the event shows who, when, before and after, and opens its record |
 | OPS-08 | Audit export | Admin, Manager | **Export**; `GET /api/admin/audit/export?format=json` | CSV with the events of the list; JSON; the Manager has no button and gets 403 |
 | OPS-09 | Health | Public | GET `/api/health` | 200 `{status: "ok"}` |
-| OPS-10 | Command search | Staff | Search an order reference from the command palette | Opens the order |
+| OPS-10 | Search everything | Staff | ⌘K, then an order number, a name and a local phone number | Results in groups; Enter opens the first |
 
 ## Known issues
 

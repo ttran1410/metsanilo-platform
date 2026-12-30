@@ -1,0 +1,24 @@
+/* Notifications (#961). */
+/* The pictures have no other main button here. The link itself stays on every other page. */
+.admin-app:has(.ui-notification-page) .ui-header-row > .ui-header-new { display: none; }
+.ui-notification { display: flex !important; align-items: center; gap: 12px; padding-left: 22px; position: relative; }
+.ui-notification > i { position: absolute; left: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--ui-new); }
+.ui-notification-icon { width: 18px; height: 18px; flex: none; color: var(--ui-ink-quiet); stroke-width: 1.75; }
+.ui-notification-icon[data-tone="new"] { color: var(--ui-new); }
+.ui-notification-icon[data-tone="needs"] { color: var(--ui-needs); }
+.ui-notification > span { min-width: 0; flex: 1; }
+.ui-notification :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One class more than the list, whose styles can load later. */
+.ui-list .ui-notification strong:not(#_) { font-weight: 400; }
+.ui-list .ui-notification[data-unread] strong:not(#_) { font-weight: 650; }
+.ui-list-table:has(.ui-notification) td:not(#_) { height: 57px; color: var(--ui-ink-quiet); font-variant-numeric: tabular-nums; }
+.ui-list-table .ui-list-open:has(> .ui-notification) { color: var(--ui-ink); }
+.ui-list-table:has(.ui-notification) td:last-child:not(#_) { padding-right: 16px; }
+@media (max-width: 639px) {
+  .ui-notification { padding-left: 0; }
+  /* On a phone the icon's colour and the bold title say it, and the screen reader still hears it. */
+  .ui-notification > i { background: none; }
+  .ui-list .ui-notification small { font-size: 14px; }
+  .ui-notification time { flex: none; color: var(--ui-ink-quiet); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .ui-header-row:has(.ui-notifications-back) > :is(.ui-header-search, .ui-header-count) { display: none; }
+}
