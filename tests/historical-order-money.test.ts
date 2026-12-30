@@ -87,7 +87,7 @@ describe("payment entered with a historical order (#754)", () => {
       const { status, body } = await record(cookie, { paymentAmountCents, paymentMethod: "CASH" });
       expect(status).toBe(201);
       const [payment] = await database.select().from(orderPayments).where(eq(orderPayments.orderId, body.data.id));
-      expect(payment).toMatchObject({ amountCents: paymentAmountCents, method: "CASH", actor: "staff@example.test" });
+      expect(payment).toMatchObject({ amountCents: paymentAmountCents, method: "CASH", actor: "staff" });
       const audit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, body.data.id));
       expect(audit.map((entry) => entry.action).sort()).toEqual(["order.historical_created", "order.payment_recorded"]);
       expect(JSON.parse(audit.find((entry) => entry.action === "order.payment_recorded")!.detailsJson)).toEqual({ paymentId: payment.id, amountCents: paymentAmountCents, method: "CASH" });
@@ -135,7 +135,7 @@ describe("a delivered order saved before the fee was required (#717)", () => {
     expect(await setFee(staff, 500)).toMatchObject({ status: 200, body: { data: { deliveryFeeCents: 500, finalTotalCents: 1500, status: "DELIVERED", version: 2 } } });
     const audit = (await written()).audit;
     expect(audit).toHaveLength(1);
-    expect(audit[0]).toMatchObject({ action: "order.delivery_fee_set", actor: "staff@example.test" });
+    expect(audit[0]).toMatchObject({ action: "order.delivery_fee_set", actor: "staff" });
     expect((await written()).days).toEqual(before.days);
     expect(await setFee(staff, 700, 2)).toMatchObject({ status: 409, body: { code: "ORDER_LOCKED" } });
     const pay = (amountCents: number) => postPayment(json("POST", staff, { idempotencyKey: crypto.randomUUID(), amountCents, method: "CASH" }), params);

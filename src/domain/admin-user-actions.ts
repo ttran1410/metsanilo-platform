@@ -220,11 +220,11 @@ export async function createUser(
       await tx.insert(auditEntries).values({
         id: randomUUID(),
         shopId: context.shop.id,
-        actor: context.actor.email ?? context.actor.id,
+        actor: context.actor.id,
         action: "user.created",
         entityType: "user",
         entityId: id,
-        detailsJson: JSON.stringify({ email, role: input.role, expiresAt }),
+        detailsJson: JSON.stringify({ role: input.role, expiresAt }),
         createdAt,
       });
     });
@@ -319,11 +319,11 @@ export async function updateUserProfileAndRole(
       await tx.insert(auditEntries).values({
         id: randomUUID(),
         shopId: context.shop.id,
-        actor: context.actor.email ?? context.actor.id,
+        actor: context.actor.id,
         action: "user.profile_updated",
         entityType: "user",
         entityId: target.id,
-        detailsJson: JSON.stringify({ displayName: nextName }),
+        detailsJson: JSON.stringify({ changedFields: ["displayName"] }),
         createdAt: updatedAt,
       });
     }
@@ -334,7 +334,7 @@ export async function updateUserProfileAndRole(
       await tx.insert(auditEntries).values({
         id: randomUUID(),
         shopId: context.shop.id,
-        actor: context.actor.email ?? context.actor.id,
+        actor: context.actor.id,
         action: "user.role_updated",
         entityType: "user",
         entityId: target.id,
@@ -394,7 +394,7 @@ export async function toggleUserActive(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: context.shop.id,
-      actor: context.actor.email ?? context.actor.id,
+      actor: context.actor.id,
       action: input.active ? "user.activated" : "user.suspended",
       entityType: "user",
       entityId: target.id,
@@ -470,7 +470,7 @@ export async function updateUserPermission(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: context.shop.id,
-      actor: context.actor.email ?? context.actor.id,
+      actor: context.actor.id,
       action: input.granted ? "user.permission_granted" : "user.permission_revoked",
       entityType: "user",
       entityId: target.id,
@@ -544,7 +544,7 @@ export async function setUserAccess(
     // One entry per changed difference: a later role change reads them to tell a deliberate choice from an old leftover.
     const audited = new Set([...added, ...removed.filter((row) => changes(row.permission) && !inheritedIds.has(row.id)).map((row) => row.permission)]);
     const entry = (action: string, details: object) => ({
-      id: randomUUID(), shopId: context.shop.id, actor: context.actor.email ?? context.actor.id, action,
+      id: randomUUID(), shopId: context.shop.id, actor: context.actor.id, action,
       entityType: "user", entityId: target.id, detailsJson: JSON.stringify(details), createdAt: updatedAt,
     });
     await tx.insert(auditEntries).values([
@@ -596,7 +596,7 @@ export async function resetUserPermissionsToRole(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: context.shop.id,
-      actor: context.actor.email ?? context.actor.id,
+      actor: context.actor.id,
       action: "user.permissions_reset_to_default",
       entityType: "user",
       entityId: userId,
@@ -666,7 +666,7 @@ export async function resetAdminUserPassword(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: context.shop.id,
-      actor: context.actor.email ?? context.actor.id,
+      actor: context.actor.id,
       action: auditAction,
       entityType: "user",
       entityId: target.id,
@@ -676,7 +676,7 @@ export async function resetAdminUserPassword(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: context.shop.id,
-      actor: context.actor.email ?? context.actor.id,
+      actor: context.actor.id,
       action: "user.sessions_revoked",
       entityType: "user",
       entityId: target.id,
@@ -737,11 +737,11 @@ export async function updateAdminProfile(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: context.shop.id,
-      actor: context.actor.email ?? context.actor.id,
+      actor: context.actor.id,
       action: "user.profile_updated",
       entityType: "user",
       entityId: context.actor.id,
-      detailsJson: JSON.stringify({ displayName: trimmedName }),
+      detailsJson: JSON.stringify({ changedFields: ["displayName"] }),
       createdAt: now,
     });
   });
@@ -824,7 +824,7 @@ export async function revokeSingleSession(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: context.shop.id,
-      actor: context.actor.email ?? context.actor.id,
+      actor: context.actor.id,
       action: "user.session_revoked",
       entityType: "user",
       entityId: input.targetUserId,
@@ -859,7 +859,7 @@ export async function revokeUserSessions(
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: context.shop.id,
-      actor: context.actor.email ?? context.actor.id,
+      actor: context.actor.id,
       action: "user.sessions_revoked",
       entityType: "user",
       entityId: input.targetUserId,

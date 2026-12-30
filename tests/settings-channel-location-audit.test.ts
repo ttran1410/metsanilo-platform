@@ -15,7 +15,7 @@ let database: Database;
 let closeDatabase = () => {};
 let testNumber = 0;
 
-const context: AdminActionContext = { actor: { id: "admin-user", role: "ADMIN", shopId: "shop-main", email: "admin@example.com" }, shop: { id: "shop-main" } };
+const context: AdminActionContext = { actor: { id: "admin-user", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } };
 const source = { key: "QA_SRC", labelFi: "QA lähde", labelEn: "QA source", active: true, sortOrder: 5 };
 const location: AdminFulfillmentLocationInput = { type: "PICKUP", nameFi: "Nouto A", nameEn: "Pickup A", address: "Tie 1", instructionsFi: "Ohje", instructionsEn: "Instruction", active: true, isDefault: false };
 
@@ -47,7 +47,7 @@ describe("order source audit (#624)", () => {
     const created = await createAdminOrderSource(database, context, source);
     let entries = await audits();
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ actor: "admin@example.com", action: "settings.order_source.created", entityType: "order_source", entityId: created.id, details: { after: { key: "QA_SRC", labelFi: "QA lähde", labelEn: "QA source", active: true, sortOrder: 5 } } });
+    expect(entries[0]).toMatchObject({ actor: "admin-user", action: "settings.order_source.created", entityType: "order_source", entityId: created.id, details: { after: { key: "QA_SRC", labelFi: "QA lähde", labelEn: "QA source", active: true, sortOrder: 5 } } });
 
     await updateAdminOrderSource(database, context, created.id, { labelEn: "QA channel", active: false });
     entries = await audits();
@@ -81,7 +81,7 @@ describe("fulfillment location audit (#624)", () => {
     const second = await createAdminFulfillmentLocation(database, context, { ...location, nameEn: "Pickup B" });
     let entries = await audits();
     expect(entries).toHaveLength(2);
-    expect(entries.find((entry) => entry.entityId === first.id)).toMatchObject({ actor: "admin@example.com", action: "settings.fulfillment_location.created", entityType: "fulfillment_location", details: { after: { type: "PICKUP", nameEn: "Pickup A", address: "Tie 1", isDefault: true } } });
+    expect(entries.find((entry) => entry.entityId === first.id)).toMatchObject({ actor: "admin-user", action: "settings.fulfillment_location.created", entityType: "fulfillment_location", details: { after: { type: "PICKUP", nameEn: "Pickup A", address: "Tie 1", isDefault: true } } });
 
     await updateAdminFulfillmentLocation(database, context, { id: second.id, values: { isDefault: true } });
     entries = await audits();

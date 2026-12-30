@@ -78,7 +78,7 @@ describe("shop settings saves", () => {
     expect((await save({ phone: "040 111 1111", hours: "9–18", expected: { phone: "", hours: "" } }, { cookie: colleague.headers.get("cookie")! })).status).toBe(200);
     // A later save of another field must not be named as the one in the way.
     expect((await save({ nameEn: "Metsanilo Berries", expected: { nameEn: "Metsanilo" } })).status).toBe(200);
-    const [phoneChange] = (await audits()).filter((entry) => entry.actor === "colleague@example.test");
+    const [phoneChange] = (await audits()).filter((entry) => entry.actor === "colleague");
 
     const response = await save({ phone: "040 222 2222", email: "shop@example.test", expected: { phone: "", email: "" } });
 
@@ -155,7 +155,7 @@ describe("shop settings audit", () => {
     expect(response.status).toBe(200);
     const [entry, ...rest] = await audits();
     expect(rest).toHaveLength(0);
-    expect(entry).toMatchObject({ shopId: "shop-main", actor: "admin@example.test", entityType: "shop", entityId: "shop-main" });
+    expect(entry).toMatchObject({ shopId: "shop-main", actor: "admin", entityType: "shop", entityId: "shop-main" });
     // sameDayCutoffTime was sent unchanged, so it is not part of the change set.
     expect(JSON.parse(entry.detailsJson)).toEqual({
       summary: "Shop settings updated: active, sameDayCutoffEnabled",

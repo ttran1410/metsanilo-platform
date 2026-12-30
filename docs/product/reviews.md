@@ -9,7 +9,7 @@ code:
   - src/app/api/admin/reviews
   - src/app/admin/reviews
   - src/app/[locale]/reviews
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Reviews
@@ -80,6 +80,7 @@ The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and o
 - Buyer verification needs evidence: marking verified without a linked order or customer returns `VALIDATION_ERROR` (`verifiedBuyer: EVIDENCE_REQUIRED`). With an order → `DIGITAL_ORDER`; with a customer only → keeps an earlier `HISTORICAL_MATCH`/`STAFF_MANUAL` for that customer, else `STAFF_MANUAL`; unverified → `UNVERIFIED`. Reviews verified without a link before this rule keep that state through unrelated edits.
 - Linking and editing share one association rule: the order/customer must exist in this shop, the customer must not be anonymized, and order and customer must belong to the same profile. While the linked order has a pending identity review, the link cannot change (`CUSTOMER_IDENTITY_PENDING`). Linking an order without a customer adopts the order's customer. Review contact data is never copied onto an existing customer profile.
 - Every single-review mutation commits the review change, audit entry, and rating rollup together; bulk moderation runs all reviews in one transaction.
+- The audit entry of an edit says that the name or public text changed (`changedFields`), a reply only whether there is one (`replied`), and a deletion only the rating. None of them holds the name or the text (#742).
 - Every read/update/delete matches review ID + shop ID; another shop's review is "not found".
 - Customer merges move reviews to the surviving profile (see [customers.md](customers.md#merge-mergecustomers)).
 - Anonymizing a customer makes their reviews anonymous and erases the stored name, contact and name-consent note; rating, text and status stay (see [customers.md](customers.md#retention-and-anonymization)). Publishing a name again needs a new name from staff.

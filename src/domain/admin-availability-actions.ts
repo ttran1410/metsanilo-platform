@@ -14,9 +14,9 @@ export function getAdminAvailabilityWorkspace(database: Database, context: Admin
   return getAvailabilityWorkspace(database, query);
 }
 
-function actorName(context: AdminAvailabilityContext) {
+function actorId(context: AdminAvailabilityContext) {
   assertAdminActionContext(context);
-  return context.actor.email ?? context.actor.id;
+  return context.actor.id;
 }
 
 export function previewAdminAvailabilityPlan(database: Database, context: AdminAvailabilityContext, input: AdminAvailabilityPlanPreviewInput) {
@@ -25,7 +25,7 @@ export function previewAdminAvailabilityPlan(database: Database, context: AdminA
 }
 
 export function planAdminAvailability(database: Database, context: AdminAvailabilityContext, input: AdminAvailabilityPlanInput) {
-  return planAvailability(database, { ...input, actor: actorName(context) });
+  return planAvailability(database, { ...input, actor: actorId(context) });
 }
 
 export function planAdminAvailabilityBatch(
@@ -33,12 +33,12 @@ export function planAdminAvailabilityBatch(
   context: AdminAvailabilityContext,
   input: Omit<Parameters<typeof planAvailabilityBatch>[1], "actor">,
 ) {
-  const actor = actorName(context);
+  const actor = actorId(context);
   return planAvailabilityBatch(database, { plans: input.plans.map((plan) => ({ ...plan, actor })) });
 }
 
 export function updateAdminAvailability(database: Database, context: AdminAvailabilityContext, id: string, input: AdminAvailabilityUpdateInput) {
-  return updateAvailability(database, { id, ...input, actor: actorName(context) });
+  return updateAvailability(database, { id, ...input, actor: actorId(context) });
 }
 
 export function previewAdminAvailability(database: Database, context: AdminAvailabilityContext, id: string, input: AdminAvailabilityPreviewInput) {

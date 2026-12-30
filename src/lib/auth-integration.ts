@@ -335,7 +335,7 @@ export async function provisionUserWithAuth(
         action: "user.created",
         entityType: "user",
         entityId: id,
-        detailsJson: JSON.stringify({ email: input.email, role: input.role, expiresAt }),
+        detailsJson: JSON.stringify({ role: input.role, expiresAt }),
         createdAt,
       });
     }

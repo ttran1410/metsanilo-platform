@@ -301,7 +301,7 @@ describe("Operational Flows and Domain Actions Rehearsal", () => {
     const resetResult = await resetAdminUserPassword(
       database,
       {
-        actor: { id: "admin-hier", role: "ADMIN", shopId: "shop-main", email: "admin-hier@example.test" },
+        actor: { id: "admin-hier", role: "ADMIN", shopId: "shop-main" },
         shop: { id: "shop-main" },
       },
       "manager-hier",
@@ -362,7 +362,7 @@ describe("Operational Flows and Domain Actions Rehearsal", () => {
       resetAdminUserPassword(
         database,
         {
-          actor: { id: "admin-actor", role: "ADMIN", shopId: "shop-main", email: "admin@example.test" },
+          actor: { id: "admin-actor", role: "ADMIN", shopId: "shop-main" },
           shop: { id: "shop-main" },
         },
         "user-reset-fail",
@@ -389,7 +389,7 @@ describe("Operational Flows and Domain Actions Rehearsal", () => {
       changeOwnPassword(
         database,
         {
-          actor: { id: "user-reset-fail", role: "STAFF", shopId: "shop-main", email: "resetfail@example.test" },
+          actor: { id: "user-reset-fail", role: "STAFF", shopId: "shop-main" },
           shop: { id: "shop-main" },
         },
         { currentPassword: "InitialPass123!", newPassword: "NewSecretPass123!" },

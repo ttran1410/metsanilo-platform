@@ -199,7 +199,7 @@ describe("Product Catalog Reordering & Archiving", () => {
 
     const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, created.product.id));
     expect(audits.map(({ action, actor }) => ({ action, actor }))).toEqual([
-      { action: "product.created", actor: "first@example.fi" },
+      { action: "product.created", actor: "operator-1" },
       { action: "product.archived", actor: "operator-2" },
     ]);
   });

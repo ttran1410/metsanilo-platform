@@ -733,8 +733,8 @@ describe("public order transaction and API", () => {
 });
 
 describe("admin order actions record the signed-in actor (#623)", () => {
-  const actorEmail = "actor-staff@example.com";
-  const context = { actor: { id: "actor-staff", role: "STAFF" as const, shopId: "shop-main", email: actorEmail }, shop: { id: "shop-main" } };
+  const actorId = "actor-staff";
+  const context = { actor: { id: actorId, role: "STAFF" as const, shopId: "shop-main", email: "actor-staff@example.com" }, shop: { id: "shop-main" } };
   const find = async (publicReference: string) => (await database.query.orders.findFirst({ where: eq(orders.publicReference, publicReference) }))!;
   const actorsFor = async (orderId: string) => ({
     audit: (await database.select().from(auditEntries).where(eq(auditEntries.entityId, orderId))).map((entry) => [entry.action, entry.actor]),
@@ -751,30 +751,30 @@ describe("admin order actions record the signed-in actor (#623)", () => {
     await recordAdminOrderRefund(database, context, { idempotencyKey: crypto.randomUUID(), orderId: order.id, amountCents: 500, method: "CASH", reason: "Quality adjustment" });
     await addAdminOrderNote(database, context, { orderId: order.id, body: "Customer happy." });
 
-    expect(await find(order.publicReference)).toMatchObject({ contactedBy: actorEmail, pickupConfirmedBy: actorEmail });
+    expect(await find(order.publicReference)).toMatchObject({ contactedBy: actorId, pickupConfirmedBy: actorId });
     expect(await staffAudit(order.id)).toEqual([
-      ["order.note_added", actorEmail],
-      ["order.payment_recorded", actorEmail],
-      ["order.refund_recorded", actorEmail],
-      ...Array.from({ length: 4 }, () => ["order.status_changed", actorEmail]),
+      ["order.note_added", actorId],
+      ["order.payment_recorded", actorId],
+      ["order.refund_recorded", actorId],
+      ...Array.from({ length: 4 }, () => ["order.status_changed", actorId]),
     ]);
     const { payments, notes } = await actorsFor(order.id);
-    expect(payments).toEqual([actorEmail, actorEmail]);
-    expect(notes).toEqual([actorEmail]);
+    expect(payments).toEqual([actorId, actorId]);
+    expect(notes).toEqual([actorId]);
   });
 
   it("records the user on pickup confirmation and delivery exceptions", async () => {
     let pickup = await find((await submitOrder(database, pickupInput("actor-pickup"))).publicReference);
     pickup = await transitionAdminOrder(database, context, { orderId: pickup.id, status: "CONFIRMED", expectedVersion: pickup.version });
     const confirmed = await confirmAdminOrderPickup(database, context, { orderId: pickup.id, expectedVersion: pickup.version });
-    expect(confirmed.pickupConfirmedBy).toBe(actorEmail);
-    expect((await find(pickup.publicReference)).pickupConfirmedBy).toBe(actorEmail);
+    expect(confirmed.pickupConfirmedBy).toBe(actorId);
+    expect((await find(pickup.publicReference)).pickupConfirmedBy).toBe(actorId);
 
     const delivery = await find((await submitOrder(database, { ...pickupInput("actor-delivery", "2099-08-14"), fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" })).publicReference);
     await addAdminDeliveryException(database, context, { orderId: delivery.id, type: "CUSTOMER_UNAVAILABLE", nextAction: "Call again" });
 
-    expect(await staffAudit(pickup.id)).toEqual([["order.pickup_confirmed", actorEmail], ["order.status_changed", actorEmail]]);
-    expect(await staffAudit(delivery.id)).toEqual([["order.delivery_exception.customer_unavailable", actorEmail]]);
+    expect(await staffAudit(pickup.id)).toEqual([["order.pickup_confirmed", actorId], ["order.status_changed", actorId]]);
+    expect(await staffAudit(delivery.id)).toEqual([["order.delivery_exception.customer_unavailable", actorId]]);
   });
 
   it("records the user when a cancellation releases capacity", async () => {
@@ -782,19 +782,19 @@ describe("admin order actions record the signed-in actor (#623)", () => {
     order = await transitionAdminOrder(database, context, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
     await transitionAdminOrder(database, context, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Business unavailable" });
 
-    expect(await staffAudit(order.id)).toEqual([["capacity.released", actorEmail], ["order.status_changed", actorEmail], ["order.status_changed", actorEmail]]);
+    expect(await staffAudit(order.id)).toEqual([["capacity.released", actorId], ["order.status_changed", actorId], ["order.status_changed", actorId]]);
   });
   it("records the user on archive, unarchive and permanent delete (#628)", async () => {
     let order = await find((await submitOrder(database, pickupInput("actor-archive"))).publicReference);
     order = await transitionAdminOrder(database, context, { orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
     await transitionAdminOrder(database, context, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Business unavailable" });
     await archiveAdminOrder(database, context, order.id);
-    expect((await find(order.publicReference)).archivedBy).toBe(actorEmail);
+    expect((await find(order.publicReference)).archivedBy).toBe(actorId);
     await unarchiveAdminOrder(database, context, order.id);
     await deleteAdminOrder(database, context, order.id);
 
     const audit = (await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id))).map((entry) => [entry.action, entry.actor]);
-    for (const action of ["order.archived", "order.unarchived", "order.permanently_deleted"]) expect(audit).toContainEqual([action, actorEmail]);
+    for (const action of ["order.archived", "order.unarchived", "order.permanently_deleted"]) expect(audit).toContainEqual([action, actorId]);
   });
 });
 
@@ -846,7 +846,7 @@ describe("admin order pricing transaction", () => {
     expect(pricingAudit).toHaveLength(1);
     expect(pricingAudit[0]).toMatchObject({
       shopId: "shop-main",
-      actor: "pricing-admin@example.com",
+      actor: "pricing-admin",
       entityType: "order",
       entityId: order.id,
     });
@@ -1101,7 +1101,7 @@ describe("delivery-fee permission (#455)", () => {
     await setUserPermission(database, adminRequest, { userId: "fee-readOnly", permission: "orders.update", granted: false });
     // Permission changes end the user's sessions, so sign in afterwards.
     for (const [key, email] of Object.entries(users) as [keyof typeof users, string][]) cookies[key] = (await authenticatedTestRequest(database, email, "Staff!pass123")).headers.get("cookie")!;
-    return { users, cookies };
+    return { cookies };
   }
 
   async function deliveryOrder(key: string, method: "DELIVERY" | "PICKUP" = "DELIVERY") {
@@ -1134,14 +1134,14 @@ describe("delivery-fee permission (#455)", () => {
   });
 
   it.each<FeePath>(["delivery-fee", "pricing", "edit"])("enforces the fee rule on %s", async (path) => {
-    const { users, cookies } = await signInUsers();
+    const { cookies } = await signInUsers();
 
     // STAFF without delivery.override may set a pending fee, recorded under their own name.
     let order = await deliveryOrder(`fee-${path}-set`);
     expect((await sendFee(path, cookies.staff, order, 500)).status).toBe(200);
     order = await reload(order.id);
     expect(order).toMatchObject({ deliveryFeeCents: 500, finalTotalCents: order.itemSubtotalCents + 500 });
-    expect((await auditFor(order.id)).find((entry) => entry.action === feeAuditAction[path])?.actor).toBe(users.staff);
+    expect((await auditFor(order.id)).find((entry) => entry.action === feeAuditAction[path])?.actor).toBe("fee-staff");
 
     // Before dispatch and payment, STAFF may still correct the set fee (#603).
     expect((await sendFee(path, cookies.staff, order, 550)).status).toBe(200);
@@ -1692,14 +1692,14 @@ describe("order operations", () => {
       const receipt = await submitOrder(database, pickupInput("manual-automation-order", "2099-08-13"));
       const order = (await database.query.orders.findFirst({ where: eq(orders.publicReference, receipt.publicReference) }))!;
       await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", expectedVersion: order.version });
-      const result = await runAdminAutomation(database, { actor: { id: "usr_ops", role: "STAFF", shopId: "shop-main", email: "ops@metsanilo.fi" }, shop: { id: "shop-main" } });
+      const result = await runAdminAutomation(database, { actor: { id: "usr_ops", role: "STAFF", shopId: "shop-main" }, shop: { id: "shop-main" } });
       expect(result.picking).toBe(1);
       const run = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "automation.run_started") });
-      expect(run).toMatchObject({ actor: "ops@metsanilo.fi", entityId: result.runId });
+      expect(run).toMatchObject({ actor: "usr_ops", entityId: result.runId });
       expect(JSON.parse(run!.detailsJson).trigger).toBe("MANUAL");
       const transition = (await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id))).find((entry) => entry.action === "order.status_changed" && entry.detailsJson.includes("\"to\":\"PICKING\""));
       expect(transition?.actor).toBe("system");
-      expect(JSON.parse(transition!.detailsJson).automationRun).toEqual({ id: result.runId, trigger: "MANUAL", initiatedBy: "ops@metsanilo.fi" });
+      expect(JSON.parse(transition!.detailsJson).automationRun).toEqual({ id: result.runId, trigger: "MANUAL", initiatedBy: "usr_ops" });
     } finally {
       vi.useRealTimers();
     }
