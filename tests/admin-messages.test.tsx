@@ -167,3 +167,19 @@ describe("confirmation", () => {
     await act(async () => finish());
   });
 });
+
+describe("the support ID of a failure (#1115)", () => {
+  it("is under Details, and only when the answer had one", async () => {
+    await render(<AdminNote kind="blocking-error" title="Not saved." text="Try again." />);
+    expect(container.querySelector("details")).toBeNull();
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    await render(<AdminNote kind="blocking-error" title="Not saved." text="Try again." supportId="note-7f3a" />);
+    expect(container.querySelector("details")!.open).toBe(false);
+    expect(container.querySelector("summary")?.textContent).toBe("Details");
+    await act(async () => button("Copy support ID")!.click());
+    expect(writeText).toHaveBeenCalledWith("note-7f3a");
+    expect(button("Copied")).toBeDefined();
+    vi.unstubAllGlobals();
+  });
+});

@@ -127,6 +127,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | AU-15 | First password too old | New user | Sign in more than 24 hours after the first password was made, with the right, then a wrong password | Right: says the first password is too old and to ask an admin. Wrong: same message as for an unknown email |
 | AU-16 | Sign out one device | Any role, two browsers | My profile → Sign out the other device; then DELETE `/api/auth/session` with `scope` `single` and the same session ID | Only the other browser is signed out, audit `user.session_revoked`; the second time 404 `NOT_FOUND` |
 | AU-17 | Sign out without a connection | Any role, computer and phone | Turn the network off; Sign out from the account menu, the phone menu and My profile on a phone; turn it on and choose "Try again" | The page stays and says "You may still be signed in"; after "Try again" the sign-in page opens |
+| AU-18 | Sign out from the session warning without a connection | Any role, two tabs | Wait for "You will be signed out soon", turn the network off and choose Sign out; turn it on and choose "Try again" | The page stays and says "You may still be signed in", and the other tab stays signed in; after "Try again" the sign-in page opens |
 
 ## 5. Users and permissions (US)
 
@@ -301,6 +302,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | RM-08 | Visibility toggle | Admin | Hide reviews | Storefront page 404; admin indicator reads hidden |
 | RM-09 | Content creator | Content creator | Moderate a review; open orders | Moderation works; orders and dashboard not available; `/admin` opens the first permitted module |
 | RM-10 | Edit verified review | Manager | Edit the display text of a `HISTORICAL_MATCH` review with the order field empty; then tick Verified Buyer on an unverified review with no order or customer | First save keeps `HISTORICAL_MATCH`; second is refused until an order reference is entered |
+| RM-11 | Two people | Manager | Open one pending review in two sessions; reject it in the first, publish it in the second | Not published; the second session names the first person and shows the rejection |
 
 ## 14. Settings (ST)
 
@@ -343,6 +345,14 @@ Problems found by runs that are not fixed yet. Remove a row when its fix is veri
 ## Run log
 
 Record each run with date, branch, and environment. Use the case IDs above.
+
+### 2026-12-30 · PR #1127 (`bugfix/1112-review-conflicts`) at `cdb67066` · local, throwaway database
+
+Targeted run of #1112 against `next dev`, with two Managers signed in side by side in separate browser sessions.
+
+| Case | Result | Notes |
+|---|---|---|
+| RM-11 | PASS | Publish after the other person's rejection is refused, names them and shows the rejection. The same for the published text, the reply, the details and a deletion; typed text stays, and saving the text and the details again works. A review the other person deleted is said to be gone. Not tried live: conflicts on the public name and the buyer link, and a phone |
 
 ### 2026-12-27 · PR #856 (`bugfix/744-listed-after-sale-dates`), merged to `main` as `2f4c3a8` · local, throwaway database
 

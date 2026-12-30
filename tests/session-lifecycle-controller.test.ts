@@ -24,7 +24,9 @@ class FakeTransport {
   touches = 0;
   async fetchStatus() { this.statusCalls += 1; return this.statusSequence.shift() ?? this.status; }
   async touch() { this.touches += 1; return snapshot(); }
-  async signOut() { return undefined; }
+  signOuts = 0;
+  signOutAnswer: () => Promise<void> = async () => undefined;
+  async signOut() { this.signOuts += 1; return this.signOutAnswer(); }
 }
 
 function make() {
@@ -189,6 +191,87 @@ describe("SessionLifecycleController", () => {
     for (const handler of other.handlers) handler({ type: "session-revoked", eventId: "e1", sessionId: "s1", reason: "signed_out", sentAt: "2026-09-14T12:01:00.000Z" });
     expect(other.getToLogin()).toBe(1);
     expect(other.published).toEqual([]);
+  });
+
+  it("tells nobody and stays until the shop has confirmed the sign-out, and sends it once (#1121)", async () => {
+    const { controller, transport, published, getToLogin } = make();
+    controller.start(); await flush();
+    const answer = deferred<void>();
+    transport.signOutAnswer = () => answer.promise;
+    const first = controller.signOut();
+    await controller.signOut();
+    expect(transport.signOuts).toBe(1);
+    expect(controller.getState()).toMatchObject({ isSigningOut: true, hasEnded: false });
+    expect(published).toEqual([]);
+    expect(getToLogin()).toBe(0);
+    answer.resolve();
+    await first;
+    expect(controller.getState()).toMatchObject({ isSigningOut: false, hasEnded: true, expiryReason: "signed_out" });
+    expect(published).toEqual([expect.objectContaining({ type: "session-revoked", reason: "signed_out" })]);
+    expect(getToLogin()).toBe(1);
+  });
+
+  it.each([
+    ["no connection", new TypeError("Failed to fetch"), "no_answer"],
+    ["a server error", Object.assign(new Error("Failed"), { status: 500 }), "refused"],
+    ["a refusal", Object.assign(new Error("Failed"), { status: 403 }), "refused"],
+  ])("stays after %s, and trying again signs out (#1121)", async (_name, error, signOutFailure) => {
+    const { controller, transport, published, getToLogin } = make();
+    controller.start(); await flush();
+    transport.signOutAnswer = async () => { throw error; };
+    await controller.signOut();
+    expect(controller.getState()).toMatchObject({ isSigningOut: false, signOutFailure, hasEnded: false });
+    expect(published).toEqual([]);
+    expect(getToLogin()).toBe(0);
+    controller.dismissSignOutFailure();
+    expect(controller.getState().signOutFailure).toBeNull();
+    transport.signOutAnswer = async () => undefined;
+    await controller.signOut();
+    expect(controller.getState()).toMatchObject({ signOutFailure: null, hasEnded: true });
+    expect(getToLogin()).toBe(1);
+  });
+
+  it("signs out when the session had already ended (#1121)", async () => {
+    const { controller, transport, getToLogin } = make();
+    controller.start(); await flush();
+    transport.signOutAnswer = async () => { throw Object.assign(new Error("Authentication required"), { status: 401 }); };
+    await controller.signOut();
+    expect(controller.getState()).toMatchObject({ hasEnded: true, expiryReason: "signed_out" });
+    expect(getToLogin()).toBe(1);
+  });
+
+  it("leaves the result to the sign-out when another request hears first that the session is gone (#1121)", async () => {
+    const { controller, transport, getToLogin } = make();
+    controller.start(); await flush();
+    const answer = deferred<void>();
+    transport.signOutAnswer = () => answer.promise;
+    const signingOut = controller.signOut();
+    transport.fetchStatus = async () => { throw Object.assign(new Error("Authentication required"), { status: 401 }); };
+    await controller.refreshStatus();
+    expect(controller.getState().hasEnded).toBe(false);
+    answer.resolve();
+    await signingOut;
+    expect(controller.getState()).toMatchObject({ hasEnded: true, expiryReason: "signed_out" });
+    expect(getToLogin()).toBe(1);
+  });
+
+  it.each([
+    ["confirms", undefined],
+    ["fails", new TypeError("Failed to fetch")],
+  ])("ends by time while signing out runs, also when the answer then %s (#1121)", async (_name, error) => {
+    const { controller, transport, published, advance, tick, getToLogin } = make();
+    controller.start(); await flush();
+    const answer = deferred<void>();
+    transport.signOutAnswer = async () => { await answer.promise; if (error) throw error; };
+    const signingOut = controller.signOut();
+    advance(10 * 60_000); tick();
+    const ended = { status: "expired", expiryReason: "idle_timeout", hasEnded: true, isSigningOut: false, signOutFailure: null };
+    expect(controller.getState()).toMatchObject(ended);
+    answer.resolve();
+    await signingOut;
+    expect(controller.getState()).toMatchObject(ended);
+    expect(published).toHaveLength(1);
+    expect(getToLogin()).toBe(0);
   });
 
   it.each([

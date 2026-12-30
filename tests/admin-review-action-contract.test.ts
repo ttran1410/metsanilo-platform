@@ -9,13 +9,13 @@ const context = {
 describe("Admin Reviews action contract", () => {
   it("rejects bulk moderation with a mismatched tenant", async () => {
     await expect(bulkModerateAdminReviews({} as never, context, {
-      ids: ["review-1"], status: "APPROVED",
+      reviews: [{ id: "review-1", expectedUpdatedAt: "2026-08-01T10:00:00.000Z" }], status: "APPROVED",
     })).rejects.toThrow("Admin action context shop mismatch");
   });
 
   it("rejects seller replies with a mismatched tenant", async () => {
     await expect(replyAdminToReview({} as never, context, {
-      id: "review-1", replyText: "Thank you",
+      id: "review-1", expectedUpdatedAt: "2026-08-01T10:00:00.000Z", replyText: "Thank you",
     })).rejects.toThrow("Admin action context shop mismatch");
   });
 });

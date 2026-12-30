@@ -9,6 +9,7 @@ import { createBrowserClockPort, createBrowserNavigationPort, createBrowserSyncB
 const initialState: SessionLifecycleState = {
   status: "bootstrapping", currentSessionId: null, effectiveExpiresAt: null, remainingSeconds: null,
   clockOffsetMs: 0, lastTouchAttemptMs: null, isExtending: false, isWarningOpen: false,
+  isSigningOut: false, signOutFailure: null,
   expiryReason: null, announcement: "", hasEnded: false,
 };
 
@@ -42,5 +43,6 @@ export function useSessionLifecycle() {
     state,
     extendSession: () => controllerRef.current?.extendSession() ?? Promise.resolve(),
     signOut: () => controllerRef.current?.signOut() ?? Promise.resolve(),
+    dismissSignOutFailure: () => controllerRef.current?.dismissSignOutFailure(),
   };
 }

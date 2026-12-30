@@ -174,10 +174,11 @@ describe("role and permissions of one person (#958)", () => {
   it("keeps my change on top of somebody else's after a conflict", async () => {
     await show();
     await click(box("orders.create"));
-    refuse = (attempt) => attempt === 1 ? { status: 409, body: { code: "STALE_VERSION", message: "Changed" } } : null;
+    refuse = (attempt) => attempt === 1 ? { status: 409, body: { code: "STALE_VERSION", message: "Changed", correlationId: "stale-7f3a" } } : null;
     users = [person("pekka", "Pekka Example", "STAFF", [{ permission: "reviews.moderate", granted: true }]), maria];
     await click(button("Save permissions"));
     expect(text("aside [role=alert]")).toContain("Somebody else changed this person.");
+    expect(text("aside [role=alert] details")).toContain("Support ID stale-7f3a");
     expect([box("orders.create").checked, box("reviews.moderate").checked, box("orders.refund").checked, box("customers.write").checked]).toEqual([false, true, false, true]);
     await click(button("Save permissions"));
     expect(sent[1].body).toMatchObject({ expected: { role: "STAFF", permissions: users[0].permissions } });
@@ -191,6 +192,14 @@ describe("role and permissions of one person (#958)", () => {
     await click(button("Save permissions"));
     expect(text("aside [role=alert]")).toContain("It is not known if the change was saved.");
     expect(box("orders.create").checked).toBe(false);
+  });
+
+  it.each([[500, "INTERNAL_ERROR"], [409, "LAST_ADMIN"]])("keeps the support ID of a failed save under Details (%s) (#1115)", async (status, code) => {
+    await show();
+    await click(box("orders.create"));
+    refuse = () => ({ status, body: { code, message: "Refused.", correlationId: "users-7f3a" } });
+    await click(button("Save permissions"));
+    expect(container.querySelector("aside [role=alert] details")?.textContent).toContain("Support ID users-7f3a");
   });
 
   it("asks an admin about older differences, again when they changed meanwhile", async () => {

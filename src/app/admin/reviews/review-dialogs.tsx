@@ -11,7 +11,7 @@ import { AdminButton, AdminField, AdminRadioCards, AdminSelect } from "../ui/adm
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
 import { reviewDate, reviewerName, type Review, type ReviewOrder } from "./review-preview";
-import { REJECTION_REASONS, sendReview, sourceName, type RejectionReason, type ReviewSource } from "./review-requests";
+import { REJECTION_REASONS, loadReview, readCopy, sendReview, sourceName, type RejectionReason, type ReviewSource } from "./review-requests";
 
 /** Shows exactly what visitors will see. */
 export function PublishDialog({ review, hidden, busy, onClose, onPublish }: { review: Review; /** Reviews are turned off in the shop. */ hidden: boolean; busy: boolean; onClose: () => void; onPublish: () => void }) {
@@ -31,8 +31,11 @@ export function RejectDialog({ busy, onClose, onReject }: { busy: boolean; onClo
 
 type Errors = Record<string, string | false | undefined>;
 
-/** A form about one review. A refused save keeps what was typed. */
-function ReviewForm({ title, description, submitLabel, wrong, send, onClose, onSaved, children }: { title: string; description?: string; submitLabel: string; wrong: Errors; send: () => ReturnType<typeof sendReview>; onClose: () => void; onSaved: (review: Review) => void; /** The errors are empty until the first try. */ children: (errors: Record<string, string | undefined>) => ReactNode }) {
+/** What was not changed in the form follows the other person's change. */
+const takeLatest = <Draft extends object>(typed: Draft, before: Draft, now: Draft) => Object.fromEntries(Object.entries(typed).map(([field, value]) => [field, value === before[field as keyof Draft] ? now[field as keyof Draft] : value])) as Draft;
+
+/** A form about one review. A refused save keeps what was typed. After a conflict the next save is made on the latest version. */
+function ReviewForm({ title, description, submitLabel, wrong, send, base, onLatest, onRefused, onClose, onSaved, children }: { title: string; description?: string; submitLabel: string; wrong: Errors; send: () => ReturnType<typeof sendReview>; /** The review as the form read it; a new review has none. */ base?: Review; onLatest?: (latest: Review) => void; onRefused?: () => void; onClose: () => void; onSaved: (review: Review) => void; /** The errors are empty until the first try. */ children: (errors: Record<string, string | undefined>) => ReactNode }) {
   const fields = useRef<HTMLDivElement>(null);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -47,7 +50,10 @@ function ReviewForm({ title, description, submitLabel, wrong, send, onClose, onS
     setSaving(true);
     const answer = await send();
     if (answer.data) return onSaved(answer.data);
-    setFailure(answer.failure ?? "");
+    const latest = answer.conflict && base ? await loadReview(base.id) : null;
+    if (latest) onLatest?.(latest);
+    onRefused?.();
+    setFailure(latest ? `${answer.failure} The latest version is loaded, and what you wrote is kept. Check it and save again.` : answer.failure);
     setSaving(false);
   }
   return <AdminDialog title={title} description={description} busy={saving} onClose={onClose} onSubmit={() => void submit()} actions={<AdminButton type="submit" kind="main" saving={saving}>{submitLabel}</AdminButton>}>
@@ -104,10 +110,14 @@ export function AddReviewDialog({ sources, onClose, onSaved }: { sources: Review
 /** Empty when staff added the review without one. */
 const knownSource = (review: Review) => review.acknowledgementSource || (review.source === "PUBLIC_FORM" ? "PUBLIC_FORM" : "");
 
+const savedNameOf = (review: Review) => review.reviewerName || (review.isAnonymous ? "" : review.displayName);
+const editDraft = (review: Review) => ({ name: savedNameOf(review), anonymous: review.isAnonymous ?? false, rating: review.rating, source: knownSource(review), order: review.order?.publicReference ?? review.orderId ?? "", verified: review.verifiedBuyer, note: "" });
+
 /** Everything but the text, which the preview edits. */
-export function EditReviewDialog({ review, sources, onClose, onSaved }: { review: Review; sources: ReviewSource[]; onClose: () => void; onSaved: () => void }) {
-  const savedName = review.reviewerName || (review.isAnonymous ? "" : review.displayName);
-  const [draft, setDraft] = useState({ name: savedName, anonymous: review.isAnonymous ?? false, rating: review.rating, source: knownSource(review), order: review.order?.publicReference ?? review.orderId ?? "", verified: review.verifiedBuyer, note: "" });
+export function EditReviewDialog({ review: opened, sources, onRefused, onClose, onSaved }: { review: Review; sources: ReviewSource[]; onRefused?: () => void; onClose: () => void; onSaved: () => void }) {
+  const [review, setReview] = useState(opened);
+  const savedName = savedNameOf(review);
+  const [draft, setDraft] = useState(() => editDraft(review));
   const set = (change: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...change }));
   const name = draft.name.trim();
   const order = draft.order.trim();
@@ -115,10 +125,10 @@ export function EditReviewDialog({ review, sources, onClose, onSaved }: { review
   // Mirrors the server rule (reviewVerification): a verified buyer without an order needs a linked customer, except
   // a review already verified without any order, which keeps its basis through unrelated edits.
   const needsOrder = draft.verified && !order && !review.customerId && !(review.verifiedBuyer && !review.orderId);
-  return <ReviewForm title="Edit review" submitLabel="Save" onClose={onClose} onSaved={onSaved}
+  return <ReviewForm title="Edit review" submitLabel="Save" base={review} onLatest={(latest) => { setDraft((typed) => takeLatest(typed, editDraft(review), editDraft(latest))); setReview(latest); }} onRefused={onRefused} onClose={onClose} onSaved={onSaved}
     wrong={{ name: !draft.anonymous && name.length < 2 && NAME_WRONG, order: needsOrder && ORDER_WRONG, note: identityChanged && draft.note.trim().length < 2 && NOTE_WRONG }}
     send={() => sendReview("PUT", {
-      id: review.id, rating: draft.rating, ...(draft.source && { acknowledgementSource: draft.source }), orderId: order, verifiedBuyer: draft.verified, ...(name && { displayName: name }),
+      ...readCopy(review), rating: draft.rating, ...(draft.source && { acknowledgementSource: draft.source }), orderId: order, verifiedBuyer: draft.verified, ...(name && { displayName: name }),
       ...(identityChanged && { action: "publication_identity", isAnonymous: draft.anonymous, reviewerName: name || undefined, consentSource: draft.source || "OTHER", consentNote: draft.note.trim() }),
     })}>
     {(errors) => <>
@@ -136,15 +146,18 @@ export function EditReviewDialog({ review, sources, onClose, onSaved }: { review
   </ReviewForm>;
 }
 
-export function PublicNameDialog({ review, sources, onClose, onSaved }: { review: Review; sources: ReviewSource[]; onClose: () => void; onSaved: (review: Review) => void }) {
-  const hide = !review.isAnonymous;
-  const [name, setName] = useState(review.reviewerName || (hide ? review.displayName : ""));
+export function PublicNameDialog({ review: opened, sources, onRefused, onClose, onSaved }: { review: Review; sources: ReviewSource[]; onRefused?: () => void; onClose: () => void; onSaved: (review: Review) => void }) {
+  const [review, setReview] = useState(opened);
+  // What the person came to do. It stays the same when a colleague did it meanwhile.
+  const hide = !opened.isAnonymous;
+  const nameOf = (from: Review) => from.reviewerName || (hide ? from.displayName : "");
+  const [name, setName] = useState(nameOf(review));
   const [source, setSource] = useState(knownSource(review) || sources[0]?.key || "OTHER");
   const [note, setNote] = useState("");
-  return <ReviewForm title={hide ? "Make this review anonymous?" : "Show the reviewer's name?"} submitLabel={hide ? "Make anonymous" : "Show the name"} onClose={onClose} onSaved={onSaved}
+  return <ReviewForm title={hide ? "Make this review anonymous?" : "Show the reviewer's name?"} submitLabel={hide ? "Make anonymous" : "Show the name"} base={review} onLatest={(latest) => { if (name === nameOf(review)) setName(nameOf(latest)); setReview(latest); }} onRefused={onRefused} onClose={onClose} onSaved={onSaved}
     description={hide ? "The name leaves the shop at once. Staff still see it." : "The review leaves the shop and goes back to To decide."}
     wrong={{ name: !hide && name.trim().length < 2 && NAME_WRONG, note: note.trim().length < 2 && (hide ? "Write why." : NOTE_WRONG) }}
-    send={() => sendReview("PATCH", { id: review.id, action: "publication_identity", isAnonymous: hide, reviewerName: name.trim() || undefined, consentSource: source, consentNote: note.trim() })}>
+    send={() => sendReview("PATCH", { ...readCopy(review), action: "publication_identity", isAnonymous: hide, reviewerName: name.trim() || undefined, consentSource: source, consentNote: note.trim() })}>
     {(errors) => <>
       {!hide && <AdminField label="Name in the shop" error={errors.name}>{(control) => <input {...control} autoComplete="off" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />}</AdminField>}
       <SourceField label={hide ? "Asked through" : "Agreed through"} value={source} sources={sources} onChange={setSource} />
@@ -161,7 +174,8 @@ type FoundOrder = ReviewOrder & { customerName: string; mobile: string | null; e
 type Found = { term: string; orders: FoundOrder[] | null; customers: CustomerRow[] | null };
 
 /** Orders and customers are searched on the server, a few at a time (#808). */
-export function LinkBuyerDialog({ review, onClose, onLinked }: { review: Review; onClose: () => void; onLinked: () => void }) {
+export function LinkBuyerDialog({ review: opened, onRefused, onClose, onLinked }: { review: Review; onRefused?: () => void; onClose: () => void; onLinked: () => void }) {
+  const [review, setReview] = useState(opened);
   const [typed, setTyped] = useState(review.contact || review.reviewerName || (review.isAnonymous ? "" : review.displayName));
   const [found, setFound] = useState<Found | null>(null);
   const [tries, setTries] = useState(0);
@@ -184,9 +198,12 @@ export function LinkBuyerDialog({ review, onClose, onLinked }: { review: Review;
   async function link(id: string, target: { orderId: string } | { customerId: string }) {
     setSaving(id);
     setFailure("");
-    const { failure: refused } = await sendReview("PATCH", { id: review.id, action: "link_identity", ...target, verifiedBuyer: true });
-    if (!refused) return onLinked();
-    setFailure(refused);
+    const answer = await sendReview("PATCH", { ...readCopy(review), action: "link_identity", ...target, verifiedBuyer: true });
+    if (answer.data) return onLinked();
+    const latest = answer.conflict ? await loadReview(review.id) : null;
+    if (latest) setReview(latest);
+    onRefused?.();
+    setFailure(latest ? `${answer.failure} ${latest.order ? `It is linked to order ${latest.order.publicReference} now.` : latest.orderId || latest.customerId ? "It is linked to a buyer now." : "It is not linked now."} Link again if it is still right.` : answer.failure);
     setSaving("");
   }
   const group = <Item extends { id: string }>(title: string, one: string, items: Item[] | null, row: (item: Item) => { name: string; facts: Array<string | null | undefined>; target: Parameters<typeof link>[1] }) => (

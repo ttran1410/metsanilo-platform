@@ -31,7 +31,7 @@ describe("getAdminQuery", () => {
   it("distinguishes a server failure without a JSON body", async () => {
     fetchMock.mockResolvedValueOnce(new Response("Bad gateway", { status: 502, headers: { "x-correlation-id": "corr-502" } }));
     await expect(getAdminQuery("/api/admin/things", "test-scope", "Unable to load things")).resolves.toEqual({
-      ok: false, status: 502, code: undefined, message: "Unable to load things (HTTP 502).", correlationId: "corr-502",
+      ok: false, status: 502, code: undefined, message: "Unable to load things.", correlationId: "corr-502",
     });
   });
 

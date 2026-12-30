@@ -1,6 +1,6 @@
 import type { RolePermissionReview } from "@/domain/admin-user-actions";
 import type { Role } from "@/lib/permissions";
-import { AdminRequestError, adminRequest } from "../shared/admin-response";
+import { AdminRequestError, adminRequest, supportIdOf } from "../shared/admin-response";
 import { permissionsOf, type AccessDraft, type UserRow } from "./user-access";
 
 export const userPath = (id: string) => `/api/admin/users/${encodeURIComponent(id)}`;
@@ -31,9 +31,10 @@ export const saveName = (id: string, displayName: string) => send(userPath(id), 
 export const setActive = (id: string, active: boolean) => send(userPath(id), "PATCH", { action: "active", active });
 export const signOutEverywhere = (id: string) => send(userPath(id), "PATCH", { action: "revoke_sessions" });
 
-export type UserFailure = { title: string; text: string };
+export type UserFailure = { title: string; text: string; supportId?: string };
 /** `title` says what did not happen, such as "Not saved." */
 export function userFailure(error: unknown, title: string): UserFailure {
-  if (!(error instanceof AdminRequestError) || error.status >= 500 || !error.code) return { title: "We could not reach the shop.", text: "It is not known if the change was saved. Check before you try again." };
-  return { title, text: error.message };
+  const supportId = supportIdOf(error);
+  if (!(error instanceof AdminRequestError) || error.status >= 500 || !error.code) return { title: "We could not reach the shop.", text: "It is not known if the change was saved. Check before you try again.", supportId };
+  return { title, text: error.message, supportId };
 }

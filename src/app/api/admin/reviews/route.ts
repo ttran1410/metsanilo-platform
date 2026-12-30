@@ -6,8 +6,10 @@ import { bulkModerateAdminReviews, confirmAdminReview, createAdminReview, delete
 
 export const runtime = "nodejs";
 
-const commandSchema = z.object({
-  id: z.string().min(1),
+/** The review and the `updatedAt` of the copy the person saw. Another one by now is a `409 STALE_VERSION` (#1112). */
+const readReview = z.object({ id: z.string().min(1), expectedUpdatedAt: z.string().min(1) });
+
+const commandSchema = readReview.extend({
   action: z.enum(["moderate", "link_identity", "publication_identity"]).optional(),
   orderId: z.string().optional(),
   customerId: z.string().optional(),
@@ -39,8 +41,7 @@ const manualReviewSchema = z.object({
   publicationConsentNote: z.string().max(500).optional(),
 });
 
-const editReviewSchema = z.object({
-  id: z.string().min(1),
+const editReviewSchema = readReview.extend({
   action: z.literal("publication_identity").optional(),
   displayName: z.string().min(2).max(80).optional(),
   isAnonymous: z.boolean().optional(),
@@ -129,7 +130,9 @@ export async function DELETE(request: Request) {
       const url = new URL(request.url);
       const id = url.searchParams.get("id");
       if (!id) throw new DomainError("VALIDATION_ERROR", "Review ID required", 400);
-      return { id };
+      const parsed = readReview.safeParse({ id, expectedUpdatedAt: url.searchParams.get("expectedUpdatedAt") ?? undefined });
+      if (!parsed.success) throw fromZodError(parsed.error, "Invalid delete review request");
+      return parsed.data;
     },
     run: async (input, { database, context: { actor, shop } }) =>
       deleteAdminReview(database, { actor, shop: { id: shop.shopId } }, input),
@@ -145,7 +148,7 @@ export async function PATCH(request: Request) {
 
       const bulk = z.object({
         action: z.literal("bulk_moderate"),
-        ids: z.array(z.string().min(1)).min(1).max(100),
+        reviews: z.array(readReview).min(1).max(100),
         status: z.enum(["APPROVED", "REJECTED", "HIDDEN", "ARCHIVED"]),
         reason: z.string().max(500).optional(),
         rejectionReason: z.enum(["SPAM", "PROFANITY", "UNRELATED", "COMPETITOR", "OTHER"]).optional(),
@@ -162,16 +165,18 @@ export async function PATCH(request: Request) {
       // Authorize every operation in the command before any branch mutates: featuring needs
       // reviews.feature, and everything else (identity, linking, replies, confirmation, status,
       // display text, verification) needs reviews.moderate. A pure feature toggle needs only reviews.feature.
-      const featureFields = new Set(["id", "featured"]);
+      const featureFields = new Set(["id", "expectedUpdatedAt", "featured"]);
       const changesFeature = parsed.data.featured !== undefined;
       if (changesFeature) await authenticateAdmin(request, "reviews.feature");
       if (!changesFeature || Object.entries(parsed.data).some(([field, value]) => value !== undefined && !featureFields.has(field))) {
         await authenticateAdmin(request, "reviews.moderate");
       }
 
+      const { id, expectedUpdatedAt } = parsed.data;
       if (parsed.data.action === "publication_identity") {
         return updateAdminReviewPublicationIdentity(database, actionContext, {
-          id: parsed.data.id,
+          id,
+          expectedUpdatedAt,
           isAnonymous: parsed.data.isAnonymous ?? false,
           reviewerName: parsed.data.reviewerName,
           consentSource: parsed.data.consentSource ?? "",
@@ -181,7 +186,8 @@ export async function PATCH(request: Request) {
 
       if (parsed.data.action === "link_identity" || (parsed.data.orderId !== undefined || parsed.data.customerId !== undefined)) {
         return linkAdminReviewIdentity(database, actionContext, {
-          reviewId: parsed.data.id,
+          reviewId: id,
+          expectedUpdatedAt,
           orderId: parsed.data.orderId,
           customerId: parsed.data.customerId,
           verifiedBuyer: parsed.data.verifiedBuyer,
@@ -190,21 +196,24 @@ export async function PATCH(request: Request) {
 
       if (parsed.data.sellerReplyText !== undefined) {
         return replyAdminToReview(database, actionContext, {
-          id: parsed.data.id,
+          id,
+          expectedUpdatedAt,
           replyText: parsed.data.sellerReplyText!,
         });
       }
 
       if (parsed.data.confirmSource) {
         return confirmAdminReview(database, actionContext, {
-          id: parsed.data.id,
+          id,
+          expectedUpdatedAt,
           source: parsed.data.confirmSource!,
           note: parsed.data.confirmNote,
         });
       }
 
       return moderateAdminReview(database, actionContext, {
-        id: parsed.data.id,
+        id,
+        expectedUpdatedAt,
         status: parsed.data.status,
         displayText: parsed.data.displayText,
         reason: parsed.data.reason,

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, authAccounts, authSessions, authUsers, shops, userPermissions, users } from "@/db/schema";
 import { createUser, currentUser, hasUserPermission } from "@/domain/access";
@@ -118,6 +119,26 @@ describe("Better Auth baseline", () => {
     expect(await database.select().from(authSessions)).toHaveLength(0);
     const audits = await database.select().from(auditEntries).where(eq(auditEntries.entityId, "phase4-revoke-current"));
     expect(audits.map((entry) => entry.action)).toContain("user.session_revoked");
+  });
+
+  it("answers 401 only when the session is gone, not when it could not be read (#1121)", async () => {
+    const credentials = await provision("sign-out-unreadable");
+    const { cookie } = await signIn(credentials.email, credentials.password);
+    const signOut = () => deleteSession(new Request("http://localhost:3000/api/auth/session", {
+      method: "DELETE",
+      headers: { cookie, origin: "http://localhost:3000", "content-type": "application/json" },
+      body: JSON.stringify({ scope: "current" }),
+    }));
+    const { name } = getTableConfig(authSessions);
+    await database.run(sql.raw(`ALTER TABLE ${name} RENAME TO unreadable`));
+    const failed = await signOut();
+    expect(failed.status).toBe(500);
+    expect(await failed.json()).toMatchObject({ code: "INTERNAL_ERROR" });
+    await database.run(sql.raw(`ALTER TABLE unreadable RENAME TO ${name}`));
+    expect(await database.select().from(authSessions)).toHaveLength(1);
+
+    expect((await signOut()).status).toBe(200);
+    expect((await signOut()).status).toBe(401);
   });
 
   it("rejects cookie mutation requests without an Origin header", async () => {
