@@ -87,6 +87,16 @@ The same in every look. The limit of 7 is today's rule (`QUICK_SELECT_DATE_LIMIT
 
 A day is offered only when at least the smallest package on sale fits. "Next pickup" names the first day that fits a 10 l bucket.
 
+## Area, season and slogan
+
+The same in every look. No look and no page has its own year, area or slogan.
+
+- **Area.** Every sentence that names it takes it from Brand and texts, never from the code. Finnish needs two forms, written by the staff because they cannot be worked out: whose forest ("Satakunnan", "Turun") and from where ("Satakunnasta", "Turusta", "Pohjanmaalta"). English has one name. Write new Finnish sentences so that one of the two forms fits: "Turun alueella", not "Turussa".
+- **Season.** The year is the first year of the season that is on now; else of the next one; else of the last one; without any season, the calendar year. It is worked out in one place on the server, in the shop's time zone. The © year stays the calendar year.
+- **Slogan.** "Satakunnan metsästä pöytään" / "From Satakunta forest to table", at the bottom of every page, followed by "· Kausi 2027" / "· Season 2027". Its words can be changed; the season is added by itself.
+- **Pickup place.** Its name comes from Settings and stands after a colon ("Nouto: Porin tori"), because its Finnish ending cannot be worked out either.
+- Check each look with the longest area name, "Pohjois-Pohjanmaan" / "Northern Ostrobothnia".
+
 ## Building a look
 
 - One folder per look in the code. Shared: data loading, the reservation's logic, form checks, translations. A look holds only markup and styles.
