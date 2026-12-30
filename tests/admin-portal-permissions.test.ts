@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/db/client", () => ({ db: () => ({ select: () => ({ from: () => ({ where: mocks.shopRows }) }) }) }));
 vi.mock("@/domain/access", () => ({ currentUser: mocks.currentUser, listUserPermissions: mocks.listUserPermissions }));
 
-import { adminContext, adminNavigation, adminTimezone, hasAdminPermission } from "@/app/admin/portal-auth";
+import { adminContext, adminLocation, adminNavigation, hasAdminPermission } from "@/app/admin/portal-auth";
 import { firstPermittedAdminHref } from "@/app/admin/shared/admin-links";
 import { defaultPermissionsForRole } from "@/lib/permissions";
 import { DomainError } from "@/domain/errors";
@@ -45,9 +45,10 @@ describe("admin portal permission checks", () => {
     expect(mocks.listUserPermissions).toHaveBeenCalledTimes(1);
   });
 
-  it("reads the shop's time zone from its row, once per request (#1157)", async () => {
-    mocks.shopRows.mockReset().mockResolvedValue([{ timezone: "America/Los_Angeles" }]);
-    expect(await Promise.all([adminTimezone(), adminTimezone()])).toEqual(["America/Los_Angeles", "America/Los_Angeles"]);
+  it("reads where the shop is from its row, once per request (#1157)", async () => {
+    const location = { country: "US", usualCity: "", timezone: "America/Los_Angeles" };
+    mocks.shopRows.mockReset().mockResolvedValue([location]);
+    expect(await Promise.all([adminLocation(), adminLocation()])).toEqual([location, location]);
     expect(mocks.shopRows).toHaveBeenCalledTimes(1);
   });
 

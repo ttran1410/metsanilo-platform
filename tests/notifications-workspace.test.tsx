@@ -8,8 +8,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push, back: vi.fn() }), 
 
 import { notificationTime, notificationType, type NotificationItem } from "@/app/admin/notifications/notification-text";
 import { NotificationsWorkspace } from "@/app/admin/notifications/notifications-workspace";
-import { setShopTimezone } from "@/app/admin/shared/shop-location";
+import { setShopLocation } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { PORI } from "./shop-location-setup";
 
 const order = { publicReference: "R-3191D7C10", customerName: "Aino Laine", status: "NEW" as const, productNameEn: "Blueberry", productNameFi: "Mustikka", volumeMl: 5000 };
 const fresh: NotificationItem = { id: "n1", category: "NEW_ORDER", title: "New order", body: "Order R-3191D7C10", relatedOrderState: "AVAILABLE", order, deepLink: "/admin/orders/o1", readAt: null, createdAt: "2026-12-28T09:20:00.000Z" };
@@ -221,9 +222,9 @@ describe("words for a notification", () => {
   it("uses the shop's timezone, not the browser's", () => {
     const now = new Date("2026-08-23T22:30:00.000Z");
     expect(notificationTime("2026-08-23T10:00:00.000Z", now)).toBe("Yesterday");
-    setShopTimezone("America/Los_Angeles");
+    setShopLocation({ ...PORI, timezone: "America/Los_Angeles" });
     expect(notificationTime("2026-08-23T10:00:00.000Z", now)).toBe("03.00");
-    setShopTimezone("Europe/Helsinki");
+    setShopLocation(PORI);
   });
 
   it("writes a type it does not know as words", () => {

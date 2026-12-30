@@ -24,6 +24,8 @@ import type { CustomerRow } from "@/app/admin/customers/types/customer-row";
 import { CUSTOMERS_ADDRESS, customersRequestPath, movedCustomersUrl, nextCustomerSort } from "@/app/admin/customers/url-state";
 import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { setShopLocation } from "@/app/admin/shared/shop-location";
+import { PORI } from "./shop-location-setup";
 import { shownText } from "./shown-text";
 
 const everything: CustomerPermissions = { canEdit: true, canWriteConsent: true, canResolveIdentity: true, canErase: true, canRetain: true, canCreateOrder: true, canReadOrders: true, canReadReviews: true };
@@ -148,6 +150,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  setShopLocation(PORI);
   container.remove();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -506,6 +509,17 @@ describe("the form", () => {
     instead["PATCH aino"] = refusal("VALIDATION_ERROR", "Invalid phone number", 422, undefined, { mobile: "PHONE_UNKNOWN_COUNTRY" });
     await press("Save");
     expect(text("[role=dialog]")).toContain("We do not know this country code. Please check it.");
+  });
+
+  it("sends the number with the code that the field showed, and opens the shop's keyboard for the postcode (#1172)", async () => {
+    setShopLocation({ country: "SE", usualCity: "", timezone: "Europe/Stockholm" });
+    aino().mobile = "+46709998877";
+    await openProfile();
+    await press("Edit");
+    expect(field("Postal code").inputMode).toBe("");
+    await type("Phone", "070 123 45 67");
+    await press("Save");
+    expect(writes[0].body).toMatchObject({ mobile: "+46701234567" });
   });
 
   it("asks before it closes when only the country of the number was changed (#1157)", async () => {

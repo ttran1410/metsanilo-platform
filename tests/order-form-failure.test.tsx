@@ -32,7 +32,7 @@ async function refusedOrder(locale: Locale, respond: () => Promise<Response>) {
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   await act(async () => root.render(createElement(OrderForm, {
     locale, products: [berry], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456",
-    contact: { phone: "0401234567", email: "", hours: "" }, today: "2099-08-01",
+    contact: { phone: "0401234567", email: "", hours: "" }, country: "FI", usualCity: "Pori", today: "2099-08-01",
   })));
   field("customerName").value = "Aino Asiakas";
   field("mobile").value = "0401234567";
@@ -70,9 +70,14 @@ describe("a refused reservation (#729)", () => {
     expect(await refusedOrder("en", async () => { throw new TypeError("Failed to fetch"); })).toBe("The reservation request could not be sent.");
   });
 
+  it("sends the number with the shop's code, so a move of the shop cannot change it (#1172)", async () => {
+    await refusedOrder("en", refusal("SOLD_OUT"));
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body))).toMatchObject({ mobile: "+358401234567" });
+  });
+
   it("still goes to the field when the server names one", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ code: "VALIDATION_ERROR", fieldErrors: { mobile: "INVALID" } }), { status: 422 }));
-    await act(async () => root.render(createElement(OrderForm, { locale: "en", products: [berry], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456", contact: { phone: "", email: "", hours: "" }, today: "2099-08-01" })));
+    await act(async () => root.render(createElement(OrderForm, { locale: "en", products: [berry], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456", contact: { phone: "", email: "", hours: "" }, country: "FI", usualCity: "Pori", today: "2099-08-01" })));
     field("customerName").value = "Aino Asiakas";
     field("mobile").value = "0401234567";
     await act(async () => {

@@ -30,9 +30,9 @@ function SegmentedExample() {
   </>;
 }
 
-function PhoneExample({ start, ...input }: Omit<ComponentProps<typeof PhoneField>, "value" | "onChange"> & { start: string }) {
+function PhoneExample({ start, ...input }: Omit<ComponentProps<typeof PhoneField>, "value" | "onChange" | "home"> & { start: string }) {
   const [phone, setPhone] = useState(start);
-  return <PhoneField {...input} value={phone} onChange={setPhone} />;
+  return <PhoneField {...input} home="FI" value={phone} onChange={setPhone} />;
 }
 
 const meta = { title: "Admin / Controls", parameters: { layout: "fullscreen" } } satisfies Meta;

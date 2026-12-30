@@ -9,12 +9,13 @@ import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { orderTotalCents, transitionOrder } from "./orders";
 import { assertPaymentMethodEnabled } from "./payment-methods";
-import { IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
+import { IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, normalizePostcode, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
 import { withBusyRetry } from "./payment-retry";
 
 const nowIso = () => new Date().toISOString();
 
 import { intakeOrderCore, type ExternalOrderChannelInput } from "./order-intake";
+import { countryOf, shopCountry } from "./shop-location";
 
 export async function createExternalOrder(
   database: Database,
@@ -58,7 +59,7 @@ export async function createHistoricalOrder(database: Database, input: {
   if (paymentCents !== undefined && (!Number.isSafeInteger(paymentCents) || paymentCents <= 0)) throw new DomainError("VALIDATION_ERROR", "Payment amount must be positive cents", 422, { paymentAmountCents: "INVALID_AMOUNT" });
   const paymentMethod = input.paymentMethod ?? "OTHER";
   const normalizedEmail = normalizeEmail(input.email);
-  const normalizedMobile = normalizeMobile(input.mobile);
+  const normalizedMobile = normalizeMobile(input.mobile, await shopCountry(database, shopId));
   const fbProfile = input.facebookProfile?.trim() || null;
   // Hashed, so the order keeps no second copy of the customer's details.
   const idempotencyFingerprint = createHash("sha256").update(JSON.stringify([
@@ -74,6 +75,7 @@ export async function createHistoricalOrder(database: Database, input: {
     }
     const row = (await tx.select({ product: products, package: packages, shop: shops }).from(products).innerJoin(packages, and(eq(packages.id, input.packageId), eq(packages.productId, products.id), eq(packages.shopId, shopId))).innerJoin(shops, eq(shops.id, shopId)).where(and(eq(products.id, input.productId), eq(products.shopId, shopId))).limit(1))[0];
     if (!row) throw new DomainError("NOT_FOUND", "Product or package not found", 404);
+    const postalCode = normalizePostcode(input.postalCode, countryOf(row.shop));
     if (input.fulfillmentDate > todayInTimezone(row.shop.timezone)) throw new DomainError("VALIDATION_ERROR", "The fulfillment date of a historical order can't be after today.", 422, { fulfillmentDate: "IN_FUTURE" });
     if (row.package.volumeMl !== 10000 && input.quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports quantity", 422);
     const volumeMl = row.package.volumeMl * input.quantity;
@@ -111,7 +113,7 @@ export async function createHistoricalOrder(database: Database, input: {
     const identityResolution = identity.kind === "MATCH" && identity.selectionResolvedConflict
       ? { customerId: identity.customer.id, candidateIds: identity.candidateIds }
       : undefined;
-    await tx.insert(orders).values({ id, shopId, publicReference: `H-${randomBytes(5).toString("hex").toUpperCase()}`, idempotencyKey, idempotencyFingerprint, productId: row.product.id, packageId: row.package.id, customerId: identity.customer.id, seasonId: null, productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, quantity: input.quantity, volumeMl, itemSubtotalCents: subtotal, deliveryFeeCents: deliveryFee, finalTotalCents: totalCents, fulfillmentDate: input.fulfillmentDate, fulfillmentMethod: input.fulfillmentMethod, customerName: input.customerName.trim(), mobile: normalizedMobile, email: normalizedEmail, streetAddress: input.streetAddress || null, postalCode: input.postalCode || null, city: input.city || null, pickupName: null, pickupAddress: null, pickupInstructions: null, pickupTime: null, pickupLocationSnapshotJson: input.fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: input.fulfillmentMethod === "DELIVERY" ? locationSnapshot : null, notes: input.reason.trim(), facebookProfile: input.facebookProfile?.trim() || null, statusReason: input.reason.trim(), contactedAt: null, contactedBy: null, contactChannel: null, fulfillmentStartedAt: null, readyAt: null, dispatchedAt: input.completedStatus === "DELIVERED" ? completedAt : null, completedAt, pickupConfirmedAt: input.completedStatus === "PICKED_UP" ? completedAt : null, pickupConfirmedBy: input.completedStatus === "PICKED_UP" ? actor : null, locale: "fi", status: input.completedStatus, version: 1, orderSource: input.source, historicalEntry: true, createdAt, updatedAt: createdAt });
+    await tx.insert(orders).values({ id, shopId, publicReference: `H-${randomBytes(5).toString("hex").toUpperCase()}`, idempotencyKey, idempotencyFingerprint, productId: row.product.id, packageId: row.package.id, customerId: identity.customer.id, seasonId: null, productNameFi: row.product.nameFi, productNameEn: row.product.nameEn, packageLabelFi: row.package.labelFi, packageLabelEn: row.package.labelEn, quantity: input.quantity, volumeMl, itemSubtotalCents: subtotal, deliveryFeeCents: deliveryFee, finalTotalCents: totalCents, fulfillmentDate: input.fulfillmentDate, fulfillmentMethod: input.fulfillmentMethod, customerName: input.customerName.trim(), mobile: normalizedMobile, email: normalizedEmail, streetAddress: input.streetAddress || null, postalCode, city: input.city || null, pickupName: null, pickupAddress: null, pickupInstructions: null, pickupTime: null, pickupLocationSnapshotJson: input.fulfillmentMethod === "PICKUP" ? locationSnapshot : null, deliveryOriginSnapshotJson: input.fulfillmentMethod === "DELIVERY" ? locationSnapshot : null, notes: input.reason.trim(), facebookProfile: input.facebookProfile?.trim() || null, statusReason: input.reason.trim(), contactedAt: null, contactedBy: null, contactChannel: null, fulfillmentStartedAt: null, readyAt: null, dispatchedAt: input.completedStatus === "DELIVERED" ? completedAt : null, completedAt, pickupConfirmedAt: input.completedStatus === "PICKED_UP" ? completedAt : null, pickupConfirmedBy: input.completedStatus === "PICKED_UP" ? actor : null, locale: "fi", status: input.completedStatus, version: 1, orderSource: input.source, historicalEntry: true, createdAt, updatedAt: createdAt });
     if (paymentCents !== undefined) {
       const paymentId = randomUUID();
       await tx.insert(orderPayments).values({ id: paymentId, shopId, orderId: id, amountCents: paymentCents, kind: "PAYMENT", method: paymentMethod, reference: "historical entry", recordedAt: completedAt, actor });

@@ -13,7 +13,7 @@ code:
   - scripts/harvest-link-check.ts
   - scripts/verify-local.mjs
   - tests/migration-hashes.test.ts
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 ---
 
 # Database migrations
@@ -100,6 +100,7 @@ Notes that a release operator must know about specific migrations:
 - **0057 customer levels and kept-apart customers (#951).** Adds the table `customer_distinct_pairs` and four columns with defaults on `shops`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them. A pair is deleted with either of its customers.
 - **0058 out of season (#1066).** Adds `products.off_season_display`, `SHOW` or `HIDE`, with the default `SHOW`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads it: a rollback shows hidden products again.
 - **0059 last seen (#958).** Adds the nullable `users.last_seen_at`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. Everybody starts without a value and gets one at their next visit.
+- **0060 the shop's place (#1157).** Adds `shops.country` with the default `FI` and `shops.usual_city` with the default `Pori`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them: after a rollback numbers without a code are read as Finnish again, and saved numbers stay right because they have their code.
 
 ## If a migration fails in production
 

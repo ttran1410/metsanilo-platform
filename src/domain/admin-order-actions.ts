@@ -19,6 +19,7 @@ import { getOrderTriageReasons, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSE
 import { DEFAULT_ADMIN_ORDERS_SORT, type AdminOrdersSort } from "@/lib/admin-orders-query";
 import { orderScopeFilter } from "./season-reporting";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
+import { shopCountry } from "./shop-location";
 import { shopToday } from "./shop-time";
 import { withoutFields } from "./without-fields";
 
@@ -203,12 +204,12 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
     if (filters?.triage || filters?.unpaid || filters?.identityReview) {
       const withPayments = await listManagerOrdersWithPaymentSummary(database, orderScopeFilter(filters));
       const all = canReadPayments ? withPayments : withPayments.map(hidePayments);
-      const today = await shopToday(database, context.shop.id);
+      const [today, country] = await Promise.all([shopToday(database, context.shop.id), shopCountry(database, context.shop.id)]);
       const filtered = all.filter((order) => {
         if (filters?.identityReview && (!order.pendingIdentityReview || TRIAGE_CLOSED_STATUSES.some((status) => status === order.status))) return false;
         if (filters?.triage && getOrderTriageReasons(order, today).length === 0) return false;
         if (filters?.unpaid && !isOrderOwed(order)) return false;
-        if (query.list?.q && !includesText(query.list.q, [order.publicReference, order.customerName, order.mobile, order.email], order.mobile)) return false;
+        if (query.list?.q && !includesText(query.list.q, [order.publicReference, order.customerName, order.mobile, order.email], { number: order.mobile, country })) return false;
         if (filters?.status && !matchesAdminOrderStatusFilter(order.status, filters.status)) return false;
         if (filters?.fulfillmentMethod && order.fulfillmentMethod !== filters.fulfillmentMethod) return false;
         if (filters?.source && !((filters.source === "FACEBOOK_MESSAGE" || filters.source === "FACEBOOK") ? (order.orderSource === "FACEBOOK_MESSAGE" || order.orderSource === "FACEBOOK") : (filters.source === "MANUAL" || filters.source === "PHONE") ? (order.orderSource === "MANUAL" || order.orderSource === "PHONE") : order.orderSource === filters.source)) return false;

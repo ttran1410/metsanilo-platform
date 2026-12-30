@@ -16,6 +16,7 @@ import { CLOSED_ORDER_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } 
 import { orderRevenueCentsSql } from "./order-payment-summary";
 import { reportingHarvestId } from "./season-reporting";
 import { phoneSearch } from "./phone-number";
+import { shopCountry } from "./shop-location";
 import { shopTimezone, shopToday } from "./shop-time";
 
 export type ContactConfirmationChannel = "WHATSAPP" | "SMS" | "PHONE" | "OTHER" | "MIGRATION";
@@ -282,7 +283,7 @@ export async function listCustomers(
 
   if (options?.search && options.search.trim()) {
     const q = options.search.trim().toLowerCase();
-    const phone = phoneSearch(q);
+    const phone = phoneSearch(q, await shopCountry(database, env().SHOP_ID));
     filtered = filtered.filter((c) => {
       const text = `${c.name} ${c.mobile ?? ""} ${c.email ?? ""} ${c.facebookProfile ?? ""} ${c.notes ?? ""}`.toLowerCase();
       return text.includes(q) || (phone !== null && (c.mobile ?? "").includes(phone));
@@ -513,7 +514,7 @@ export async function createCustomer(
 ) {
   return database.transaction(async (tx) => {
     const identity = await resolveCustomerIdentity(tx, {
-      ...input, shopId: env().SHOP_ID, actor, consentSource: "ADMIN",
+      ...input, mobile: normalizeMobile(input.mobile, await shopCountry(tx, env().SHOP_ID)), shopId: env().SHOP_ID, actor, consentSource: "ADMIN",
       consentChangeIntent: input.marketingConsent ? "GRANT" : "UNCHANGED",
       profile: input, createOnly: true,
     });
@@ -548,7 +549,7 @@ export async function updateCustomer(
     }
 
     const now = new Date().toISOString();
-    const normalizedMobile = input.mobile === undefined ? existing.mobile : normalizeMobile(input.mobile);
+    const normalizedMobile = input.mobile === undefined ? existing.mobile : normalizeMobile(input.mobile, await shopCountry(tx, SHOP_ID));
     const email = input.email !== undefined ? (input.email ? normalizeEmail(input.email) : null) : existing.email;
     const facebookProfile = input.facebookProfile !== undefined ? (input.facebookProfile ? input.facebookProfile.trim() : null) : existing.facebookProfile;
 

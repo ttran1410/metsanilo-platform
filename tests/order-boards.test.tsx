@@ -15,8 +15,9 @@ vi.mock("next/navigation", async () => {
 });
 
 import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
-import { shopToday } from "@/app/admin/shared/shop-location";
+import { setShopLocation, shopToday } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { PORI } from "./shop-location-setup";
 import { shownText } from "./shown-text";
 
 type Order = Record<string, unknown> & { id: string; status: string; version: number };
@@ -110,6 +111,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  setShopLocation(PORI);
   container.remove();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -405,6 +407,10 @@ describe("pickup desk", () => {
     };
     expect(await find("2222")).toEqual(["Timo"]);
     for (const typed of ["040 111", "40 111", "+358 (0)40 111", "00358 40 111", "22", "22 22"]) expect(await find(typed), typed).toEqual(["Timo"]);
+    // The same digits belong to another number where the shop is in another country (#1172).
+    setShopLocation({ ...PORI, country: "SE" });
+    expect([await find("040 111"), await find("+358 40 111")]).toEqual([[], ["Timo"]]);
+    setShopLocation(PORI);
     expect(await find("ol")).toEqual(["Olli"]);
     expect(await find("r-1")).toEqual(["Olli"]);
     expect(await find("nobody")).toEqual([]);

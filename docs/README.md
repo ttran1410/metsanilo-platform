@@ -20,6 +20,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | [testing/](testing/README.md) | How to test: functional, integration and end-to-end, by hand and automated | current |
 | [design/](design/current.md) | The UI and design system as implemented | current |
 | [design/admin-redesign/](design/admin-redesign/README.md) | The admin design: rules in force, and a record of its screens and API changes | current or historical |
+| [design/inbox-chat-waiting-list/](design/inbox-chat-waiting-list/README.md) | The approved plan, prototype and pictures of the waiting list, website chat and inbox | future |
 | [design/private-order-link/](design/private-order-link/README.md) | One private link per order, from the reservation to the review: plan, pictures and prototype. Not built yet | future |
 | [decisions/](decisions/README.md) | Lasting choices and why (ADRs) | current or historical |
 | [roadmap/](roadmap/backlog.md) | Features not built, open questions, future plans | future |

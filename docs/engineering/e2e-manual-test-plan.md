@@ -71,8 +71,9 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-10 | Quantity stepper | Switch between 5 L and 10 L packages | Stepper only for 10 L; switching resets quantity and date |
 | SF-11 | Capacity-aware dates | Raise 10 L quantity beyond remaining capacity | Dates that cannot fit disappear or a reduce-quantity hint shows |
 | SF-12 | Client validation | Submit empty name and phone | Banner "check the highlighted fields", field errors, focus on first field |
-| SF-13 | Delivery address rules | Choose Delivery; empty street; postal `123` | Street required; postal code must be 5 digits |
+| SF-13 | Delivery address rules | Choose Delivery; empty street; postal `123` | Street required; postal code must be 5 digits. In a shop outside Finland `0155` and `SW1A 1AA` are fine and `01` is not (#1172) |
 | SF-14 | Phone formats | Try `040 123 4567`, `40 123 4567`, `+358401234567`, `+358 (0)40 123 4567`, `00358401234567`, `358401234567`; then `040 555`, `040 123 45` and `0600 123 456` | The first six are saved as `+358401234567`; the next two say that the number is too short, the last one that it is a service number |
+| SF-14b | City of a delivery | Choose Delivery; click City and type; reload and let the browser fill in a saved address in another town (Chrome and Safari) | The usual city is filled in and typing replaces it; the city of the saved address replaces it too |
 | SF-15 | Pickup reservation | Submit a valid pickup order | Receipt with `R-` reference, "pending confirmation", pickup details; capacity reserved |
 | SF-16 | Delivery reservation | Submit a valid delivery order | Receipt shows address and pending delivery fee; admin total is empty until a fee is set |
 | SF-17 | Marketing opt-in | Submit with the opt-in ticked | Customer consent granted with source `ORDER_FORM` |
@@ -321,6 +322,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | ST-08 | Staff settings access | Staff | Open settings | Read-only or refused per permissions |
 | ST-09 | Settings conflict | Admin ×2 | Both open Shop details; A saves new hours; B changes hours and phone and saves; B loads the latest version | B's save names hours, A and the time; then B sees A's hours and still has the new phone to save |
 | ST-10 | One save button | Admin | Change hours and a payment note, follow a menu link; Stay here; Save changes | The header counts 2 changes; leaving asks first; both are saved |
+| ST-11 | Location | Admin | Choose Sweden, read the note, write a city and save; open New order from the menu and use the postcode `0155`; change back; edit that order without touching the postcode | The note names Stockholm and the postcodes; New order starts with +46 and the new city without a reload; the audit log names the country, city and time zone; saved numbers and order days did not change; the edit is saved |
 
 ## 15. Dashboard, notifications, reports, audit, health (OPS)
 

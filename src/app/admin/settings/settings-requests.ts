@@ -1,7 +1,7 @@
 import type { SettingsConflict } from "@/domain/settings-conflict";
 import { orderMoment } from "../orders/list/order-presentation";
 import { AdminRequestError, adminRequest } from "../shared/admin-response";
-import { fieldId, fieldLabel, PARTS, rowKey, type Change, type Method, type Place, type SettingsPart, type SettingsRows, type SettingsState } from "./settings-model";
+import { fieldId, fieldLabel, PARTS, phoneWithCode, rowKey, type Change, type Method, type Place, type SettingsPart, type SettingsRows, type SettingsState, type ShopSettings } from "./settings-model";
 
 const PATHS: Record<SettingsPart, string> = { shop: "/api/admin/shop-settings", methods: "/api/admin/payment-methods", places: "/api/admin/fulfillment-locations", sources: "/api/admin/order-sources" };
 
@@ -40,7 +40,7 @@ export function recordsToSave(changes: Change[]): RecordChanges[] {
 
 export async function saveRecord({ part, key, values }: RecordChanges, { saved, draft }: SettingsState): Promise<SettingsRows[SettingsPart]> {
   const before = (saved[part] as SettingsRows[SettingsPart][]).find((row) => rowKey(part, row) === key)!;
-  if (part === "shop") return send(PATHS.shop, "PUT", { ...values, expected: Object.fromEntries(Object.keys(values).map((field) => [field, before[field as keyof typeof before]])) });
+  if (part === "shop") return send(PATHS.shop, "PUT", { ...values, ...(typeof values.phone === "string" && { phone: phoneWithCode(values.phone, before as ShopSettings) }), expected: Object.fromEntries(Object.keys(values).map((field) => [field, before[field as keyof typeof before]])) });
   const expectedUpdatedAt = (before as Place).updatedAt;
   if (part !== "methods") return send(`${PATHS[part]}/${encodeURIComponent(key)}`, "PATCH", { ...values, expectedUpdatedAt });
   const { enabled } = draft.methods!.find(({ method }) => method === key)!;

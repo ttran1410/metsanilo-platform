@@ -9,6 +9,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import ShopPage from "@/app/[locale]/page";
+import { OrderForm } from "@/app/[locale]/order-form";
 import ReservePage from "@/app/[locale]/reserve/page";
 import ReviewsPage from "@/app/[locale]/reviews/page";
 import HowItWorksPage from "@/app/[locale]/how-it-works/page";
@@ -58,6 +59,21 @@ const linkCount = (html: string, path: string) => html.split(`href="/en/${path}"
 type Visibility = { reviewsVisible: boolean; howItWorksVisible: boolean; aboutUsVisible: boolean };
 const combinations: Visibility[] = [true, false].flatMap((reviewsVisible) => [true, false].flatMap((howItWorksVisible) =>
   [true, false].map((aboutUsVisible) => ({ reviewsVisible, howItWorksVisible, aboutUsVisible }))));
+
+it("gives the reservation form the shop's country and usual city (#1172)", async () => {
+  const form = async () => {
+    const find = (node: unknown): Record<string, unknown> | undefined => {
+      if (Array.isArray(node)) return node.map(find).find(Boolean);
+      const { type, props } = (node ?? {}) as { type?: unknown; props?: Record<string, unknown> };
+      return type === OrderForm ? props : props && find(props.children);
+    };
+    return find(await pages.reserve());
+  };
+  expect(await form()).toMatchObject({ country: "FI", usualCity: "Pori" });
+  await database.update(shops).set({ country: "NO", usualCity: "" }).where(eq(shops.id, "shop-main"));
+  expect(await form()).toMatchObject({ country: "NO", usualCity: "" });
+  await database.update(shops).set({ country: "FI", usualCity: "Pori" }).where(eq(shops.id, "shop-main"));
+});
 
 // Pausing the web shop (`active: false`) only stops web orders; the page settings and contact details stay (#1158).
 describe.each([{ active: true }, { active: false }])("storefront pages follow page-visibility settings (shop active: $active)", ({ active }) => {

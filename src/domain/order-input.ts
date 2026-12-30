@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DomainError } from "./errors";
-import { readPhone } from "./phone-number";
+import { readPhone, type PhoneCountry } from "./phone-number";
+import { isPostcode, POSTCODE_MAX_LENGTH } from "./postcode";
 
 /** Longest idempotency key any order channel accepts. */
 export const IDEMPOTENCY_KEY_MAX_LENGTH = 64;
@@ -21,7 +22,7 @@ export const orderInputSchema = z
     mobile: z.string().trim().max(30).optional(),
     email: z.preprocess((value) => typeof value === "string" ? value.trim().toLowerCase() : value, z.union([z.email().max(254), z.literal("")]).optional()),
     streetAddress: z.string().trim().max(160).optional(),
-    postalCode: z.string().trim().max(10).optional(),
+    postalCode: z.string().trim().max(POSTCODE_MAX_LENGTH).optional(),
     city: z.string().trim().max(100).optional(),
     notes: z.string().trim().max(1000).optional(),
     facebookProfile: z.string().trim().max(200).optional(),
@@ -37,21 +38,26 @@ export const orderInputSchema = z
       if (!input.streetAddress || input.streetAddress.trim().length < 2) {
         ctx.addIssue({ code: "custom", path: ["streetAddress"], message: "REQUIRED" });
       }
-      if (input.postalCode && !/^\d{5}$/.test(input.postalCode)) {
-        ctx.addIssue({ code: "custom", path: ["postalCode"], message: "INVALID_POSTAL_CODE" });
-      }
     }
   });
 
 
 export type OrderInput = z.infer<typeof orderInputSchema>;
 
-/** The number as it is saved, null when none was given, or a refusal whose field code says what is wrong with it. */
-export function normalizeMobile(value: string | null | undefined) {
+/** The number as it is saved, null when none was given, or a refusal whose field code says what is wrong with it. `country` is the shop's. */
+export function normalizeMobile(value: string | null | undefined, country: PhoneCountry) {
   if (!value?.trim()) return null;
-  const reading = readPhone(value);
+  const reading = readPhone(value, country);
   if (reading.problem) throw new DomainError("VALIDATION_ERROR", "Invalid phone number", 422, { mobile: reading.problem });
   return reading.saved;
+}
+
+/** The postcode as it is saved, null when none was given, or a refusal. `country` is the shop's. */
+export function normalizePostcode(value: string | null | undefined, country: PhoneCountry) {
+  const postcode = value?.trim();
+  if (!postcode) return null;
+  if (!isPostcode(postcode, country)) throw new DomainError("VALIDATION_ERROR", "Invalid postcode", 422, { postalCode: "INVALID_POSTAL_CODE" });
+  return postcode;
 }
 
 export function normalizeEmail(value: string | null | undefined) {

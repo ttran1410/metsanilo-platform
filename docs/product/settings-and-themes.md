@@ -5,6 +5,8 @@ code:
   - src/domain/admin-settings-actions.ts
   - src/domain/admin-fulfillment-actions.ts
   - src/domain/settings-conflict.ts
+  - src/domain/shop-location.ts
+  - src/app/phone-countries.ts
   - src/domain/pickup-details.ts
   - src/domain/payment-methods.ts
   - src/domain/admin-payment-method-actions.ts
@@ -25,7 +27,7 @@ last_verified: 2026-12-30
 
 # Settings and storefront themes
 
-Settings configure the single shop: identity and contact, which storefront info pages are visible, the same-day cutoff, the refund window, whether public ordering is open, pickup and delivery locations, accepted payment methods, and order channels. The storefront theme is chosen from five presets through a draft → publish → restore flow.
+Settings configure the single shop: identity, contact and location, which storefront info pages are visible, the same-day cutoff, the refund window, whether public ordering is open, pickup and delivery locations, accepted payment methods, and order channels. The storefront theme is chosen from five presets through a draft → publish → restore flow.
 
 ## Settings workspace (`/admin/settings`)
 
@@ -33,7 +35,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 
 | Section (`?section=`) | Holds | Read | Change |
 | --- | --- | --- | --- |
-| Shop details (`identity`) | Names, business, contact, taking orders | `settings.read` | `settings.operational` |
+| Shop details (`identity`) | Names, business, contact, [location](#location-1157), taking orders | `settings.read` | `settings.operational` |
 | – Shop logo, in Shop details | The [logo](catalog-and-media.md#photos-in-the-admin-953), the same as on `/admin/media` | `media.read` | `media.write` |
 | Pickup and delivery (`fulfillment`) | [Fulfillment locations](#fulfillment-locations-fulfillment_locations) | `settings.fulfillment.read` | `settings.fulfillment.manage` |
 | Payment methods (`payments`) | [Payment methods](#payment-methods-shop_payment_methods) | `settings.read` | `settings.operational` |
@@ -58,6 +60,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Section | Fields |
 | --- | --- |
 | Identity and contact | `nameFi`, `nameEn`, `businessName`, `businessId`, `phone`, `email`, `hours` |
+| Location | `country`, `usualCity`, `timezone` |
 | Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible` |
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
 | Web shop orders | `active` — `false` pauses orders from the web shop; staff can still [enter orders](orders.md) (#928). Page visibility and the contact details on How it works, About us and Reviews do not change (#1158) |
@@ -69,7 +72,24 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 - `businessId` is empty or a Finnish business ID: seven digits, a dash and the right check digit. Refused input is `422 VALIDATION_ERROR` with the field in `fieldErrors`.
 - The change and its `shop.settings_updated` audit (actor, before/after of changed fields, valid correlation ID) commit together; a no-op writes no audit; an audit failure rolls back.
 - Info pages (How it works, About, Reviews) are fixed localized pages; settings only toggle visibility. There is no general CMS.
-- Timezone, the pickup time (`pickupTime`, default `20:00`), the fallback pickup name, address and instructions, and slug are set at seed time; there is no UI for them.
+- The pickup time (`pickupTime`, default `20:00`), the fallback pickup name, address and instructions, and slug are set at seed time; there is no UI for them.
+
+### Location (#1157)
+
+Where the shop is decides what its phone numbers, addresses, dates and times start from. A shop is in Finland, Pori and Helsinki until somebody changes it.
+
+| Field | What it does |
+| --- | --- |
+| `country` | Two letters. A phone number without a country code belongs to it ([phone number rule](orders.md#phone-numbers-srcdomainphone-numberts-1157)), and it decides which [postcodes](orders.md#the-postcode-of-a-delivery-srcdomainpostcodets-1172) are accepted |
+| `usualCity` | Filled in on a [new delivery](orders.md#the-city-of-a-delivery-1157), for staff and customers. Empty for none |
+| `timezone` | What counts as today, the last time for orders, and every time and date shown or exported |
+
+- An unknown country, or a time zone that is not one of the country's, is `422 VALIDATION_ERROR` on its field. The check is on the two together after the change, so a country sent alone is refused when the saved time zone does not fit it (#1172).
+- Choosing another country selects its main time zone and empties the city. A note says before saving what follows. Choosing the saved country again brings its city and time zone back.
+- A change moves nothing that is saved: phone numbers, addresses, the days of orders and prices stay. Prices stay in euros and the business ID stays Finnish. A refund window that is open can end at another hour.
+- The list of time zones comes from the server (`allTimeZones`), because not every browser knows the zones of a country. A zone that the browser is too old to show is left out.
+- After the save, the open page takes over the new values. Another open admin page has the old ones until it is loaded again.
+- `phone` is read with the country that was saved before, also in the save that changes the country, because the field showed that country's code. The page sends it with that code, also after a lost answer or a conflict.
 
 ## Conflicts
 
