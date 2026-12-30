@@ -457,6 +457,19 @@ Issue: [#1172](https://github.com/ttran1410/metsanilo-platform/issues/1172). Cli
 | [Phone: New order: a shop in Norway](screens/PhLocAbroad.webp) |  |
 | [Phone: Shop: home delivery](screens/PhLocShop.webp) |  |
 
+## Finding the country and the usual city
+
+Issue: [#1229](https://github.com/ttran1410/metsanilo-platform/issues/1229). Clickable: [country-city.tar.xz](country-city.tar.xz).
+
+| Screen | Shows |
+|---|---|
+| [Settings: the list of countries](screens/LocFlags.webp) | Flags, codes and a search, with the chosen country marked. |
+| [Settings: towns for the usual city](screens/LocTowns.webp) | Up to six towns that start with the text. |
+| [Settings: a name that is in no list](screens/LocOwnTown.webp) | It can be saved. The line only says that the list does not have it. |
+| [Phone: Settings: the list of countries](screens/PhLocFlags.webp) | The page moves just enough to show the whole list above the Save bar. |
+| [Phone: Settings: towns for the usual city](screens/PhLocTowns.webp) |  |
+| [Phone: Settings: a name that is in no list](screens/PhLocOwnTown.webp) |  |
+
 ## Remove the old design and check everything
 
 Issue: [#963](https://github.com/ttran1410/metsanilo-platform/issues/963)

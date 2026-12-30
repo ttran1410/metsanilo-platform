@@ -323,6 +323,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | ST-09 | Settings conflict | Admin ×2 | Both open Shop details; A saves new hours; B changes hours and phone and saves; B loads the latest version | B's save names hours, A and the time; then B sees A's hours and still has the new phone to save |
 | ST-10 | One save button | Admin | Change hours and a payment note, follow a menu link; Stay here; Save changes | The header counts 2 changes; leaving asks first; both are saved |
 | ST-11 | Location | Admin | Choose Sweden, read the note, write a city and save; open New order from the menu and use the postcode `0155`; change back; edit that order without touching the postcode | The note names Stockholm and the postcodes; New order starts with +46 and the new city without a reload; the audit log names the country, city and time zone; saved numbers and order days did not change; the edit is saved |
+| ST-12 | Country and city search | Admin, also on a phone | Type a new usual city, open the country list and press Enter; open it again and search. In Usual city type `po`, then `aane`, then a name in no list, and save. Choose Sweden and type again. On a phone, also open a phone field's list | The list shows flags, has the chosen country marked and is fully visible; Enter alone changes nothing and the typed city stays. Up to six towns, municipalities first; `aane` finds Äänekoski; the unknown name is saved as typed; no suggestions for Sweden |
 
 ## 15. Dashboard, notifications, reports, audit, health (OPS)
 

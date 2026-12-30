@@ -19,6 +19,7 @@ The agreed design for the whole admin portal, for computer and phone. **It is bu
 | [screens/](screens) | The pictures (WebP, example data only) |
 | [quick-capacity.tar.xz](quick-capacity.tar.xz) | The clickable prototype of − and + that save at once (#1166): open `index.html`. It is the real page with a server that is only pretended; `build.mjs` makes it again. Unpack outside the repository: `tar -xf quick-capacity.tar.xz -C <folder>` |
 | [shop-location.tar.xz](shop-location.tar.xz) | The clickable prototype of the shop's country, usual city, time zone and postcodes (#1172), and of the phone field (#1157, #1141): open `index.html`. `node bundle.mjs` makes that page again from the files beside it. Unpack outside the repository: `tar -xf shop-location.tar.xz -C <folder>` |
+| [country-city.tar.xz](country-city.tar.xz) | The clickable prototype of the country list with flags and the town suggestions in Settings (#1229): serve the folder and open `index.html`. Its towns are examples; the real list is in `src/domain/finnish-towns`. Unpack outside the repository: `tar -xf country-city.tar.xz -C <folder>` |
 | [source.tar.xz](source.tar.xz) | The screens as HTML (`project/*.dc.html`) and the scripts that make them, for exact sizes and markup. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
 
 ## How to use it

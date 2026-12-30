@@ -139,6 +139,15 @@ describe("the list of countries", () => {
     expect(document.activeElement).toBe(number());
   });
 
+  it("marks the country of the number, so Enter alone does not change it (#1229)", async () => {
+    await open("+46701234567");
+    await openList();
+    expect(document.getElementById(find()!.getAttribute("aria-activedescendant")!)!.textContent).toBe("Sweden+46");
+    await press("Enter");
+    expect(country().textContent).toBe("+46");
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it("says when no country matches", async () => {
     await open();
     await openList();

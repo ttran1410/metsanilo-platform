@@ -81,7 +81,7 @@ async function open(section = "", permissions = everything) {
   window.history.replaceState(null, "", `/admin/settings${section && `?section=${section}`}`);
   await act(async () => root.render(createElement("div", null,
     createElement("a", { href: "/admin/orders" }, "Orders"), createElement("span", { id: "ui-header-back" }), createElement("h1", { id: "ui-header-heading" }), createElement("div", { id: "ui-header-actions" }),
-    createElement(SettingsWorkspace, { permissions, timeZones: { FI: ["Europe/Helsinki"], SE: ["Europe/Stockholm"], PT: ["Europe/Lisbon", "Atlantic/Azores"] } }), createElement(AdminToastRegion))));
+    createElement(SettingsWorkspace, { permissions, timeZones: { FI: ["Europe/Helsinki"], SE: ["Europe/Stockholm"], PT: ["Europe/Lisbon", "Atlantic/Azores"] }, towns: ["Pomarkku", "Pori", "Porvoo", "Äänekoski", "Porrasa"] }), createElement(AdminToastRegion))));
   await settle();
 }
 const text = (selector?: string) => { const element = selector ? document.querySelector(selector) : container; return element ? shownText(element)!.replace(/ /g, " ") : ""; };
@@ -105,6 +105,13 @@ async function type(label: string, value: string, block?: string) {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
     input.dispatchEvent(new Event(input.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
   });
+}
+/** The shop's country, as the button shows it. */
+const country = () => field("Country").textContent;
+const COUNTRY = { FI: "Finland", SE: "Sweden", NO: "Norway", PT: "Portugal" };
+async function choose(code: keyof typeof COUNTRY) {
+  await act(async () => field("Country").click());
+  await act(async () => [...document.querySelectorAll<HTMLElement>('section[aria-label="Location"] [role="option"]')].find((option) => option.textContent!.startsWith(COUNTRY[code]))!.click());
 }
 const check = (label: string, block?: string) => act(async () => field(label, block).click());
 const section = () => new URLSearchParams(window.location.search).get("section");
@@ -262,6 +269,120 @@ describe("somebody else changed it", () => {
   });
 });
 
+describe("finding the country and the city (#1229)", () => {
+  const within = (selector: string) => [...document.querySelectorAll<HTMLElement>(`section[aria-label="Location"] ${selector}`)];
+  const options = () => within('[role="option"]').map((option) => option.textContent);
+  const status = () => within('[role="status"].sr-only').map((item) => item.textContent).join("");
+  /** Whether the key was left to the browser, which saves the form with Enter. */
+  const key = async (name: string, at: HTMLElement) => {
+    let left = true;
+    await act(async () => { left = at.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })); });
+    return left;
+  };
+  const marked = () => { const id = field("Usual city").getAttribute("aria-activedescendant"); return id && document.getElementById(id)!.textContent; };
+
+  it("shows the flag, marks the country that is chosen, and changes nothing with Enter alone", async () => {
+    Object.assign(shop, { country: "PT", usualCity: "", timezone: "Europe/Lisbon" });
+    await open();
+    expect(field("Country").querySelector("img")!.getAttribute("src")).toBe("/flags/PT.svg");
+    expect(field("Country").getAttribute("aria-label")).toBe("Country: Portugal");
+    await act(async () => field("Country").click());
+    const find = document.activeElement as HTMLElement;
+    expect(find.getAttribute("aria-label")).toBe("Find a country");
+    expect(document.getElementById(find.getAttribute("aria-activedescendant")!)!.textContent).toBe("Portugal+351");
+    await key("Enter", find);
+    expect([country(), document.activeElement, options()]).toEqual(["Portugal", field("Country"), []]);
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+  });
+
+  it("keeps a city and a time zone that are not saved yet when the chosen country is chosen again", async () => {
+    await open();
+    await type("Usual city", "Rauma");
+    await act(async () => field("Country").click());
+    await key("Enter", document.activeElement as HTMLElement);
+    expect([country(), field("Usual city").value]).toEqual(["Finland", "Rauma"]);
+    await choose("FI");
+    expect(field("Usual city").value).toBe("Rauma");
+
+    await choose("PT");
+    await type("Usual city", "Horta");
+    await type("Time zone", "Atlantic/Azores");
+    await act(async () => field("Country").click());
+    const find = document.activeElement as HTMLElement;
+    expect(document.getElementById(find.getAttribute("aria-activedescendant")!)!.textContent).toBe("Portugal+351");
+    await key("Enter", find);
+    expect([country(), field("Usual city").value, field("Time zone").value]).toEqual(["Portugal", "Horta", "Atlantic/Azores"]);
+  });
+
+  it("keeps the focus while the mouse is pressed, so that the click still finds the list", async () => {
+    await open();
+    const pressed = async (at: HTMLElement) => {
+      const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      await act(async () => { at.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    await type("Usual city", "por");
+    expect(await pressed(within('[role="option"]')[0])).toBe(true);
+    expect(await pressed(field("Country"))).toBe(false);
+    await act(async () => field("Country").click());
+    expect(await pressed(field("Country"))).toBe(true);
+  });
+
+  it("suggests the towns that start with the text, and fills in the one that is chosen", async () => {
+    await open();
+    await type("Usual city", "po");
+    expect([options(), status()]).toEqual([["Pomarkku", "Pori", "Porvoo", "Porrasa"], "4 towns"]);
+    await act(async () => within('[role="option"]')[2].click());
+    expect([field("Usual city").value, options(), status()]).toEqual(["Porvoo", [], ""]);
+    await type("Usual city", "aane");
+    expect(options()).toEqual(["Äänekoski"]);
+    await type("Usual city", "Äänekoski");
+    expect([options(), status()]).toEqual([[], ""]);
+  });
+
+  it("chooses with the arrow keys and Enter, and goes back to the text past either end", async () => {
+    await open();
+    await type("Usual city", "por");
+    const input = field("Usual city");
+    expect(marked()).toBeNull();
+    await key("ArrowUp", input);
+    expect(marked()).toBe("Porrasa");
+    await key("ArrowDown", input);
+    expect(marked()).toBeNull();
+    await key("ArrowDown", input);
+    expect(marked()).toBe("Pori");
+    expect(await key("Enter", input)).toBe(false);
+    expect([field("Usual city").value, options()]).toEqual(["Pori", []]);
+  });
+
+  it("saves a name that is in no list, as it was typed", async () => {
+    await open();
+    await type("Usual city", "Marjakylä");
+    expect([options(), status()]).toEqual([[], "Not in the list of towns. You can still use it."]);
+    expect(await key("Enter", field("Usual city"))).toBe(true);
+    expect(status()).toBe("");
+    await press("Save changes");
+    expect(writes).toEqual([{ method: "PUT", path: "shop-settings", body: { usualCity: "Marjakylä", expected: { usualCity: "Pori" } } }]);
+  });
+
+  it("closes the towns with Escape and when the field is left, and keeps the text", async () => {
+    await open();
+    await type("Usual city", "po");
+    await key("Escape", field("Usual city"));
+    expect([field("Usual city").value, options()]).toEqual(["po", []]);
+    await type("Usual city", "por");
+    await act(async () => { field("Usual city").focus(); field("Usual city").blur(); });
+    expect([field("Usual city").value, options()]).toEqual(["por", []]);
+  });
+
+  it("suggests nothing for a shop in another country", async () => {
+    await open();
+    await choose("SE");
+    await type("Usual city", "Po");
+    expect([options(), status(), field("Usual city").getAttribute("role")]).toEqual([[], "", null]);
+  });
+});
+
 describe("where the shop is (#1157)", () => {
   const note = () => text('section[aria-label="Location"] .ui-note');
   const hint = (label: string) => text(`#${CSS.escape(field(label, "Location").getAttribute("aria-describedby")!.split(" ").at(-1)!)}`);
@@ -269,9 +390,9 @@ describe("where the shop is (#1157)", () => {
 
   it("moves to a time zone of the new country without a city, says what follows, and hands it to the open page", async () => {
     await open();
-    expect([field("Country").value, field("Usual city").value, field("Time zone").value, hint("Country"), note()]).toEqual(["FI", "Pori", "Europe/Helsinki", "Phone numbers start with +358.", ""]);
+    expect([country(), field("Usual city").value, field("Time zone").value, hint("Country"), note()]).toEqual(["Finland", "Pori", "Europe/Helsinki", "Phone numbers start with +358.", ""]);
     expect(hint("Time zone")).toMatch(/^The time there now: \w{3} \d+ \w{3,4}, \d\d\.\d\d$/);
-    await type("Country", "SE");
+    await choose("SE");
     expect([field("Usual city").value, field("Time zone").value, hint("Country")]).toEqual(["", "Europe/Stockholm", "Phone numbers start with +46."]);
     expect(note()).toBe("What counts as today, the last time for orders and all times follow Stockholm. The days of orders you already have do not change. Saved phone numbers do not change. Postcodes no longer need five digits. Prices stay in euros, and the business ID stays Finnish.");
     await press("Save changes");
@@ -282,9 +403,9 @@ describe("where the shop is (#1157)", () => {
 
   it("is as before when the saved country is chosen again", async () => {
     await open();
-    await type("Country", "PT");
+    await choose("PT");
     expect(options("Time zone").map((name) => name!.replace(/ \(UTC[+-]?\d*\)$/, ""))).toEqual(["Lisbon", "Azores"]);
-    await type("Country", "FI");
+    await choose("FI");
     expect([field("Usual city").value, field("Time zone").value, note()]).toEqual(["Pori", "Europe/Helsinki", ""]);
     expect(text(".ui-settings-save")).toContain("All changes saved");
   });
@@ -306,28 +427,28 @@ describe("where the shop is (#1157)", () => {
   it("says that postcodes need five digits after a move to Finland, and nothing of them between two other countries (#1172)", async () => {
     Object.assign(shop, { country: "NO", usualCity: "Oslo", timezone: "Europe/Oslo" });
     await open();
-    await type("Country", "FI");
+    await choose("FI");
     expect(note()).toContain("Saved phone numbers do not change. Postcodes need five digits. Prices stay in euros");
-    await type("Country", "SE");
+    await choose("SE");
     expect(note()).toContain("Saved phone numbers do not change. Prices stay in euros");
   });
 
   it("shows the time zone that it would save, also after somebody else moved the shop (#1172)", async () => {
     await open();
-    await type("Country", "PT");
+    await choose("PT");
     await type("Time zone", "Atlantic/Azores");
     Object.assign(shop, { country: "SE", usualCity: "Umeå", timezone: "Europe/Stockholm" });
     instead["PUT shop-settings"] = stale(["country"]);
     await press("Save changes");
     await press("Load the latest version");
-    expect([field("Country").value, field("Time zone").value]).toEqual(["SE", "Atlantic/Azores"]);
+    expect([country(), field("Time zone").value]).toEqual(["Sweden", "Atlantic/Azores"]);
     expect(options("Time zone")[0]).toMatch(/^Azores /);
   });
 
   it.each([["the answer was lost", "lost"], ["somebody else moved the shop", "moved"]])("keeps the country of the shop's number when %s (#1172)", async (_, how) => {
     await open();
     await type("Phone", "040 123 4567");
-    if (how === "lost") { await type("Country", "SE"); instead["PUT shop-settings"] = "lost"; }
+    if (how === "lost") { await choose("SE"); instead["PUT shop-settings"] = "lost"; }
     else { await type("Hours", "10–18"); Object.assign(shop, { country: "SE", usualCity: "", timezone: "Europe/Stockholm", hours: "9–15" }); instead["PUT shop-settings"] = stale(["hours"]); }
     await press("Save changes");
     if (how === "moved") await press("Load the latest version");
@@ -658,7 +779,7 @@ describe("permissions", () => {
     expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).toEqual(["Shop details", "Payment methods", "Refunds and cutoff", "Customer levels", "Customer data", "Storefront"]);
     expect(reads.sort()).toEqual(["payment-methods", "shop-settings"]);
     expect(text(".ui-settings-view-only")).toContain("Change settings");
-    expect(field("Hours").disabled).toBe(true);
+    expect(["Hours", "Country", "Usual city", "Time zone"].map((label) => field(label).disabled)).toEqual([true, true, true, true]);
     expect(control("Save changes")).toBeUndefined();
     // An address of a section that is not theirs opens the first one.
     await open("channels", nothing);

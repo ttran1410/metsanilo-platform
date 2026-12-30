@@ -42,7 +42,7 @@ const SECTIONS: Array<{ id: SettingsSection; label: string; about: string; Icon:
 const FORM = "settings-form";
 const SAVE = "settings-save";
 
-export function SettingsWorkspace({ permissions, timeZones }: { permissions: SettingsPermissions; timeZones: TimeZones }) {
+export function SettingsWorkspace({ permissions, timeZones, towns }: { permissions: SettingsPermissions; timeZones: TimeZones; towns: string[] }) {
   const { canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers } = permissions;
   const router = useRouter();
   const phone = usePhone();
@@ -264,7 +264,7 @@ export function SettingsWorkspace({ permissions, timeZones }: { permissions: Set
 
   function content(id: SettingsSection): ReactNode {
     switch (id) {
-      case "identity": return <ShopDetails form={settingsForm} location={<ShopLocation key="location" form={settingsForm} timeZones={timeZones} />} />;
+      case "identity": return <ShopDetails form={settingsForm} location={<ShopLocation key="location" form={settingsForm} timeZones={timeZones} towns={towns} />} />;
       case "fulfillment": return <Places form={settingsForm} onAdd={() => setAdding("places")} onDelete={(place: Place) => askDelete("places", place.id, place.nameEn)} />;
       case "payments": return <PaymentMethods form={settingsForm} />;
       case "channels": return <OrderSources form={settingsForm} onAdd={() => setAdding("sources")} onDelete={(source: Source) => askDelete("sources", source.id, source.labelEn)} />;

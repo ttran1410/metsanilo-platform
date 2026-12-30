@@ -1,3 +1,4 @@
+import finnishTowns from "@/domain/finnish-towns/towns.json";
 import { allTimeZones } from "@/domain/shop-location";
 import { adminContext, hasAdminPermission } from "../portal-auth";
 import { AdminRouteFrame } from "../route-frame";
@@ -13,6 +14,6 @@ export default async function SettingsPage() {
     hasAdminPermission("settings.sources.manage"), hasAdminPermission("media.read"), hasAdminPermission("media.write"), hasAdminPermission("theme.manage"), hasAdminPermission("customers.read"),
   ]);
   return <AdminRouteFrame permission="settings.read" title="Settings" heading={<AdminHeadingSlot />} back={{ href: "/admin", label: "Back to the start", phoneOnly: true }}>
-    <SettingsWorkspace timeZones={allTimeZones()} permissions={{ canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers }} />
+    <SettingsWorkspace timeZones={allTimeZones()} towns={finnishTowns.towns} permissions={{ canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers }} />
   </AdminRouteFrame>;
 }

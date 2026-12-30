@@ -6,6 +6,7 @@ code:
   - src/domain/phone-number.ts
   - src/domain/postcode.ts
   - src/app/phone-field.tsx
+  - src/app/country-list.tsx
   - src/domain/order-intake.ts
   - src/domain/pickup-details.ts
   - src/domain/orders.ts
@@ -86,7 +87,7 @@ One rule reads a number for saving, searching and WhatsApp links, in the shop, t
 
 New order, Past order, Edit order, the customer form and Settings have the same phone field (`src/app/phone-field.tsx`): a button with the flag and the country code, then the number.
 
-- The button opens a list of countries with a search by name, in Finnish and English, or by code. The shop's country, Finland and its neighbours come first. Arrow keys and Enter choose, and Escape closes only the list.
+- The button opens a list of countries with a search by name, in Finnish and English, or by code. The shop's country, Finland and its neighbours come first. The list opens with the number's country marked, so Enter alone changes nothing. Arrow keys and Enter choose, and Escape closes only the list.
 - A number typed or pasted with a code, such as `+46…` or `0046…`, changes the country by itself. Leaving the field puts spaces in the number. A first zero that somebody typed stays visible, and is left out when saving.
 - In Edit order, the customer form and Settings, a number that nobody touched is not changed or checked when the rest is saved. A new order is checked as a whole.
 - In New order the field also takes a name, so on a phone it opens the keyboard with letters.

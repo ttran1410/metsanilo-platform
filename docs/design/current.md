@@ -13,6 +13,7 @@ code:
   - src/app/admin/ui/admin-controls.css
   - src/app/phone-field.tsx
   - src/app/phone-countries.ts
+  - src/app/country-list.tsx
   - src/app/phone-field.css
   - src/app/admin/ui/admin-messages.tsx
   - src/app/admin/ui/admin-connection-bar.tsx
@@ -142,6 +143,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `AdminField` | Label, optional mark, help, hint and error around one control. Spread its props on an `input`, `textarea` or `AdminSelect` |
 | `AdminSelect` | Native select |
 | `PhoneField` (`src/app/phone-field.tsx`) | Every phone number (#1157): the country with its flag, then the number. Spread the props of `AdminField` on it. `home` is the country of a number without a code: `shopCountry()` in the admin. `value` is what `readPhone` reads, and changes only when somebody types or chooses. Its sizes and colours are the `--phone-*` values in `admin-controls.css`; the flags in `public/flags` come from country-flag-icons 1.6.22 (MIT) |
+| `CountryList`, `Flag` (`src/app/country-list.tsx`) | The list of countries of `PhoneField` and of the shop's country in Settings: flag, name, code and a search. It opens with the chosen country marked. An open list scrolls fully into view (`.admin-app .phone-panel` in `admin-controls.css`) |
 | `AdminSegmented` | One choice of two to four; radio buttons underneath, so arrow keys work |
 | `AdminRadioCards` | One choice of a few, each on its own line, with an error when nothing is chosen; `text` explains a choice on a second line. The reasons to reject a review and to close a day, and the roles of a new user |
 | `AdminBadge` | A state with an icon and a word; `vip` is for customer levels |

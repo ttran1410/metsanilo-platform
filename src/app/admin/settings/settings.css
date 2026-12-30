@@ -53,6 +53,10 @@
 .ui-settings-wide > .ui-note { margin-top: 10px; }
 .ui-settings-wide.ui-note { align-items: flex-start; }
 .ui-settings-now { white-space: nowrap; }
+:is(.ui-settings-country, .ui-settings-town) { --phone-list-width: 100%; }
+.ui-settings-country > button { display: flex; width: 100%; align-items: center; gap: 9px; }
+.ui-settings-town strong { font-weight: 700; }
+div.ui-settings-town .phone-panel > p:not(#_) { padding: 8px; font-weight: 400; }
 .ui-settings-amount { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-right: 6px; }
 .ui-settings-amount > input:not(#_) { width: 76px; }
 .ui-settings-amount > .ui-field-error { flex-basis: 100%; }

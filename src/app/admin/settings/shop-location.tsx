@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Info } from "lucide-react";
 import { CALLING_CODES, type PhoneCountry } from "@/domain/phone-number";
 import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
-import { COUNTRIES, countryName, NEARBY } from "../../phone-countries";
 import { clock } from "../orders/list/order-presentation";
 import { AdminField, AdminSelect } from "../ui/admin-controls";
+import { CountryField } from "./country-field";
 import { fieldId } from "./settings-model";
-import { Block, change, TextField, type SettingsForm } from "./settings-sections";
+import { Block, change, type SettingsForm } from "./settings-sections";
+import { TownField } from "./town-field";
 
 export type TimeZones = Partial<Record<PhoneCountry, string[]>>;
 
@@ -30,14 +31,12 @@ function TimeThere({ zone }: { zone: string }) {
 }
 
 /** Where the shop is (#1157): what its phone numbers, addresses, dates and times start from. */
-export function ShopLocation({ form, timeZones }: { form: SettingsForm; timeZones: TimeZones }) {
+export function ShopLocation({ form, timeZones, towns }: { form: SettingsForm; timeZones: TimeZones; /** Of Finland. */ towns: string[] }) {
   const row = form.state.draft.shop![0];
   const saved = form.state.saved.shop![0];
   const at = { form, part: "shop" as const, row };
   const disabled = !form.canEdit("shop");
-  const others = useMemo(() => COUNTRIES.filter((country) => !NEARBY.includes(country)).sort((one, other) => countryName(one, "en").localeCompare(countryName(other, "en"), "en")), []);
   const zonesOf = (country: PhoneCountry) => (timeZones[country] ?? []).filter(zoneOffset);
-  const option = (country: PhoneCountry) => <option key={country} value={country}>{countryName(country, "en")}</option>;
 
   function move(country: PhoneCountry) {
     const zones = zonesOf(country);
@@ -51,10 +50,8 @@ export function ShopLocation({ form, timeZones }: { form: SettingsForm; timeZone
   const newZone = row.timezone !== saved.timezone;
   const newCountry = row.country !== saved.country;
   return <Block title="Location" help="For phone numbers, addresses, dates and times.">
-    <AdminField label="Country" hint={`Phone numbers start with +${CALLING_CODES[row.country]}.`} error={form.errors[fieldId("shop", "shop", "country")]}>{(control) => <AdminSelect {...control} value={row.country} disabled={disabled} onChange={(event) => move(event.target.value as PhoneCountry)}>
-      <optgroup label="Nearby">{NEARBY.map(option)}</optgroup><optgroup label="All countries">{others.map(option)}</optgroup>
-    </AdminSelect>}</AdminField>
-    <TextField {...at} field="usualCity" label="Usual city" help="Leave it empty if there is no usual city." hint="Filled in on new deliveries, for staff and customers." maxLength={100} />
+    <AdminField label="Country" hint={`Phone numbers start with +${CALLING_CODES[row.country]}.`} error={form.errors[fieldId("shop", "shop", "country")]}>{(control) => <CountryField {...control} value={row.country} home={saved.country} disabled={disabled} onChange={move} />}</AdminField>
+    <AdminField label="Usual city" help="Leave it empty if there is no usual city." hint="Filled in on new deliveries, for staff and customers." error={form.errors[fieldId("shop", "shop", "usualCity")]}>{(control) => <TownField {...control} towns={row.country === "FI" ? towns : []} value={row.usualCity} disabled={disabled} maxLength={100} onChange={(usualCity) => change(at, { usualCity })} />}</AdminField>
     <AdminField label="Time zone" hint={<TimeThere zone={row.timezone} />} error={form.errors[fieldId("shop", "shop", "timezone")]}>{(control) => <AdminSelect {...control} value={row.timezone} disabled={disabled} onChange={(event) => change(at, { timezone: event.target.value })}>
       {zones.map((zone) => <option key={zone} value={zone}>{zoneCity(zone)} ({zoneOffset(zone)})</option>)}
     </AdminSelect>}</AdminField>
