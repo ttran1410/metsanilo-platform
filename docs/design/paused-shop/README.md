@@ -13,7 +13,7 @@ last_verified: 2026-12-30
 
 # Paused shop message
 
-What customers see while staff have turned off "The web shop takes orders" in Settings. For [#917](https://github.com/ttran1410/metsanilo-platform/issues/917), in today's shop design. Chosen by the owner on 30 December 2026.
+What customers see while staff have turned off "The web shop takes orders" in Settings. For [#917](https://github.com/ttran1410/metsanilo-platform/issues/917), in today's shop design. Chosen by the owner on 30 December 2026; all sizes during a pause on 31 December 2026.
 
 [prototype.html](prototype.html) is the clickable prototype: download it and open it in a browser. It shows the pages before the change, the chosen version, and the versions that were not chosen. Berries, prices, reviews and contact details are made up. Never add pictures of the live shop's reviews or customers here.
 
@@ -22,6 +22,7 @@ What customers see while staff have turned off "The web shop takes orders" in Se
 | Question | Chosen | Not chosen |
 |---|---|---|
 | Do berries and prices stay on the front page? | **Yes, but nothing can be reserved.** Staff still take orders by phone during a pause, so a customer who calls needs the prices | Hiding them |
+| Does a berry with more than three sizes show them all? | **Yes, during a pause** (31 December 2026). The link to the rest is hidden then, and a customer who calls needs every price. On other days three sizes and the link stay | Three sizes only |
 | What does a customer see who sends a form opened before the pause? | **The reason, with buttons to call and to send a message.** Call takes the place of Send | A sentence only, with a Send button that fails again |
 | Does the message tell why the shop is paused? | **No** | A reason written by staff. It would need both languages and a new field in Settings |
 
@@ -30,7 +31,7 @@ What customers see while staff have turned off "The web shop takes orders" in Se
 - The message is at the top, under the menu, with the two buttons.
 - Heading of the berries: "Marjat ja hinnat" / "Berries and prices". Beside it: "Tästä näet marjat ja hinnat. Verkossa ei voi juuri nyt varata." / "Here are our berries and prices. You cannot reserve online right now."
 - Every berry says "Varaukset tauolla" / "Reservations paused" instead of its usual state. Photos, description, sizes, prices and price per litre stay.
-- Sizes are not links, and none has the best-price mark. A link to more sizes on the reservation page is not shown.
+- All sizes of a berry are shown, also when it has more than three. Sizes are not links, and none has the best-price mark. A link to more sizes on the reservation page is not shown.
 - Not shown: the next pickup, the litres left, and the button "Varaa marjoja" / "Reserve berries" in the top picture. "Katso valikoima" / "Explore harvest" stays.
 
 ## Reserve page

@@ -136,8 +136,8 @@ it("takes no new order while the web shop is paused, but returns a receipt alrea
 
 describe("the front page while the web shop is paused (#917)", () => {
   const texts = {
-    fi: { title: "Marjat ja hinnat", lead: "Tästä näet marjat ja hinnat. Verkossa ei voi juuri nyt varata.", badge: "Varaukset tauolla", explore: "Katso valikoima", size: "3 litraa", price: /15,00\s€/, unit: /5,00\s€\/l/, offers: /Nouto:|Seuraava nouto|jäljellä|Paras hinta|pakkausta|>Saatavilla|Kysy meiltä|Sato alkaa|päättynyt|href="#contact"|\/reserve\?/i },
-    en: { title: "Berries and prices", lead: "Here are our berries and prices. You cannot reserve online right now.", badge: "Reservations paused", explore: "Explore harvest", size: "3 litres", price: /€15\.00/, unit: /€5\.00\/L/, offers: /Pickup:|Next pickup|remaining|Best value|more packages|>Available|Ask us|Season starts|availability ended|href="#contact"|\/reserve\?/i },
+    fi: { title: "Marjat ja hinnat", lead: "Tästä näet marjat ja hinnat. Verkossa ei voi juuri nyt varata.", badge: "Varaukset tauolla", explore: "Katso valikoima", more: "+ 1 pakkausta", prices: [/>5,00\s€</, />10,00\s€</, />15,00\s€</, />25,00\s€</], unit: /5,00\s€\/l/, offers: /Nouto:|Seuraava nouto|jäljellä|Paras hinta|pakkausta|>Saatavilla|Kysy meiltä|Sato alkaa|päättynyt|href="#contact"|\/reserve\?/i },
+    en: { title: "Berries and prices", lead: "Here are our berries and prices. You cannot reserve online right now.", badge: "Reservations paused", explore: "Explore harvest", more: "+ 1 more packages", prices: [/>€5\.00</, />€10\.00</, />€15\.00</, />€25\.00</], unit: /€5\.00\/L/, offers: /Pickup:|Next pickup|remaining|Best value|more packages|>Available|Ask us|Season starts|availability ended|href="#contact"|\/reserve\?/i },
   };
 
   const outOfSeason = ["upcoming", "ended"];
@@ -153,17 +153,20 @@ describe("the front page while the web shop is paused (#917)", () => {
     await database.delete(products).where(inArray(products.id, outOfSeason));
   });
 
-  it.each([["fi", true], ["en", true], ["fi", false], ["en", false]] as const)("keeps berries and prices but offers nothing to reserve (%s, on the reservation page: %s)", async (locale, onReservePage) => {
+  it.each([["fi", true], ["en", true], ["fi", false], ["en", false]] as const)("keeps berries, with every size and price, but offers nothing to reserve (%s, on the reservation page: %s)", async (locale, onReservePage) => {
     const t = texts[locale];
     await show(true, onReservePage);
     const open = await frontPage(locale);
     expect(open).toMatch(t.offers);
     expect(open).not.toContain(t.badge);
+    // The berry has four sizes. The page shows three and a link to the rest.
+    expect(t.prices.map((price) => price.test(open))).toEqual([true, true, true, false]);
+    expect(open).toContain(t.more);
 
     await database.update(shops).set({ active: false });
     const paused = await frontPage(locale);
-    for (const text of [t.title, t.lead, t.explore, t.size]) expect(paused).toContain(text);
-    expect(paused).toMatch(t.price);
+    for (const text of [t.title, t.lead, t.explore]) expect(paused).toContain(text);
+    expect(t.prices.map((price) => price.test(paused))).toEqual([true, true, true, true]);
     expect(paused).toMatch(t.unit);
     // One mark for each berry, also for one whose season has not started or is over.
     expect(paused.split(t.badge)).toHaveLength(4);
