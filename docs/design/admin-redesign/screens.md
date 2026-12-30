@@ -84,6 +84,18 @@ Issue: [#945](https://github.com/ttran1410/metsanilo-platform/issues/945)
 | [Phone: New order: confirm it](screens/PhToConfirm.webp) |  |
 | [Phone: Order confirmed](screens/PhConfirmed.webp) |  |
 
+## All orders, and several statuses at once
+
+Issues: [#1167](https://github.com/ttran1410/metsanilo-platform/issues/1167), [#1168](https://github.com/ttran1410/metsanilo-platform/issues/1168)
+
+| Screen | Shows |
+|---|---|
+| [All orders](screens/OrdersAll.webp) | The last tab, in place of Delivery. The line says how many archived orders are hidden. |
+| [All orders: archived ones too](screens/OrdersArchived.webp) | Each archived order says so. |
+| [Choose several statuses](screens/OrdersStatus.webp) | A group's own box ticks all of it. |
+| [Phone: All orders](screens/PhOrdersAll.webp) | The same line and marks. |
+| [Phone: several statuses](screens/PhOrdersStatus.webp) | The checkboxes open inside the filter panel. |
+
 ## New order page
 
 Issue: [#946](https://github.com/ttran1410/metsanilo-platform/issues/946)

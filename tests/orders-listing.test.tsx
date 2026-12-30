@@ -66,12 +66,12 @@ async function server(input: RequestInfo | URL, init?: RequestInit) {
     orders = orders.map((item) => item.id === handed ? { ...item, status: item.fulfillmentMethod === "PICKUP" ? "PICKED_UP" : "DELIVERED", version: item.version + 1 } : item);
     return Response.json({ data: {} });
   }
-  if (url.pathname.endsWith("/counts")) { const from = url.searchParams.get("from"); const tomorrow = presetDates("TOMORROW").from; return Response.json({ data: { TODAY: 9, NEEDS_CONFIRMATION: 4, IN_PROGRESS: from === tomorrow ? 6 : 3, READY: 2, DELIVERY: 1, UNPAID: 7 } }); }
+  if (url.pathname.endsWith("/counts")) { const from = url.searchParams.get("from"); const tomorrow = presetDates("TOMORROW").from; return Response.json({ data: { TODAY: 9, NEEDS_CONFIRMATION: 4, IN_PROGRESS: from === tomorrow ? 6 : 3, READY: 2, DELIVERY: 1, UNPAID: 7, ALL: 40 } }); }
   if (url.pathname.endsWith("/filters")) return Response.json({ data: { seasons: [] } });
   if (url.pathname.endsWith("/order-sources")) return Response.json({ data: [] });
   if (url.pathname !== "/api/admin/orders") return Response.json({ data: { outcomes: [{ id: orders[0]?.id, status: "skipped", reason: "Not finished" }] } });
-  const { q, from, status } = Object.fromEntries(url.searchParams);
-  const items = orders.filter((item) => (!q || String(item.customerName).includes(q)) && (!from || item.fulfillmentDate === from) && (!status || item.status === status));
+  const { q, from, status, archived } = Object.fromEntries(url.searchParams);
+  const items = orders.filter((item) => (!q || String(item.customerName).includes(q)) && (!from || item.fulfillmentDate === from) && (!status || status.split(",").includes(item.status)) && (!archived || String(item.archived) === archived));
   return Response.json({ data: { items, total: items.length, hasNextPage: false } });
 }
 
@@ -105,7 +105,10 @@ async function choose(label: string, value: string) {
 }
 const dialog = () => container.querySelector<HTMLElement>("[role=alertdialog], [role=dialog]");
 const preview = () => container.querySelector<HTMLElement>(".ui-list-preview");
-const lastList = () => Object.fromEntries(requests.filter(({ pathname }) => pathname === "/api/admin/orders").at(-1)!.searchParams);
+const currentTab = () => container.querySelector(".ui-list-views [aria-current]")?.textContent;
+/** The requests for rows. Those for one row only count matches elsewhere or in the archive. */
+const lists = () => requests.filter(({ pathname, searchParams }) => pathname === "/api/admin/orders" && searchParams.get("pageSize") !== "1");
+const lastList = () => Object.fromEntries(lists().at(-1)!.searchParams);
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -139,7 +142,7 @@ describe("views and days", () => {
     orders = [order("a", "NEW", { paymentStatus: undefined, outstandingCents: undefined })];
     await open();
     const tabs = () => [...container.querySelectorAll(".ui-list-views button")].map((tab) => tab.textContent);
-    expect(tabs()).toEqual(["Today9", "To confirm4", "In progress3", "Ready2", "Delivery1", "Unpaid7"]);
+    expect(tabs()).toEqual(["Today9", "To confirm4", "In progress3", "Ready2", "Unpaid7", "All orders40"]);
     await open("view=UNPAID", { canReadPayments: false });
     expect(tabs()).toHaveLength(5);
     expect(lastList()).not.toHaveProperty("unpaid");
@@ -151,8 +154,12 @@ describe("views and days", () => {
     await open();
     await choose("Day", "TOMORROW");
     expect(address()).toEqual({ view: "ALL", preset: "TOMORROW" });
-    expect(container.querySelector(".ui-list-views [aria-current]")).toBeNull();
+    expect(currentTab()).toBe("All orders40");
+    // It is open now, so it stays: only Today is always today (#1168).
     await choose("Day", "TODAY");
+    expect(address()).toEqual({ view: "ALL", preset: "TODAY" });
+    expect(currentTab()).toBe("All orders40");
+    await press("Today9");
     expect(address()).toEqual({});
     await press("Ready2");
     await choose("Day", "");
@@ -172,8 +179,8 @@ describe("views and days", () => {
     await press("In progress6");
     expect(address()).toEqual({ view: "IN_PROGRESS", preset: "TOMORROW" });
     expect(lastList()).toMatchObject({ status: "IN_PROGRESS", ...tomorrow });
-    await press("Delivery1");
-    expect(address()).toEqual({ view: "DELIVERY_TODAY", preset: "TOMORROW" });
+    await press("Ready2");
+    expect(address()).toEqual({ view: "READY", preset: "TOMORROW" });
     await choose("Day", "");
     expect(lastCounts()).toEqual({});
 
@@ -187,13 +194,13 @@ describe("views and days", () => {
     await press("Today9");
     expect(address()).toEqual({});
 
-    // Any day in Today is the list of all orders, whose address names no day.
+    // All orders is every day without anybody choosing one, so the work of today comes after it (#1168).
     await choose("Day", "");
     expect(address()).toEqual({ view: "ALL" });
-    expect(lastCounts()).toEqual({});
+    expect(lastCounts()).toEqual(today);
     await press("In progress3");
-    expect(address()).toEqual({ view: "IN_PROGRESS", preset: "ALL" });
-    expect(lastList()).not.toHaveProperty("from");
+    expect(address()).toEqual({ view: "IN_PROGRESS" });
+    expect(lastList()).toMatchObject(today);
   });
 
   it("keeps the litres out of the part of a berry's label that can be shortened (#992)", async () => {
@@ -237,6 +244,194 @@ describe("views and days", () => {
     await open("q=Nobody");
     expect(text()).toContain("No order matches “Nobody”");
     expect(text()).not.toContain("on another day");
+  });
+});
+
+describe("all orders and the archive (#1168)", () => {
+  const archived = { archived: true };
+  const mark = (id: string) => [...container.querySelectorAll("tbody tr")].find((row) => row.textContent!.includes(`R-${id}`))?.textContent?.includes("Archived");
+
+  it("says how many archived orders are hidden, shows them with one press, and marks them", async () => {
+    orders = [order("open"), order("old", "PICKED_UP", archived), order("older", "PICKED_UP", archived)];
+    await open();
+    expect(text()).not.toContain("hidden");
+    await press("All orders40");
+    expect(address()).toEqual({ view: "ALL" });
+    expect(text()).toContain("2 archived orders are hidden.");
+    expect(mark("old")).toBeUndefined();
+    await press("Show them");
+    expect(address()).toEqual({ view: "ALL", archive: "ALL" });
+    expect(text()).not.toContain("hidden.");
+    expect([mark("open"), mark("old"), mark("older")]).toEqual([false, true, true]);
+  });
+
+  it("counts only the archived orders that match the search and filters", async () => {
+    orders = [order("open", "READY"), order("old", "PICKED_UP", archived), order("cancelled", "CANCELLED", archived)];
+    await open("view=ALL&status=READY,PICKED_UP");
+    expect(text()).toContain("1 archived order also matches.");
+    await press("Show it");
+    expect(address()).toEqual({ view: "ALL", status: "READY,PICKED_UP", archive: "ALL" });
+    await open("view=ALL&status=PICKED_UP");
+    expect(text()).toContain("1 archived order matches.");
+    await open("view=ALL&status=READY,NEW");
+    expect(text()).not.toMatch(/archived orders? (also )?match/);
+  });
+
+  it("offers archived matches once when the search finds nothing else", async () => {
+    orders = [order("old", "PICKED_UP", { ...archived, customerName: "Aino" })];
+    await open("view=ALL&q=Aino");
+    expect(text()).toContain("No order matches “Aino”");
+    expect(text().match(/1 archived order matches\./g)).toHaveLength(1);
+    await press("Show it");
+    expect(address()).toEqual({ view: "ALL", archive: "ALL", q: "Aino" });
+  });
+
+  it("counts the hidden orders again after a change", async () => {
+    orders = [order("a", "PICKED_UP"), order("b", "PICKED_UP")];
+    await open("view=ALL");
+    expect(text()).not.toContain("archived order");
+    orders = [orders[0], { ...orders[1], archived: true }];
+    await act(async () => { window.dispatchEvent(new Event("metsanilo:orders-refreshed")); });
+    await settle();
+    expect(text()).toContain("1 archived order is hidden.");
+  });
+
+  it("has the archive filter in the row only in All orders", async () => {
+    await open("view=ALL");
+    expect([...container.querySelectorAll('select[aria-label="Archived orders"] option')].map((option) => option.textContent)).toEqual(["Archived: hidden", "Archived: shown too", "Only archived"]);
+    await open();
+    expect(container.querySelector('select[aria-label="Archived orders"]')).toBeNull();
+    await press("More");
+    expect([...dialog()!.querySelectorAll("label")].map((label) => label.textContent)).toContain("Archived orders");
+  });
+
+  it("takes orders out of the archive when every selected one is archived", async () => {
+    orders = [order("open"), order("old", "PICKED_UP", archived)];
+    await open("view=ALL&archive=ALL", { canArchive: true });
+    await pick("old");
+    expect(button("Take out of archive")).toBeDefined();
+    await pick("open");
+    expect(button("Take out of archive")).toBeUndefined();
+    expect(button("Archive")).toBeDefined();
+  });
+
+  it("keeps All orders marked while only the orders that need a person show", async () => {
+    await open("view=TRIAGE");
+    expect(currentTab()).toBe("All orders40");
+    expect(lastList()).toMatchObject({ triage: "true" });
+  });
+
+  it("says that the printer prints today when the list covers more days", async () => {
+    await open("view=ALL");
+    expect(button("Print today's slips")).toBeDefined();
+    await open("view=READY&preset=TOMORROW");
+    expect(button("Print packing slip")).toBeDefined();
+  });
+});
+
+describe("several statuses (#1167)", () => {
+  const box = (label: string) => [...container.querySelectorAll<HTMLLabelElement>(".ui-list-checks label")].find((item) => item.textContent === label)!.querySelector("input")!;
+  const tick = async (label: string) => { await act(async () => box(label).click()); await settle(); };
+  const ticked = () => [...container.querySelectorAll<HTMLLabelElement>(".ui-list-checks label:not(.ui-list-checks-group)")].filter((label) => label.querySelector("input")!.checked).map((label) => label.textContent);
+
+  it("lists every ticked status, and stays open while somebody chooses", async () => {
+    orders = [order("a", "NEW"), order("b", "CONFIRMED"), order("c", "READY")];
+    await open("view=ALL");
+    await press("Status");
+    await tick("Ready");
+    expect(button("Status: Ready")).toBeDefined();
+    await tick("New");
+    expect(address()).toEqual({ view: "ALL", status: "NEW,READY" });
+    expect(lastList()).toMatchObject({ status: "NEW,READY" });
+    expect(text()).toContain("1–2 of 2 orders");
+    expect(button("Status: 2")!.getAttribute("aria-expanded")).toBe("true");
+    await press("Clear", container.querySelector(".ui-list-multi")!);
+    expect(address()).toEqual({ view: "ALL" });
+    await press("Close", container.querySelector(".ui-list-multi")!);
+    expect(container.querySelector(".ui-list-checks")).toBeNull();
+    expect(document.activeElement).toBe(button("Status"));
+  });
+
+  it("ticks a whole group, and shows a line when only some of it are ticked", async () => {
+    await open("view=ALL");
+    await press("Status");
+    await tick("Handed over");
+    expect(address()).toEqual({ view: "ALL", status: "PICKED_UP,DELIVERED" });
+    await tick("Delivered");
+    expect(address()).toEqual({ view: "ALL", status: "PICKED_UP" });
+    expect([box("Handed over").checked, box("Handed over").indeterminate]).toEqual([false, true]);
+    await tick("Handed over");
+    await tick("Handed over");
+    expect(address()).toEqual({ view: "ALL" });
+  });
+
+  it("ticks the statuses of an older link with a group", async () => {
+    await open("view=TODAY&status=FULFILLED&archive=ALL");
+    expect(lastList()).toMatchObject({ status: "FULFILLED" });
+    await press("Status: 3");
+    expect(ticked()).toEqual(["Picked up", "Delivered", "Refunded"]);
+    await tick("Refunded");
+    expect(address()).toEqual({ status: "PICKED_UP,DELIVERED", archive: "ALL" });
+  });
+
+  it("closes with Escape and gives the focus back, without closing the open order", async () => {
+    orders = [order("a")];
+    await open("open=a");
+    // Safari leaves the focus on the page after a click.
+    for (const focused of [() => box("New"), () => document.body]) {
+      await press("Status");
+      focused().focus();
+      await act(async () => { focused().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+      expect(container.querySelector(".ui-list-checks")).toBeNull();
+      expect(document.activeElement).toBe(button("Status"));
+      expect(preview()).not.toBeNull();
+    }
+  });
+
+  it("names the statuses when nothing matches", async () => {
+    await open("view=ALL&status=NEW,READY");
+    expect(text()).toContain("You are looking at All orders, new or ready only.");
+  });
+
+  it("has no status filter where the tab is a status", async () => {
+    for (const view of ["NEEDS_CONFIRMATION", "IN_PROGRESS", "READY"]) {
+      await open(`view=${view}`);
+      expect(button("Status"), view).toBeUndefined();
+    }
+  });
+
+  it("closes on a press or focus outside, not inside", async () => {
+    await open("view=ALL");
+    const down = (target: Element) => act(async () => { target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
+    const leave = (to: Element) => act(async () => { box("New").dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to })); });
+    const panel = () => container.querySelector(".ui-list-checks");
+    await press("Status");
+    await down(box("New"));
+    await leave(box("Ready"));
+    expect(panel()).not.toBeNull();
+    await down(document.body);
+    expect(panel()).toBeNull();
+    await press("Status");
+    await leave(container.querySelector('select[aria-label="Berry"]')!);
+    expect(panel()).toBeNull();
+  });
+
+  it("has the statuses, the archive line and the mark on a phone (#1167, #1168)", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+    orders = [order("open", "READY"), order("old", "PICKED_UP", { archived: true })];
+    await open("view=ALL");
+    expect(text()).toContain("1 archived order is hidden.");
+    await press("Filter");
+    expect([...dialog()!.querySelectorAll("option")].map((option) => option.textContent)).toEqual(expect.arrayContaining(["Hidden", "Shown too", "Only archived"]));
+    await press("Status: All", dialog()!);
+    const ready = [...dialog()!.querySelectorAll<HTMLLabelElement>(".ui-list-checks label")].find((label) => label.textContent === "Ready")!;
+    await act(async () => ready.querySelector("input")!.click());
+    await settle();
+    expect(address()).toEqual({ view: "ALL", status: "READY" });
+    expect(button("Status: Ready", dialog()!)!.getAttribute("aria-expanded")).toBe("true");
+
+    await open("view=ALL&archive=ALL");
+    expect([...container.querySelectorAll(".ui-list-phone-row")].map((row) => shownText(row)!.includes("Archived"))).toEqual([false, true]);
   });
 });
 
@@ -636,9 +831,6 @@ describe("several orders", () => {
     await open("", { canArchive: false });
     await pick("a");
     expect(button("Archive")).toBeUndefined();
-    await open("archive=ARCHIVED_ONLY", { canArchive: true });
-    await pick("a");
-    expect(button("Take out of archive")).toBeDefined();
     await open("view=ALL", { canArchive: true });
     await pick("a");
     await press("Archive");
@@ -653,11 +845,10 @@ describe("several orders", () => {
   ])("says what is known about a bulk archive or delete when %s (#1113)", async (_case, answer, says, reloads) => {
     orders = [order("a")];
     vi.mocked(fetch).mockImplementation(async (input, init) => String(input).includes("/batch-") ? answer() : server(input as string, init));
-    const lists = () => requests.filter(({ pathname }) => pathname === "/api/admin/orders").length;
     for (const change of ["Archive", "Delete for good"]) {
       await open("view=ALL", { canArchive: true, canDelete: true, key: change });
       if (change === "Archive") await pick("a");
-      const before = lists();
+      const before = lists().length;
       await press(change);
       if (change !== "Archive") {
         const [reason, number] = dialog()!.querySelectorAll("input");
@@ -671,7 +862,7 @@ describe("several orders", () => {
       const result = shownText(change === "Archive" ? container.querySelector(".ui-orders-result")! : dialog()!)!;
       expect(result).toContain(says);
       if (reloads) expect(result).not.toContain("Nothing was changed");
-      expect(lists() - before).toBe(reloads ? 1 : 0);
+      expect(lists().length - before).toBe(reloads ? 1 : 0);
     }
   });
 });

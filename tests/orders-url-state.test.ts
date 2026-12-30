@@ -15,8 +15,10 @@ describe("Orders address", () => {
     ["view=NEEDS_CONFIRMATION", { status: "NEW", ...byDay, direction: "asc" }],
     ["view=IN_PROGRESS", { ...today, status: "IN_PROGRESS", ...byStage }],
     ["view=READY", { ...today, status: "READY_STAGE", ...byStage }],
-    ["view=DELIVERY_TODAY", { ...today, fulfillmentMethod: "DELIVERY", ...byStage }],
     ["view=UNPAID", { unpaid: "true", ...byDay }],
+    ["view=ALL", byDay],
+    ["view=ALL&preset=TODAY", { ...today, ...byStage }],
+    ["view=ALL&status=NEW,READY&archive=ALL", { status: "NEW,READY", sort: "fulfillment", direction: "desc" }],
   ])("asks for the tab at “%s”", (query, expected) => expect(asked(query)).toEqual(expected));
 
   // The dashboard, header, reports, availability and people's own bookmarks hold these.
@@ -24,6 +26,8 @@ describe("Orders address", () => {
     ["view=triage", { triage: "true", ...byDay }],
     ["view=IDENTITY_REVIEW", { identityReview: "true", ...byDay }],
     ["view=PICKUP_TODAY", { ...today, fulfillmentMethod: "PICKUP", ...byStage }],
+    ["view=DELIVERY_TODAY", { ...today, fulfillmentMethod: "DELIVERY", ...byStage }],
+    ["view=DELIVERY_TODAY&preset=TOMORROW", { ...presetDates("TOMORROW"), fulfillmentMethod: "DELIVERY", ...byStage }],
     ["view=ARCHIVED", { ...byDay, archived: "true" }],
     ["view=TODAY&status=FULFILLED&archive=ALL", { ...today, status: "FULFILLED", sort: "stage", direction: "asc" }],
     ["view=NEEDS_CONFIRMATION&status=NEW&mode=TABLE", { status: "NEW", ...byDay, direction: "asc" }],
@@ -31,18 +35,28 @@ describe("Orders address", () => {
   ])("keeps the older link “%s” working", (query, expected) => expect(asked(query)).toEqual(expected));
 
   it("ignores what it does not know, and payment data for people without access", () => {
+    for (const status of ["DROPPED", "constructor", ",", "new"]) expect(asked(`status=${status}`), status).toEqual({ ...today, ...byStage });
+    for (const status of ["NEW,DROPPED", "NEW,"]) expect(asked(`status=${status}`), status).toEqual({ ...today, ...byStage, status: "NEW" });
     expect(asked("view=unknown&preset=bad&from=yesterday&productId=%3Cb%3E&sort=drop")).toEqual({ ...today, ...byStage });
     expect(asked("view=UNPAID&sort=-payment", false)).toEqual({ ...today, ...byStage });
     expect(asked("view=UNPAID&sort=-payment")).toEqual({ unpaid: "true", archived: "false", sort: "payment", direction: "desc" });
     expect(parseWorkspaceMode(new URLSearchParams("mode=popup"))).toBe("TABLE");
   });
 
-  // #1019: In progress, Ready and Delivery keep the day somebody chose.
+  it("opens older links to Delivery where the filter shows the same orders (#1168)", () => {
+    const view = (query: string) => { const { view, filters: { method } } = resolve(query); return [view, method]; };
+    expect(["view=DELIVERY_TODAY", "view=DELIVERY_TODAY&preset=TODAY"].map(view)).toEqual([["TODAY", "DELIVERY"], ["TODAY", "DELIVERY"]]);
+    expect(["view=DELIVERY_TODAY&preset=TOMORROW", "view=DELIVERY_TODAY&from=2026-08-01&to=2026-08-01"].map(view)).toEqual([["ALL", "DELIVERY"], ["ALL", "DELIVERY"]]);
+  });
+
+  // #1019: In progress and Ready keep the day somebody chose. All orders is no such day (#1168).
   it.each([
     ["", {}, today],
     ["view=NEEDS_CONFIRMATION", {}, today],
     ["view=UNPAID", {}, today],
-    ["view=ALL", { preset: "ALL" }, { from: "", to: "" }],
+    ["view=ALL", {}, today],
+    ["view=ALL&preset=ALL", {}, today],
+    ["view=ALL&preset=TODAY", {}, today],
     ["view=NEEDS_CONFIRMATION&preset=TODAY", {}, today],
     ["view=ALL&preset=TOMORROW", { preset: "TOMORROW" }, presetDates("TOMORROW")],
     ["view=READY&preset=ALL", { preset: "ALL" }, { from: "", to: "" }],

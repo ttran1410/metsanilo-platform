@@ -134,7 +134,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Storefront | The public shop in Finnish and English (`/fi`, `/en`). |
 | Admin portal | The staff side (`/admin`), in English. |
 | Receipt | The page after an order, with the `R-` reference. |
-| Queue view | A ready-made order filter: the tabs Today, To confirm, In progress, Ready, Delivery and Unpaid, plus Needs attention and Customer to choose under More. |
+| Queue view | A ready-made order filter: the tabs Today, To confirm, In progress, Ready, Unpaid and All orders, plus Needs attention and Customer to choose under More. |
 | Needs attention | Orders with a [triage](#business-terms) reason, for example New for 15 minutes or more. |
 | Plan capacity | Set litres for many days: check first, then apply. |
 | Close, reopen a day | Set or clear the manual sold-out lock of a day; also called freeze. |
