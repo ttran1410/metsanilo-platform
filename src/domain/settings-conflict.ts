@@ -3,7 +3,7 @@ import type { Database } from "@/db/client";
 import { auditEntries, users } from "@/db/schema";
 import { DomainError } from "./errors";
 
-/** The `detail` of a settings, product, season, harvest or customer `409 STALE_VERSION`: what another save changed, by whom (display name) and when. */
+/** The `detail` of a settings, product, season, harvest, customer or review `409 STALE_VERSION`: what another save changed, by whom (display name) and when. */
 export type SettingsConflict = { changedFields: string[]; updatedBy: string | null; updatedAt: string | null };
 
 type AuditDetails = { before?: Record<string, unknown>; after?: Record<string, unknown>; clearedDefaultIds?: string[]; changedFields?: unknown; filledContactFields?: string[] };

@@ -35,7 +35,7 @@ let closeDatabase: () => void;
 
 describe("Review Engine & Social Proof Trust System", () => {
   it("rejects review actions with a mismatched admin shop context", async () => {
-    await expect(moderateAdminReview(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-other" }, shop: { id: "shop-main" } }, { id: "review-1", status: "APPROVED" }))
+    await expect(moderateAdminReview(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-other" }, shop: { id: "shop-main" } }, { id: "review-1", status: "APPROVED", expectedUpdatedAt: "2026-08-01T10:00:00.000Z" }))
       .rejects.toThrow("Admin action context shop mismatch");
   });
   beforeEach(async () => {
@@ -237,7 +237,7 @@ describe("Review Engine & Social Proof Trust System", () => {
     });
 
     const result = await bulkModerateReviews(database, {
-      ids: [first.id, second.id, first.id],
+      reviews: [first, second, first].map(({ id }) => ({ id })),
       status: "APPROVED",
       actor: "admin@test.fi",
     });
@@ -733,7 +733,7 @@ describe("Review Engine & Social Proof Trust System", () => {
     const response = await putAdminReview(new Request("http://localhost/api/admin/reviews", {
       method: "PUT",
       headers: { cookie: session.headers.get("cookie")!, "content-type": "application/json" },
-      body: JSON.stringify({ id: "rev-route", action: "publication_identity", isAnonymous: false, reviewerName: "Liisa K.", consentSource: "PHONE", consentNote: "Agreed by phone", orderId: "R-MISSING" }),
+      body: JSON.stringify({ id: "rev-route", action: "publication_identity", isAnonymous: false, reviewerName: "Liisa K.", consentSource: "PHONE", consentNote: "Agreed by phone", orderId: "R-MISSING", expectedUpdatedAt: timestamp }),
     }));
 
     expect(response.status).toBe(404);
@@ -777,7 +777,7 @@ describe("Review Engine & Social Proof Trust System", () => {
     const put = (body: Record<string, unknown>) => putAdminReview(new Request("http://localhost/api/admin/reviews", {
       method: "PUT",
       headers: { cookie: session.headers.get("cookie")!, "content-type": "application/json" },
-      body: JSON.stringify({ id: "rev-text", ...body }),
+      body: JSON.stringify({ id: "rev-text", expectedUpdatedAt: timestamp, ...body }),
     }));
 
     const rejected = await put({ originalText: "Rewritten feedback text", displayText: "Edited copy" });
@@ -802,10 +802,10 @@ describe("Review Engine & Social Proof Trust System", () => {
       const session = await provisionAuthenticatedTestUser(database, { id, shopId: "shop-main", role: "STAFF", email: `${id}@example.test`, password: "Disposable-test-password-349!" });
       const grants = Object.entries(overrides).map(([permission, granted]) => ({ id: `${id}-${permission}`, shopId: "shop-main", userId: id, permission, granted, updatedAt: timestamp }));
       if (grants.length) await database.insert(userPermissions).values(grants);
-      return (body: Record<string, unknown>) => patchAdminReview(new Request("http://localhost/api/admin/reviews", {
+      return async (body: Record<string, unknown>) => patchAdminReview(new Request("http://localhost/api/admin/reviews", {
         method: "PATCH",
         headers: { cookie: session.headers.get("cookie")!, "content-type": "application/json" },
-        body: JSON.stringify({ id: "rev-perm", ...body }),
+        body: JSON.stringify({ id: "rev-perm", expectedUpdatedAt: (await current())!.updatedAt, ...body }),
       }));
     };
     const moderator = await account("moderator", { "reviews.moderate": true });
@@ -912,7 +912,7 @@ describe("Review Engine & Social Proof Trust System", () => {
 
     const mutations: Array<() => Promise<unknown>> = [
       () => moderateReview(database, { id: "rev-other", status: "APPROVED", featured: true, actor }),
-      () => bulkModerateReviews(database, { ids: ["rev-other"], status: "HIDDEN", actor }),
+      () => bulkModerateReviews(database, { reviews: [{ id: "rev-other" }], status: "HIDDEN", actor }),
       () => replyToReview(database, { id: "rev-other", replyText: "Kiitos", actor }),
       () => confirmManualReview(database, { id: "rev-other", source: "PHONE", actor }),
       () => updateFullReview(database, { id: "rev-other", displayText: "Muokattu", actor }),

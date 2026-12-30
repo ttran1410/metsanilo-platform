@@ -53,6 +53,13 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 
 Permissions are checked per operation before any write.
 
+## Two people on one review (#1112)
+
+- Every change of an existing review (`PUT`, `PATCH`, `DELETE`) needs `expectedUpdatedAt`, the `updatedAt` of the copy the person saw. `DELETE` takes it in the address, and `bulk_moderate` one per review in `reviews: [{ id, expectedUpdatedAt }]`. Without it the answer is `422`.
+- It is compared inside the transaction. When the review changed since, nothing is written, for `bulk_moderate` on none of the reviews, and the answer is `409 STALE_VERSION` with the same `detail` as [settings](settings-and-themes.md#conflicts): `{ changedFields, updatedBy, updatedAt }`. They come from the audit entries of the review; without one, such as after an anonymization, the name and time are `null`.
+- A change always gives a later `updatedAt` than the one before it, also within one millisecond, so it tells any two versions apart.
+- Joining two customer profiles moves their reviews without a new version, because nothing that staff decide changes.
+
 The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and order, each only to people who may read them (#966): the customer's `id` and `name` with `customers.read`; the order's `id`, `publicReference`, `status`, `fulfillmentDate`, `productNameEn` and `volumeMl` with `orders.read`. Each row of the list carries the same `order` (#955). Without the permission, or without a link, the value is `null`.
 
 ## Admin list
@@ -64,6 +71,9 @@ The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and o
 - **Publish** stays off, with the reason beside it, until the reviewer's agreement to publish is recorded.
 - **Bought** names the berry, litres and day of the linked order and opens it. People without `orders.read` see only whether the buyer is verified.
 - **Publish** asks first and shows the text, name, buyer label and stars as visitors will see them. **Reject** needs a reason; nothing is chosen for the person. A rejected review shows its reason.
+- After any refusal the list and the open review load again. After a conflict the message says who changed what and when. A decision or a deletion is then asked again; text being written, the forms and the buyer search stay open with what was typed, and the next save is made on the latest version. In the forms, what the person had not changed follows the other person's change.
+- While text is being written its **Save** is the one main button.
+- The popup of a deletion advises to reject instead only while the review is published or waits for a decision.
 - After either decision the next review of the list opens, else the one before, and its name gets the focus. On a phone the list returns.
 - **Link to a buyer** asks the server for the first five orders and customers that match (#808). A search that fails says so, instead of reporting no match.
 - While a published text or a reply is not saved, opening another review, closing the preview, Back, a change of view, search, filter or page, or a link to another page asks first. **Keep writing** returns to the same address. Before the tab closes or loads again, the browser asks in its own words. Signing out, and Back to the page before Reviews, do not ask (#1012). **Publish** and **Reject** stay off, with the reason in the preview, until the text is saved or cancelled.
@@ -80,7 +90,7 @@ The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and o
 - Buyer verification needs evidence: marking verified without a linked order or customer returns `VALIDATION_ERROR` (`verifiedBuyer: EVIDENCE_REQUIRED`). With an order → `DIGITAL_ORDER`; with a customer only → keeps an earlier `HISTORICAL_MATCH`/`STAFF_MANUAL` for that customer, else `STAFF_MANUAL`; unverified → `UNVERIFIED`. Reviews verified without a link before this rule keep that state through unrelated edits.
 - Linking and editing share one association rule: the order/customer must exist in this shop, the customer must not be anonymized, and order and customer must belong to the same profile. While the linked order has a pending identity review, the link cannot change (`CUSTOMER_IDENTITY_PENDING`). Linking an order without a customer adopts the order's customer. Review contact data is never copied onto an existing customer profile.
 - Every single-review mutation commits the review change, audit entry, and rating rollup together; bulk moderation runs all reviews in one transaction.
-- The audit entry of an edit says that the name or public text changed (`changedFields`), a reply only whether there is one (`replied`), and a deletion only the rating. None of them holds the name or the text (#742).
+- The audit entry of a change names the changed fields (`changedFields`), of a reply also whether there is one (`replied`). A deletion keeps only the rating. None of them holds the name or the text (#742).
 - Every read/update/delete matches review ID + shop ID; another shop's review is "not found".
 - Customer merges move reviews to the surviving profile (see [customers.md](customers.md#merge-mergecustomers)).
 - Anonymizing a customer makes their reviews anonymous and erases the stored name, contact and name-consent note; rating, text and status stay (see [customers.md](customers.md#retention-and-anonymization)). Publishing a name again needs a new name from staff.
