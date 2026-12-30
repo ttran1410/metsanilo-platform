@@ -100,4 +100,4 @@ The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and o
 - Rollup (`shops.ratingAvg`, `reviewCount`, `starDistributionJson`) counts only `APPROVED` reviews. With none, count and average are 0 and the storefront shows a localized empty state with no score or filled stars.
 - The home and reserve pages show up to 3 featured approved reviews with the published review count.
 - On every public page, a review with `verifiedBuyer` shows "Verified buyer" ("Vahvistettu ostaja"); any other review shows "Public review" ("Julkinen arvostelu"). Public counts never call reviews verified.
-- `shops.reviewsVisible = false` hides the Reviews page.
+- `shops.reviewsVisible = false` hides the Reviews page. This setting, the page's menu and footer links, and the shop's phone and email work the same while the web shop is paused (#1158).
