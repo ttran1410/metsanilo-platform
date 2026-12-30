@@ -11,6 +11,11 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(address.value.split("?")[1]),
 }));
 
+vi.mock("@/app/admin/portal-auth", () => ({ adminContext: async () => ({ actor: { id: "u1", role: "ADMIN" } }), hasAdminPermission: async () => true }));
+vi.mock("@/app/admin/route-frame", () => ({ AdminRouteFrame: () => null }));
+
+import SettingsPage from "@/app/admin/settings/page";
+import UsersPage from "@/app/admin/users/page";
 import { AdminMenu, type MenuCounts } from "@/app/admin/menu";
 import { AdminNavigation } from "@/app/admin/navigation";
 import { AdminMenuVisit } from "@/app/admin/shared/menu-visit";
@@ -340,5 +345,86 @@ describe("the open phone menu (#976)", () => {
       expect(link("/admin/orders")!.querySelector(".ui-menu-go")).toBeNull();
       expect(arrow()).not.toBeNull();
     });
+  });
+});
+
+describe("header and shortcuts follow the design (#1117)", () => {
+  const all = [...items, { id: "notifications", label: "Notifications", enabled: true }, { id: "manual-orders", label: "New order", enabled: true }];
+  const show = async (page: { title?: string; back?: { href: string; label: string; phoneOnly?: boolean } } = {}) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ data: { triageCount: 0, unreadCount: 0 } }));
+    await act(async () => root.render(createElement(AdminNavigation, { items: all, role: "STAFF", displayName: "Mika Salonen", ...page })));
+    await pass(1);
+  };
+  /** Runs `check` with the real styles at each width. */
+  async function at(widths: number[], check: (width: number, style: (selector: string) => CSSStyleDeclaration) => void) {
+    const { happyDOM } = window as unknown as { happyDOM: { setViewport(size: { width: number }): void } };
+    const before = window.innerWidth;
+    const sheet = document.createElement("style");
+    // happy-dom matches `:has(> .a .b)` also without any `.b`, so the rule for a page's own main button is left out.
+    const css = readFileSync("src/app/admin/ui/admin-menu.css", "utf8");
+    const own = ",\n/* A page has one main button, and its own comes before New order. */\n.ui-header-row:has(> .ui-header-actions .ui-header-new.ui-button-main) > .ui-header-new {";
+    expect(css).toContain(own);
+    sheet.textContent = css.replace(own, " {");
+    try {
+      for (const width of widths) {
+        happyDOM.setViewport({ width });
+        check(width, (selector) => { sheet.remove(); document.head.append(sheet); return getComputedStyle(find(selector)!); });
+      }
+    } finally {
+      sheet.remove();
+      happyDOM.setViewport({ width: before });
+    }
+  }
+
+  it("shows + New on a phone, with the whole name for a screen reader", async () => {
+    await show();
+    expect(find(".ui-header-new")?.textContent).toBe("New order");
+    const actions = find("#ui-header-actions")!;
+    actions.innerHTML = '<button class="ui-button ui-button-second ui-header-new"><span>Export</span></button>';
+    await at([390], (_, style) => {
+      expect(style("a.ui-header-new > span").position).not.toBe("absolute");
+      expect(style("a.ui-header-new > span > span").position).toBe("absolute");
+      expect(style("a.ui-header-new").width).not.toBe("44px");
+      // A second button, such as Export, keeps only its icon.
+      expect(style("button.ui-header-new > span").position).toBe("absolute");
+      expect(style("button.ui-header-new").width).toBe("44px");
+    });
+    await at([1280], (_, style) => expect(style("a.ui-header-new > span > span").position).not.toBe("absolute"));
+  });
+
+  it("has a way back that only a phone shows, and a computer keeps New order", async () => {
+    for (const width of [390, 1280]) {
+      // A new header each time: happy-dom keeps the old style of an element when only the width changed.
+      await act(async () => root.render(null));
+      await show({ title: "Settings", back: { href: "/admin", label: "Back to the start", phoneOnly: true } });
+      expect(find(".ui-header-back")?.getAttribute("aria-label")).toBe("Back to the start");
+      await at([width], (_, style) => {
+        expect(style(".ui-header-back").display === "none").toBe(width === 1280);
+        expect(style(".ui-header-new").display === "none").toBe(width === 390);
+      });
+    }
+  });
+
+  it.each([["Users", UsersPage], ["Settings", SettingsPage]])("gives %s the way back", async (title, page) => {
+    expect((await page()).props).toMatchObject({ title, back: { href: "/admin", label: "Back to the start", phoneOnly: true } });
+  });
+
+  it("opens the shortcuts in the shared dialog, closes them with Escape and gives the focus back", async () => {
+    await show();
+    find(".ui-header-search")!.focus();
+    const key = (name: string) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })); });
+    await key("?");
+    const dialog = find("[role=dialog]")!;
+    expect(dialog.classList.contains("ui-dialog")).toBe(true);
+    expect(dialog.querySelector("h2")?.textContent).toBe("Keyboard shortcuts");
+    expect(dialog.querySelectorAll("dt")).toHaveLength(4);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await key("Escape");
+    expect(find("[role=dialog]")).toBeNull();
+    expect(document.activeElement).toBe(find(".ui-header-search"));
+  });
+
+  it("has none of the old shortcut styles left", () => {
+    expect(readFileSync("src/app/globals.css", "utf8")).not.toMatch(/admin-shortcut-help|admin-command-backdrop/);
   });
 });

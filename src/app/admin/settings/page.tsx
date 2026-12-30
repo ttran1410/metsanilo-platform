@@ -11,7 +11,7 @@ export default async function SettingsPage() {
     hasAdminPermission("settings.operational"), hasAdminPermission("settings.fulfillment.read"), hasAdminPermission("settings.fulfillment.manage"), hasAdminPermission("settings.sources.read"),
     hasAdminPermission("settings.sources.manage"), hasAdminPermission("media.read"), hasAdminPermission("media.write"), hasAdminPermission("theme.manage"), hasAdminPermission("customers.read"),
   ]);
-  return <AdminRouteFrame permission="settings.read" title="Settings" heading={<AdminHeadingSlot />}>
+  return <AdminRouteFrame permission="settings.read" title="Settings" heading={<AdminHeadingSlot />} back={{ href: "/admin", label: "Back to the start", phoneOnly: true }}>
     <SettingsWorkspace permissions={{ canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers }} />
   </AdminRouteFrame>;
 }

@@ -94,6 +94,8 @@ describe("what an entry says (#959)", () => {
     ["availability.closed", { reason: "Rain" }, "Open to Closed"],
     ["theme.published", { before: { themeKey: "nordic-ink" }, after: { themeKey: "gone-theme" } }, "Nordic ink to gone-theme"],
     ["product.updated", { changedFields: ["descriptionFi"] }, "Finnish description"],
+    ["product.updated", { changedFields: ["nameFi"] }, "Name in Finnish"],
+    ["order_source.updated", { changedFields: ["labelEn"] }, "Name in English"],
     ["season.updated", { before: { endDate: "2027-01-15", nameEn: "A" }, after: { endDate: "2027-01-31", nameEn: "B" } }, "Last day: 15 Jan 2027 to 31 Jan 2027, and 1 more"],
     ["order.note_added", {}, ""],
     ["order.refund_recorded", { amountCents: 500, reason: "Bad box", fullyRefunded: false }, "5 €, In part"],

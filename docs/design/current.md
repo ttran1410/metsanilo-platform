@@ -118,7 +118,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 
 | Component | File | Use |
 |---|---|---|
-| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it |
+| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it. `back` is the arrow before it; with `phoneOnly` a computer leaves it out |
 | `AdminPageHeader` | `presentation.tsx` | Eyebrow, title, description, meta, actions |
 | `AdminNotice` | `presentation.tsx` | Inline notice, tones neutral/success/warning/error, optional live region. A live error takes focus, which scrolls it into view; pass `takeFocus` for another tone when the action is far from the notice |
 | `AdminViewOnlyNotice` | `presentation.tsx` | One per read-only form; names the missing permission |
@@ -132,8 +132,8 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminFilterBar` | `ui/primitives.tsx` | Filter fields + "Clear filters" |
 | `AdminSelectionToolbar` | `ui/primitives.tsx` | "N selected of M" batch region, announced to screen readers. Render it last on the page, outside any grid, while records are listed: it sticks to the bottom during a selection and never covers the last record or the page buttons |
 | `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules); `blocked` hides the confirm button while the children explain what must happen first |
-| `AdminDialog` | `ui/primitives.tsx` | A form or a choice about the page behind it (#946): title, body, main button at the bottom, close button. `busy` keeps it open during a request. A panel from the bottom on a phone |
-| `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers. The focus starts on the control with `data-first-focus`, or else on the first one |
+| `AdminDialog` | `ui/primitives.tsx` | A form or a choice about the page behind it (#946): title, body, main button at the bottom, close button. `busy` keeps it open during a request. With a main button it asks before Escape, a click outside, the close button or Cancel drops changed values; the popup does nothing for that (#1110). A cancel button of the popup's own takes `close` from `actions`; `unsaved` is for values that are not in the fields shown now; `mustRead` is for what is shown once. A panel from the bottom on a phone |
+| `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers. The focus starts on the control with `data-first-focus`, or else on the first one. Only the dialog opened last takes Escape and Tab |
 | `AdminTimeline` | `ui/primitives.tsx` | Activity list with `fi-FI` timestamps |
 | `AdminFeedback` | `ui/primitives.tsx` | Status/alert live message |
 | `AdminNotFoundState` | `ui/primitives.tsx` | Missing record page |
@@ -181,7 +181,8 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
 | `useAdminListData` | Loads the rows, drops answers for an older address, and keeps the last counts for the tabs. `reload` keeps the rows in view |
 | `useOpenRecord` | The record of the preview. It stays the way it was while its own answer loads after it left the view |
-| `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order |
+| `AdminHeaderActions` | `ui/admin-header-actions.tsx`: a page's own button in the header row. On a phone it takes the place of New order; a main one is then **+ New** with its whole name for screen readers, and a second one keeps only its icon (#1117) |
+| `AdminPager` | `ui/admin-list.tsx`: the page buttons of `AdminList`, also under a long report table |
 | `AdminHeaderBack` | The same file: the arrow of a page with steps, which goes to the step before |
 | `AdminHeading`, `AdminHeadingSlot` | The same file: the heading of a page that knows its title only after it has loaded. The page passes the slot as `heading` and, for one record, `back` to `AdminRouteFrame`; New order then makes room for the record's own buttons |
 
@@ -218,7 +219,7 @@ In `src/app/admin/customers/`, styled by `customers.css`; the page of one custom
 
 ### Products (#952)
 
-In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings uses it too. Its harvest panel uses the parts of [Seasons](#seasons-954). Stories are under Admin / Catalog.
+In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings and Users use it too. Its harvest panel uses the parts of [Seasons](#seasons-954). Stories are under Admin / Catalog.
 
 ### Reviews (#955)
 
@@ -226,7 +227,7 @@ In `src/app/admin/reviews/`, styled by `reviews.css`. [reviews.md](../product/re
 
 ### Users (#958)
 
-In `src/app/admin/users/`, styled by `users.css`. [access-control.md](../product/access-control.md#users-screen-adminusers-958) says how it behaves. `user-access.ts` has the role texts, the permission groups and the unsaved choice, and `user-dialogs.tsx` every form. The dialog with the first password is the one success that stays open. Stories are under Admin / Users.
+In `src/app/admin/users/`, styled by `users.css`. [access-control.md](../product/access-control.md#users-screen-adminusers-958) says how it behaves. `user-access.ts` has the role texts, the permission groups and the unsaved choice, and `user-dialogs.tsx` every form. The dialog with the first password is the one success that stays open, and only its buttons close it. Stories are under Admin / Users.
 
 ### Sign-in, password and My profile (#962)
 
@@ -288,6 +289,7 @@ Admin pages treat missing permissions the same way (#455).
 
 ### Confirmation dialogs
 
+- On a computer the cancel button of every popup stands at the left edge.
 - Every confirmation uses `AdminConfirmDialog`. No `window.confirm`, no one-off modal markup. Bespoke dialogs/drawers that are not confirmations use `useAdminDialogFocus`.
 - Anatomy: title (the decision in plain words) → description (immediate consequence) → optional minimal children (reason/impact field) → footer with Cancel (secondary) and a verb-specific confirm label.
 - Confirm label names the action: `Publish theme`, `Archive product`, `Revoke sessions`, `Confirm pickup`. Never `OK`; avoid the default `Confirm`.

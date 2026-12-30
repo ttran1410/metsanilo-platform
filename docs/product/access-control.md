@@ -102,7 +102,8 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 
 - Last seen says "Now" under ten minutes, "Today", or the day. Without a time it says "Never" while the first password is unused, and otherwise "Not known".
 - The panel shows the role and every permission by group. A permission that differs from the role is named in blue, and "Same as Staff" removes the differences. One button saves role and permissions together. Chosen differences stay while another role is tried.
-- After `STALE_VERSION` the panel loads the other person's changes and keeps the chosen ones on top. Leaving with unsaved changes asks first.
+- After `STALE_VERSION` the panel loads the other person's changes and keeps the chosen ones on top. Leaving with unsaved changes asks first, and can save them.
+- The first password closes only with its close button or "I have saved it", because it cannot be shown again.
 - `PERMISSION_REVIEW_REQUIRED` opens the list of older differences. An admin can save anyway; others are told to ask one.
 - The panel and the row menu have New first password, Change the name, Sign out everywhere, and Suspend or Activate. A refused step explains itself in the panel.
 - Nobody sees another person's single sessions here; "Sign out everywhere" ends them all. "What was changed" opens the audit log for that person, with `audit.read`.

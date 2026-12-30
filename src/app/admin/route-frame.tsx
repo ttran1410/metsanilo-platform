@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Lock } from "lucide-react";
 import type { Permission } from "@/domain/access";
-import { AdminNavigation } from "./navigation";
+import { AdminNavigation, type AdminBack } from "./navigation";
 import { adminContext, adminNavigation, hasAdminPermission } from "./portal-auth";
 import { DatePickerBootstrap } from "./date-picker-bootstrap";
 import { SessionGuard } from "./session-guard";
@@ -12,7 +12,7 @@ import { AdminListState } from "./ui/admin-list";
 import { adminNavigationHref } from "./shared/admin-links";
 
 /** `title` is the page's heading in the header row, for redesigned pages; the others still have their heading in the page. */
-export async function AdminRouteFrame({ children, permission, title, heading = title, back }: { children: ReactNode; permission?: Permission; title?: string; /** When the heading follows what the page shows. */ heading?: ReactNode; /** The list this page belongs to. */ back?: { href: string; label: string } }) {
+export async function AdminRouteFrame({ children, permission, title, heading = title, back }: { children: ReactNode; permission?: Permission; title?: string; /** When the heading follows what the page shows. */ heading?: ReactNode; /** The list this page belongs to. */ back?: AdminBack }) {
   const { actor } = await adminContext();
   const allowed = permission ? await hasAdminPermission(permission) : true;
   const items = await adminNavigation();
