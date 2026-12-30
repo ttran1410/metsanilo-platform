@@ -45,7 +45,7 @@ function parseCsv(text: string): string[][] {
 
 function auditItem(overrides: Partial<FormattedAuditItem>): FormattedAuditItem {
   return {
-    id: "aud-1", actor: "usr-1", actorInfo: { name: "x", type: "STAFF" }, action: "order.updated", actionTitle: "", actionIcon: "",
+    id: "aud-1", actor: "usr-1", actorInfo: { name: "x", type: "STAFF" }, action: "order.updated", actionTitle: "",
     entityType: "order", entityId: "ord-1", targetInfo: { label: "" }, detailsJson: "{}", createdAt: "2026-12-01T10:00:00.000Z",
     severity: "STANDARD", category: "ORDERS", diff: { summary: "Order updated" }, ...overrides,
   };

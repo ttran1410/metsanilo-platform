@@ -22,3 +22,5 @@
 .ui-list-preview .ui-audit-one-change > div { display: block; padding: 12px 14px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-control); }
 .ui-list-preview .ui-audit-one-change dd { font-size: 20px; font-weight: 650; text-align: left; }
 @media (max-width: 639px) { .ui-audit-stored > summary { min-height: 44px; padding-top: 12px; } }
+/* Only a phone needs the way back; a computer has the menu. */
+@media (min-width: 640px) { .admin-app:has(.ui-audit) .ui-header-back { display: none; } }

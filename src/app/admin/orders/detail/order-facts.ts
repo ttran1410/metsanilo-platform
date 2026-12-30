@@ -3,7 +3,7 @@ import { TRIAGE_NEW_MINUTES } from "@/domain/order-triage";
 import type { AdminOrder } from "../types/admin-order";
 import { nextStep, type Step } from "../list/order-presentation";
 import { shopToday } from "../list/orders-url-state";
-import { canOpenOrderDetailModal, orderRefundWindow, type OrderDetailCapabilities } from "./order-detail-capabilities";
+import { canChangeDeliveryFee, canOpenOrderDetailModal, orderRefundWindow, type OrderDetailCapabilities } from "./order-detail-capabilities";
 import type { OrderDetail } from "./order-detail-query";
 
 export type OrderDialog = "payment" | "refund" | "fee" | "price" | "problem" | "cancel" | "delete" | "customer" | "handover" | "more";
@@ -35,7 +35,9 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
     payment: canOpenOrderDetailModal("payment", capabilities, status, paymentSummary?.status),
     refund: refundable && refundWindow.canRefund,
     fee: capabilities.canUpdate && feeMissing,
-    price: canOpenOrderDetailModal("pricing", capabilities, status),
+    // Without one of the two amounts to change, the dialog would have nothing to save (#963).
+    price: canOpenOrderDetailModal("pricing", capabilities, status) && (capabilities.canChangeItemPrice
+      || (order.fulfillmentMethod === "DELIVERY" && canChangeDeliveryFee(order, (paymentSummary?.paidCents ?? 0) > 0, capabilities.canOverrideDeliveryFee))),
     problem: canOpenOrderDetailModal("exception", capabilities, status) && order.fulfillmentMethod === "DELIVERY",
     cancel: capabilities.canTransition && outcomes.length > 0,
     delete: capabilities.canDelete,

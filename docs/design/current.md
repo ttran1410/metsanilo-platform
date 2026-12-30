@@ -42,14 +42,14 @@ last_verified: 2026-12-30
 # Design system (as implemented)
 
 This page describes the UI the code ships today. Code wins over this page; if they differ, fix this page.
-The unbuilt target design (token layers, new fonts, module redesigns) is in [admin-redesign/](admin-redesign/README.md) for the admin and in [../roadmap/redesign.md](../roadmap/redesign.md) for the storefront. Do not treat either as current.
+The admin follows the rules in [admin-redesign/](admin-redesign/README.md). The unbuilt target design of the storefront and of the shared token layers is in [../roadmap/redesign.md](../roadmap/redesign.md); do not treat it as current.
 
 ## Stack
 
 | Concern | What the code uses |
 |---|---|
 | Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~880 lines: tokens, storefront, forms and a few general admin rules). Admin screens have their own CSS file beside their code, and the shared parts are in `src/app/admin/ui/` |
-| Fonts | The redesigned admin parts use Inter through `next/font` (`ui/admin-font.ts`), fetched only when one is on the page. Everything else uses no web fonts: `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state headings |
+| Fonts | The admin uses Inter through `next/font` (`ui/admin-font.ts`), fetched only when one is on the page. Everything else uses no web fonts: `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state headings |
 | Icons | `lucide-react` |
 | Components | Plain React; no component library. Admin primitives in `src/app/admin/ui/` and `src/app/admin/presentation.tsx` |
 | Stories | Storybook 10 (`@storybook/nextjs-vite`), stories glob `src/**/*.stories.*`, preview imports `globals.css`. No addons installed (the `a11y` parameter in `.storybook/preview.ts` has no effect). Not a required release check |
@@ -75,9 +75,9 @@ The unbuilt target design (token layers, new fonts, module redesigns) is in [adm
 | `--store-*` (canvas, surface, ink, muted, line, footer, on-primary, primary-soft, …) | `.storefront` (derived from legacy palette) and each `[data-theme]` | Storefront CSS and ~100 inline `var(--store-*)` uses in TSX | The only theme-aware family |
 | `--admin-*` (canvas, surface, ink, primary, accent, border, focus, radius) | `:root` | General admin rules in `globals.css` | Intended "semantic" Admin set |
 | `--ops-*` (canvas, surface, ink, danger, control-height, radius) | `:root` | General admin rules in `globals.css` | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, radius `.85rem` vs `.5rem` |
-| `--ui-*` (surfaces, ink, lines, action, good/needs/blocked/new, product colours, text sizes, radii, spacing) | `.admin-app` in `ui/admin-controls.css` | The redesigned admin parts | The values from [admin-redesign/rules.md](admin-redesign/rules.md#colour). `--ui-product-<name>` has one entry per value of `products.color` |
+| `--ui-*` (surfaces, ink, lines, action, good/needs/blocked/new, product colours, text sizes, radii, spacing) | `.admin-app` in `ui/admin-controls.css` | Every admin screen | The values from [admin-redesign/rules.md](admin-redesign/rules.md#colour). `--ui-product-<name>` has one entry per value of `products.color` |
 
-Rules for new code: use `--store-*` on storefront surfaces, `--ui-*` in redesigned Admin screens and `--admin-*` in the others. Do not add new `--ops-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
+Rules for new code: use `--store-*` on storefront surfaces, and `--ui-*` in Admin screens. Do not add new `--ops-*` or `--admin-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
 
 ## Typography (actual)
 
@@ -119,7 +119,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 
 | Component | File | Use |
 |---|---|---|
-| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row; only redesigned pages pass it. `back` is the arrow before it; with `phoneOnly` a computer leaves it out |
+| `AdminRouteFrame` | `route-frame.tsx` | Every Admin page: shell, navigation, session guard, page-level permission check. Without the `permission` it says so and links to the first page the person can open. `title` puts the page's heading in the header row. `back` is the arrow before it; with `phoneOnly` a computer leaves it out |
 | `AdminNotFound` | `[...missing]/not-found.tsx` | An admin address that does not exist: keeps the menu and links to the first page the person can open. `[...missing]/page.tsx` catches these addresses, because Next shows the root 404 for an address without a route. Not in `admin/`, where a copy made before signing in would be shown |
 | `AdminError` | `error.tsx` | A page that failed on the server: "Try again", and the error's digest as the support ID, which is also in the server log. It has no menu, because each page builds its own frame |
 | `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules); `blocked` hides the confirm button while the children explain what must happen first |
@@ -127,9 +127,9 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers. The focus starts on the control with `data-first-focus`, or else on the first one. Only the dialog opened last takes Escape and Tab |
 | `AdminRowActionMenu` | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button. An item with `unavailable` stays in reach and shows why the record's state does not allow it; an action the person has no permission for is left out. `compact` shows only the dots, and `onOpenInstead` opens something else, such as the panel of the order page on a phone |
 
-### Redesigned parts (#941)
+### Shared parts (#941)
 
-In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. The menu, the messages, the lists of Orders and Reviews, the order boards and order forms below and the order page use them so far; each module moves to them in its own issue of #939. They work beside the old admin styles, because their rules outrank the old `.admin-app input` and `label` rules.
+In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls. Every admin screen uses them. Their rules outrank the general `.admin-app input` and `label` rules that `globals.css` still has.
 
 | Component | Use |
 |---|---|
@@ -157,7 +157,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 ### List (#943)
 
-`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews, Users, the audit log, Notifications and Review orders use it; the other modules move to it in their own issue of #939.
+`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews, Users, the audit log, Notifications and Review orders use it.
 
 | Part | Use |
 |---|---|

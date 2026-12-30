@@ -500,6 +500,17 @@ describe("changing the price", () => {
     expect(writes).toEqual([{ path: "/pricing", method: "PUT", body: { expectedVersion: 7, itemSubtotalCents: 3500, deliveryFeeCents: null, reason: "Regular customer" } }]);
   });
 
+  it("is not offered to somebody who can change neither amount (#963)", async () => {
+    const staff = { ...none, canUpdate: true };
+    const offered = async (detail: OrderDetail, capabilities = staff) => { await open(detail, capabilities); return (await menu()).includes("Change price"); };
+    expect(await offered(makeDetail())).toBe(false);
+    expect(await offered(makeDetail({ ...DELIVERY, status: "OUT_FOR_DELIVERY" }))).toBe(false);
+    expect(await offered(makeDetail(DELIVERY, { paid: 1000 }))).toBe(false);
+    expect(await offered(makeDetail(DELIVERY))).toBe(true);
+    expect(await offered(makeDetail(), { ...staff, canChangeItemPrice: true })).toBe(true);
+    expect(await offered(makeDetail({ ...DELIVERY, status: "OUT_FOR_DELIVERY" }), { ...staff, canOverrideDeliveryFee: true })).toBe(true);
+  });
+
   it("cannot leave the fee open once the order is on its way (#794)", async () => {
     for (const [status, sent] of [["OUT_FOR_DELIVERY", 0], ["READY", 1]] as const) {
       await open(makeDetail({ ...DELIVERY, status }));

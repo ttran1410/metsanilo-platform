@@ -1,5 +1,5 @@
 ---
-status: future
+status: current
 area: design
 code:
   - src/app/globals.css
@@ -10,7 +10,7 @@ last_verified: 2026-12-30
 
 # Admin redesign: design rules
 
-The rules every redesigned admin screen follows. [README.md](README.md) says which screens exist and how to use this folder. Until a module is rebuilt, [../current.md](../current.md) describes what the code does.
+The rules every admin screen follows. [README.md](README.md) says which screens exist and how to use this folder; [../current.md](../current.md) names the parts in the code.
 
 ## Principles
 

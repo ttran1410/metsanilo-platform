@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { Archive, CalendarClock, CircleCheck, CirclePause, EyeOff, TriangleAlert, type LucideIcon } from "lucide-react";
-import type { getAdminProductDetailWithAvailability } from "@/domain/admin-products-actions";
+import type { getAdminProductDetail } from "@/domain/admin-products-actions";
 import type { ProductGap } from "@/domain/product-sales";
 import type { listManagerProducts } from "@/domain/products";
 import { orderDay, orderLitres, orderMoney } from "../orders/list/order-presentation";
@@ -10,7 +10,7 @@ import type { ProductSection } from "./url-state";
 /** How the product list and the editor say what a product is and what it lacks. */
 
 export type ProductItem = Awaited<ReturnType<typeof listManagerProducts>>[number];
-export type ProductDetail = NonNullable<Awaited<ReturnType<typeof getAdminProductDetailWithAvailability>>>;
+export type ProductDetail = NonNullable<Awaited<ReturnType<typeof getAdminProductDetail>>>;
 export type ProductRecord = ProductItem["product"];
 export type ProductPackage = ProductItem["packages"][number];
 export type ProductColor = NonNullable<ProductRecord["color"]>;
