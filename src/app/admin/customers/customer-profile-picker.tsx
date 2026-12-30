@@ -16,7 +16,7 @@ type Found = { term: string; customers: CustomerRow[] | null; more: boolean };
 const contacts = ({ mobile, email, facebookProfile, city }: CustomerRow) => [mobile, email, !mobile && !email && facebookProfile, city].filter(Boolean).join(", ");
 
 /** Searches saved customers while somebody types. The parent keeps the choice; `chosenId` marks it in the list. */
-export function CustomerProfilePicker({ chosenId, autoFocus, onSelect }: { chosenId?: string; autoFocus?: boolean; onSelect: (customer: CustomerRow) => void }) {
+export function CustomerProfilePicker({ chosenId, onSelect }: { chosenId?: string; onSelect: (customer: CustomerRow) => void }) {
   const [typed, setTyped] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const [tries, setTries] = useState(0);
@@ -38,7 +38,7 @@ export function CustomerProfilePicker({ chosenId, autoFocus, onSelect }: { chose
   return (
     <div className="ui-customer-picker" aria-busy={(asks && !answer) || undefined}>
       {/* Enter must not send the form around it. */}
-      <AdminField label="Find a customer">{(control) => <input {...control} type="search" autoFocus={autoFocus} autoComplete="off" maxLength={160} placeholder="Name, phone or email" value={typed} onChange={(event) => setTyped(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />}</AdminField>
+      <AdminField label="Find a customer">{(control) => <input {...control} type="search" autoComplete="off" maxLength={160} placeholder="Name, phone or email" value={typed} onChange={(event) => setTyped(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />}</AdminField>
       <p role="status" className={customers?.length ? "sr-only" : undefined}>{!asks ? "Write at least 2 letters or numbers." : !answer ? "Searching…" : !customers ? "" : customers.length === 0 ? "No customer matches." : `${customers.length} ${customers.length === 1 ? "customer" : "customers"} found.`}</p>
       {answer && !customers && <AdminNote kind="blocking-error" text="Customers could not be searched." action={<AdminButton size="small" onClick={() => { setFound(null); setTries(tries + 1); }}>Try again</AdminButton>} />}
       {customers && customers.length > 0 && <ul aria-label="Customers found">{customers.map((customer) => {

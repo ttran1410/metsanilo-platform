@@ -204,6 +204,7 @@ New order, Edit order and Record a past order, in `src/app/admin/orders/form/` a
 | `Choices` | Large radio choices with a second line, such as a day with its litres |
 | `SummaryRows` | Facts of the order; `old` shows what a change replaces |
 | `StockNote` | The server's answer for the chosen berries and day, green only when they fit |
+| `CustomerFields` | The contact fields, which suggest saved customers below the field somebody writes in (#1174). On a phone the list stands between the fields and covers none. `linkOnly` is for a past order |
 
 ### Dashboard (#949)
 
@@ -215,7 +216,7 @@ In `src/app/admin/availability/`, styled by `availability.css`. [availability.md
 
 ### Customers (#951)
 
-In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. `CustomerProfilePicker` finds a saved customer inside a dialog or a form; the order page and Record a past order use it. Stories are under Admin / Customers.
+In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. `CustomerProfilePicker` finds a saved customer inside a dialog; the order page uses it. Stories are under Admin / Customers.
 
 ### Products (#952)
 

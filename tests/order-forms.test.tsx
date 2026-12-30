@@ -22,6 +22,7 @@ const berry = (id: string, nameEn: string, small: number, large: number): FormPr
 });
 const products = [berry("blue", "Blueberry", 4000, 7500), berry("rasp", "Raspberry", 5500, 10_500)];
 const aino = { id: "c1", name: "Aino Laine", mobile: "+358401234567", email: null, facebookProfile: null, version: 4, preferredLanguage: "en", preferredFulfillmentMethod: "DELIVERY", streetAddress: "Testikatu 4", postalCode: "28100", city: "Pori", metrics: { totalOrders: 6 } };
+const anna = { ...aino, id: "anna", name: "Anna Laine", mobile: "+358405550111", email: "anna.laine@example.com", preferredLanguage: "fi", preferredFulfillmentMethod: "PICKUP", metrics: { totalOrders: 6, level: "REGULAR", lastFulfillmentDate: "2026-08-03" } };
 const everything = { canSearchCustomers: true, canSaveProfile: true, canChangePrice: true, canOverrideClosedDay: true, canConfirm: true, canReadOrders: true };
 /** 5 L of blueberries for pickup on 14 August, at the normal 40 €. */
 const order = {
@@ -74,7 +75,7 @@ beforeEach(() => {
       const respond = (data: object | null) => data ? Response.json({ data }) : Response.json({}, { status: 500 });
       return onCheck ? respond(onCheck(query)) : new Promise<Response>((done) => checks.push({ query, answer: (data) => act(async () => done(respond(data))) }));
     }
-    if (url.pathname.endsWith("/customers")) return Response.json({ data: { items: [aino] } });
+    if (url.pathname.endsWith("/customers")) return Response.json({ data: { items: [aino], total: 1 } });
     if (url.pathname.endsWith("/customers/c1")) return Response.json({ data: { customer: aino, metrics: aino.metrics } });
     return Response.json({ data: [] });
   });
@@ -121,6 +122,10 @@ async function type(label: string, value: string) {
 const errorOf = (label: string) => { const input = field(label); return input.getAttribute("aria-invalid") ? shown(input.closest(".ui-field")!.querySelector(".ui-field-error")) : null; };
 const box = (label: string) => [...document.querySelectorAll("label")].find((element) => clean(element.textContent).includes(label))?.querySelector("input");
 const submit = async () => { await act(async () => { (dialog() ?? document).querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }); await settle(); };
+const customersAre = (items: object[], total = items.length) => (path: string) => path.includes("/customers?") ? Response.json({ data: { items, total } }) : undefined;
+const optionRows = () => [...document.querySelectorAll<HTMLElement>('.ui-entry-found:not([hidden]) [role="option"]')];
+const options = () => optionRows().map((option) => clean(option.textContent).trim().replace(/ +/g, " "));
+const pick = (name: string) => act(async () => { const row = optionRows().find(({ textContent }) => textContent!.startsWith(name)); if (!row) throw new Error(`No customer “${name}”`); row.click(); });
 const isGreen = () => document.querySelector(".ui-note-good[role=status]") !== null;
 const writeCustomer = async () => { await type("Phone", "040 123 4567"); await type("Name", "Aino Laine"); };
 
@@ -159,6 +164,8 @@ describe("a new order (#947, #937)", () => {
     expect([field("Name").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["Aino Laine", "Testikatu 4", true]);
     await submit();
     expect(sent[0].body).toMatchObject({ customerId: "c1", expectedCustomerVersion: 4, locale: "en", fulfillmentMethod: "DELIVERY" });
+    await click("Not this customer");
+    expect([field("Name").value, field("Phone").value, field("Street address"), choice("Handover", "Pickup").checked]).toEqual(["", "", null, true]);
   });
 
   describe("the city (#1157)", () => {
@@ -254,6 +261,198 @@ describe("a new order (#947, #937)", () => {
     expect([box("Save to customer profile"), control("Change price"), control("Create and confirm")]).toEqual([undefined, undefined, undefined]);
     await submit();
     expect(sent[0].body).toMatchObject({ profileSaveIntent: "ORDER_ONLY", mobile: "+358401234567" });
+  });
+
+  describe("suggestions of saved customers (#1174)", () => {
+    const hanna = { ...anna, id: "hanna", name: "Hanna Koski", mobile: "+358405550112", email: null, city: "Ulvila", metrics: { totalOrders: 1, level: null, lastFulfillmentDate: "2025-08-08" } };
+    const liisa = { ...hanna, id: "liisa", name: "Liisa Korhonen", mobile: null, facebookProfile: "Lissu Marjanen" };
+    const searches = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes("/customers?"));
+    /** Going to a field leaves the one before. */
+    const write = async (label: string, text: string) => { await act(async () => field(label).focus()); await type(label, text); };
+    const key = async (label: string, name: string) => { const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }); await act(async () => { field(label).dispatchEvent(event); }); return event.defaultPrevented; };
+
+    it("shows who it is, marks what was typed, and says how many more there are", async () => {
+      onGet = customersAre([anna, hanna], 8);
+      await openNew();
+      await type("Name", "anna");
+      expect(options()).toEqual(["Anna Laine Regular 6 orders +358 40 555 0111, Pori. Last order 3 Aug", "Hanna Koski 1 order +358 40 555 0112, Ulvila. Last order 8 Aug 2025"]);
+      expect([...document.querySelectorAll("mark")].map(({ textContent }) => textContent)).toEqual(["Anna", "anna"]);
+      expect(shown()).toContain("6 more. Write more to narrow the search.");
+      await type("Name", "");
+      await type("Phone", "040 555 01");
+      expect([...document.querySelectorAll("mark")].map(({ textContent }) => textContent)).toEqual(["+358 40 555 01", "+358 40 555 01"]);
+    });
+
+    it("searches from all four fields, from two letters or three digits", async () => {
+      onGet = customersAre([anna, liisa]);
+      await openNew();
+      await click("Email, Facebook, language");
+      await write("Name", "a");
+      await write("Phone", "04");
+      expect(searches()).toEqual([]);
+      await write("Phone", "040");
+      await write("Name", "an");
+      await write("Email", "anna.l");
+      expect(options()[0]).toContain("Email: anna.laine@example.com");
+      await write("Facebook name", "lissu");
+      expect(options()).toEqual(["Liisa Korhonen 1 order No phone saved, Ulvila. Last order 8 Aug 2025 Facebook: Lissu Marjanen"]);
+      expect(searches().map((url) => Object.fromEntries(new URL(url, "http://localhost").searchParams))).toEqual([["040", "mobile"], ["an", "name"], ["anna.l", "email"], ["lissu", "facebookProfile"]].map(([q, name]) => ({ q, field: name, limit: "6" })));
+    });
+
+    it("never lets an older answer replace a newer one", async () => {
+      const answers: Array<(customers: object[]) => void> = [];
+      const answer = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation((input, init) => String(input).includes("/customers?") ? new Promise((done) => answers.push((items) => done(Response.json({ data: { items, total: items.length } })))) : answer(input, init));
+      await openNew();
+      await type("Name", "an");
+      await type("Name", "anna l");
+      await act(async () => answers[1]([anna]));
+      await act(async () => answers[0]([hanna, { ...hanna, id: "older", name: "Anna Lehto" }]));
+      expect(options().map((option) => option.slice(0, 10))).toEqual(["Anna Laine"]);
+    });
+
+    it("is chosen with the keyboard, and Enter without a choice only closes the list", async () => {
+      onGet = customersAre([anna, hanna]);
+      await openNew();
+      await type("Name", "anna");
+      expect(await key("Name", "Enter")).toBe(true);
+      expect([options(), sent, field("Name").value]).toEqual([[], [], "anna"]);
+      expect(await key("Name", "Enter")).toBe(false);
+      await type("Name", "ann");
+      await key("Name", "Escape");
+      expect(options()).toEqual([]);
+      await type("Name", "anna");
+      expect([field("Name").getAttribute("role"), field("Name").getAttribute("aria-expanded"), shown(document.querySelector('.ui-entry-search [role="status"].sr-only'))]).toEqual(["combobox", "true", "2 saved customers match."]);
+      const marked = () => document.getElementById(field("Name").getAttribute("aria-activedescendant")!)?.textContent;
+      await key("Name", "ArrowUp");
+      expect(marked()).toContain("Hanna Koski");
+      await key("Name", "ArrowDown");
+      expect(marked()).toContain("Anna Laine");
+      await key("Name", "ArrowUp");
+      await key("Name", "Enter");
+      expect([field("Name").value, field("Phone").value, options()]).toEqual(["Hanna Koski", "40 555 0112", []]);
+      expect(shown()).toContain("Known customer, 1 order");
+    });
+
+    it("closes when somebody goes on without choosing", async () => {
+      onGet = customersAre([anna]);
+      await openNew();
+      await type("Name", "anna");
+      await act(async () => { field("Name").focus(); field("Phone").focus(); });
+      // The press that left the field still finds the page as it was.
+      expect(options()).toHaveLength(1);
+      await settle();
+      expect([options(), field("Name").value]).toEqual([[], "anna"]);
+    });
+
+    it("keeps what somebody wrote when a customer is chosen, and when it was not this customer", async () => {
+      onGet = customersAre([anna]);
+      await openNew();
+      await choose("Handover", "Delivery");
+      await type("Street address", "Toinen tie 9");
+      await type("Phone", "044 555 0177");
+      await type("Name", "anna l");
+      await pick("Anna Laine");
+      // The email of a customer with another number would make the order unclear.
+      expect([field("Name").value, field("Phone").value, field("Street address").value, field("Postcode").value, field("Email")]).toEqual(["Anna Laine", "044 555 0177", "Toinen tie 9", "", null]);
+      await click("Not this customer");
+      expect([field("Name").value, field("Phone").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["", "044 555 0177", "Toinen tie 9", true]);
+      await type("Name", "Uusi Asiakas");
+      await submit();
+      expect(sent[0].body).toMatchObject({ customerName: "Uusi Asiakas", mobile: "+358445550177" });
+      expect(sent[0].body.customerId).toBeUndefined();
+    });
+
+    it("takes away what a customer filled in, but not a number that was written in full or a field that was written over", async () => {
+      onGet = customersAre([{ ...anna, preferredLanguage: "en", preferredFulfillmentMethod: "DELIVERY" }]);
+      await openNew();
+      await type("Phone", "040 555 0111");
+      await pick("Anna Laine");
+      expect([field("Name").value, field("Email").value, field("Order language").value, field("Street address").value]).toEqual(["Anna Laine", "anna.laine@example.com", "en", "Testikatu 4"]);
+      await type("Name", "Sari");
+      await click("Not this customer");
+      expect([field("Name").value, field("Phone").value.replace(/^0/, ""), field("Email"), field("Street address"), choice("Handover", "Pickup").checked]).toEqual(["Sari", "40 555 0111", null, null, true]);
+    });
+
+    it("puts back the start of a name and of a number that the customer completed", async () => {
+      onGet = customersAre([anna]);
+      await openNew();
+      await write("Name", "Anna");
+      await write("Phone", "040 55");
+      await click("Email, Facebook, language");
+      await write("Email", "anna.l");
+      await pick("Anna Laine");
+      expect([field("Name").value, field("Phone").value, field("Email").value]).toEqual(["Anna Laine", "40 555 0111", "anna.laine@example.com"]);
+      await click("Not this customer");
+      expect([field("Name").value, field("Phone").value.replace(/^0/, ""), field("Email")?.value ?? ""]).toEqual(["Anna", "40 55", ""]);
+    });
+
+    it("never leaves the text of a search in the order", async () => {
+      onGet = customersAre([liisa, hanna, anna]);
+      await openNew();
+      await click("Email, Facebook, language");
+      // Hanna has no Facebook name, and the number is not Liisa's.
+      await type("Facebook name", "koski");
+      await pick("Hanna Koski");
+      expect(field("Facebook name")?.value ?? "").toBe("");
+      await click("Not this customer");
+      await type("Phone", "044 555 0177");
+      if (control("Email, Facebook, language")) await click("Email, Facebook, language");
+      await type("Email", "anna.l");
+      await pick("Anna Laine");
+      expect([field("Phone").value.replace(/^0/, ""), field("Email")?.value ?? ""]).toEqual(["44 555 0177", ""]);
+      await submit();
+      expect(sent[0].body).toMatchObject({ customerId: "anna", mobile: "+358445550177" });
+      expect([sent[0].body.email, sent[0].body.facebookProfile]).toEqual([undefined, undefined]);
+    });
+
+    it("leaves nothing of one customer when another is chosen, whom it then no longer offers or counts", async () => {
+      onGet = customersAre([anna, hanna], 7);
+      await openNew();
+      await type("Name", "anna");
+      await pick("Anna Laine");
+      await act(async () => box("Save to customer profile")!.click());
+      await type("Name", "anna");
+      expect(options().map((option) => option.slice(0, 11))).toEqual(["Hanna Koski"]);
+      expect(shown()).toContain("5 more.");
+      await pick("Hanna Koski");
+      expect([field("Name").value, field("Phone").value, field("Email")?.value ?? "", box("Save to customer profile")!.checked]).toEqual(["Hanna Koski", "40 555 0112", "", true]);
+    });
+
+    it("keeps another person's name when a number is chosen", async () => {
+      onGet = customersAre([anna]);
+      await openNew();
+      await type("Name", "Sari Laine");
+      await type("Phone", "040 555 01");
+      await pick("Anna Laine");
+      expect([field("Name").value, field("Phone").value]).toEqual(["Sari Laine", "40 555 0111"]);
+    });
+
+    it("says that the search failed, tries again, and never holds the order back", async () => {
+      onGet = (path) => path.includes("/customers?") ? Response.json({}, { status: 500 }) : undefined;
+      await openNew();
+      await write("Phone", "040 123 4567");
+      await write("Name", "Aino Laine");
+      expect(shown()).toContain("Saved customers could not be searched. You can write the customer yourself.");
+      onGet = customersAre([aino]);
+      // Safari takes the focus from the field and gives the button none, unless the press is stopped.
+      await act(async () => { if (control("Try again")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }))) field("Name").blur(); });
+      await click("Try again");
+      expect(document.activeElement).toBe(field("Name"));
+      await settle();
+      expect(options()).toHaveLength(1);
+      onGet = (path) => path.includes("/customers?") ? Response.json({}, { status: 500 }) : undefined;
+      await write("Name", "Aino Lahti");
+      await submit();
+      expect(sent[0].body).toMatchObject({ customerName: "Aino Lahti" });
+    });
+
+    it("says that nobody matches", async () => {
+      onGet = customersAre([]);
+      await openNew();
+      await type("Name", "Teemu");
+      expect([shown(document.querySelector("form")).includes("No saved customer matches."), options()]).toEqual([true, []]);
+    });
   });
 
   it("creates and confirms in one step, and opens the order when the customer is unclear", async () => {
@@ -913,19 +1112,42 @@ describe("a past order", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("finds a saved customer while typing, and Enter there does not record the order (#1114)", async () => {
-    await openPast({ canSearchCustomers: true });
-    await click("Choose a saved customer");
-    expect(document.activeElement).toBe(field("Find a customer"));
-    await type("Find a customer", "aino");
-    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
-    await act(async () => { field("Find a customer").dispatchEvent(enter); });
-    expect(enter.defaultPrevented).toBe(true);
-    await click("Choose Aino Laine");
-    expect(shown()).toContain("Belongs to Aino Laine.");
-    expect(document.activeElement).toBe(control("Remove"));
+  it("fills only empty fields from a saved customer, and links the order (#1174)", async () => {
+    onGet = customersAre([{ ...anna, preferredFulfillmentMethod: "DELIVERY" }]);
+    await show(createElement(PastOrder, { products, paymentMethods: ["CASH"], canRecordPayment: true, canReadOrders: true, canSearchCustomers: true }));
+    await type("Name", "Anna L.");
+    await type("Phone", "040 555 01");
+    await pick("Anna Laine");
+    expect([field("Name").value, field("Phone").value, field("Email").value, choice("Handover", "Pickup").checked]).toEqual(["Anna L.", "40 555 0111", "anna.laine@example.com", true]);
+    expect(shown()).toContain("Linked to Anna Laine, 6 orders");
+    expect(shown()).toContain("Only empty fields were filled in.");
+    await type("Day", "2026-07-01");
+    await type("Why is it recorded now?", "Paper record");
     await submit();
-    expect(sent[0].body).toMatchObject({ customerId: "c1" });
+    expect(sent[0].body).toMatchObject({ customerId: "anna", customerName: "Anna L.", mobile: "+358405550111", email: "anna.laine@example.com" });
+  });
+
+  it("keeps the start of a number from the record, and searches only with that right (#1174)", async () => {
+    onGet = customersAre([anna]);
+    await openPast();
+    await type("Name", "anna");
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/customers"))).toBe(false);
+    await openPast({ canSearchCustomers: true });
+    await type("Phone", "04");
+    await type("Name", "anna");
+    await pick("Anna Laine");
+    expect(field("Phone").value).toBe("04");
+  });
+
+  it("keeps a number of the record that is not the saved one, without the saved email, which the server would refuse (#1174)", async () => {
+    onGet = customersAre([anna]);
+    await openPast({ canSearchCustomers: true });
+    await type("Name", "Anna");
+    await pick("Anna Laine");
+    expect([field("Name").value, field("Phone").value]).toEqual(["Anna Laine", "040 123 4567"]);
+    await submit();
+    expect(sent[0].body).toMatchObject({ customerId: "anna", mobile: "+358401234567" });
+    expect(sent[0].body.email).toBeUndefined();
   });
 
   it("needs a reason", async () => {

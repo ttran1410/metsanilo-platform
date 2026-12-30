@@ -3,6 +3,7 @@ status: current
 area: customers
 code:
   - src/domain/customers.ts
+  - src/domain/customer-search.ts
   - src/domain/customer-identity.ts
   - src/domain/phone-number.ts
   - src/domain/customer-link-eligibility.ts
@@ -38,7 +39,9 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - The profile's `timelineBySeason` (#487) groups its orders by shared season, latest start date first, orders newest first. An order counts towards its reviewed season link, else the harvest season it was sold from ([orders](orders.md)); with neither, or when that harvest season has no shared season, it is in the last group, No season (`sharedSeasonId: null`), shown with its year only. Each group has `orderCount` (every status) and `fulfilledMl` (orders handed over: `PICKED_UP`, `DELIVERED`, `REFUNDED`). It covers the customer's whole history in this shop, as do the profile's orders and metrics, so a season's fulfilled litres match the Sales report (#756). The screen shows 20 orders of a season at a time.
 - Completed orders, lifetime litres, total spend and preferred method, in the list and the profile, count every order except `CAPACITY_RELEASING_STATUSES`: cancelled by staff or customer, declined, rejected, and no-show (#719). Open and refunded orders count, but spend leaves out refunded money ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). Reliability is completed orders out of completed orders and no-shows. Excluded orders stay in the history and in the total number of orders.
 - The last order is the latest fulfilment day of those orders, not the day of the order entered last.
-- `GET /customers` takes `q`, `view` (`all`, `vip`, `regulars`, `duplicates`, `consent`), `productId`, `lastOrderFrom`, `lastOrderTo`, `sort`, `page` and `limit`; another value is `422`. `q` also finds a phone number written without the country code (`040 123`). `summary` counts the whole shop.
+- `GET /customers` takes `q`, `field`, `view` (`all`, `vip`, `regulars`, `duplicates`, `consent`), `productId`, `lastOrderFrom`, `lastOrderTo`, `sort`, `page` and `limit`; another value is `422`. `summary` counts the whole shop.
+- `q` finds a customer when every word of it matches, in any order. Capital letters and the marks on letters do not matter (`makela` finds Mäkelä), and a phone number can be written without the country code (`040 123`). `q` also looks in the note, unless `field` is given.
+- `field` (`name`, `mobile`, `email`, `facebookProfile`) says which form field somebody searches from (#1174). The best match then comes first, whatever `sort` says, and erased customers are left out. See [Suggestions in the order forms](#suggestions-in-the-order-forms-srcdomaincustomer-searchts-1174).
 - Creating, editing or joining a customer answers the profile only with `customers.read`. Without it the answer is `id`, `version` and `consentVersion` (#1050).
 - Outside the Orders module, customer name and contact are nulled for users without `orders.read` (dashboard items, availability workspace).
 
@@ -66,13 +69,26 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 ### Find a customer
 
-**Who is the customer?** on the order page and **Choose a saved customer** in Record a past order share one search (`customer-profile-picker.tsx`, #1114).
+**Who is the customer?** on the order page has a search of its own (`customer-profile-picker.tsx`, #1114).
 
 - It searches while somebody types, from 2 letters or numbers, by name, phone or email; `040…` finds `+35840…`. It shows ten at most, without erased customers, and says when there may be more.
 - It says when nothing matches. When the search failed it says so and offers **Try again**.
-- The dialog marks the chosen customer in the list and names them below it. The form shows **Belongs to** with **Remove**.
+- The dialog marks the chosen customer in the list and names them below it.
 
 **View only:** without `customers.write` the screens say which permission is missing, and offer no changes. Without `customers.identity.resolve` duplicates are shown but cannot be joined, and the menu has no shortcut to them.
+
+### Suggestions in the order forms (`src/domain/customer-search.ts`, #1174)
+
+With `customers.read`, Phone, Name, Email and Facebook name in New order and Record a past order suggest saved customers while somebody types, from 2 letters or 3 digits. Each field finds a customer by any of the four.
+
+- **Order.** A whole word counts 6 points, the start of a word 4 and the middle 1, and a match in the field somebody writes in gets 4 more. Equal customers come by their latest order.
+- **List.** It shows five customers with their level, orders, phone, city and last order, and says how many more match. What matched is marked. An email or Facebook name is shown when it is the reason for the match.
+- **Keyboard.** The arrow keys and Enter choose, Escape closes, Tab goes on. Enter with nobody marked only closes the list and does not save the order.
+- **New order.** Choosing fills in the contact details, language, method and address. What somebody already wrote stays, except the text they searched with, a number or email that is not complete, and the start of the same name ("Anna" becomes "Anna Laine"). An address stays or changes as a whole.
+- **Past order.** Choosing fills in only empty fields and the one somebody searched from, and links the order. The profile does not change.
+- **Another number or email.** When the one written is not the saved one, the customer's other saved contact details are not filled in, because the server would take the two for a conflict.
+- **Not this customer** puts back what stood there before, where nobody changed it since.
+- A failed search says so, offers **Try again**, and never stops the order.
 
 ## Customer levels (`src/domain/customer-levels.ts`, #951)
 

@@ -2,18 +2,16 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Info, UserSearch } from "lucide-react";
+import { Info } from "lucide-react";
 import { formatStorefrontDate, instantInTimezone, localTimeInTimezone, todayInTimezone } from "@/lib/format";
 import { permissionLabel } from "@/lib/permissions";
-import { CustomerProfilePicker } from "../../customers/customer-profile-picker";
-import type { CustomerRow } from "../../customers/types/customer-row";
 import { AdminButton, AdminField, AdminSegmented, AdminSelect } from "../../ui/admin-controls";
 import { usePhone } from "../../ui/admin-list";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { euroText, parseEuros } from "../detail/order-facts";
 import { methodName, methodOptions } from "../detail/payment-method-names";
 import { clock, orderMoney } from "../list/order-presentation";
-import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors } from "./order-form-model";
+import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, packagesText, saveOrderForm, useOrderDraft, useOrderSources, useSavedCustomer, type FormProduct, type OrderFieldErrors } from "./order-form-model";
 import { AddressFields, BerryFields, Choices, CustomerFields, FormSection, MethodChoice, MoneyRows, OrderFormPage, SummaryRows, type FormBanner } from "./order-form-parts";
 import { shopTimezone } from "../../shared/shop-location";
 
@@ -35,8 +33,7 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
   /** One opened form records one past order, whatever is edited between attempts (#766). */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const { draft, set, changed, errors, setErrors } = useOrderDraft(emptyDraft(products, ""));
-  const [customer, setCustomer] = useState<CustomerRow | null>(null);
-  const [choosing, setChoosing] = useState(false);
+  const { customer, choose } = useSavedCustomer(draft, set, { onlyEmpty: true });
   /** Set when the day is chosen, not on every render: a retry a minute later must send the same time (#766). */
   const [defaultTime, setDefaultTime] = useState("");
   const [typedTime, setTypedTime] = useState<string | null>(null);
@@ -104,21 +101,15 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
     if ("failure" in result) {
       const { title, text, code, unknown: lost, fields } = result.failure;
       setUnknown(lost);
-      if (code === "CUSTOMER_IDENTITY_AMBIGUOUS") { setChoosing(true); if (phone) setStep(0); }
-      return Object.keys(fields).length > 0 ? refuse(fields) : say(lost ? title : "Not recorded.", text);
+      if (code === "CUSTOMER_IDENTITY_AMBIGUOUS" && phone) setStep(0);
+      return Object.keys(fields).length > 0 ? refuse(fields) : say(lost ? title : "Not recorded.", code === "CUSTOMER_IDENTITY_AMBIGUOUS" && canSearchCustomers ? `${text} To choose a customer, write the name or number again.` : text);
     }
     if (!canReadOrders) { showAdminToast(`Past order ${result.saved.publicReference} recorded`); onAgain(); return; }
     showAdminToast("Past order recorded");
     router.replace(`/admin/orders/${encodeURIComponent(result.saved.id)}`);
   }
 
-  const customerFields = (
-    <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title="Who got the berries?" sources={sources} withLanguage={false}>
-      {customer ? <p>Belongs to <strong>{customer.name}</strong>. <AdminButton kind="quiet" size="small" autoFocus onClick={() => setCustomer(null)}>Remove</AdminButton></p>
-        : canSearchCustomers && (choosing ? <CustomerProfilePicker autoFocus onSelect={(chosen) => { setCustomer(chosen); setChoosing(false); }} /> : <AdminButton kind="quiet" size="small" className="ui-entry-more" icon={<UserSearch aria-hidden="true" />} onClick={() => setChoosing(true)}>Choose a saved customer</AdminButton>)}
-      {(customer || choosing) && <p className="ui-entry-quiet">This only links the order. Write the contact details as they are on your record.</p>}
-    </CustomerFields>
-  );
+  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title="Who got the berries?" sources={sources} withLanguage={false} customer={customer} canSearch={canSearchCustomers} onCustomer={choose} linkOnly />;
   const berries = <BerryFields draft={draft} set={set} phone={phone} products={products} />;
   const method = <MethodChoice draft={draft} set={set} words={phone ? ["Picked up", "Delivered"] : undefined} />;
   const handover = <>

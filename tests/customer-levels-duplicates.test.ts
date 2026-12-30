@@ -260,6 +260,12 @@ describe("the list and the profile", () => {
     expect(ids(await list("q=0409"))).toEqual([]);
   });
 
+  it("puts the best match for the field in use first (#1174)", async () => {
+    await customer("in-email", { name: "Sari Koski", email: "anna@example.com" });
+    await customer("in-name", { name: "Anna Laine" });
+    for (const [field, first] of [["name", "in-name"], ["email", "in-email"]]) expect((await list(`q=anna&field=${field}`)).items[0].id, field).toBe(first);
+  });
+
   it("filters by the last order's day and by berry, and refuses other values", async () => {
     for (const id of ["july", "june", "never"]) await customer(id);
     // The order that was entered last is not the last one to be picked up.
@@ -273,7 +279,7 @@ describe("the list and the profile", () => {
     expect(ids(await list("lastOrderTo=2027-06-30"))).toEqual(["june"]);
     expect(ids(await list("lastOrderFrom=2027-07-11"))).toEqual([]);
     expect(ids(await list("productId=rasp"))).toEqual(["july"]);
-    for (const query of ["view=conflicts", "sort=age", "lastOrderFrom=10.7.2027", "page=0", "limit=500"]) await list(query, 422);
+    for (const query of ["view=conflicts", "sort=age", "field=notes", "lastOrderFrom=10.7.2027", "page=0", "limit=500"]) await list(query, 422);
   });
 
   it("gives English names, counts reviews linked through orders, and hides an erased customer's address", async () => {

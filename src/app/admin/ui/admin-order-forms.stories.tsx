@@ -37,7 +37,7 @@ function fakeServer(onSave: () => Response) {
       return Response.json({ data: { season: null, status: "ACTIVE", remainingMl, refusal: refusal ?? full, overrideRefusal: refusal ? null : full } });
     }
     const aino = { id: "story-customer", name: "Aino Laine", mobile: "+358401234567", version: 1, notes: "Prefers small crates.", metrics: { totalOrders: 6 } };
-    if (url.pathname.endsWith("/customers")) return Response.json({ data: { items: [aino] } });
+    if (url.pathname.endsWith("/customers")) return Response.json({ data: { items: [aino], total: 1 } });
     if (url.pathname.includes("/customers/")) return Response.json({ data: { customer: aino, metrics: aino.metrics } });
     return Response.json({ data: [] });
   };
