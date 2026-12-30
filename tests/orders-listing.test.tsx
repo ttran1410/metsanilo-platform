@@ -251,6 +251,28 @@ describe("one order", () => {
     expect(button("Start picking", preview()!)).toBeDefined();
   });
 
+  it("marks an order with a message from the customer, and shows the text in the preview (#1156)", async () => {
+    orders = [order("a", "NEW", { notes: "I will come at 17.30." }), order("b", "NEW", { notes: "  " }), order("past", "PICKED_UP", { notes: "Sold at the market", historicalEntry: true })];
+    await open("open=a");
+    const marks = [...container.querySelectorAll('.ui-list-table [role="img"][aria-label="Message from the customer"]')];
+    expect(marks.map((mark) => mark.closest("tr")!.textContent!.includes("R-a"))).toEqual([true]);
+    expect(shownText(preview()!)).toContain("Message from the customerI will come at 17.30.");
+    for (const id of ["b", "past"]) {
+      await open(`open=${id}`);
+      expect(shownText(preview()!)).toContain(`R-${id}`);
+      expect(shownText(preview()!)).not.toMatch(/Message from the customer|Sold at the market/);
+    }
+  });
+
+  it("says Message in words on a phone (#1156)", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+    orders = [order("a", "NEW", { notes: "I will come at 17.30." }), order("b")];
+    await open();
+    const rows = [...container.querySelectorAll(".ui-list-phone-row")].map((row) => shownText(row));
+    expect(rows[0]).toContain("Message from the customer");
+    expect(rows[1]).not.toContain("Message");
+  });
+
   it("asks before the berries leave the shop, and says when they are not paid", async () => {
     orders = [order("a", "READY")];
     await open("open=a");

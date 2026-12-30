@@ -46,6 +46,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Confirmed: Story = {};
+export const MessageFromCustomer: Story = { args: { initial: detail({ status: "NEW", orderSource: "WEBSITE", notes: "Hello!\nI will come at 17.30, or my brother does: he has a red car.\n\nThank you!" }) } };
 export const WaitingForConfirmation: Story = { args: { initial: detail({ status: "NEW", createdAt: minutesAgo(40) }) } };
 export const CustomerToChoose: Story = { args: { initial: detail({ status: "NEW" }, { identityReview: { reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[]" } }) } };
 export const ReadyToHandOver: Story = { args: { initial: detail({ status: "READY" }) } };

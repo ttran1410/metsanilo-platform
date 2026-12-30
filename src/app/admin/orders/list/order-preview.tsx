@@ -6,6 +6,7 @@ import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminListPreview } from "../../ui/admin-list";
 import { AdminNote } from "../../ui/admin-messages";
 import type { AdminOrder } from "../types/admin-order";
+import { CUSTOMER_MESSAGE, customerMessage } from "./customer-message";
 import { nextStep, orderAddress, OrderBerries, orderDay, orderMethod, orderMoney, OrderPayment, OrderStatusBadge, orderTotal, STEPS, type ProductLabel, type Step } from "./order-presentation";
 
 export function OrderPreview({ order, products, canTransition, saving, error, onStep, onClose }: {
@@ -20,6 +21,7 @@ export function OrderPreview({ order, products, canTransition, saving, error, on
 }) {
   const next = nextStep(order);
   const address = orderAddress(order);
+  const message = customerMessage(order);
   return (
     <AdminListPreview id={order.id} title={order.publicReference} badge={<OrderStatusBadge status={order.status} />} onClose={onClose} actions={<>
       {canTransition && next && "step" in next && <AdminButton kind="main" saving={saving} onClick={() => onStep(next.step)}>{STEPS[next.step].one}</AdminButton>}
@@ -34,6 +36,7 @@ export function OrderPreview({ order, products, canTransition, saving, error, on
           <a className="ui-button ui-button-second ui-button-medium ui-button-icon" href={`sms:${order.mobile}`} aria-label={`Send a message to ${order.customerName}`} title="Send a message"><MessageSquare aria-hidden="true" /></a>
         </>}
       </div>
+      {message && <div><strong>{CUSTOMER_MESSAGE}</strong><p className="ui-message-text">{message}</p></div>}
       <dl>
         <div><dt>Berries</dt><dd><OrderBerries order={order} products={products} /></dd></div>
         <div><dt>Handover</dt><dd>{orderMethod(order)}, {orderDay(order.fulfillmentDate)}</dd></div>

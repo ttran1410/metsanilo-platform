@@ -460,6 +460,54 @@ describe("deliveries", () => {
   });
 });
 
+describe("the customer's message (#1156)", () => {
+  const notes = "I will come at 17.30.";
+  /** The test DOM has no layout: every text is as tall as this says, and shortened it shows 40 px of that. */
+  function textHeight(height: number) {
+    vi.stubGlobal("ResizeObserver", class { constructor(private measure: () => void) {} observe() { this.measure(); } disconnect() {} });
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(height);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return this.hasAttribute("data-short") ? 40 : height; });
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ["KANBAN", ".ui-board-card", {}],
+    ["TERMINAL", ".ui-desk-list li", {}],
+    ["DELIVERIES", ".ui-board-card", delivery],
+  ])("is on the order's card in %s, and nothing extra without one", async (mode, card, values) => {
+    orders = [order("1", "READY", { ...values, notes }), order("2", "READY", { ...values, notes: " " })];
+    await open(mode);
+    const cards = [...container.querySelectorAll(card)].map((item) => text(item));
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toContain(`Message from the customer: ${notes}`);
+    expect(cards[1]).not.toContain("Message");
+    expect(button("Show all of the message from Customer 1")).toBeUndefined();
+  });
+
+  it("opens and closes a long one without choosing the order", async () => {
+    textHeight(90);
+    orders = [order("1", "READY", { notes })];
+    await open("TERMINAL");
+    await press("Show all of the message from Customer 1");
+    expect(panel()).toBeNull();
+    const less = button("Show less of the message from Customer 1")!;
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+    await press("Show less of the message from Customer 1");
+    expect(button("Show all of the message from Customer 1")).toBeDefined();
+  });
+
+  it.each(["a computer", "a phone"])("moves the focus to the step of the next card, not to its long message, on %s", async (screen) => {
+    if (screen === "a phone") usePhoneScreen();
+    textHeight(90);
+    orders = [order("1", "CONFIRMED"), order("2", "CONFIRMED", { notes })];
+    await open("KANBAN");
+    button("Start picking")!.focus();
+    await press("Start picking");
+    expect(document.activeElement!.closest(".ui-board-card")!.textContent).toContain("Customer 2");
+    expect(text(document.activeElement)).toBe("Start picking");
+  });
+});
+
 describe("rights", () => {
   const all = [order("1", "CONFIRMED"), order("2", "READY"), order("3", "OUT_FOR_DELIVERY", delivery)];
 

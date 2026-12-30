@@ -8,6 +8,7 @@ import { AdminButton, AdminButtonLink, AdminProductName } from "../../ui/admin-c
 import { showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
 import type { AdminOrder } from "../types/admin-order";
+import { CustomerMessageLines } from "./customer-message";
 import type { BoardProps } from "./order-day-board";
 import { berryColor, nextStep, OrderBerries, orderCount, orderLitres, ordersLitres, orderMethod, orderPackages, OrderPackages, STEPS, type ProductLabel, type Step } from "./order-presentation";
 
@@ -40,8 +41,8 @@ function useFocusAfterMove(orders: AdminOrder[]) {
     if (!focused.current || document.activeElement !== document.body) return;
     const { status, place } = focused.current;
     const cards = [...lists.current[status]?.children ?? []];
-    // The card's step comes last in it.
-    const step = [...cards[Math.min(place, cards.length - 1)]?.querySelectorAll<HTMLElement>("button, a") ?? []].at(-1);
+    // The card's step comes last in it, before only the customer's message.
+    const step = [...cards[Math.min(place, cards.length - 1)]?.querySelectorAll<HTMLElement>("button, a") ?? []].filter((control) => !control.closest(".ui-message-lines")).at(-1);
     (step ?? titles.current[status])?.focus();
   }, [orders]);
   return {
@@ -84,6 +85,7 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
       <ul className="ui-board-cards" {...focus.list(tab)}>{shown.orders.map((order) => <li className="ui-board-card" key={order.id}>
         <strong className="ui-board-berries"><OrderPackages order={order} products={products} /></strong>
         <div className="ui-board-line"><p>{order.customerName}<small><Link href={`/admin/orders/${order.id}`}>{order.publicReference}</Link>, {orderMethod(order).toLowerCase()}</small></p>{action(order)}</div>
+        <CustomerMessageLines order={order} />
       </li>)}</ul>
     </>;
   }
@@ -103,6 +105,7 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
         ]} />
         <p>{order.customerName}, {orderMethod(order).toLowerCase()}<small>{order.publicReference}</small></p>
         {action(order)}
+        <CustomerMessageLines order={order} />
       </li>)}</ul>}
     </section>)}</div>
   </>;
