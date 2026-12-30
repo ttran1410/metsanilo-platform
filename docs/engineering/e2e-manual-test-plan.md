@@ -344,6 +344,14 @@ Problems found by runs that are not fixed yet. Remove a row when its fix is veri
 
 Record each run with date, branch, and environment. Use the case IDs above.
 
+### 2026-12-30 · PR #1127 (`bugfix/1112-review-conflicts`) at `cdb67066` · local, throwaway database
+
+Targeted run of #1112 against `next dev`, with two Managers signed in side by side in separate browser sessions.
+
+| Case | Result | Notes |
+|---|---|---|
+| RM-11 | PASS | Publish after the other person's rejection is refused, names them and shows the rejection. The same for the published text, the reply, the details and a deletion; typed text stays, and saving the text and the details again works. A review the other person deleted is said to be gone. Not tried live: conflicts on the public name and the buyer link, and a phone |
+
 ### 2026-12-27 · PR #856 (`bugfix/744-listed-after-sale-dates`), merged to `main` as `2f4c3a8` · local, throwaway database
 
 Targeted run of #744 against `next dev`, on the branch at `1ac89db` and on `main` before the fix (`fb3b152`), with copies of one database. Products, days and sale dates were set through the admin API; two days after the sale dates were then reopened in the database, so that only the sale dates could hide them. The season switch was off unless a note says otherwise.
