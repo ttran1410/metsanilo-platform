@@ -47,6 +47,8 @@ let reads: string[];
 let writes: Array<{ path: string; body: Record<string, unknown> & { plans?: PlanBody[] } }>;
 /** What the next changes answer instead of being done. */
 let refusals: Array<Response | Error>;
+/** How long a change takes. */
+let saveMs: number;
 let planEntry: (date: string) => object;
 
 const find = (productId: string, date: string) => rows.find(({ availability: day, mask }) => mask === null && day.productId === productId && day.businessDate === date)?.availability;
@@ -70,6 +72,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit) {
       return { date, availabilityId: day?.id ?? null, version: day?.version ?? null, currentCapacityMl: day?.capacityMl ?? null, reservedMl: day?.reservedMl ?? 0, legacyReservation: null, nextCapacityMl, block: null, canApply: nextCapacityMl >= (day?.reservedMl ?? 0), ...planEntry(date) };
     }) } });
   }
+  if (saveMs) await new Promise((resolve) => setTimeout(resolve, saveMs));
   const refusal = refusals.shift();
   if (refusal instanceof Error) throw refusal;
   if (refusal) return refusal;
@@ -81,10 +84,12 @@ async function server(input: RequestInfo | URL, init?: RequestInit) {
     }
   } else {
     const day = rows.find(({ availability }) => `/${availability.id}` === path)!.availability;
+    if (body.expectedVersion !== day.version) return refuse("STALE_VERSION", "Availability changed");
     if (body.operation === "CAPACITY") day.capacityMl = body.capacityMl;
     if (body.operation === "SOLD_OUT") Object.assign(day, { manualSoldOut: body.manualSoldOut, acceptsOrders: !body.manualSoldOut, manualSoldOutReason: body.soldOutReason ?? null });
     if (body.operation === "CUTOFF") day.cutoffOverride = body.cutoffOverride;
     day.version += 1;
+    return Response.json({ data: day });
   }
   return Response.json({ data: {} });
 }
@@ -134,6 +139,7 @@ beforeEach(() => {
   reads = [];
   writes = [];
   refusals = [];
+  saveMs = 0;
   planEntry = () => ({});
   rows = [row("2099-08-11", { reservedMl: 80_000 }), row("2099-08-12"), row("2099-08-13", { ...closed, reservedMl: 10_000 }), row("2099-08-14", { capacityMl: 30_000 }), row("2099-08-12", { id: "red-2099-08-12", productId: "red", capacityMl: 60_000, reservedMl: 5_000 })];
   vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
@@ -210,8 +216,9 @@ describe("the capacity of one day", () => {
   it("saves the litres with the version it showed, and then shows the new numbers", async () => {
     await open();
     expect(control("Save day")).toBeUndefined();
-    await press("10 litres more");
+    await type("Capacity", "110");
     expect(panel()).toContain("Left to sell80 L");
+    expect(control("5 litres more")).toBeDefined();
     await press("Save day");
     expect(saves()).toEqual([{ path: "/blue-2099-08-12", body: { operation: "CAPACITY", expectedVersion: 4, capacityMl: 110_000 } }]);
     expect(text()).toContain("Blueberry today is now 110 L");
@@ -220,11 +227,12 @@ describe("the capacity of one day", () => {
   });
 
   it("keeps the keyboard focus in the panel when its button goes, a question closes or the lowest amount is reached", async () => {
+    find("blue", TODAY)!.capacityMl = 35_000;
     await open();
-    await type("Capacity", "35");
-    control("10 litres less")!.focus();
-    await press("10 litres less");
-    expect(document.activeElement).toBe(control("10 litres less"));
+    control("5 litres less")!.focus();
+    await press("5 litres less");
+    expect(document.activeElement).toBe(control("5 litres less"));
+    await type("Capacity", "40");
     control("Save day")!.focus();
     await press("Save day");
     expect(document.activeElement).toBe(container.querySelector(".ui-avail-panel input"));
@@ -243,11 +251,16 @@ describe("the capacity of one day", () => {
     await type("Capacity", "many");
     expect(panel()).toContain("Write the litres, for example 120.");
     expect(writes).toEqual([]);
-    await type("Capacity", "35");
-    await press("10 litres less");
-    expect(panel()).toContain("This is the lowest possible: 30 L are reserved.");
+    await type("Capacity", "32");
     await press("Save day");
-    expect(saves()[0].body).toMatchObject({ capacityMl: 30_000 });
+    writes = [];
+    await press("5 litres less");
+    expect(saves().map(({ body }) => body.capacityMl)).toEqual([30_000]);
+    expect(panel()).toContain("Saved. 30 L are reserved, so this is the lowest.");
+    await press("5 litres less");
+    expect(saves()).toHaveLength(1);
+    await settle(10_000);
+    expect(panel()).toContain("This is the lowest possible: 30 L are reserved.");
   });
 
   it("plans a day that has no litres yet, without the plan form (#932)", async () => {
@@ -270,13 +283,13 @@ describe("the capacity of one day", () => {
     harvests = covering;
     await open(`startDate=${date}`);
     expect(panel()).toContain(why);
-    expect(control("10 litres more")).toBeUndefined();
+    expect(control("5 litres more")).toBeUndefined();
     expect(control("Close this day to customers")).toBeUndefined();
   });
 
   it("asks before unsaved litres are lost", async () => {
     await open();
-    await press("10 litres more");
+    await type("Capacity", "110");
     await choose("2099-08-14");
     expect(dialog()).toContain("Leave without saving?");
     await press("Keep editing");
@@ -291,7 +304,7 @@ describe("the capacity of one day", () => {
 
   it("drops what was typed when somebody else changed the day, and shows the newest numbers (#806)", async () => {
     await open();
-    await press("10 litres more");
+    await type("Capacity", "110");
     find("blue", TODAY)!.capacityMl = 50_000;
     refusals = [refuse("STALE_VERSION", "Availability changed")];
     await press("Save day");
@@ -306,7 +319,7 @@ describe("the capacity of one day", () => {
     await press("Take orders after the daily cutoff");
     expect(panel()).toContain("This day changed meanwhile.");
     await press("Take orders after the daily cutoff");
-    await press("10 litres more");
+    await type("Capacity", "60");
     await press("Save day");
     expect(saves().slice(-2).map(({ body }) => body)).toEqual([{ operation: "CUTOFF", expectedVersion: 9, cutoffOverride: "OPEN" }, { operation: "CAPACITY", expectedVersion: 10, capacityMl: 60_000 }]);
     expect(panel()).not.toContain("This day changed meanwhile.");
@@ -314,15 +327,185 @@ describe("the capacity of one day", () => {
 
   it("does not say that nothing was saved when no answer came, and keeps the litres when the server refuses", async () => {
     await open();
-    await press("10 litres more");
+    await type("Capacity", "110");
     refusals = [new TypeError("Failed to fetch")];
     await press("Save day");
     expect(panel()).toContain("It is not known if this was saved.");
-    await press("10 litres more");
+    await type("Capacity", "110");
     refusals = [refuse("PLANNING_BLOCKED", "The harvest is completed")];
     await press("Save day");
     expect(panel()).toContain("The day was not changed. The harvest is completed.");
     expect(control("Save day")).toBeDefined();
+  });
+});
+
+describe("changing a day by 5 litres (#1166)", () => {
+  const busy = (label: string) => control(label)!.getAttribute("aria-busy");
+
+  it("saves one press at once, shows it on the button, and says Saved as long as the message stays", async () => {
+    saveMs = 100;
+    await open();
+    await press("5 litres less");
+    const shows = (icon: string) => control("5 litres less")!.querySelector(`.lucide-${icon}`) !== null;
+    expect([busy("5 litres less"), busy("5 litres more"), shows("loader-circle")]).toEqual(["true", null, true]);
+    expect(panel()).toContain("Saving…");
+    expect(control("Save day")).toBeUndefined();
+    await settle(100);
+    expect(saves()).toEqual([{ path: "/blue-2099-08-12", body: { operation: "CAPACITY", expectedVersion: 4, capacityMl: 95_000, source: "QUICK_ADJUST" } }]);
+    expect(cellText(TODAY)).toBe("Blueberry, Today: 65 L left, 30 L of 95 L reserved");
+    expect(text()).toContain("Blueberry today is now 95 L");
+    expect(busy("5 litres less")).toBeNull();
+    expect([shows("check"), shows("loader-circle")]).toEqual([true, false]);
+    await settle(1_500);
+    expect([shows("check"), shows("minus")]).toEqual([false, true]);
+    expect(panel()).toContain("Saved");
+    await settle(8_500);
+    expect(panel()).not.toContain("Saved");
+    expect(panel()).toContain("− and + save at once, 5 L at a time.");
+  });
+
+  it("counts every quick press, also one made while the new numbers load, without a conflict", async () => {
+    saveMs = 100;
+    await open();
+    for (const label of ["5 litres more", "5 litres more", "5 litres more"]) await press(label);
+    expect(panel()).toContain("Left to sell85 L");
+    await settle(100);
+    await settle(100);
+    expect(saves().map(({ body }) => [body.expectedVersion, body.capacityMl])).toEqual([[4, 105_000], [5, 115_000]]);
+
+    let show = () => {};
+    vi.mocked(fetch).mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!init?.method || init.method === "GET") await new Promise<void>((resolve) => { show = resolve; });
+      return server(input, init);
+    }) as typeof fetch);
+    await press("5 litres less");
+    await settle(100);
+    await press("5 litres less");
+    await settle(100);
+    await act(async () => show());
+    await settle();
+    expect(saves().slice(2).map(({ body }) => [body.expectedVersion, body.capacityMl])).toEqual([[6, 110_000], [7, 105_000]]);
+    expect(cellText(TODAY)).toBe("Blueberry, Today: 75 L left, 30 L of 105 L reserved");
+    expect(panel()).not.toContain("changed meanwhile");
+  });
+
+  it("finishes the presses when another day or week is chosen, and changes no other day", async () => {
+    saveMs = 100;
+    await open();
+    await press("5 litres more");
+    await press("5 litres more");
+    await choose("2099-08-14");
+    expect(dialog()).toBe("");
+    // A press here would not know yet which numbers are the newest.
+    await press("5 litres more");
+    await press("Next week");
+    await settle(200);
+    expect(saves().map(({ path, body }) => [path, body.capacityMl])).toEqual([["/blue-2099-08-12", 105_000], ["/blue-2099-08-12", 110_000]]);
+    await press("Previous week");
+    expect(cellText(TODAY)).toContain("of 110 L reserved");
+    await choose("2099-08-14");
+    await press("5 litres more");
+    await settle(100);
+    expect(saves().at(-1)).toMatchObject({ path: "/blue-2099-08-14", body: { capacityMl: 35_000 } });
+  });
+
+  it("keeps and asks about litres typed while a press is saved", async () => {
+    saveMs = 100;
+    await open();
+    await press("5 litres more");
+    await type("Capacity", "140");
+    await choose("2099-08-14");
+    expect(dialog()).toContain("Leave without saving?");
+    await press("Keep editing");
+    await settle(100);
+    expect(cellText(TODAY)).toContain("of 105 L reserved");
+    expect(panel()).toContain("Left to sell110 L");
+    await press("Save day");
+    await settle(100);
+    expect(saves().at(-1)!.body).toEqual({ operation: "CAPACITY", expectedVersion: 5, capacityMl: 140_000 });
+  });
+
+  it.each([
+    ["somebody else changed the day", () => refuse("STALE_VERSION", "Availability changed"), "This day changed meanwhile. Your last press was not saved."],
+    ["the server refuses", () => refuse("PLANNING_BLOCKED", "The harvest is completed"), "The day was not changed. The harvest is completed."],
+    ["no answer came", () => new TypeError("Failed to fetch"), "It is not known if this was saved."],
+  ])("drops the waiting presses and shows the newest numbers when %s", async (_label, answer, why) => {
+    saveMs = 100;
+    await open();
+    await press("5 litres more");
+    await press("5 litres more");
+    Object.assign(find("blue", TODAY)!, { capacityMl: 50_000, version: 9 });
+    refusals = [answer()];
+    await settle(100);
+    await settle();
+    expect(panel()).toContain(why);
+    expect(panel()).toContain("Left to sell20 L");
+    expect(panel()).not.toContain("Saved");
+    expect(saves()).toHaveLength(1);
+    // Without an answer the page also checks the connection, which has no parameters.
+    expect(reads.filter(Boolean)).toHaveLength(2);
+    await press("5 litres more");
+    await settle(100);
+    expect(saves()[1].body).toMatchObject({ expectedVersion: 9, capacityMl: 55_000 });
+    expect(panel()).not.toContain(why);
+  });
+
+  it("names the day that was not saved when another one is open by then", async () => {
+    saveMs = 100;
+    refusals = [refuse("STALE_VERSION", "Availability changed")];
+    await open();
+    await press("5 litres more");
+    await choose("2099-08-14");
+    await settle(100);
+    expect(panel()).toContain("Blueberry today changed meanwhile.");
+  });
+
+  it("never saves a typed amount by itself, and saves presses again after Save", async () => {
+    await open();
+    await type("Capacity", "1000");
+    await press("5 litres less");
+    expect(writes).toEqual([]);
+    expect(panel()).toContain("Left to sell965 L");
+    expect(panel()).toContain("Not saved yet.");
+    await press("Discard");
+    expect(panel()).toContain("Left to sell70 L");
+    await type("Capacity", "120");
+    await press("Save day");
+    await press("5 litres less");
+    expect(saves().map(({ body }) => body.capacityMl)).toEqual([120_000, 115_000]);
+  });
+
+  it("drops litres typed while a press meets a newer version (#806), and keeps them when it is refused", async () => {
+    saveMs = 100;
+    await open();
+    for (const [answer, left] of [[refuse("PLANNING_BLOCKED", "The harvest is completed"), "110 L"], [refuse("STALE_VERSION", "Availability changed"), "70 L"]] as const) {
+      refusals = [answer];
+      await press("5 litres more");
+      await type("Capacity", "140");
+      await settle(100);
+      expect(panel()).toContain(`Left to sell${left}`);
+      if (control("Discard")) await press("Discard");
+    }
+  });
+
+  it("stops saying Saved when another change starts", async () => {
+    await open();
+    await press("5 litres less");
+    saveMs = 100;
+    await press("Take orders after the daily cutoff");
+    expect(panel()).not.toContain("Saved");
+    await settle(100);
+    expect(saves()).toHaveLength(2);
+  });
+
+  it("only changes what is typed on a day without a plan", async () => {
+    await open("startDate=2099-08-15");
+    expect(panel()).toContain("Type the litres for this day, then save.");
+    await press("5 litres more");
+    await press("5 litres more");
+    expect(writes).toEqual([]);
+    await press("Save day");
+    expect(saves()[0].body.plans).toMatchObject([{ dates: ["2099-08-15"], capacityMl: 10_000 }]);
   });
 });
 
@@ -387,8 +570,7 @@ describe("days with rows customers cannot order from", () => {
     expect(cellText(TODAY)).toBe("Blueberry, Today: 70 L left, 20 L of 90 L reserved");
     expect(panel()).toContain("Reserved0 L");
     expect(panel()).toMatch(/On other rows.*leave litres for them\.20 L/);
-    await press("10 litres more");
-    await press("Save day");
+    await press("5 litres more");
     await press("Close this day to customers");
     await press("Close the day");
     expect(saves().map(({ path }) => path)).toEqual(["/harvest", "/harvest"]);
@@ -436,7 +618,7 @@ describe("what a person may do", () => {
   it("lets staff close a day but not plan litres", async () => {
     await open("plan=1", { ...nothing, canClose: true });
     expect(dialog()).toBe("");
-    expect([control("Plan capacity"), control("10 litres more"), control("See the orders")]).toEqual([undefined, undefined, undefined]);
+    expect([control("Plan capacity"), control("5 litres more"), control("See the orders")]).toEqual([undefined, undefined, undefined]);
     expect(panel()).toContain("Capacity100 L");
     expect(control("Close this day to customers")).toBeDefined();
   });
@@ -554,7 +736,7 @@ describe("on a phone", () => {
     expect(text(".ui-avail-berries")).toContain("Blueberry70 L left30 L reserved of 100 L");
     await act(async () => container.querySelector<HTMLButtonElement>(".ui-avail-berries button")!.click());
     expect(dialog()).toContain("Blueberry, today30 L already reserved");
-    await press("10 litres more");
+    await type("Litres you can sell", "110");
     await press("Save");
     expect(saves()[0].body).toMatchObject({ capacityMl: 110_000 });
     expect(dialog()).toBe("");
@@ -566,11 +748,33 @@ describe("on a phone", () => {
     expect(text(".ui-avail-berries")).toContain("BlueberryClosed");
   });
 
+  it("saves a press with the day still open, and is done at once (#1166)", async () => {
+    saveMs = 100;
+    await open();
+    const day = () => act(async () => container.querySelector<HTMLButtonElement>(".ui-avail-berries button")!.click());
+    await day();
+    await press("5 litres less");
+    await settle(100);
+    expect(dialog()).toContain("Saved");
+    expect(dialog()).toContain("Left to sell65 L");
+    await press("5 litres less");
+    // Not even a press that is being saved holds the person.
+    await press("Done");
+    expect(dialog()).toBe("");
+    await settle(100);
+    expect(saves().map(({ body }) => body.capacityMl)).toEqual([95_000, 90_000]);
+    expect(text(".ui-avail-berries")).toContain("Blueberry60 L left30 L reserved of 90 L");
+    await day();
+    await type("Litres you can sell", "120");
+    expect(control("Done")).toBeUndefined();
+    expect(control("Save")).toBeDefined();
+  });
+
   it("asks before typed litres or another reason are lost (#1110)", async () => {
     await open();
     const day = () => act(async () => container.querySelector<HTMLButtonElement>(".ui-avail-berries button")!.click());
     await day();
-    await press("10 litres more");
+    await type("Litres you can sell", "110");
     await press("Close");
     await press("Stay here");
     expect(dialog()).toContain("Blueberry, today");

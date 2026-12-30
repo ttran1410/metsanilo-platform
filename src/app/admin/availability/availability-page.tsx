@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { CalendarPlus, ChevronLeft, ChevronRight, CircleAlert, Package } from "lucide-react";
 import { getStartOfWeek } from "@/domain/availability-calendar";
@@ -15,17 +15,20 @@ import { checkAdminConnection } from "../ui/admin-connection-bar";
 import { AdminButton, AdminButtonLink, AdminIconButton, AdminProductName } from "../ui/admin-controls";
 import { AdminHeaderActions, AdminHeading } from "../ui/admin-header-actions";
 import { AdminListState, usePhone } from "../ui/admin-list";
-import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import { AdminNote, showAdminToast, TOAST_MS } from "../ui/admin-messages";
 import { CloseDayDialog, ReopenDayDialog } from "./day-dialogs";
 import { berryDay, litresText, longDay, lowerFirst, onDay, parseLitres, weekRange, type AvailabilityData, type BerryDay } from "./day-model";
 import { DayPanel, DaySheet, litresError, type DayPanelProps, type DayPermissions } from "./day-panel";
 import { PlanCapacity } from "./plan-capacity";
+import { createPressQueue } from "./press-queue";
 import { applyPlans, outcomeOf, planRequest, previewPlan, updateDay } from "./requests";
 import { availabilityUrl, parseAvailabilityAddress, type AvailabilityAddress } from "./url-state";
 import "./availability.css";
 
 type Berry = ProductLabel & { days: BerryDay[] };
 type Failure = { title: string; text: string };
+/** What a change does with the litres in the field: nothing, save what was typed, or save a press of − or +. */
+type SavedDraft = "none" | "typed" | "step";
 
 const share = ({ reservedMl, capacityMl }: BerryDay) => capacityMl > 0 ? Math.min(100, reservedMl / capacityMl * 100) : 0;
 const barColor = (color: ProductLabel["color"]) => color ? `var(--ui-product-${color})` : "var(--ui-line-control)";
@@ -48,30 +51,40 @@ export function Availability({ products, today, permissions }: { products: Produ
   const day = berry?.days.find((item) => item.date === date);
   const cell = `${berry?.id}/${date}`;
 
-  const [draft, setDraft] = useState<{ cell: string; litres: string } | null>(null);
+  const [draft, setDraft] = useState<{ cell: string; litres: string; /** Set by − or +, which save by themselves. */ step?: boolean } | null>(null);
   const [tried, setTried] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+  /** The day of the last saved press, for as long as the toast says the same. */
+  const [savedStep, setSavedStep] = useState<string | null>(null);
+  useEffect(() => {
+    if (!savedStep) return;
+    const timer = setTimeout(() => setSavedStep(null), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [savedStep]);
   /** A change is on its way, and then the numbers after it: `after` is what the page showed when it was saved. */
-  const [saving, setSaving] = useState<{ after: AvailabilityData | null; draft: boolean } | null>(null);
+  const [saving, setSaving] = useState<{ after: AvailabilityData | null; draft: SavedDraft } | null>(null);
   if (saving?.after && saving.after !== data) {
     setSaving(null);
-    if (saving.draft) setDraft(null);
+    // Litres typed since a press stay.
+    if (saving.draft === "typed" || (saving.draft === "step" && draft?.step)) setDraft(null);
   }
 
   const savedLitres = day?.row ? litresText(day.row.capacityMl) : "";
   const litres = draft?.cell === cell ? draft.litres : savedLitres;
-  const changed = litres !== savedLitres && (!day?.row || parseLitres(litres) !== day.row.capacityMl);
+  const stepping = draft?.cell === cell && draft.step === true;
+  /** Typed and not saved. */
+  const changed = !stepping && litres !== savedLitres && (!day?.row || parseLitres(litres) !== day.row.capacityMl);
   const error = tried && changed ? litresError(litres, day?.row?.reservedMl ?? 0) : null;
 
-  const { leavingTo, leave, stay } = useLeavingPage(changed && saving === null);
+  const { leavingTo, leave, stay } = useLeavingPage(changed && saving?.draft !== "typed");
   /** What a click asked for while there are unsaved litres. */
   const [waiting, setWaiting] = useState<(() => void) | null>(null);
-  function forget() { setDraft(null); setTried(false); setFailure(null); }
+  function forget() { setDraft(null); setSavedStep(null); setTried(false); setFailure(null); }
   /** Goes on at once, or asks first when typed litres would be lost. */
   function guard(next: () => void) {
-    if (changed && !saving) { setWaiting(() => next); return false; }
+    if (changed && saving?.draft !== "typed") { setWaiting(() => next); return false; }
     forget();
     next();
     return true;
@@ -87,33 +100,41 @@ export function Availability({ products, today, permissions }: { products: Produ
   /** A week opens on its Monday, and this week on today. */
   function showWeek(monday: string) { guard(() => go({ startDate: monday === getStartOfWeek(today) ? "" : monday })); }
 
-  async function change(request: () => Promise<unknown>, done: () => void, savesDraft = false) {
-    if (saving) return;
+  const shown = useShown({ data, cell });
+
+  async function change<Answer>(request: () => Promise<Answer>, done: (answer: Answer) => void, savesDraft: SavedDraft = "none") {
+    const isPress = savesDraft === "step";
+    // A press can follow another one before the new numbers are there.
+    if (saving && !(isPress && saving.after)) return;
     setFailure(null);
+    setSavedStep(null);
     setSaving({ after: null, draft: savesDraft });
     try {
-      await request();
-      done();
-      setSaving({ after: data, draft: savesDraft });
+      done(await request());
+      setSaving({ after: shown().data ?? data, draft: savesDraft });
       reload();
     } catch (reason) {
       setSaving(null);
       const outcome = outcomeOf(reason);
+      // Nobody waits for a press, so another day can be open by now.
+      const other = isPress && shown().cell !== cell ? `${berry.nameEn} ${onDay(date, today)}` : null;
       if (outcome === "refused") {
-        setFailure({ title: "The day was not changed.", text: `${(reason as Error).message.replace(/\.$/, "")}.` });
+        setFailure({ title: `${other ?? "The day"} was not changed.`, text: `${(reason as Error).message.replace(/\.$/, "")}.` });
       } else {
-        // Nothing typed is saved over a day that looks different now (#806).
-        setDraft(null);
         setFailure(outcome === "stale"
-          ? { title: "This day changed meanwhile.", text: "Nothing was saved. Check the newest numbers, then try again." }
-          : { title: "It is not known if this was saved.", text: "Check the newest numbers before you try again." });
+          ? { title: `${other ?? "This day"} changed meanwhile.`, text: isPress ? "Your last press was not saved. These are the newest numbers. Press again if you still want it." : "Nothing was saved. Check the newest numbers, then try again." }
+          : { title: `It is not known if ${other ?? "this"} was saved.`, text: "Check the newest numbers before you try again." });
         if (outcome === "unknown") void checkAdminConnection();
-        reload();
       }
+      // Nothing typed is saved over a day that looks different now (#806). A refused amount stays, to be corrected.
+      setDraft((current) => current && (current.cell !== cell || (outcome === "refused" && !current.step)) ? current : null);
+      if (isPress || outcome !== "refused") reload();
     }
     setClosing(false);
     go({ reopen: false });
   }
+
+  const sayLitres = (capacityMl: number) => showAdminToast(`${berry.nameEn} ${onDay(date, today)} is now ${orderLitres(capacityMl)}`);
 
   function save() {
     if (!day || !berry) return;
@@ -125,7 +146,16 @@ export function Availability({ products, today, permissions }: { products: Produ
       // A day without litres has no row yet. A plan for this berry and day makes it (#932).
       const plan = planRequest(berry.id, [date], capacityMl);
       return applyPlans([plan], [await previewPlan(plan)]);
-    }, () => { showAdminToast(`${berry.nameEn} ${onDay(date, today)} is now ${orderLitres(capacityMl)}`); setTried(false); setSheetOpen(false); }, true);
+    }, () => { sayLitres(capacityMl); setTried(false); setSheetOpen(false); }, "typed");
+  }
+  const [presses] = useState(createPressQueue);
+  function step(capacityMl: number) {
+    if (!day?.row || !berry) return;
+    const { row } = day;
+    setDraft({ cell, litres: litresText(capacityMl), step: true });
+    setTried(false);
+    if (presses.join(capacityMl)) return;
+    void change(() => presses.save(row, capacityMl), (savedMl) => { setSavedStep(cell); sayLitres(savedMl); }, "step");
   }
   function close(reason: string) {
     const { row, sells } = day!;
@@ -174,7 +204,8 @@ export function Availability({ products, today, permissions }: { products: Produ
   const openPlan = () => { guard(() => go({ plan: true }, true)); };
   const panel: DayPanelProps | null = berry && day ? {
     berry: { id: berry.id, name: berry.nameEn, color: berry.color }, day, today, permissions, litres, error, changed, saving: saving !== null, failure: note,
-    onLitres: (typed) => setDraft({ cell, litres: typed }), onSave: save, onDiscard: forget, onClosing: () => { if (isClosed) go({ reopen: true }); else setClosing(true); }, onCutoff: setCutoff,
+    onLitres: (typed) => setDraft({ cell, litres: typed }), onStep: step, stepsWait: saving !== null && !stepping, stepState: stepping && saving && !saving.after ? "saving" : savedStep === cell && !changed ? "saved" : null,
+    onSave: save, onDiscard: forget, onClosing: () => { if (isClosed) go({ reopen: true }); else setClosing(true); }, onCutoff: setCutoff,
   } : null;
 
   const heading = <AdminHeading>{phone && planOpen ? "Plan many days" : "Availability"}</AdminHeading>;
@@ -239,6 +270,13 @@ export function Availability({ products, today, permissions }: { products: Produ
     {reopenOpen && berry && day && <ReopenDayDialog berry={berry.nameEn} day={day} today={today} saving={saving !== null} onClose={() => go({ reopen: false })} onSubmit={reopen} />}
     {(waiting || leavingTo !== null) && <AdminConfirmDialog open title="Leave without saving?" description="The new capacity is not saved." confirmLabel="Discard the change" cancelLabel="Keep editing" destructive onCancel={() => { stay(); setWaiting(null); }} onConfirm={() => { forget(); setWaiting(null); if (waiting) waiting(); else leave(); }} />}
   </>;
+}
+
+/** Reads what the page shows by then, for a change that ends after more presses or on another day. */
+function useShown<Value>(value: Value) {
+  const newest = useRef(value);
+  useEffect(() => { newest.current = value; });
+  return useCallback(() => newest.current, []);
 }
 
 /** Nothing was planned for the day, and no order holds litres on it. */
