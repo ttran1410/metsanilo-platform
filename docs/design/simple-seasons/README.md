@@ -5,22 +5,23 @@ code:
   - src/app/admin/seasons
   - src/app/admin/products
   - src/domain/shared-seasons.ts
+  - src/domain/harvest-litres.ts
   - src/domain/seasons.ts
   - src/domain/availability.ts
   - src/app/admin/ui/admin-calendar.tsx
   - src/app/admin/ui/calendar-limits.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Simple seasons
 
-**Partly built.** The calendar that blocks wrong days (#1246) is built; [availability.md](../../product/availability.md#season-and-harvest-days-calendar-1246) says how it behaves. #1247, #1248, #830 and #1249 are not built. A simpler way for staff to connect a berry, its harvest and the season. Asked for and decided by the owner on 30 December 2026, after the first real season was set up in the new admin. The work is in #1245, with the issues #1246, #1247, #1248, #830 and #1249.
+**Partly built.** The calendar that blocks wrong days (#1246) and planning a harvest with its litres (#1247) are built; [availability.md](../../product/availability.md#plan-a-harvest-with-its-litres-1247) says how they behave. #1248, #830 and #1249 are not built. Until #830, **Copy** and **Start an empty season** open the plain forms on the Seasons page. A simpler way for staff to connect a berry, its harvest and the season. Asked for and decided by the owner on 30 December 2026, after the first real season was set up in the new admin. The work is in #1245, with the issues #1246, #1247, #1248, #830 and #1249.
 
 [prototype.html](prototype.html) is the clickable prototype: download it and open it in a browser. Pick a case at the top, and switch between computer and phone. Berries, days and litres are made up. Never add pictures of the live admin or of real customers here.
 
 ## Why
 
-- The owner could not find where to add a harvest. The buttons say "Add a berry" and "Add to a season", and lead nowhere when every berry is already in the only season.
+- The owner could not find where to add a harvest. The buttons said "Add a berry" and "Add to a season", and led nowhere when every berry was already in the only season.
 - A new season takes several jobs on two pages. Staff do it once a year and do not remember the order.
 
 ## The idea in one line

@@ -9,7 +9,7 @@ code:
   - src/app/admin/availability
   - src/app/api/public
   - src/app/api/admin
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # End-to-end flows
@@ -106,7 +106,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | # | Role | UI | API | Expected |
 |---|---|---|---|---|
 | 1 | Manager | Seasons → **New season**; first and last day in the calendar | `POST /seasons` | Upcoming |
-| 2 | Manager | **Add berries**, tick the product; its days start as the whole season | `POST /seasons/{id}/products` | Upcoming |
+| 2 | Manager | **Add berries**, tick the product; its days start as the whole season. Leave the litres empty | `POST /seasons/{id}/products` | Upcoming |
 | 3 | Manager | The berry's bar → **Plan litres** → preview, apply | `POST /availability/plan` twice | Days planned |
 | 4 | Manager | **Start season** with the product ticked | `PATCH /seasons/{id}` `status`, `harvests` | Active; the product shows On sale |
 | 5 | Customer | Order a day | `POST /api/public/orders` | `201` |
@@ -117,7 +117,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 10 | Staff, Manager | Finish the orders, complete the season, then archive it | same | Completed; archive refused with `409 SEASON_WINDOWS_OPEN` while a harvest is still open |
 | 11 | Manager | Complete each harvest, then archive the season | `PATCH /seasons/{id}/products/{productId}`; `PATCH /seasons/{id}` | Archived |
 
-**Variations:** switch on and off; two harvests of one product; staff finish an order during the pause; staff add litres to an order during the pause → refused, fewer litres → saved.
+**Variations:** with the switch on, give the litres in step 2 (or on the product page with **Plan harvest**) and skip step 3: one request saves harvest and days; switch on and off; two harvests of one product; staff finish an order during the pause; staff add litres to an order during the pause → refused, fewer litres → saved.
 
 ## E2E-06 Unclear customer
 

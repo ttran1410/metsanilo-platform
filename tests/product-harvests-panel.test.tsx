@@ -61,7 +61,7 @@ async function type(input: HTMLInputElement | HTMLTextAreaElement, value: string
   });
 }
 const submit = () => act(async () => { dialog().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-const render = (productId = "blue", canManage = true, enforced = true) => act(async () => root.render(createElement("div", null, createElement(ProductHarvests, { key: productId, productId, berry: "Blueberry", canManage, canPlanCapacity: canManage, enforced, today: "2027-07-10", onChanged, onVisibility }), createElement(AdminToastRegion))));
+const render = (productId = "blue", canManage = true, enforced = true, canPlanCapacity = canManage) => act(async () => root.render(createElement("div", null, createElement(ProductHarvests, { key: productId, productId, berry: "Blueberry", canManage, canPlanCapacity, enforced, today: "2027-07-10", onChanged, onVisibility }), createElement(AdminToastRegion))));
 
 describe("product harvests panel (#485)", () => {
   it("shows a failed load as a failure, never as a product without harvests, and recovers", async () => {
@@ -207,9 +207,9 @@ describe("product harvests panel (#485)", () => {
   });
 
   /** What the seasons, the berry's harvests, and the days without a harvest answer. */
-  const plan = async (seasons: SharedSeason[], harvests: ProductHarvest[] = [], held: object[] = [], enforced = true) => {
+  const plan = async (seasons: SharedSeason[], harvests: ProductHarvest[] = [], held: object[] = [], { enforced = true, canPlanCapacity = true } = {}) => {
     answer = (request) => ({ body: { data: request.method !== "GET" ? {} : request.path === "/api/admin/seasons" ? seasons : request.path.endsWith("/product-options") ? [{ id: "blue", legacyReservations: held }] : harvests } });
-    await render("blue", true, enforced);
+    await render("blue", true, enforced, canPlanCapacity);
     await click("Plan harvest");
   };
   const input = (name: string) => dialog().querySelector<HTMLInputElement>(`[name=${name}]`)!;
@@ -283,10 +283,18 @@ describe("product harvests panel (#485)", () => {
     expect(links()).toEqual([["Start an empty season", "/admin/seasons?form=new"]]);
   });
 
-  it("asks for no litres before seasons control sales (#1247)", async () => {
-    await plan([season("summer")], [], [], false);
+  it.each([[null, "come along, blueberry too."], ["2027-07-09", "come along. Then add blueberry there."]])("says whether this berry comes along with the copy, which an archived harvest does not (#1247): %s", async (archivedAt, said) => {
+    const last = season("y26", { status: "COMPLETED" });
+    await plan([last], [harvest("july", { season: last, archivedAt })]);
+    expect(dialog().textContent).toContain(said);
+  });
+
+  it.each([["before seasons control sales", { enforced: false }], ["of staff who may not plan them", { canPlanCapacity: false }]])("asks for no litres %s (#1247)", async (_, access) => {
+    await plan([season("summer")], [], [], access);
     expect(input("litres")).toBeNull();
     expect(sent.some(({ path }) => path.endsWith("/product-options"))).toBe(false);
+    await submit();
+    expect(writes()[0].body).toEqual({ items: [{ productId: "blue", startDate: "2027-06-01", endDate: "2027-08-31", status: "UPCOMING", targetVolumeMl: null, notes: null }] });
   });
 
   it("warns before archiving that the sale dates can move, until seasons control sales (#835)", async () => {

@@ -7,7 +7,7 @@ code:
   - src/app/[locale]
   - src/domain
   - src/lib/permissions.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Functional tests by module
@@ -124,7 +124,7 @@ What each standard user can open:
 
 ## 5. Seasons and harvests
 
-**UI** `/admin/seasons` with one season open (`?open=ID`), product → Harvest, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/seasons/{id}/product-options`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `harvest-sale-state`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`, `season-reconciliation-view`, `season-reconciliation-page`, `seasons-screen`, `product-harvests-panel`, `admin-calendar`
+**UI** `/admin/seasons` with one season open (`?open=ID`), product → Harvest, `/admin/seasons/reconciliation` · **API** `/seasons`, `/seasons/{id}`, `/seasons/{id}/products`, `/seasons/{id}/product-options`, `/products/{id}/seasons`, `/seasons/reconciliation/*` · **Permissions** `catalog.product.read`, `catalog.product.write`, `availability.write` (litres with a harvest), `orders.season_link` · **Rules** [seasons](../product/availability.md#seasons-and-product-windows-srcdomainseasonsts-srcdomainproductsts), [ADR-0021](../decisions/0021-shared-season-ordering-policy.md) · **Tests** `shared-seasons`, `harvest-sale-state`, `season-sale-dates`, `admin-season-routes`, `season-reconciliation`, `season-reconciliation-view`, `season-reconciliation-page`, `seasons-screen`, `product-harvests-panel`, `admin-calendar`
 
 Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to change it.
 
@@ -137,6 +137,8 @@ Run every case with `SHARED_SEASONS_ENFORCED` off and on. Restart the app to cha
 | One harvest per product and season | Add the product twice | `409 SEASON_ASSIGNMENT_EXISTS` | SE-03 |
 | Harvests of one product in different seasons never share a day | Next one starts the same day, or the day after | `409 SEASON_WINDOW_CONFLICT`; saved | SE-04 |
 | Add several products | 1, 3 and 20 ticked; one with a harvest in another season at the start, middle or end of this one; one with no free day; one conflict made by someone else meanwhile | Days start as the whole season or its longest free part; a berry with no free day cannot be ticked and says why; a refusal adds nothing, keeps every choice and shows one reason | SE-15 |
+| Harvest with litres | From the product page and from the season: each **On** choice; no litres; a harvest that began last week; all days past; 20 and 21 berries with litres; more than 1000 days together; switch off; without `availability.write`, also by API; the same request twice | Days and litres save together or not at all; no past or unchosen day gets litres; over a limit the form says so before saving; no litres fields with the switch off (`422` by API) or without the permission (`403`); one harvest | SE-16 |
+| Plan harvest, which season | One open season; several; the berry in all of them; only completed and archived ones; no season | As in the [table](../product/availability.md#plan-a-harvest-with-its-litres-1247); completed and archived are never offered; a completed season shows **Copy to next year** and no **Add a berry** | SE-17 |
 | Default status | Add without a status | `UPCOMING` | SE-05 |
 | Pause | Harvest, season, both | New orders refused; open orders continue | SE-06 |
 | Pause reason | None, 1, 2, 500 and 501 characters | `422 VALIDATION_ERROR` on `reason` below 2 or above 500; otherwise saved and shown until resumed | SE-06 |

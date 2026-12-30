@@ -3,7 +3,7 @@ status: current
 area: engineering
 code:
   - src/app
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Manual end-to-end test plan
@@ -247,7 +247,7 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | PR-06 | Default package | Admin | Deactivate the default package | 409 `DEFAULT_PACKAGE_REQUIRED` |
 | PR-07 | Price change | Admin | Change a package price | New orders use the new price; existing orders keep theirs |
 | PR-08 | Images | Admin | Upload images; a fifth image; delete the primary | 409 `MEDIA_LIMIT`; 409 `PRIMARY_MEDIA_REQUIRED` |
-| PR-09 | Product harvests | Admin | In a product's Harvest section, add it to a season, edit the harvest dates, pause and resume it | Its state in the list follows; it has no sale dates of its own |
+| PR-09 | Product harvests | Admin | In a product's Harvest section, **Plan harvest**, change its days with **Edit days**, pause and resume it | Its state in the list follows; it has no sale dates of its own |
 | PR-10 | Harvest in use | Admin | Remove a harvest with orders or capacity | The dialog says why and offers no confirm button |
 | PR-11 | Ordering | Admin | Move a product up or down | Storefront order follows |
 | PR-12 | Shared season | Admin | On Seasons, create a season, add two products, pause one harvest, pause and resume the season, duplicate it | The paused harvest stays paused; the copy is upcoming with moved dates and no orders or capacity |
@@ -274,6 +274,8 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | SE-13 | What a product still needs | Manager | Create a season, add a product, start the season without it, start the harvest, plan a day; open the product's bar after each step | It lists what is missing with its button; after starting, the message names it; On sale once the shop offers the day |
 | SE-14 | Start a season with its products | Manager | Season with an upcoming, a paused and an unplanned product → **Start season** | Upcoming ones ticked, the paused one not; a warning for the unplanned one; the ticked ones become active with the season |
 | SE-15 | Add several products | Manager | Season that overlaps another one → **Add a berry**, tick three, one of them with a harvest in the other season; open its days; save | It starts with the longest free part and the taken days cannot be chosen; all three are added together |
+| SE-16 | Plan a harvest with litres | Manager | Switch on, running season. Product → Harvest → **Plan harvest**; give litres per day, choose Mon–Fri, leave **Start it at once** ticked | The form counts days and litres; the shop offers exactly those weekdays from today on |
+| SE-17 | No season to join | Manager | Complete or archive every season, then **Plan harvest**; try **Copy** and **Start an empty season** | Neither old season is offered; each button opens its form on Seasons |
 
 ## 12. Availability (AV)
 

@@ -43,7 +43,7 @@ code:
   - src/domain/storefront-themes.ts
   - .storybook/main.ts
   - .storybook/preview.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Design system (as implemented)
@@ -239,7 +239,7 @@ In `src/app/admin/audit/`, styled by `audit.css`. [access-control.md](../product
 
 ### Seasons (#954)
 
-In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. From 640 px only the rows of the list scroll, as in `AdminList`; under 900 px it shows about three (#1070). `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, and `season-dialogs.tsx` every form; the product page uses the last two as well. Their days are chosen with `AdminCalendar`; in a list of berries a button opens it under the row. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders (`reconciliation/`) is an `AdminList` that saves through `FormDialog`; [orders.md](../product/orders.md#season-links-srcdomainseason-reconciliationts-486) says how it behaves. Stories are under Admin / Seasons.
+In `src/app/admin/seasons/`, styled by `seasons.css`. [availability.md](../product/availability.md#screens-adminseasons-954) says how it behaves. From 640 px only the rows of the list scroll, as in `AdminList`; under 900 px it shows about three (#1070). `season-panel.tsx` draws the timeline in the products' colours, `season-parts.tsx` has the states, steps and figures, `season-dialogs.tsx` the forms, and `harvest-litres.tsx` the litres fields of a new harvest; the product page uses the last three as well. Their days are chosen with `AdminCalendar`; in a list of berries a button opens it under the row. `useDialogForm` keeps what was typed after a refusal and moves the focus to the first wrong field. Review orders (`reconciliation/`) is an `AdminList` that saves through `FormDialog`; [orders.md](../product/orders.md#season-links-srcdomainseason-reconciliationts-486) says how it behaves. Stories are under Admin / Seasons.
 
 ### Photos (#953)
 

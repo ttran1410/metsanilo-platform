@@ -49,12 +49,14 @@ export function PlanHarvestDialog({ harvests, onEdit, ...props }: Props & { harv
   }
 
   const latest = seasons.toSorted((a, b) => b.startDate.localeCompare(a.startDate))[0];
+  // A copy leaves archived harvests behind.
+  const comesAlong = latest && memberOf(latest)?.archivedAt === null;
   return <AdminDialog title={title} onClose={onClose} onSubmit={onClose} actions={<>
     <AdminButtonLink kind={latest ? "second" : "main"} href={seasonFormUrl("new")}>Start an empty season</AdminButtonLink>
     {latest && <AdminButtonLink kind="main" href={seasonFormUrl("copy", latest.id)}>Copy {latest.nameEn}</AdminButtonLink>}
   </>}>
     <p>A harvest belongs to a season, and there is no season to plan for yet.</p>
-    {latest && <p>Copy {latest.nameEn} to next year: its berries and their days come along{memberOf(latest) ? `, ${berryName} too` : `. Then add ${berryName} there`}.</p>}
+    {latest && <p>Copy {latest.nameEn} to next year: its berries and their days come along{comesAlong ? `, ${berryName} too` : `. Then add ${berryName} there`}.</p>}
   </AdminDialog>;
 }
 
