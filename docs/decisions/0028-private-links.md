@@ -40,7 +40,7 @@ Customers and pickers have no account, and the shop cannot send email. A custome
 ## Consequences
 
 - Somebody with a copy of the database can open the pages. That copy already holds the orders with names and numbers.
-- The web host's request log has the address, as of every page. Our logs, errors and audit log never have it. A page must also keep it from other websites, search engines and caches; that is part of building the page ([#1218](https://github.com/ttran1410/metsanilo-platform/issues/1218)).
+- The web host's request log has the address, as of every page. Our logs, errors and audit log never have it. A page must also keep it from other websites, search engines and caches ([private links](../architecture/system.md#private-links)).
 - A new kind of link needs its own column with a unique index, its own check of the shop, and a row in `tests/customer-records.test.ts`.
 
 ## Code evidence

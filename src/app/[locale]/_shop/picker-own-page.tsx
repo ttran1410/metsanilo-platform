@@ -4,20 +4,14 @@ import { useRef, useState, type ReactNode } from "react";
 import { formatPhone } from "@/domain/phone-number";
 import type { PickerPage, PickerTrip } from "@/domain/picker-links";
 import { tripTime } from "@/domain/picking-trip-values";
-import { formatEuros, formatStorefrontDate, type Locale } from "@/lib/format";
+import { formatEuros, type Locale } from "@/lib/format";
 import type { ShopInfo } from "./load";
 import type { PickerParts } from "./picker-sign-up";
 import { pickerOwnWords, pickerWords } from "./picker-words";
+import { dayAlone } from "./reservation-words";
 
 type Problem = "just changed" | "no answer";
 type Contact = Pick<ShopInfo, "contactPhone" | "contactEmail">;
-
-/** "Lauantai 7.8." and "Saturday 7 August". Finnish needs the weekday alone, or it becomes "lauantaina". */
-function tripDay(day: string, locale: Locale) {
-  if (locale === "en") return formatStorefrontDate(day, "en", { weekday: "long", day: "numeric", month: "long" });
-  const weekday = formatStorefrontDate(day, "fi", { weekday: "long" });
-  return `${weekday[0].toUpperCase()}${weekday.slice(1)} ${formatStorefrontDate(day, "fi", { day: "numeric", month: "numeric" })}`;
-}
 
 /** Call the shop, or write when it has no phone. Nothing when it has neither, so there is never an empty button. */
 function ContactBox({ shop, locale, parts }: { shop: Contact; locale: Locale; parts: PickerParts }) {
@@ -130,7 +124,7 @@ export function PickerOwnPage({ locale, shop, link, initial, parts }: { locale: 
   }
 
   function tripCard(trip: PickerTrip) {
-    const day = tripDay(trip.businessDate, locale);
+    const day = dayAlone(trip.businessDate, locale);
     const problem = trip.state === "OPEN" && problems[trip.id];
     if (trip.state === "CANCELLED") return <li key={trip.id} className={parts.trip} data-trip={trip.id}>
       <h3>{trip.berry[locale]}</h3>
@@ -145,7 +139,7 @@ export function PickerOwnPage({ locale, shop, link, initial, parts }: { locale: 
       <h3>{trip.berry[locale]}</h3>
       {trip.state === "OPEN" && changedTrip && note(t.tripChanged, t.tripChangedText)}
       <dl className={parts.facts}>
-        <div><dt>{t.day}</dt><dd><strong>{day}</strong><span>{t.time(tripTime(trip))}</span>{moved && <del>{tripDay(old.businessDate, locale)} {t.time(tripTime(old))}</del>}</dd></div>
+        <div><dt>{t.day}</dt><dd><strong>{day}</strong><span>{t.time(tripTime(trip))}</span>{moved && <del>{dayAlone(old.businessDate, locale)} {t.time(tripTime(old))}</del>}</dd></div>
         <div><dt>{t.place}</dt><dd><strong>{trip.meetingPlace}</strong>{before.meetingPlace && <del>{before.meetingPlace}</del>}</dd></div>
       </dl>
       <h4>{t.price}</h4>

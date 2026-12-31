@@ -29,6 +29,10 @@ code:
   - src/domain/storefront-offer.ts
   - src/app/[locale]/_shop/reservation-words.ts
   - src/app/[locale]/_shop/send-reservation.ts
+  - src/app/[locale]/order
+  - src/app/[locale]/_shop/order-page.tsx
+  - src/app/[locale]/_shop/order-words.ts
+  - src/app/[locale]/_looks/classic/order-page.tsx
   - src/domain/operations.ts
   - src/domain/order-day-check.ts
   - src/domain/season-reconciliation.ts
@@ -356,7 +360,7 @@ Any saved order can move to another customer, also a finished one. The order's r
 
 ## The customer's private link (`src/domain/order-links.ts`, #1217)
 
-One link for each order, for the reservation and later the review ([ADR-0028](../decisions/0028-private-links.md)). No screen shows or opens it yet: the customer's page is #1218, the card on the order #1219, and making it with a reservation #1220. Links work only with `shops.orderPageVisible`, which is off until Settings has its tick (#1218).
+One link for each order, for the reservation and later the review ([ADR-0028](../decisions/0028-private-links.md)). The customer opens it as [their page](#the-customers-page-1218). No admin screen makes or shows a link yet (the card on the order is #1219), and a reservation does not make one (#1220). Links work only with `shops.orderPageVisible`: Settings, Storefront, **Customer's order page**, off by default.
 
 | Call | Does | Permission |
 |---|---|---|
@@ -381,9 +385,24 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 
 - **Last day** (`ORDER_LINK_MONTHS`, 3). The link of an open order has none. The link of a closed order works to the end of the day, by the shop's clock, 3 months after the latest of: the handover (without one, the planned day), the day the link was made, and the day staff last asked for a review.
 - **The review form** opens after the handover, when nobody has to answer who is ordering, Reviews are shown, and the order has no review. A review sent through the link closes it. When staff reject or delete that review, it stays closed until they ask again (owner, 31 December 2026). A new link, after the old one was turned off, starts with an open form.
-- **The page's data** (`readOrderLink`) has the first name, the short name, the order number, berry, size, quantity, day and method. Never the full name, phone, email, address or note. A wrong or turned-off link, another shop's, an erased customer's and a switched-off page all answer `NOT_FOUND`.
+- **The page's data** (`readOrderLink`) has the first name, the short name, the order number, berry, size, quantity, day, method and, after the handover, the day of the handover. Never the full name, phone, email, address or note. A wrong or turned-off link, another shop's, an erased customer's and a switched-off page all answer `NOT_FOUND`.
 - Erasing the customer and deleting the order delete the link.
 - Audit: `order.link_created`, `order.link_turned_off`, `order.review_asked`, with the order number and never the link's secret.
+
+### The customer's page (#1218)
+
+`/{locale}/order/{token}`. One shared page (`_shop/order-page.tsx`, words in `_shop/order-words.ts`); each look gives the frame and class names. It works while the web shop is paused, is [never counted](overview.md#visit-counts-1252) and follows the rules of [private pages](../architecture/system.md#private-links).
+
+| The order | The page shows |
+|---|---|
+| Review form open | Thanks by first name, the berries, the day of the handover, "Verified buyer" and the [review form](reviews.md#the-shops-form) |
+| Review sent | Thanks for the review, the berries, the day and the order number |
+| Otherwise | A heading for the stage (a delivery that is ready says "packed"), the berries, the day and the order number. After the handover without a form: thanks |
+| Link ended | "This link has ended" |
+| Unknown or turned-off link, or the page is off | One identical "This link does not work" |
+
+- Every row answers HTTP 200 and has the shop's contact: call, text message and WhatsApp, or email when the shop has no phone number.
+- Before the handover the day is the planned one. After it, the page says when the berries were collected or delivered, with the year when it is another one.
 
 ## Order page
 

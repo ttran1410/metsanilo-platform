@@ -24,6 +24,8 @@ code:
   - src/app/[locale]/_shop/review-form.tsx
   - src/app/[locale]/_shop/review-form-validation.ts
   - src/app/[locale]/_shop/review-words.ts
+  - src/app/[locale]/_shop/order-page.tsx
+  - src/app/[locale]/order
 last_verified: 2026-12-31
 ---
 
@@ -92,8 +94,9 @@ For a review that waits or was rejected, has a contact, and has no order or veri
 | --- | --- |
 | `classic`: popup on `/{locale}/reviews` | Five stars are chosen beforehand and the permission to publish is a ticked box (#748, #930). `/{locale}/reviews/write` redirects to the Reviews page |
 | Sato: `/{locale}/reviews/write`, the shared form `_shop/review-form.tsx` | No star is chosen beforehand. Sending is the permission, said above the button. **Publish without a name** replaces the name field, and the typed name is not sent. Contact is optional |
+| Every look: the [page of an order](orders.md#the-customers-page-1218), the same shared form | No contact field. The name is filled in with the short name and can be changed. When the send is refused because the review was sent already, the form or the link is gone, or the order is not handed over, the page changes to say so |
 
-The shared form checks only how the contact is written (order number, Facebook address or username, email, phone number), never whether it is found. It reads it with `src/domain/review-contact.ts`, as the server does. A phone number is sent in its international form and an order number in capitals, as orders save them. The look gives the class names and what comes after sending; what was typed stays after a failure, with Back and with a change of language, until it is sent or the page is loaded again.
+The shared form checks only how the contact is written (order number, Facebook address or username, email, phone number), never whether it is found. It reads it with `src/domain/review-contact.ts`, as the server does. A phone number is sent in its international form and an order number in capitals, as orders save them. The look gives the class names and what comes after sending; what was typed stays after a failure, with Back and with a change of language, until it is sent or the page is loaded again. The shop's form and the form of each order keep their own.
 
 ## Permissions
 

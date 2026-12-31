@@ -515,7 +515,8 @@ describe("when litres come free for somebody in line (#1197)", () => {
     await transitionOrder(database, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Customer called", actor: "admin" });
     const [alert] = await alerts();
     expect(alert).toMatchObject({ title: "Litres free for the waiting list", body: "1 person on the waiting list can get bilberry for Thu 13 Aug." });
-    expect(JSON.stringify(alert)).not.toMatch(/Kaisa|555/);
+    // The end of the number in any form: a random ID can hold "555" alone.
+    expect(JSON.stringify(alert)).not.toMatch(/Kaisa|555 ?0101/);
     const [day] = await database.select().from(availability).where(eq(availability.id, `blue-${ROOM}`));
     await updateAvailability(database, { id: day.id, operation: "CAPACITY", capacityMl: 10000, expectedVersion: day.version, actor: "admin" });
     expect(await alerts()).toHaveLength(1);

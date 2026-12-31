@@ -18,6 +18,7 @@ code:
   - src/app/api/request.ts
   - src/lib/private-link.ts
   - src/domain/order-links.ts
+  - next.config.ts
   - src/db/client.ts
   - src/db/schema.ts
   - src/lib/admin-list-query.ts
@@ -153,9 +154,9 @@ A private link is an address with a secret, for somebody without an account ([AD
 
 Orders use `order_links` and `src/domain/order-links.ts` ([rules](../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217)). [Pickers](../product/pickers.md#the-pickers-own-page-1190) use the unique nullable `pickers.link_token` and `src/domain/picker-links.ts`. Only a `TEAM` member in this shop matches. The answer transaction checks the link again. Renewing replaces the secret and leaving clears it.
 
-Private pages pass `opening: null`, set no cookie, use an anonymous title and send `noindex, nofollow` and `no-referrer`. Serve them dynamically without storage. A dead link shows anonymous help with HTTP 200 so the picker sees how to reach the shop instead of the generic 404. The API returns 404 and `no-store`. `next.config.ts` sends the two headers for the picker's paths and keeps those paths out of the terminal of `next dev`; the web host's own request log still has the address ([ADR-0028](../decisions/0028-private-links.md#consequences)). A new kind of private page adds its paths there.
+Private pages pass `opening: null`, set no cookie, use an anonymous title and send `noindex, nofollow` and `no-referrer`. Serve them dynamically without storage. A dead link shows anonymous help with HTTP 200 so its holder sees how to reach the shop instead of the generic 404. The picker API returns 404 and `no-store`. `next.config.ts` sends the two headers for the picker's and the order's paths and keeps those paths out of the terminal of `next dev`; the web host's own request log still has the address ([ADR-0028](../decisions/0028-private-links.md#consequences)). A new kind of private page adds its paths there.
 
-The picker page and its GET share 120 opens per connection per 15 minutes. Its same-origin PUT allows 30 answers in that time. Limits apply before looking up the person.
+The picker page and its GET share 120 opens per connection per 15 minutes. Its same-origin PUT allows 30 answers in that time. Limits apply before looking up the person. Opening the page of an order has no limit.
 
 ## Runtime processes
 

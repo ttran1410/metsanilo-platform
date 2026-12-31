@@ -9,10 +9,12 @@ import { DomainError } from "@/domain/errors";
 import { listPaymentMethods } from "@/domain/payment-methods";
 import { PICKER_PAGE_LIMIT, readPickerPage } from "@/domain/picker-links";
 import { findDefaultLocation, pickupDetails } from "@/domain/pickup-details";
+import { readOrderLink } from "@/domain/order-links";
 import { limitRequests } from "@/domain/request-limits";
 import { getReviewRollup, listFeaturedReviews, listPublishedReviews } from "@/domain/reviews";
 import { countryOf } from "@/domain/shop-location";
 import { isLocale, todayInTimezone, type Locale } from "@/lib/format";
+import { PrivateLinkToken } from "@/lib/private-link";
 import { homeProducts, nextBucketDay, nextPickup, reserveProducts } from "./catalog";
 import { reserveNoticeText, resolveReserveSelection, waitableSelection } from "./reserve-selection";
 import type { ReservationSetup } from "./use-reservation";
@@ -58,6 +60,22 @@ export async function loadPickerPage(locale: Locale) {
   };
 }
 
+/** The page behind the private link of an order (#1218). Read also while the web shop is paused. `secret` is the last part of the address: never log it, or an error that holds it. */
+export async function loadOrderPage(locale: Locale, secret: string) {
+  const shop = await storefrontShop();
+  if (!shop) return undefined;
+  const order = await readOrderLink(db(), PrivateLinkToken.read(secret));
+  return {
+    locale,
+    shop: shopInfo(shop),
+    today: todayInTimezone(shop.timezone),
+    country: countryOf(shop),
+    order,
+    /** For sending the review, and only while there is a form. A `PrivateLinkToken` cannot go to the browser: it hides itself. */
+    linkToken: order.state === "OPEN" && order.review === "FORM" ? secret : undefined,
+  };
+}
+
 /**
  * The picker's own page (#1190). It never depends on the page "Become a picker" or on the paused web shop. `page` is null
  * for every link that does not work. Opening it counts towards the same limit as `GET /api/public/picker/[token]`.
@@ -78,7 +96,7 @@ export async function loadPickerOwnPage(locale: Locale, link: string) {
 /** The privacy notice and the Cookies page. Nothing when the shop is not configured. */
 export async function loadLegal() {
   const shop = await storefrontShop();
-  return shop && { shop: shopInfo(shop), today: todayInTimezone(shop.timezone), businessName: shop.businessName, businessId: shop.businessId, /** So the two texts say so only while it is true. */ countsVisits: shop.visitCountingEnabled };
+  return shop && { shop: shopInfo(shop), today: todayInTimezone(shop.timezone), businessName: shop.businessName, businessId: shop.businessId, /** So the two texts say so only while it is true. */ countsVisits: shop.visitCountingEnabled, orderPages: shop.orderPageVisible };
 }
 
 /** Next.js draws the not-found pages with every page, so a failed read must not break the page itself: they show the first colours then. */
@@ -198,5 +216,6 @@ export type HomeData = NonNullable<Awaited<ReturnType<typeof loadHome>>>;
 export type ReserveData = NonNullable<Awaited<ReturnType<typeof loadReserve>>>;
 export type InfoData = Awaited<ReturnType<typeof loadInfo>>;
 export type PickerData = NonNullable<Awaited<ReturnType<typeof loadPickerPage>>>;
+export type OrderPageData = NonNullable<Awaited<ReturnType<typeof loadOrderPage>>>;
 export type WriteReviewData = NonNullable<Awaited<ReturnType<typeof loadWriteReview>>>;
 export type ReviewsData = NonNullable<Awaited<ReturnType<typeof loadReviews>>>;
