@@ -11,6 +11,7 @@ code:
   - src/app/api/public/chat
   - src/app/[locale]/_shop/use-chat.ts
   - src/app/api/admin/chat
+  - src/app/admin/inbox/bot-answers
   - src/domain/inbox/visitor.ts
   - src/app/[locale]/_shop/use-conversation.ts
   - src/domain/visits-report.ts
@@ -19,7 +20,7 @@ last_verified: 2026-12-31
 
 # Website chatbot
 
-Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Staff's own version of the answers and the promised reply time ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206)), without its page yet. Both switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
+Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Staff's own version of the answers, its page Bot answers and the promised reply time ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206)). Both switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -327,7 +328,7 @@ No address holds a conversation ID. The server finds the conversation from the v
 | `GET /unknown-questions` | `inbox.read` | The missed questions of the last 30 days |
 | `POST /unknown-questions/{id}` | `inbox.manage` | `TEACH` words to an answer, or `IGNORE`. Both delete the question. Teaching says where the question leads now |
 
-Built in #1206, in `src/domain/chat/staff-answers.ts`. The page for it comes in the second pull request of #1206. The chat's switches and the promised reply time are in `GET`/`PUT /api/admin/shop-settings` ([settings](../../product/settings-and-themes.md#shop-settings-getput-apiadminshop-settings)), read with `settings.read` and changed with `settings.operational`.
+Built in #1206, in `src/domain/chat/staff-answers.ts`. The page is `/admin/inbox/bot-answers` ([how it works](../../product/inbox.md#bot-answers-admininboxbot-answers-1206)). The chat's switches and the promised reply time are in `GET`/`PUT /api/admin/shop-settings` ([settings](../../product/settings-and-themes.md#shop-settings-getput-apiadminshop-settings)), read with `settings.read` and changed with `settings.operational`.
 
 Staff answer customers through the inbox API that is already planned.
 

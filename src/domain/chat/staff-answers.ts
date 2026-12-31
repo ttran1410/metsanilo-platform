@@ -187,7 +187,8 @@ function item(key: string, saved: StaffTopic | undefined, counts: ReadonlyMap<st
     /** Languages in which an own answer is not finished. */
     missing: kind === "own" ? LOCALES.filter((locale) => !question[locale] || !answer[locale]) : [],
     words: saved?.words ?? [],
-    knownWords: (key === OFF_KEY ? [...OFF.fi, ...OFF.en] : definition ? [...definition.words.fi, ...definition.words.en] : []).map(plainWord),
+    /** Both languages know some of the same words, such as "euro*". */
+    knownWords: [...new Set((key === OFF_KEY ? [...OFF.fi, ...OFF.en] : definition ? [...definition.words.fi, ...definition.words.en] : []).map(plainWord))],
     enabled: saved?.enabled ?? true,
     /** 0 while nobody has changed it. */
     version: saved?.version ?? 0,
@@ -305,6 +306,11 @@ export async function deleteAnswer(database: Database, context: AdminActionConte
 
 /** The newest days only: a question past its storage time is never shown, also before a cleanup deletes it (ADR-0025). */
 const kept = (shopId: string, today: string) => and(eq(chatUnknownQuestions.shopId, shopId), gt(chatUnknownQuestions.firstDay, subtractCalendarDays(today, CHAT_QUESTIONS_KEPT_DAYS)));
+
+/** For the menu (#1206). */
+export async function countUnknownQuestions(database: Database, shopId: string) {
+  return database.$count(chatUnknownQuestions, kept(shopId, await shopToday(database, shopId)));
+}
 
 export async function listUnknownQuestions(database: Database, context: AdminActionContext) {
   assertAdminActionContext(context);

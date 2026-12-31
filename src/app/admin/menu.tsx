@@ -25,7 +25,7 @@ const ROLE_NAMES: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", S
 /** Long enough to cross the gap to the panel, and to pass a module without opening it. */
 const PEEK_MS = 150;
 
-export type MenuCounts = { inboxCount?: number; ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number; duplicateCustomerCount?: number; endingCustomerCount?: number; productsNeedingWorkCount?: number; pickersToDecideCount?: number; purchasesToPayCount?: number; waitingListToContactCount?: number };
+export type MenuCounts = { inboxCount?: number; unknownQuestionCount?: number; ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number; duplicateCustomerCount?: number; endingCustomerCount?: number; productsNeedingWorkCount?: number; pickersToDecideCount?: number; purchasesToPayCount?: number; waitingListToContactCount?: number };
 type Waiting = { count: number; words: string };
 function waitingFor(id: string, counts: MenuCounts): Waiting | null {
   const [count, words] = id === "orders" ? [counts.ordersTodayCount, "not finished today"]
@@ -36,7 +36,8 @@ function waitingFor(id: string, counts: MenuCounts): Waiting | null {
     : id === "to-decide" ? [counts.pickersToDecideCount, "waiting"]
     : id === "to-pay" ? [counts.purchasesToPayCount, "to pay"]
     : id === "waiting-list" ? [counts.waitingListToContactCount, "to contact"]
-    : id === "inbox" ? [counts.inboxCount, "waiting for a reply"]
+    : id === "inbox" || id === "needs-reply" ? [counts.inboxCount, "waiting for a reply"]
+    : id === "bot-answers" ? [counts.unknownQuestionCount, "not understood"]
     : id === "needs-work" ? [counts.productsNeedingWorkCount, "to finish"]
     : id === "reviews" ? [counts.pendingReviewCount, "waiting for approval"]
     : [];
@@ -80,6 +81,8 @@ function isAt(href: string, pathname: string, params: URLSearchParams) {
   const target = new URL(href, "http://admin");
   // The deliveries have no place of their own in the menu: they open from the pickup desk.
   const here = (key: string) => key === "mode" && params.get(key) === "DELIVERIES" ? "TERMINAL" : params.get(key);
+  // The inbox opens with "Needs reply" and leaves that out of its address. Its other views are no shortcut.
+  if (target.pathname === "/admin/inbox" && (params.get("view") ?? "needs_reply") !== "needs_reply") return false;
   return target.pathname === pathname && [...target.searchParams].every(([key, value]) => here(key) === value);
 }
 function isInside(item: AdminNavigationItem, pathname: string) {
@@ -155,7 +158,8 @@ function MenuModule({ item, layout, keptOpen, counts }: { item: AdminNavigationI
   const current = !inside ? undefined : !activeId ? "page" : collapsed ? "true" : undefined;
   const expanded = !collapsed && shortcuts.length > 0 && (keptOpen || (inside && !closedHere));
   const canPeek = collapsed || (layout === "open" && shortcuts.length > 0 && !expanded);
-  const waiting = waitingFor(item.id, counts);
+  // Its open shortcut "Needs reply" has the same number.
+  const waiting = item.id === "inbox" && expanded ? null : waitingFor(item.id, counts);
   const Icon = ICONS[item.id] ?? Circle;
 
   function peekLater(next: boolean) {
