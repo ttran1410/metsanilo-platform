@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, CircleAlert, CircleEuro, Clock, HandCoins, Info, MessageCircle, Monitor, Shield, Star, Store, Truck } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, CircleEuro, Clock, HandCoins, Info, MessageCircle, MessagesSquare, Monitor, Shield, Star, Store, Truck } from "lucide-react";
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
 import { AdminRequestError, supportIdOf } from "../shared/admin-response";
@@ -21,7 +21,7 @@ import { deleteRecord, loadPart, problemOf, recordsToSave, saveRecord, type Reco
 import { CustomerData } from "./customer-data";
 import { CustomerLevels } from "./customer-levels";
 import { PickerPrices } from "./picker-prices";
-import { Limits, OrderSources, PaymentMethods, Places, ShopDetails, StorefrontPages, TakingOrdersSwitch, type SettingsForm } from "./settings-sections";
+import { Limits, OrderSources, WebsiteChat, PaymentMethods, Places, ShopDetails, StorefrontPages, TakingOrdersSwitch, type SettingsForm } from "./settings-sections";
 import { ShopLocation, type TimeZones } from "./shop-location";
 import { parseSettingsSection, settingsUrl, type SettingsSection } from "./url-state";
 import "./settings.css";
@@ -36,6 +36,7 @@ const SECTIONS: Array<{ id: SettingsSection; label: string; about: string; Icon:
   { id: "payments", label: "Payment methods", about: "MobilePay, cash, card", Icon: HandCoins, part: "methods", permission: "settings.operational" },
   { id: "pickerPrices", label: "Picker prices", about: "Usual prices and the two levels", Icon: CircleEuro, part: "prices", permission: "pickers.manage" },
   { id: "channels", label: "Order sources", about: "Phone, WhatsApp and more", Icon: MessageCircle, part: "sources", permission: "settings.sources.manage" },
+  { id: "chat", label: "Website chat", about: "Ask us on every page", Icon: MessagesSquare, part: "shop", permission: "settings.operational" },
   { id: "limits", label: "Refunds and cutoff", about: "Time limits", Icon: Clock, part: "shop", permission: "settings.operational" },
   { id: "levels", label: "Customer levels", about: "Who is a VIP or regular", Icon: Star, part: "shop", permission: "settings.operational" },
   { id: "data", label: "Customer data", about: "How long it is kept", Icon: Shield },
@@ -274,6 +275,7 @@ export function SettingsWorkspace({ permissions, timeZones, towns }: { permissio
       // Two parts: the prices, and what the levels mean.
       case "pickerPrices": return partContent("pickerLevels", () => <PickerPrices form={settingsForm} canReadProducts={canReadProducts} />);
       case "channels": return <OrderSources form={settingsForm} onAdd={() => setAdding("sources")} onDelete={(source: Source) => askDelete("sources", source.id, source.labelEn)} />;
+      case "chat": return <WebsiteChat form={settingsForm} />;
       case "limits": return <Limits form={settingsForm} />;
       case "levels": return <CustomerLevels form={settingsForm} canReadCustomers={canReadCustomers} />;
       case "data": return <CustomerData />;

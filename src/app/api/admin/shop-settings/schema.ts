@@ -42,6 +42,7 @@ export const shopSettingsFields = (country: PhoneCountry) => z.object({
   reviewsVisible: z.boolean().optional(),
   pickersVisible: z.boolean().optional(),
   visitCountingEnabled: z.boolean().optional(),
+  chatEnabled: z.boolean().optional(),
   active: z.boolean().optional(),
   sameDayCutoffEnabled: z.boolean().optional(),
   sameDayCutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Write a time such as 15:00.").optional(),

@@ -203,6 +203,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Product | `DUPLICATE_PRODUCT`, `PRODUCT_IN_USE`, `PRODUCT_WINDOW_CONFLICT`, `PRODUCT_DATES_MANAGED` (harvests set the dates), `DEFAULT_PACKAGE_REQUIRED`, `PACKAGE_IN_USE`, `MEDIA_LIMIT`, `PRIMARY_MEDIA_REQUIRED` |
 | Customer, review | `CUSTOMER_ALREADY_EXISTS`, `CUSTOMER_IDENTITY_AMBIGUOUS`, `CUSTOMER_IDENTITY_PENDING`, `CUSTOMER_MERGE_REVIEW_REQUIRED`, `CONFLICT_REVIEW` (records do not match), `CUSTOMER_RETENTION_HOLD_ACTIVE` and `CUSTOMER_HAS_OPEN_ORDERS` (cannot anonymize yet), `IDENTITY_REVIEW_NOT_PENDING`, `IDENTITY_REVIEW_BUSY`, `STALE_CONSENT`, `ORDER_NOT_HANDED_OVER` and `ORDER_ALREADY_REVIEWED` (the order cannot verify this review), `REVIEW_BUYER_CHANGED` (another order, or none, is found now) |
 | Picker | `PICKER_PHONE_TAKEN` (another picker has the number; `detail.pickerId`) |
+| Website chat | `CHAT_OFF` (`409`: staff turned the chat off in Settings, Website chat) |
 | Users | `PERMISSION_REVIEW_REQUIRED`; reason `PASSWORD_CHANGE_REQUIRED` |
 
 Reasons with `DATE_CLOSED`: `SEASON_NOT_ACTIVE`, `ASSIGNMENT_NOT_ACTIVE` (harvest), `NO_ASSIGNMENT` (no harvest, switch on), `ARCHIVED` (harvest or season), `MISSING_PARENT` (harvest without a season), `NO_LEGACY_AVAILABILITY`, `CLOSED_AT_CUTOVER`. With `SEASON_MISMATCH`: `DIFFERENT_ASSIGNMENT`, `AMBIGUOUS_ASSIGNMENT`.

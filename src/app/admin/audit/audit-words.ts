@@ -2,6 +2,7 @@ import type { AuditChange, AuditListItem } from "@/domain/audit";
 import type { CleanedKind, CleanupStart } from "@/domain/data-cleanup";
 import { MESSAGES_KEPT_MONTHS } from "@/domain/inbox/inbox-values";
 import { ARCHIVE_DAYS } from "@/domain/waiting-list-values";
+import { CHAT_COUNTS_KEPT_MONTHS, CHAT_QUESTIONS_KEPT_DAYS } from "@/domain/customer-data-periods";
 import { isPhoneCountry } from "@/domain/phone-number";
 import { STOREFRONT_LOOK_KEYS, storefrontLook } from "@/domain/storefront-looks";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
@@ -76,6 +77,8 @@ const CLEANED: Readonly<Record<CleanedKind, { one: string; many: string; label: 
   requestCounts: { one: "request count", many: "request counts", label: "Request counts", why: "from earlier days" },
   waitingPlaces: { one: "place in line", many: "places in line", label: "Places in line", why: `${ARCHIVE_DAYS} days in the Archive` },
   inboxMessages: { one: "message", many: "messages", label: "Messages", why: `${MESSAGES_KEPT_MONTHS} months old` },
+  chatCounts: { one: "chat count", many: "chat counts", label: "Chat counts", why: `older than ${CHAT_COUNTS_KEPT_MONTHS} months` },
+  chatQuestions: { one: "chat question", many: "chat questions", label: "Chat questions", why: `${CHAT_QUESTIONS_KEPT_DAYS} days after first asked` },
 };
 const CLEANUP_STARTS: Readonly<Record<CleanupStart, string>> = { DASHBOARD: "Opening the dashboard", WAITING_LIST: "Opening the waiting list", SCRIPT: "The retention script" };
 

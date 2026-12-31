@@ -66,6 +66,32 @@ const SAY = {
 const longDay = (date: string, locale: Locale) => formatStorefrontDate(date, locale, { weekday: "long", day: "numeric", month: locale === "fi" ? "numeric" : "long" });
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** What the chat window shows when it opens (#1199). The shop's phone is always in it. */
+export type ChatStart = {
+  /** Says that it is automatic, not a person, and what it answers. */
+  greeting: string;
+  /** A paused shop or a finished season, said before anything else. */
+  notice: string | null;
+  /** Six common questions as buttons. */
+  questions: ChatButton[];
+  contact: { phone: string | null; email: string | null };
+};
+
+const GREETING = {
+  fi: "Hei! Olen automaattinen avustaja, en ihminen. Vastaan kysymyksiin marjoista, hinnoista, vapaista päivistä, noudosta ja maksamisesta.",
+  en: "Hello! I am an automatic assistant, not a person. I answer questions about berries, prices, free days, pickup and paying.",
+};
+const COMMON: MatchKey[] = ["now", "price", "days", "pickup", "pay", "delivery"];
+
+export function buildStart({ locale, paused, seasonOver, contact }: Pick<ChatFacts, "locale" | "paused" | "seasonOver" | "contact">): ChatStart {
+  return {
+    greeting: GREETING[locale],
+    notice: seasonOver ? SAY.over[locale] : paused ? SAY.paused[locale] : null,
+    questions: COMMON.map((key) => ({ kind: "topic", topic: key, label: TOPICS.find((item) => item.key === key)!.question[locale] })),
+    contact: { phone: contact.phone || null, email: contact.email || null },
+  };
+}
+
 /** The answer to a matched question, from the shop's data as it is now. Never starts an order. */
 export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
   const { locale, today, products } = facts;

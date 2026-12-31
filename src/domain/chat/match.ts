@@ -37,6 +37,16 @@ function hit(pattern: string, text: string, words: string[]): string | null {
   return words.find((word) => near(open ? word.slice(0, stem.length) : word, stem) && (open || !(word.startsWith(stem) || stem.startsWith(word)))) ?? null;
 }
 
+/** Every single word of the lists. A phrase gives its words. */
+const LIST_WORDS = [...TOPICS.flatMap((topic) => [...topic.words.fi, ...topic.words.en]), ...[CAREFUL, OFF, RECIPE, OTHER_BERRIES, PERSON, HELLO, THANKS].flatMap((list) => [...list.fi, ...list.en]), ...Object.values(BERRY_SYNONYMS).flat()]
+  .flatMap((pattern) => pattern.replace(/^[!~=]/, "").split(" "));
+
+/** Whether the chat knows a word: an everyday word, a day, or a word of its lists or of a berry. A typing mistake does not count. */
+export function knowsWord(word: string, berries: BerryWords[]) {
+  return PLAIN.has(word) || TODAY_WORDS.includes(word) || TOMORROW_WORDS.includes(word) || WEEKDAYS.fi.some((day) => word.startsWith(day)) || WEEKDAYS.en.includes(word)
+    || [...LIST_WORDS, ...berries.flatMap((berry) => berry.words)].some((pattern) => pattern.endsWith("*") ? word.startsWith(pattern.slice(0, -1)) : word === pattern);
+}
+
 const any = (list: WordList, text: string, words: string[]) => [...list.fi, ...list.en].map((pattern) => hit(pattern, text, words)).find(Boolean) ?? null;
 
 /**
