@@ -464,7 +464,7 @@ export async function updateAvailability(
       )
       .run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Availability changed", 409);
-    await noteFreedLitres(tx, SHOP_ID, { productId: current.availability.productId, date: current.availability.businessDate });
+    await noteFreedLitres(tx, SHOP_ID, [{ productId: current.availability.productId, dates: [current.availability.businessDate] }]);
 
     const audits: (typeof auditEntries.$inferInsert)[] = [];
     if (input.operation === "CAPACITY") {
@@ -753,14 +753,17 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
   const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
   if (!product || !shop) throw new DomainError("NOT_FOUND", "Product not found", 404);
   const touched = await writeAvailabilityPlan(tx, prepared, { product, today: todayInTimezone(shop.timezone) });
-  const rows = (await tx.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), input.seasonId ? eq(availability.seasonId, input.seasonId) : undefined))).filter((row) => touched.has(row.id));
-  for (const date of new Set(rows.map(({ businessDate }) => businessDate))) await noteFreedLitres(tx, SHOP_ID, { productId: input.productId, date });
-  return rows;
+  const rows = await tx.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), input.seasonId ? eq(availability.seasonId, input.seasonId) : undefined));
+  return rows.filter((row) => touched.has(row.id));
 }
 
 export async function planAvailability(database: Database, input: AvailabilityPlanInput) {
   const prepared = prepareAvailabilityPlan(input);
-  return database.transaction((tx) => planAvailabilityInTransaction(tx, prepared));
+  return database.transaction(async (tx) => {
+    const rows = await planAvailabilityInTransaction(tx, prepared);
+    await noteFreedLitres(tx, env().SHOP_ID, [{ productId: input.productId, dates: rows.map(({ businessDate }) => businessDate) }]);
+    return rows;
+  });
 }
 
 export async function planAvailabilityBatch(
@@ -791,6 +794,8 @@ export async function planAvailabilityBatch(
       const rows = await planAvailabilityInTransaction(tx, prepared);
       results.push({ productId: prepared.input.productId, rows });
     }
+    // One look at the waiting list for the whole batch, which keeps its database calls per product (#842).
+    await noteFreedLitres(tx, env().SHOP_ID, results.map(({ productId, rows }) => ({ productId, dates: rows.map(({ businessDate }) => businessDate) })));
     return results;
   });
 }

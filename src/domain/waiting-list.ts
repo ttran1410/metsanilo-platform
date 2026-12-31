@@ -339,15 +339,18 @@ export async function otherWaitingDays(database: Database, context: AdminActionC
 /**
  * The people under To contact, for the menu and the dashboard's rows "Free on …", which ask every 30 seconds. One query first finds the days
  * that have somebody nobody asked and litres left. Only those lines are walked, which gives the same people as the list.
- * `only` limits it to one berry and day, for the alert after litres came free.
+ * `only` limits it to some days of some berries, for the alert after litres came free.
  */
-export async function waitingToContact(reader: Reader, shopId: string, only?: { productId: string; date: string }) {
-  const { today } = await shopClock(reader, shopId);
-  const onlyThere = only && and(eq(waitingListEntries.productId, only.productId), eq(waitingListEntries.fulfillmentDate, only.date));
-  const days = await reader.selectDistinct({ productId: waitingListEntries.productId, day: waitingListEntries.fulfillmentDate }).from(waitingListEntries)
+export async function waitingToContact(reader: Reader, shopId: string, only?: FreedDays[]) {
+  const onlyThere = only && or(...only.map(({ productId, dates }) => and(eq(waitingListEntries.productId, productId), inArray(waitingListEntries.fulfillmentDate, dates))));
+  // The shop's day is read only when somebody could be contacted, so a plan or an order without anybody waiting costs one query.
+  const candidates = await reader.selectDistinct({ productId: waitingListEntries.productId, day: waitingListEntries.fulfillmentDate }).from(waitingListEntries)
     .innerJoin(availability, and(eq(availability.shopId, waitingListEntries.shopId), eq(availability.productId, waitingListEntries.productId), eq(availability.businessDate, waitingListEntries.fulfillmentDate),
       eq(availability.acceptsOrders, true), eq(availability.manualSoldOut, false), gt(availability.capacityMl, availability.reservedMl)))
-    .where(and(openPlaces(shopId, today), onlyThere, or(and(isNull(waitingListEntries.askedAt), isNull(waitingListEntries.noAnswerAt)), eq(waitingListEntries.askedOtherDay, true))));
+    .where(and(eq(waitingListEntries.shopId, shopId), isNull(waitingListEntries.archivedAt), onlyThere, or(and(isNull(waitingListEntries.askedAt), isNull(waitingListEntries.noAnswerAt)), eq(waitingListEntries.askedOtherDay, true))));
+  if (!candidates.length) return [];
+  const { today } = await shopClock(reader, shopId);
+  const days = candidates.filter(({ day }) => day! >= today);
   if (!days.length) return [];
   const rows = await reader.select({ entry: waitingListEntries, volumeMl: packages.volumeMl, productNameEn: products.nameEn }).from(waitingListEntries)
     .innerJoin(packages, and(eq(packages.id, waitingListEntries.packageId), eq(packages.shopId, waitingListEntries.shopId)))
@@ -364,22 +367,28 @@ export async function countWaitingToContact(database: Database, shopId: string) 
   return (await waitingToContact(database, shopId)).length;
 }
 
+/** Days of one berry on which litres came free. */
+export type FreedDays = { productId: string; dates: string[] };
+
 /**
- * After litres came free on a day, inside the same transaction: a bell alert when somebody in line can get them now.
- * Without a name or number (#1197). The same people get one alert, however often litres change.
+ * After litres came free, inside the same transaction: a bell alert for each berry and day when somebody in line can get them now.
+ * Without a name or number (#1197). The same people get one alert, however often litres change. A plan of many berries and days
+ * asks once when nobody waits.
  */
-export async function noteFreedLitres(tx: Transaction, shopId: string, day: { productId: string; date: string }) {
-  const people = await waitingToContact(tx, shopId, day);
+export async function noteFreedLitres(tx: Transaction, shopId: string, freed: FreedDays[]) {
+  const people = await waitingToContact(tx, shopId, freed);
   if (!people.length) return;
-  const ids = people.map(({ id }) => id).sort().join(",");
-  const key = createHash("sha256").update(ids).digest("hex").slice(0, 16);
-  const [{ nameEn }] = await tx.select({ nameEn: products.nameEn }).from(products).where(and(eq(products.shopId, shopId), eq(products.id, day.productId)));
-  await tx.insert(notifications).values({
-    id: randomUUID(), shopId, eventKey: `waiting-list:${day.productId}:${day.date}:${key}`, category: WAITING_LIST_FREE,
-    title: "Litres free for the waiting list",
-    body: `${people.length === 1 ? "1 person" : `${people.length} people`} on the waiting list can get ${nameEn.toLowerCase()} for ${formatStorefrontDate(day.date, "en", { weekday: "short", day: "numeric", month: "short" })}.`,
-    createdAt: new Date().toISOString(),
-  }).onConflictDoNothing();
+  for (const day of new Set(people.map(({ productId, fulfillmentDate }) => `${productId}|${fulfillmentDate}`))) {
+    const here = people.filter(({ productId, fulfillmentDate }) => `${productId}|${fulfillmentDate}` === day);
+    const { productId, productNameEn, fulfillmentDate: date } = here[0];
+    const key = createHash("sha256").update(here.map(({ id }) => id).sort().join(",")).digest("hex").slice(0, 16);
+    await tx.insert(notifications).values({
+      id: randomUUID(), shopId, eventKey: `waiting-list:${productId}:${date}:${key}`, category: WAITING_LIST_FREE,
+      title: "Litres free for the waiting list",
+      body: `${here.length === 1 ? "1 person" : `${here.length} people`} on the waiting list can get ${productNameEn.toLowerCase()} for ${formatStorefrontDate(date, "en", { weekday: "short", day: "numeric", month: "short" })}.`,
+      createdAt: new Date().toISOString(),
+    }).onConflictDoNothing();
+  }
 }
 
 /**
