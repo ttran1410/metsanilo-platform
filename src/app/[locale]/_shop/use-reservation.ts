@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { OrderReceipt } from "@/domain/orders";
+import type { SentOrder } from "@/domain/orders";
 import type { PaymentMethod } from "@/domain/payment-methods";
 import { readPhone, type PhoneCountry } from "@/domain/phone-number";
 import { suggestedFulfillmentDate } from "@/lib/calendar-date";
@@ -61,7 +61,7 @@ export function useReservation({ locale, products, country, idempotencyKey: init
   const [error, setError] = useState<{ message: string; reveal: boolean; paused?: boolean }>();
   const errorRef = useRef<HTMLDivElement>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ReservationField, string>>>({});
-  const [receipt, setReceipt] = useState<OrderReceipt>();
+  const [receipt, setReceipt] = useState<SentOrder>();
   const receiptHeadingRef = useRef<HTMLHeadingElement>(null);
 
   // The submit bar is far below the message (#729) and the confirmation (#918).

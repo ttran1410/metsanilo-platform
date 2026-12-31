@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { ArrowLeft, MapPin, Phone, Truck } from "lucide-react";
+import { mapLink } from "@/lib/map-link";
 import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminListState } from "../../ui/admin-list";
 import { CustomerMessageLines } from "./customer-message";
@@ -31,7 +32,7 @@ export function Deliveries({ orders, products, canTransition, canUpdate, onAsk, 
         <div className="ui-board-line"><OrderPackages order={order} products={products} /><span><OrderPayment order={order} /></span></div>
         <div className="ui-board-actions">
           {order.mobile && <a className={ICON_LINK} href={`tel:${order.mobile}`} aria-label={`Call ${order.customerName}`} title="Call"><Phone aria-hidden="true" /></a>}
-          {address && <a className={ICON_LINK} href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`} target="_blank" rel="noreferrer" aria-label={`Open map for ${order.customerName}`} title="Open map"><MapPin aria-hidden="true" /></a>}
+          {address && <a className={ICON_LINK} href={mapLink(address)} target="_blank" rel="noreferrer" aria-label={`Open map for ${order.customerName}`} title="Open map"><MapPin aria-hidden="true" /></a>}
           {next && "blocked" in next && (canUpdate ? <AdminButtonLink size="large" href={`/admin/orders/${order.id}`}>Set the fee</AdminButtonLink> : <span>{next.blocked}</span>)}
           {next && "step" in next && (next.step === "DELIVERED"
             ? <AdminButton kind="main" size="large" onClick={() => onOpen(order.id)}>{STEPS.DELIVERED.one}</AdminButton>

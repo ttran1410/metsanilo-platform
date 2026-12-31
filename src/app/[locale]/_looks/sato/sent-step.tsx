@@ -4,12 +4,13 @@ import Link from "next/link";
 import { formatPhone } from "@/domain/phone-number";
 import { paymentText } from "@/domain/payment-method-names";
 import { capital, longDay, price, reservationWords, sizeText } from "../../_shop/reservation-words";
+import { OwnPage } from "../../_shop/own-page";
 import { ContactCard } from "./contact";
 import type { StepProps } from "./reservation";
 
 const line = (parts: Array<string | null | undefined>) => parts.filter(Boolean).join(", ");
 
-/** After sending. The block with the reservation's own link comes under the reservation (#1220). */
+/** After sending. */
 export function SentStep({ setup, steps }: StepProps) {
   const { locale, products, contact, paymentMethods } = setup;
   const t = reservationWords[locale];
@@ -27,6 +28,7 @@ export function SentStep({ setup, steps }: StepProps) {
       <p>{t.keepNumber}</p>
       <p className="sato-receipt-line"><span>{name}, {sizeText({ volumeMl: packageMl }, quantity, locale)}</span><strong>{price(receipt.itemSubtotalCents, locale)}</strong></p>
     </section>
+    {receipt.linkPath && <OwnPage locale={locale} path={receipt.linkPath} styles={{ main: "sato-own-page", button: "sato-button", second: "sato-button sato-quiet", status: "sato-fine" }} />}
     <h2>{t.nextTitle}</h2>
     <ol>
       <li><strong>{t.weContact}</strong><p>{t.confirmTo(formatPhone(mobile))}</p></li>

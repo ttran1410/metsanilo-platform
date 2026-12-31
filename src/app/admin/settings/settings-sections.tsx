@@ -2,6 +2,7 @@
 
 import type { InputHTMLAttributes, ReactNode } from "react";
 import { ExternalLink, Image as ImageIcon, MapPin, Palette, Plus, Trash2 } from "lucide-react";
+import { mapLink } from "@/lib/map-link";
 import { paymentText } from "@/domain/payment-method-names";
 import { REFUND_WINDOW_DAYS } from "@/domain/refund-window";
 import { BROWSER_STORAGE } from "@/lib/browser-storage";
@@ -63,7 +64,6 @@ export function TakingOrdersSwitch({ form }: { form: SettingsForm }) {
   return <label className="ui-settings-switch"><span><strong>The web shop takes orders</strong><small>{PAUSE_HELP}</small></span><input type="checkbox" role="switch" checked={row.active} disabled={!form.canEdit("shop")} onChange={(event) => change({ form, part: "shop", row }, { active: event.target.checked })} /></label>;
 }
 
-const mapUrl = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 export const PLACE_KINDS: Record<Place["type"], string> = { PICKUP: "Pickup place", DELIVERY_ORIGIN: "Start of deliveries" };
 
 export function Places({ form, onAdd, onDelete }: { form: SettingsForm; onAdd: () => void; onDelete: (place: Place) => void }) {
@@ -81,7 +81,7 @@ export function Places({ form, onAdd, onDelete }: { form: SettingsForm; onAdd: (
         <TextField {...at} field="instructionsFi" label="Finnish directions" optional /><TextField {...at} field="instructionsEn" label="English directions" optional />
         <div className="ui-settings-line">
           <label className="ui-settings-check"><input type="checkbox" checked={isDefault} disabled={!canEdit} onChange={(event) => form.setRows("places", setDefaultPlace(form.state, row, event.target.checked))} /><span>{row.type === "PICKUP" ? "The place customers see" : "The place deliveries start from"}</span></label>
-          <a className="ui-button ui-button-quiet ui-button-small" href={mapUrl(row.address)} target="_blank" rel="noreferrer">Open map<ExternalLink aria-hidden="true" /></a>
+          <a className="ui-button ui-button-quiet ui-button-small" href={mapLink(row.address)} target="_blank" rel="noreferrer">Open map<ExternalLink aria-hidden="true" /></a>
         </div>
       </Block>;
     })}
@@ -161,7 +161,7 @@ export function StorefrontPages({ form, canReadMedia, canManageTheme }: { form: 
       {form.state.saved.shop?.[0]?.pickersVisible && !at.row.pickersVisible && <div className="ui-settings-wide"><AdminNote kind="information" id="settings-pickers-off" text="Nobody can sign up in the shop while “Become a picker” is off. Your team keeps its own pages, trips and money." /></div>}
       {form.state.saved.shop?.[0]?.waitingListVisible && !at.row.waitingListVisible && <div className="ui-settings-wide"><AdminNote kind="information" id="settings-waiting-list-off" text="While “Waiting list” is off, full days in the shop offer no waiting list, and nobody can join from the shop. Everybody already on the list stays under Orders, Waiting list, and staff can still add people who call or write. The Classic look never shows it." /></div>}
     </Block>
-    <Block title="Customer’s order page" help="An order can have a private link for its customer. The page is in no menu.">
+    <Block title="Customer’s order page" help="Every reservation in the web shop then gets a private link. Other orders get one when you write to the customer. The page is in no menu.">
       <div className="ui-settings-checks"><Check {...at} field="orderPageVisible">Customers can follow their order</Check></div>
       {form.state.saved.shop?.[0]?.orderPageVisible && !at.row.orderPageVisible && <div className="ui-settings-wide"><AdminNote kind="information" id="settings-order-page-off" text="While this is off, the links that customers have say “This link does not work” and show the shop’s phone number. Nothing is deleted: turn it on again, and every link works again." /></div>}
     </Block>

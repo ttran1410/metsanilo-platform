@@ -78,7 +78,7 @@ export function describeActivity({ action, actor, detailsJson }: OrderActivityEn
     case "order.payment_recorded": return { title: typeof details.amountCents === "number" ? `Took ${orderMoney(details.amountCents)}${text(details.method) ? `, ${methodName(String(details.method))}` : ""}` : "Took a payment", lines: [] };
     case "order.refund_recorded": return { title: typeof details.amountCents === "number" ? `Returned ${orderMoney(details.amountCents)}` : "Returned money", lines: [...reasonLine(details), ...(details.outsideWindow === true ? ["After the refund window had closed"] : [])] };
     case "order.note_added": return { title: "Added a note", lines: [] };
-    case "order.link_created": return { title: "Made the customer's private link", lines: [] };
+    case "order.link_created": return { title: actor === "public" ? "Got the private link with the reservation" : "Made the customer's private link", lines: [] };
     case "order.link_turned_off": return { title: "Turned off the customer's private link", lines: [] };
     case "order.review_asked": return { title: "Asked the customer for a review", lines: [] };
     case "order.pickup_confirmed": return { title: "Confirmed the pickup", lines: [] };

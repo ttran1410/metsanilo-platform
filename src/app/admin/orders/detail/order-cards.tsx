@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRight, ArrowRightLeft, Ban, Check, CircleCheck, Clock, Copy, HandCoins, Mail, MapPin, MessageSquare, Phone, RotateCcw, Undo2 } from "lucide-react";
 import { getLifecycleSteps, type OrderStatus } from "@/domain/order-transitions";
 import { formatPhone } from "@/domain/phone-number";
+import { mapLink } from "@/lib/map-link";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminIconButton, AdminProductName, initials } from "../../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import type { OrderFailure } from "../actions/order-page-requests";
@@ -14,8 +15,6 @@ import { NOTHING_OWED_LABEL } from "./order-detail-capabilities";
 import type { OrderDetail } from "./order-detail-query";
 import { deliveryAddress, paymentAccessNote } from "./order-dialogs";
 import type { OrderDialog, OrderFacts } from "./order-facts";
-
-const mapLink = (place: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 
 export function copyToClipboard(text: string) {
   void navigator.clipboard.writeText(text).then(() => showAdminToast(`${text} copied`), () => undefined);
