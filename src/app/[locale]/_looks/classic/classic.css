@@ -523,6 +523,13 @@
   .mobile-reserve-cta { position: fixed; right: .75rem; bottom: .75rem; left: .75rem; z-index: 30; display: flex; min-height: 3.25rem; align-items: center; justify-content: center; gap: .75rem; border-radius: 999px; background: var(--store-fill, var(--forest)); color: var(--store-on-primary); box-shadow: 0 8px 24px var(--store-shadow); font-size: 1rem; font-weight: 800; text-decoration: none; }
 }
 
+/* Below 375 px the name does not fit well beside the menu and the language link: keep the name, drop the mark or logo before it. */
+@media (max-width: 374px) {
+  .storefront-nav { gap: .5rem; }
+  .brand-lockup > :first-child { display: none; }
+  .brand-lockup strong { letter-spacing: .12em; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }
 }
