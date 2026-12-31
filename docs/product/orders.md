@@ -391,7 +391,7 @@ What the customer writes in the reservation form is saved in `orders.notes` (at 
 | --- | --- |
 | Staff, new delivery | The [usual city](settings-and-themes.md#location-1157) is filled in |
 | Staff, saved customer | The customer's own city, or the usual one when none is saved |
-| Staff, pickup | No city is saved (#741). A past pickup keeps no street address, postcode or city, also when a request sends one |
+| Staff, pickup | No city is saved (#741). A past pickup, and any pickup order that is edited, keeps no street address, postcode or city, also when a request sends one. So a delivery that becomes a pickup loses its address, and an older pickup that still has one loses it at its next edit (#1282). The address on the customer's profile stays |
 | Customer, home delivery | The usual city is filled in, with a short text that it can be changed |
 | No usual city | Nothing is filled in |
 
