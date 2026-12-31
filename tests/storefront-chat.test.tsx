@@ -217,12 +217,13 @@ describe("the window (#1200)", () => {
   });
 
   it("words the waiting list button in the page's language and links to the form of that day (#1196)", async () => {
-    reply = (url) => Response.json({ data: url.includes("/start") ? START : { ...PAY, next: [{ kind: "wait", productId: "blue", packageId: "blue-10", date: "2027-08-06" }] } });
+    reply = (url) => Response.json({ data: url.includes("/start") ? START : { ...PAY, next: [{ kind: "wait", productId: "blue", packageId: "blue-10", date: "2027-08-06" }, { kind: "wait", productId: "lingon", packageId: "lingon-10", date: null, coming: true }] } });
     await draw({ locale: "fi" });
     await openChat();
     await press("Ask pay");
     const link = button("Ilmoita minulle, jos perjantai 6.8. vapautuu")!;
     expect(link.getAttribute("href")).toBe("/fi/reserve?product=blue&package=blue-10&wait=2027-08-06");
+    expect(button("Ilmoita minulle, kun sato alkaa")!.getAttribute("href")).toBe("/fi/reserve?product=lingon&package=lingon-10&wait=new");
     link.addEventListener("click", (event) => event.preventDefault());
     await act(async () => link.click());
     expect(dialog()!.open).toBe(false);

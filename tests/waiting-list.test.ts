@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, between, eq, lt } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST as ORDER } from "@/app/api/admin/orders/external/route";
@@ -21,6 +21,9 @@ import { cleanUpOldData } from "@/domain/data-cleanup";
 import { listNotifications } from "@/domain/notifications";
 import { submitOrder, transitionOrder } from "@/domain/orders";
 import { deletePackage, deleteProduct } from "@/domain/products";
+import { createHarvestSeason, deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
+import { setSharedSeasonStatus } from "@/domain/shared-seasons";
+import { joinWaitingList } from "@/domain/waiting-list";
 import { resetEnvForTests } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { addCalendarDays } from "@/lib/calendar-date";
@@ -176,6 +179,17 @@ describe("who may wait: a full day, decided on the server", () => {
 });
 
 describe("the shop's form tells nobody who waits", () => {
+  it("rejects a stale season and even one free small size, then accepts a full berry without a day", async () => {
+    const wish = { ...kaisa, packageId: "ten", fulfillmentDate: null, waitWindow: "dates:2000-01-01:2099-12-31" };
+    expect(await joinList({ ...wish, waitWindow: "dates:2000-01-01:2099-11-30" })).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    await freeLitres(ROOM, 0);
+    expect(await joinList(wish)).toMatchObject({ status: 409, body: { code: "DAY_HAS_ROOM" } });
+    await freeLitres(FIVE_LEFT, 0);
+    expect((await joinList(wish)).status).toBe(201);
+    expect((await joinList({ ...wish, quantity: 2 })).status).toBe(201);
+    expect(await places()).toMatchObject([{ fulfillmentDate: null, quantity: 2 }]);
+  });
+
   it("answers the same for a new place, the same number again, a repeated key and a sixth day, and saves the change only", async () => {
     const shape = ({ status, body }: { status: number; body: { data: unknown } }) => ({ status, data: body.data });
     const first = shape(await joinList(kaisa));
@@ -288,14 +302,16 @@ describe("first in line, worked out on reading", () => {
 
   it("puts the exact day before 'any new day', and brings back somebody offered another day when their own day frees up", async () => {
     const { timo } = await threeWait();
-    await database.insert(waitingListEntries).values({ id: "any-day", shopId: "shop-main", productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: null, name: "Aino Esimerkki", phone: "+358405550104", language: "fi", source: "PHONE", idempotencyKey: "any-new-day-key", createdAt: "2026-11-01T08:00:00.000Z", updatedAt: "2026-11-01T08:00:00.000Z" });
+    await database.insert(waitingListEntries).values({ id: "any-day", shopId: "shop-main", productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: null, waitsThrough: "2099-12-31", name: "Aino Esimerkki", phone: "+358405550104", language: "fi", source: "PHONE", idempotencyKey: "any-new-day-key", createdAt: "2026-11-01T08:00:00.000Z", updatedAt: "2026-11-01T08:00:00.000Z" });
     await change(timo.id, { action: "ASKED", via: "PHONE", otherDay: true, expectedVersion: 1 });
     expect((await line()).Timo).toMatchObject({ view: "contacted" });
     await freeLitres(NONE_LEFT, 20000);
     const read = await line();
     expect(read.Timo).toEqual({ view: "to_contact", place: 1, fits: true, passedOver: [] });
     expect(read.Kaisa).toMatchObject({ view: "waiting", fits: false });
-    expect(read.Aino).toMatchObject({ view: "waiting", fits: false });
+    // Timo's 20 L leave nothing on his day, so the next day with 5 L is found.
+    expect(read.Aino).toMatchObject({ view: "to_contact", fits: true });
+    expect((await getOne("any-day")).body.data).toMatchObject({ suggestedDate: FIVE_LEFT });
   });
 });
 
@@ -547,12 +563,187 @@ describe("when litres come free for somebody in line (#1197)", () => {
     await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, `blue-${ROOM}`));
     // 5 L free: Timo's 10 L do not fit, Kaisa's 5 L do.
     expect(await days(`from=${ROOM}&to=${ROOM}`)).toMatchObject({ status: 200, body: { data: { days: [{ productId: "blue", date: ROOM, people: 2, wantedMl: 15000, toContact: 1, freeMl: 5000 }] } } });
-    expect((await days(`from=${NONE_LEFT}&to=${FIVE_LEFT}`)).body.data).toEqual({ days: [] });
-    expect((await days(`from=${ROOM}&to=${ROOM}&productId=staff-only`)).body.data).toEqual({ days: [] });
+    expect((await days(`from=${NONE_LEFT}&to=${FIVE_LEFT}`)).body.data).toEqual({ days: [], waiting: [{ productId: "blue", people: 2 }] });
+    expect((await days(`from=${ROOM}&to=${ROOM}&productId=staff-only`)).body.data).toEqual({ days: [], waiting: [] });
     expect((await days(`from=${ROOM}&to=${ROOM}`, "")).status).toBe(401);
     expect((await days(`from=${ROOM}&to=${ROOM}`, cookies.content)).status).toBe(403);
     expect((await days(`from=${ROOM}&to=${NONE_LEFT}`)).status).toBe(422);
     expect((await days(`from=2099-01-01&to=2099-03-15`)).status).toBe(422);
     expect((await days("from=tomorrow&to=2099-01-01")).status).toBe(422);
+  });
+});
+
+describe("any new day of one harvest (#1209)", () => {
+  const anyDay = { ...kaisa, fulfillmentDate: null };
+  const alerts = () => database.select().from(notifications).where(eq(notifications.category, "WAITING_LIST_FREE"));
+  const only = async () => { const { items } = (await list()).body.data; expect(items).toHaveLength(1); return items[0]; };
+  const enforce = (on: boolean) => { if (on) process.env.SHARED_SEASONS_ENFORCED = "true"; else delete process.env.SHARED_SEASONS_ENFORCED; resetEnvForTests(); };
+  afterEach(() => enforce(false));
+
+  /** Every day full. */
+  beforeEach(async () => { await database.update(availability).set({ reservedMl: 20000 }).where(eq(availability.productId, "blue")); });
+
+  /** Two harvests of the bilberry, one after the other, each in its own season: 10 to 14 and 15 to 20 August. */
+  async function twoHarvests() {
+    const now = new Date().toISOString();
+    for (const [id, startDate, endDate] of [["early", NONE_LEFT, CLOSED], ["late", FULL_DAYS[0], FULL_DAYS[5]]]) {
+      await database.insert(seasons).values({ id: `${id}-season`, shopId: "shop-main", nameFi: id, nameEn: id, startDate, endDate, status: "ACTIVE", createdAt: now, updatedAt: now });
+      await database.insert(harvestSeasons).values({ id, shopId: "shop-main", productId: "blue", sharedSeasonId: `${id}-season`, nameFi: id, nameEn: id, startDate, endDate, status: "ACTIVE", createdAt: now, updatedAt: now });
+      await database.update(availability).set({ seasonId: id }).where(and(eq(availability.productId, "blue"), between(availability.businessDate, startDate, endDate)));
+    }
+  }
+  const place = (id: string, values: Partial<typeof waitingListEntries.$inferInsert> = {}) => ({ id, shopId: "shop-main", productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: null, name: `${id} Esimerkki`, phone: `+3584055502${id.length}${id.charCodeAt(0) % 10}`, language: "fi" as const, source: "WEBSITE" as const, idempotencyKey: `${id}-place-key`, createdAt: "2026-12-01T08:00:00.000Z", updatedAt: "2026-12-01T08:00:00.000Z", ...values });
+
+  it.each([true, false])("waits in the harvest the page showed and never moves to the next (shared seasons enforced: %s)", async (enforced) => {
+    await twoHarvests();
+    enforce(enforced);
+    expect(await joinList({ ...anyDay, waitWindow: "harvest:late" })).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    expect((await joinList(anyDay)).status).toBe(422);
+    expect((await joinList({ ...anyDay, waitWindow: "harvest:early" })).status).toBe(201);
+    expect(await places()).toMatchObject([{ harvestId: "early", waitsThrough: null, fulfillmentDate: null }]);
+    await freeLitres(FULL_DAYS[0], 20000);
+    expect(await only()).toMatchObject({ view: "waiting", fits: false, suggestedDate: null, dayClosedBecause: null });
+    await freeLitres(ROOM, 5000);
+    await freeLitres(FIVE_LEFT, 5000);
+    expect(await only()).toMatchObject({ view: "to_contact", fits: true, suggestedDate: FIVE_LEFT, freeMl: 5000 });
+  });
+
+  it("gives a day to who wants exactly that day first, then in turn, and only a whole wish", async () => {
+    await twoHarvests();
+    await database.insert(waitingListEntries).values([
+      place("any-first", { harvestId: "early", packageId: "ten", createdAt: "2026-11-01T08:00:00.000Z" }),
+      place("any-next", { harvestId: "early", createdAt: "2026-11-02T08:00:00.000Z" }),
+      place("exact", { fulfillmentDate: ROOM, createdAt: "2026-12-05T08:00:00.000Z" }),
+    ]);
+    const suggested = async () => Object.fromEntries((await list()).body.data.items.map((row: { id: string; fits: boolean; suggestedDate: string | null; passedOver: Array<{ id: string }> }) => [row.id, [row.fits, row.suggestedDate, row.passedOver.map(({ id }) => id)]]));
+    await freeLitres(ROOM, 5000);
+    expect(await suggested()).toEqual({ exact: [true, null, []], "any-first": [false, null, []], "any-next": [false, null, []] });
+    await freeLitres(ROOM, 10000);
+    expect(await suggested()).toEqual({ exact: [true, null, []], "any-first": [false, null, []], "any-next": [true, ROOM, ["any-first"]] });
+    await freeLitres(CLOSED, 20000);
+    await freeLitres(ROOM, 20000);
+    expect(await suggested()).toEqual({ exact: [true, null, []], "any-first": [true, ROOM, []], "any-next": [true, ROOM, []] });
+  });
+
+  it("tells the bell, the dashboard, Availability and the filter the day found, and counts everybody without a day", async () => {
+    await twoHarvests();
+    await joinList({ ...anyDay, waitWindow: "harvest:early" });
+    const days = async (from: string, to: string) => (await answer(await DAYS(new Request(`${base}/days?from=${from}&to=${to}`, { headers: { cookie: cookies.staff } })))).body.data;
+    expect(await days(ROOM, ROOM)).toEqual({ days: [], waiting: [{ productId: "blue", people: 1 }] });
+    const plan = async (date: string, capacityMl: number) => {
+      const [day] = await database.select().from(availability).where(eq(availability.id, `blue-${date}`));
+      await updateAvailability(database, { id: day.id, operation: "CAPACITY", capacityMl, expectedVersion: day.version, actor: "admin" });
+    };
+    await plan(FULL_DAYS[1], 40000);
+    expect(await alerts()).toEqual([]);
+    await plan(ROOM, 30000);
+    expect((await alerts()).map(({ body }) => body)).toEqual(["1 person on the waiting list can get bilberry for Thu 13 Aug."]);
+    expect(await days(ROOM, ROOM)).toEqual({ days: [{ productId: "blue", date: ROOM, people: 1, wantedMl: 5000, toContact: 1, freeMl: 10000 }], waiting: [{ productId: "blue", people: 1 }] });
+    expect((await days(NONE_LEFT, FIVE_LEFT)).days).toEqual([]);
+    expect((await getDashboard(database, { canReadOrders: true, canReadPayments: true, canReadWaitingList: true })).waitingList).toMatchObject([{ fulfillmentDate: ROOM }]);
+    expect((await list(`?date=${ROOM}`)).body.data.total).toBe(1);
+    expect((await list(`?date=${NONE_LEFT}`)).body.data.total).toBe(0);
+  });
+
+  it("counts a place without a day towards the 5, and answers the same for a sixth", async () => {
+    await twoHarvests();
+    for (const date of FULL_DAYS.slice(0, 4)) await joinList({ ...kaisa, fulfillmentDate: date });
+    const fifth = await joinList({ ...anyDay, waitWindow: "harvest:early" });
+    const sixth = await joinList({ ...kaisa, fulfillmentDate: FULL_DAYS[4] });
+    expect({ status: sixth.status, data: sixth.body.data }).toEqual({ status: fifth.status, data: fifth.body.data });
+    expect(await places()).toHaveLength(5);
+    // Another number is not limited by this one, and a sixth without a day is not saved either.
+    for (const date of FULL_DAYS.slice(0, 5)) await joinList({ ...kaisa, phone: "040 555 0102", fulfillmentDate: date });
+    expect(await joinList({ ...anyDay, phone: "040 555 0102", waitWindow: "harvest:early" })).toMatchObject({ status: 201, body: { data: { received: true } } });
+    expect((await places()).filter(({ fulfillmentDate }) => !fulfillmentDate)).toHaveLength(1);
+  });
+
+  // SQLite lets one write at a time: on a local file the others are refused before any check, so only the end state counts.
+  it("never saves two places without a day when the same number sends twice at once", async () => {
+    await twoHarvests();
+    const sends = await Promise.allSettled(["one", "two", "three"].map((key) => joinWaitingList(database, { ...kaisa, language: "fi", fulfillmentDate: null, waitWindow: "harvest:early", idempotencyKey: `together-${key}-00001` })));
+    expect(sends.some(({ status }) => status === "fulfilled")).toBe(true);
+    expect(await places()).toHaveLength(1);
+  });
+
+  it("keeps one place for each number and harvest, also when an old one is put back", async () => {
+    await twoHarvests();
+    await joinList({ ...anyDay, waitWindow: "harvest:early" });
+    await joinList({ ...anyDay, waitWindow: "harvest:early", packageId: "ten" });
+    const first = await only();
+    expect(first).toMatchObject({ packageId: "ten", version: 2 });
+    await database.insert(waitingListEntries).values(place("next-harvest", { harvestId: "late", phone: "+358405550101" }));
+    await change(first.id, { action: "ARCHIVE", expectedVersion: 2 });
+    await joinList({ ...anyDay, waitWindow: "harvest:early" });
+    expect(await places()).toHaveLength(3);
+    expect(await change(first.id, { action: "PUT_BACK", expectedVersion: 3 })).toMatchObject({ status: 409, body: { code: "WAITING_PLACE_TAKEN" } });
+    const replaced = (await places()).find(({ id, harvestId }) => harvestId === "early" && id !== first.id)!;
+    await change(replaced.id, { action: "ARCHIVE", expectedVersion: 1 });
+    expect(await change(first.id, { action: "PUT_BACK", expectedVersion: 3 })).toMatchObject({ status: 200, body: { data: { view: "waiting" } } });
+  });
+
+  it.each(["harvest", "season"])("deletes the places when the %s is completed, archived ones too, and no other harvest's", async (which) => {
+    await twoHarvests();
+    await database.insert(waitingListEntries).values([place("open", { harvestId: "early" }), place("archived", { harvestId: "early", archivedAt: new Date().toISOString() }), place("late", { harvestId: "late" }), place("exact", { fulfillmentDate: ROOM })]);
+    enforce(true);
+    if (which === "harvest") await updateHarvestSeason(database, "early", "blue", { status: "COMPLETED" }, "admin");
+    else await setSharedSeasonStatus(database, "early-season", { expectedVersion: 1, status: "COMPLETED" }, "admin");
+    expect((await places()).map(({ id }) => id).sort()).toEqual(["exact", "late"]);
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "data.cleaned_up"));
+    expect(JSON.parse(entry.detailsJson!)).toEqual({ startedBy: "SEASON_COMPLETED", waitingPlaces: 2 });
+  });
+
+  it("goes with a deleted harvest, and rings the bell when a harvest with free days starts", async () => {
+    await twoHarvests();
+    enforce(true);
+    await database.update(harvestSeasons).set({ status: "UPCOMING" }).where(eq(harvestSeasons.id, "early"));
+    await database.insert(waitingListEntries).values([place("open", { harvestId: "early" }), place("late", { harvestId: "late" })]);
+    await freeLitres(ROOM, 5000);
+    expect((await getOne("open")).body.data).toMatchObject({ view: "waiting", suggestedDate: null });
+    await updateHarvestSeason(database, "early", "blue", { status: "ACTIVE" }, "admin");
+    expect(await alerts()).toHaveLength(1);
+    expect((await getOne("open")).body.data).toMatchObject({ view: "to_contact", suggestedDate: ROOM });
+
+    await database.update(availability).set({ capacityMl: 0, reservedMl: 0 }).where(eq(availability.seasonId, "late"));
+    await deleteHarvestSeason(database, "late", "blue", "admin");
+    expect((await places()).map(({ id }) => id)).toEqual(["open"]);
+  });
+
+  it("keeps a wish from before the berry had a harvest: its end stays, its days match, and the number gets no second place", async () => {
+    await database.delete(availability).where(lt(availability.businessDate, NONE_LEFT));
+    await database.update(products).set({ availableFrom: NONE_LEFT, availableThrough: FULL_DAYS[1] }).where(eq(products.id, "blue"));
+    expect((await joinList({ ...anyDay, waitWindow: `dates:${NONE_LEFT}:${FULL_DAYS[1]}` })).status).toBe(201);
+    expect(await places()).toMatchObject([{ harvestId: null, waitsThrough: FULL_DAYS[1] }]);
+    // A longer harvest is added, which copies its dates to the berry, and then the switch is turned on.
+    const now = new Date().toISOString();
+    await database.insert(seasons).values({ id: "summer", shopId: "shop-main", nameFi: "Kesä", nameEn: "Summer", startDate: NONE_LEFT, endDate: FULL_DAYS[5], status: "ACTIVE", createdAt: now, updatedAt: now });
+    await createHarvestSeason(database, { productId: "blue", sharedSeasonId: "summer", nameFi: "Mustikka", nameEn: "Bilberry", startDate: NONE_LEFT, endDate: FULL_DAYS[5], status: "ACTIVE" }, "admin");
+    const [harvest] = await database.select().from(harvestSeasons);
+    await database.update(availability).set({ seasonId: harvest.id }).where(and(eq(availability.productId, "blue"), between(availability.businessDate, NONE_LEFT, FULL_DAYS[5])));
+    for (const enforced of [false, true]) {
+      enforce(enforced);
+      await freeLitres(FULL_DAYS[1], 0);
+      await freeLitres(FULL_DAYS[2], 0);
+      expect((await joinList({ ...anyDay, waitWindow: `harvest:${harvest.id}` })).status).toBe(201);
+      expect(await places()).toMatchObject([{ harvestId: null, waitsThrough: FULL_DAYS[1] }]);
+      await freeLitres(FULL_DAYS[2], 20000);
+      expect(await only()).toMatchObject({ suggestedDate: null });
+      await freeLitres(FULL_DAYS[1], 5000);
+      expect(await only()).toMatchObject({ suggestedDate: FULL_DAYS[1] });
+    }
+    // Its own end deletes it, although the harvest goes on.
+    await database.update(waitingListEntries).set({ waitsThrough: addCalendarDays(today(), -1) });
+    expect((await list()).body.data.total).toBe(0);
+    expect(await places()).toEqual([]);
+  });
+
+  it("offers instead of the day found only days of its harvest with litres left after the line", async () => {
+    const ahead = (days: number) => addCalendarDays(today(), days);
+    const now = new Date().toISOString();
+    await database.insert(harvestSeasons).values({ id: "now", shopId: "shop-main", productId: "blue", nameFi: "Nyt", nameEn: "Now", startDate: today(), endDate: ahead(3), status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.insert(availability).values([1, 2, 3, 4].map((offset) => ({ id: `blue-${ahead(offset)}`, shopId: "shop-main", productId: "blue", seasonId: offset < 4 ? "now" : null, businessDate: ahead(offset), capacityMl: offset === 2 ? 5000 : 10000, reservedMl: 0, acceptsOrders: true, manualSoldOut: false, updatedAt: now })));
+    await database.insert(waitingListEntries).values([place("any", { harvestId: "now" }), place("exact", { fulfillmentDate: ahead(2) })]);
+    expect((await getOne("any")).body.data).toMatchObject({ suggestedDate: ahead(1) });
+    expect((await answer(await OTHER_DAYS(new Request(`${base}/any/other-days`, { headers: { cookie: cookies.staff } }), params("any")))).body.data).toEqual({ days: [{ date: ahead(3), freeMl: 10000 }] });
   });
 });

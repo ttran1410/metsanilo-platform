@@ -56,6 +56,8 @@ let planEntry: (date: string) => object;
 /** Who waits, for a reader of the waiting list (#1197). */
 let waiting: Array<{ productId: string; date: string; people: number; wantedMl: number; toContact: number; freeMl: number }>;
 let waitingReads: string[];
+/** Everybody in line for the blueberry, on any day and without one (#1209). */
+let inLine: number;
 
 const find = (productId: string, date: string) => rows.find(({ availability: day, mask }) => mask === null && day.productId === productId && day.businessDate === date)?.availability;
 const refuse = (code: string, message: string, status = 409) => Response.json({ code, message }, { status });
@@ -66,7 +68,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit) {
   if (url.pathname === "/api/admin/waiting-list/days") {
     waitingReads.push(url.search);
     const [from, to, productId] = ["from", "to", "productId"].map((name) => url.searchParams.get(name));
-    return Response.json({ data: { days: waiting.filter((day) => day.date >= from! && day.date <= to! && (!productId || day.productId === productId)) } });
+    return Response.json({ data: { days: waiting.filter((day) => day.date >= from! && day.date <= to! && (!productId || day.productId === productId)), waiting: inLine ? [{ productId: "blue", people: inLine }] : [] } });
   }
   const path = url.pathname.replace("/api/admin/availability", "");
   if (!init?.method || init.method === "GET") {
@@ -155,6 +157,7 @@ beforeEach(() => {
   saveMs = 0;
   planEntry = () => ({});
   waiting = [];
+  inLine = 0;
   waitingReads = [];
   rows = [row("2099-08-11", { reservedMl: 80_000 }), row("2099-08-12"), row("2099-08-13", { ...closed, reservedMl: 10_000 }), row("2099-08-14", { capacityMl: 30_000 }), row("2099-08-12", { id: "red-2099-08-12", productId: "red", capacityMl: 60_000, reservedMl: 5_000 })];
   vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
@@ -431,10 +434,20 @@ describe("who waits for a day (#1197)", () => {
     phone = true;
     await open("", reader);
     expect(text(".ui-avail-berries")).toContain("30 L reserved of 100 L. Waiting: 2 people, 30 L");
+
+    // Nobody waits for this day, but somebody does for the berry (#1209).
+    waiting = [];
+    inLine = 1;
+    await open("", reader);
+    await act(async () => document.querySelector<HTMLElement>(".ui-avail-berries button")!.click());
+    await settle();
+    expect(dialog()).toContain("1 person is waiting.");
+    expect(control("See who")!.getAttribute("href")).toBe("/admin/waiting-list?view=waiting&productId=blue");
   });
 
   it("says after a save who on the list can get the litres now, and leads to them", async () => {
     waiting = [{ productId: "blue", date: TODAY, people: 1, wantedMl: 20_000, toContact: 0, freeMl: 70_000 }];
+    inLine = 1;
     await open("", reader);
     waiting[0].toContact = 1;
     await type("Capacity", "110");
@@ -447,8 +460,32 @@ describe("who waits for a day (#1197)", () => {
     waiting[0].toContact = 0;
     await type("Capacity", "120");
     await press("Save day");
-    expect(text()).toContain("Blueberry today is now 120 L");
+    expect(text()).toContain("Blueberry today is now 120 L. 1 person is waiting");
     expect(text()).not.toContain("can get them");
+    expect(control("See who")!.getAttribute("href")).toBe("/admin/waiting-list?view=waiting&productId=blue");
+  });
+
+  it("says once after a plan of many days how many wait in all, apart from who can get litres, and only with the right (#1209)", async () => {
+    waiting = [{ productId: "blue", date: "2099-08-13", people: 1, wantedMl: 20_000, toContact: 1, freeMl: 60_000 }];
+    inLine = 3;
+    const plan = async () => { await press("Plan capacity"); await type("Litres a day", "60"); await press("See what changes"); await press("Apply plan"); };
+    await open("", reader);
+    await plan();
+    expect(text()).toContain("Plan applied to 5 days. 3 people are waiting. 1 person who waits can get them");
+    expect(waitingReads).toContain("?from=2099-08-12&to=2099-08-16&productId=blue");
+    expect(control("See who")!.getAttribute("href")).toBe("/admin/waiting-list?view=to_contact&productId=blue");
+  });
+
+  it("asks nothing about the list for a planner who may not read it (#1209)", async () => {
+    inLine = 3;
+    await open();
+    await press("Plan capacity");
+    await type("Litres a day", "60");
+    await press("See what changes");
+    await press("Apply plan");
+    expect(text()).toContain("Plan applied to 5 days");
+    expect(text()).not.toContain("waiting");
+    expect(waitingReads).toEqual([]);
   });
 });
 

@@ -6,7 +6,7 @@ import { orderLitres } from "../orders/list/order-presentation";
 import { AdminButton, AdminButtonLink, AdminHelp, AdminIconButton, AdminProductName } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
-import { waitingHref, waitingPeople, type WaitingDay } from "../waiting-list/waiting-list-requests";
+import { inLineText, waitingHref, waitingPeople, type WaitingDay } from "../waiting-list/waiting-list-requests";
 import { dayAndMonth, panelDay, parseLitres, litresText, reasonText, type BerryDay } from "./day-model";
 import type { ReactNode } from "react";
 
@@ -42,6 +42,8 @@ export type DayPanelProps = {
   failure: ReactNode;
   /** Who waits for this berry on this day. Left out without `waiting_list.read`, and when nobody waits (#1197). */
   waiting?: WaitingDay;
+  /** How many wait for this berry in all, on any day and without one (#1209). The same readers see it. */
+  inLine?: number;
 };
 
 const STEP_ML = 5_000;
@@ -184,6 +186,8 @@ export function DaySheet({ onClose, ...props }: DayPanelProps & { onClose: () =>
     <Figures {...props} />
     <DayChecks {...props} phone />
     <WaitingLink waiting={props.waiting} quiet />
+    {/* The message after a press of − or + stands behind this sheet. */}
+    {!props.waiting && !!props.inLine && !day.past && <><p className="ui-avail-quiet">{inLineText(props.inLine)}.</p><AdminButtonLink kind="quiet" href={waitingHref({ productId: berry.id, toContact: 0 })}>See who</AdminButtonLink></>}
     {permissions.canReadOrders && <AdminButtonLink kind="quiet" href={ordersHref(props)}>See the orders</AdminButtonLink>}
   </AdminDialog>;
 }

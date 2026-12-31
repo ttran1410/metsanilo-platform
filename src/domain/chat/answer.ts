@@ -1,7 +1,7 @@
 import { formatStorefrontDate, type Locale } from "@/lib/format";
 import { paymentText } from "../payment-method-names";
 import type { PaymentMethod } from "../payment-methods";
-import { availabilityStatus, isFull, packageSizes, shopDays, type HomeProduct, type ShopDay } from "../storefront-offer";
+import { availabilityStatus, isFull, newDaysOffer, packageSizes, shopDays, type HomeProduct, type ShopDay } from "../storefront-offer";
 import type { Match } from "./match";
 import { TOPICS, type MatchKey, type TopicKey } from "./words";
 
@@ -20,8 +20,11 @@ export type ChatBlock =
 export type ChatButton =
   | { kind: "topic"; topic: MatchKey; productId?: string; label: string }
   | { kind: "link"; page: "reserve" | "how" | "about"; productId?: string; label: string }
-  /** "Tell me if Friday frees up" (#1196): opens the waiting list form for that day and the berry's main size. The look words it. */
-  | { kind: "wait"; productId: string; packageId: string; date: string };
+  /**
+   * "Tell me if Friday frees up" (#1196): opens the waiting list form for that day and the berry's main size. The look
+   * words it. `date` is null for "Tell me when there are new days", or "when the harvest starts" while it is `coming` (#1209).
+   */
+  | { kind: "wait"; productId: string; packageId: string; date: string | null; coming?: boolean };
 
 export type ChatAnswer = {
   /** null: not understood, or only a person answers it. */
@@ -148,6 +151,14 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     const main = only && !more.length ? size(only) : undefined;
     return main ? { kind: "wait", productId: only.id, packageId: main.id, date } : null;
   };
+  // Without a day, only while no size of the one clear berry fits any day. A day the customer named wins (#1209).
+  const newDays = (berry: HomeProduct | undefined): ChatButton | null => {
+    if (!facts.waitingList || shut) return null;
+    const [only, ...more] = berry ? [berry] : products.filter((product) => product.reservable && newDaysOffer(product));
+    const offer = only && !more.length && only.reservable ? newDaysOffer(only) : undefined;
+    const { main } = offer ? packageSizes(only) : {};
+    return offer && main ? { kind: "wait", productId: only.id, packageId: main.id, date: null, coming: offer.coming } : null;
+  };
   const topic = (key: MatchKey, productId?: string): ChatButton => ({ kind: "topic", topic: key, productId, label: TOPICS.find((item) => item.key === key)!.question[locale] });
   const reserve = (productId?: string): ChatButton | null => !open.length ? null : { kind: "link", page: "reserve", productId: open.some((product) => product.id === productId) ? productId : undefined, label: SAY.reserve[locale] };
   // A text that asks the customer to call or write always comes with the way to do it.
@@ -172,8 +183,8 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     if (!berry) return out(null, [say(SAY.none)], [topic("now")], { staff: true, askHelped: false });
     if (shut) return out("berry", [shut, facts.paused && !facts.seasonOver && prices([berry])], [topic("season")]);
     const now = state(berry);
-    if (now === "upcoming") return out("berry", [soon(berry), prices([berry])], [topic("now")]);
-    if (now !== "available") return out("berry", [noDays(berry), prices([berry])], [topic("now")]);
+    if (now === "upcoming") return out("berry", [soon(berry), prices([berry])], [newDays(berry), topic("now")]);
+    if (now !== "available") return out("berry", [noDays(berry), prices([berry])], [newDays(berry), topic("now")]);
     return out("berry", [prices([berry]), daysOf(berry)], [reserve(berry.id), topic("pickup"), topic("delivery")]);
   }
 
@@ -192,10 +203,10 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
         : out("price", [prices(berry ? [berry] : products.filter((product) => product.reservable)), say(SAY.inAdvance)], [topic("days", berry?.id), topic("delivery"), topic("pay")]);
     case "days": {
       if (shut) return out("days", [shut], [topic("season")]);
-      if (berry && state(berry) === "upcoming") return out("days", [soon(berry)], [topic("now")]);
+      if (berry && state(berry) === "upcoming") return out("days", [soon(berry)], [newDays(berry), topic("now")]);
       const date = match.date;
-      if (berry && state(berry) !== "available") return out("days", [noDays(berry)], [waitFor(date, berry), topic("now")]);
-      if (!berry && nothingOpen.length) return out("days", nothingOpen, [waitFor(date, undefined), topic("now"), topic("season")]);
+      if (berry && state(berry) !== "available") return out("days", [noDays(berry)], [waitFor(date, berry) ?? newDays(berry), topic("now")]);
+      if (!berry && nothingOpen.length) return out("days", nothingOpen, [waitFor(date, undefined) ?? newDays(undefined), topic("now"), topic("season")]);
       if (date) {
         const list = berry ? [berry] : open;
         const free = list.filter((product) => shopDays(product, smallest(product)).some((day) => day.date === date && !day.reason));
@@ -211,7 +222,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
       return out("season", [facts.seasonOver ? say(SAY.over) : { kind: "berries", items: products.filter((product) => product.reservable && (!berry || product === berry)).map((product) => {
         const main = packageSizes(product).main;
         return { productId: product.id, name: product.name, imageUrl: null, priceCents: main?.priceCents ?? 0, volumeMl: main?.volumeMl ?? 0, state: state(product), from: product.availableFrom };
-      }) }], [topic("now"), topic("days")]);
+      }) }], [newDays(berry), topic("now"), topic("days")]);
     case "contact":
       return out("contact", [{ kind: "contact", phone: facts.contact.phone || null, email: facts.contact.email || null, hours: facts.contact.hours || null }], [], { staff: true });
     case "pay":

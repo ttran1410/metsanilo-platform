@@ -294,6 +294,32 @@ describe("the answer comes from the shop's data", () => {
       await database.update(shops).set({ active: false });
       expect(wait(await ask("en", "Do you have bilberries on Thursday?"))).toEqual([]);
     });
+
+    it("offers any new day for one clear berry without a free day, after a day the customer named (#1209)", async () => {
+      const newDays = (productId: string, coming: boolean) => [{ kind: "wait", productId, packageId: `${productId}-10`, date: null, coming }];
+      const LINGON = ["Is there lingonberry?", "Which days are free for lingonberry?", "When does lingonberry come?"];
+      for (const question of LINGON) expect(wait(await ask("en", question)), question).toEqual([]);
+      await database.update(shops).set({ waitingListVisible: true });
+      for (const question of LINGON) expect(wait(await ask("en", question)), question).toEqual(newDays("lingon", true));
+      // Bilberry has free days, and a berry that only staff sell never offers it.
+      for (const question of ["Do you have bilberries?", "Do you have raspberries?"]) expect(wait(await ask("en", question)), question).toEqual([]);
+
+      await database.update(availability).set({ reservedMl: sql`capacity_ml` });
+      expect(wait(await ask("en", "Do you have bilberries?"))).toEqual(newDays("blue", false));
+      expect(wait(await ask("en", "Do you have bilberries on Monday?"))).toEqual([{ ...TUESDAY_FULL[0], date: "2027-07-12" }]);
+      // Wednesday takes no orders, so nobody can wait for it.
+      expect(wait(await ask("en", "Do you have bilberries on Wednesday?"))).toEqual(newDays("blue", false));
+      // Two berries could be meant.
+      expect(wait(await ask("en", "Which days are free?"))).toEqual([]);
+
+      const link = async (productId: string) => (await loadReserve("en", { product: productId, package: `${productId}-10`, wait: "new" }))!.reservation!.waitFor;
+      expect(await link("lingon")).toEqual({ productId: "lingon", packageId: "lingon-10", newDays: true });
+      // 5 l fits a day now: the reservation shows the days instead.
+      await database.update(availability).set({ reservedMl: 35_000 }).where(eq(availability.id, "blue-2027-07-12"));
+      expect(await link("blue")).not.toMatchObject({ newDays: true });
+      await database.update(shops).set({ active: false });
+      expect(wait(await ask("en", "Is there lingonberry?"))).toEqual([]);
+    });
   });
 
   describe("when no berry has a free day", () => {

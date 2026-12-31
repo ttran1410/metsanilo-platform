@@ -34,7 +34,7 @@ const formProducts = [{ product: { id: "blue", nameEn: "Bilberry", color: "blue"
 
 const place = (id: string, name: string, values: Partial<Place> = {}): Place => ({
   id, version: 1, view: "to_contact", productId: "blue", productName: { fi: "Mustikka", en: "Bilberry" }, packageId: "ten", packageLabel: { fi: "10 l", en: "10 L" }, quantity: 1, wantedMl: 10000, priceCents: 4700,
-  fulfillmentDate: `${YEAR}-08-06`, name, phone: "+358405550132", language: "en", source: "WEBSITE", place: 2, fits: true, dayOpen: true, dayClosedBecause: null, freeMl: 10000,
+  fulfillmentDate: `${YEAR}-08-06`, suggestedDate: null, name, phone: "+358405550132", language: "en", source: "WEBSITE", place: 2, fits: true, dayOpen: true, dayClosedBecause: null, freeMl: 10000,
   passedOver: [{ id: "timo", name: "Timo Esimerkki", wantedMl: 20000 }], askedAt: null, askedVia: null, askedOtherDay: false, noAnswerAt: null, noAnswerDue: false, archivedAt: null, orderId: null,
   createdAt: `${YEAR}-08-03T08:32:00.000Z`, deletesOn: null, savedCustomerId: null, ...values,
 });
@@ -140,6 +140,27 @@ describe("the waiting list (#1197)", () => {
     expect(text(".ui-toast-region")).toContain("Saved: Kaisa was asked");
     await press("Undo");
     expect(writes.at(-1)).toEqual({ request: "PATCH kaisa", body: { action: "KEEP_WAITING", expectedVersion: 2 } });
+  });
+
+  it("shows the day found for any new day apart from the wish, and writes about it (#1209)", async () => {
+    places = [place("aino", "Aino Esimerkki", { fulfillmentDate: null, suggestedDate: `${YEAR}-08-07` })];
+    await openList("?open=aino");
+    expect(text(".ui-list-preview")).toContain("Bilberry is free on 7 Aug.");
+    expect(text(".ui-list-preview dl")).toMatch(/DayAny new daySuggested day.*7 Aug/);
+    expect(text("table")).toMatch(/7 Aug.*Suggested day/);
+    await press("Write");
+    expect(document.querySelector<HTMLTextAreaElement>(".ui-dialog textarea")!.value).toMatch(/^Hello Aino! We now have Bilberry 10 l free on .+ 7 August\./);
+  });
+
+  it("never calls a day full or closed for somebody without one, and offers no day while none fits (#1209)", async () => {
+    places = [place("aino", "Aino Esimerkki", { view: "waiting", fulfillmentDate: null, fits: false, dayOpen: false, freeMl: 0, passedOver: [] })];
+    await openList("?view=waiting&open=aino");
+    const preview = text(".ui-list-preview");
+    expect(preview).toContain("Aino waits for any new day, and moves to “To contact” when a day has 10 L free.");
+    expect(preview).toContain("no day yet");
+    expect(preview).not.toMatch(/closed|full/i);
+    expect(control("Offer another day")).toBeUndefined();
+    expect(control("Archive")).toBeDefined();
   });
 
   it("says so in the preview when the question was not saved, though the message opened", async () => {
