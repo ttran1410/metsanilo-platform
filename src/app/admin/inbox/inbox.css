@@ -66,6 +66,8 @@
 .ui-inbox-composer { display: grid; flex: none; gap: 8px; padding: 10px 16px 12px; border-top: 1px solid var(--ui-line); background: var(--ui-panel); }
 .ui-inbox-composer textarea.ui-control:not(#_) { min-height: 64px; max-height: 200px; field-sizing: content; font-size: 16px; resize: none; }
 .ui-inbox-composer textarea.ui-control:not(#_)[aria-describedby]:read-only { background: var(--ui-panel); }
+.ui-inbox-composer > .ui-segmented { justify-self: start; }
+.ui-inbox-composer[data-for-staff] textarea.ui-control:not(#_) { border-color: #ebd9a8; background: var(--ui-needs-soft); }
 .ui-inbox-moved { flex-wrap: wrap; }
 .ui-inbox-moved > p { flex: 1 0 calc(100% - 28px); }
 .ui-inbox-moved > div { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
@@ -109,6 +111,8 @@
   .ui-inbox-customer > header { justify-content: flex-start; }
   .ui-inbox-customer { inset: 0; width: auto; border: 0; box-shadow: none; }
   .ui-inbox-composer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .ui-inbox-composer > .ui-segmented { justify-self: stretch; }
+  .ui-inbox-composer .ui-segment { flex: 1; justify-content: center; }
   .ui-inbox-send { flex-direction: column; align-items: stretch; gap: 8px; }
   .ui-inbox-send > p > span { display: none; }
   .ui-inbox-send > .ui-button, .ui-inbox-moved > div { width: 100%; }
