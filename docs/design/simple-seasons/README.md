@@ -1,5 +1,5 @@
 ---
-status: future
+status: current
 area: design
 code:
   - src/app/admin/seasons
@@ -15,7 +15,7 @@ last_verified: 2026-12-31
 
 # Simple seasons
 
-**Partly built.** The calendar that blocks wrong days (#1246), planning a harvest with its litres (#1247), selling a berry again (#1248) and the guided setup of a new season (#830) are built; [availability.md](../../product/availability.md#plan-a-harvest-with-its-litres-1247) and [its sell-again section](../../product/availability.md#sell-a-berry-again-in-the-same-harvest-1248) say how they behave. #1249 is not built. A simpler way for staff to connect a berry, its harvest and the season. Asked for and decided by the owner on 30 December 2026, after the first real season was set up in the new admin. The work is in #1245, with the issues #1246, #1247, #1248, #830 and #1249.
+A simpler way for staff to connect a berry, its harvest and the season. **It is built** (#1245): the calendar that blocks wrong days (#1246), planning a harvest with its litres (#1247), selling a berry again (#1248) and the guided setup of a new season (#830). [availability.md](../../product/availability.md#season-and-harvest-days-calendar-1246) says how each part behaves. The owner asked for it and decided the rules on 30 December 2026, after the first real season was set up in the new admin.
 
 [prototype.html](prototype.html) is the clickable prototype: download it and open it in a browser. Pick a case at the top, and switch between computer and phone. Berries, days and litres are made up. Never add pictures of the live admin or of real customers here.
 
@@ -60,6 +60,18 @@ A **season** is the summer. A **harvest** is the days one berry can be sold in i
 | [Plan3](screens/Plan3.webp) | No season to join: copy last summer |
 | [Again1](screens/Again1.webp), [Again2](screens/Again2.webp), [Again3](screens/Again3.webp), [phone](screens/PhAgain.webp) | Sell again: before, the form, after |
 | [Setup1](screens/Setup1.webp), [Setup2](screens/Setup2.webp), [Setup3](screens/Setup3.webp), [phone](screens/PhSetup.webp) | A new season in three steps |
+
+## Where the built admin differs
+
+Every case was compared with the prototype on a computer and a phone (#1249). The owner accepted these differences on 31 December 2026:
+
+- On a phone, **Sell again** is only in the ⋮ menu.
+- **Edit days** is in the ⋮ menu of each berry. The season's menu says **Edit dates**.
+- The heading, message and litre total of Sell again also count days that never sold or that staff closed.
+- The ⋮ menu closes again when Enter comes within about 0.1 seconds of Tab while the page moves.
+- Some words differ, such as "Start season" for "Start selling" and "Add berries" for "Add a berry".
+
+The owner also decided that **Start selling** starts every ticked berry, so one without litres sells as soon as it gets some (#1286).
 
 ## What the prototype leaves out
 
