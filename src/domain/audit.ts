@@ -206,6 +206,8 @@ export const AUDIT_ACTION_SEVERITY: Readonly<Record<string, Exclude<AuditSeverit
   "picker.deleted": "HIGH",
   "picker.old_deleted": "HIGH",
   "waiting_list.deleted": "HIGH",
+  "conversation.deleted": "HIGH",
+  "contact.blocked": "HIGH",
   "auth.canary_rotated": "HIGH",
   "auth.cutover_executed": "HIGH",
   "auth.cutover_lock_recovered": "HIGH",

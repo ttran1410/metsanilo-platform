@@ -8,10 +8,11 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { auditEntries, channelContacts, conversations, customers, messages, shops, users } from "@/db/schema";
 import type { AdminActionContext } from "@/domain/admin-action-context";
 import {
-  assignConversation, closeConversation, lastMessageTimes, listConversations, markSeen, markUnread, receiveCustomerMessage, reopenConversation,
+  assignConversation, closeConversation, lastMessageTimes, markSeen, markUnread, receiveCustomerMessage, reopenConversation,
   sendReply, snoozeConversation, writeNote, type CustomerMessage,
 } from "@/domain/inbox/conversations";
 import type { InboxView } from "@/domain/inbox/inbox-values";
+import { listConversations } from "@/domain/inbox/views";
 import { normalizeMobile } from "@/domain/order-input";
 import { resetEnvForTests } from "@/lib/env";
 
@@ -34,7 +35,7 @@ const write = (who: string, body: string, extra: Partial<CustomerMessage> = {}) 
 const first = (who: string, name: string, phone: string, body = "Onko mustikoita perjantaina?") => write(who, body, { name, phone });
 const conversation = async (id: string) => (await database.select().from(conversations).where(eq(conversations.id, id)))[0];
 const reply = (as: AdminActionContext, id: string, lastSeenMessageId: string, body = "Kyllä on.", extra = {}) => sendReply(database, as, id, { idempotencyKey: key(), body, lastSeenMessageId, ...extra });
-const list = async (as: AdminActionContext, view: InboxView, now?: Date) => listConversations(database, as, page, view, now);
+const list = async (as: AdminActionContext, view: InboxView, now?: Date) => listConversations(database, as, page, view, { canReadCustomers: true }, now);
 const at = (time: string) => vi.setSystemTime(new Date(time));
 
 function useShop(shopId: string) {

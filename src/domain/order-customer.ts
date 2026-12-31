@@ -197,7 +197,7 @@ export async function takeOrderCustomer(tx: Transaction, input: OrderCustomerInp
 export async function applyCustomerPlan(
   tx: Transaction, input: Pick<OrderCustomerInput, "shopId" | "name" | ContactField> & { actor: string; canWriteCustomers: boolean },
   plan: Pick<OrderCustomerPlan, "customerId" | "moves" | "sharedName" | "saves">,
-  profile: Pick<CustomerIdentityInput, "profile" | "profileSaveIntent" | "expectedVersion" | "consentSource" | "preserveExistingProfile">,
+  profile: Pick<CustomerIdentityInput, "profile" | "profileSaveIntent" | "expectedVersion" | "consentSource" | "preserveExistingProfile" | "source">,
 ) {
   const { shopId, actor, canWriteCustomers } = input;
   if (plan.sharedName && (plan.sharedName.length < 2 || plan.sharedName.length > 120)) throw new DomainError("VALIDATION_ERROR", "Write a name of 2 to 120 letters.", 422, { customerName: "INVALID_NAME" });

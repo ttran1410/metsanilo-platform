@@ -49,7 +49,7 @@ export async function askWhoOrdered(database: Parameters<typeof lookAtDetails>[0
 }
 
 /** Whether the answer is about what is asked now, and about the customers as they are now. */
-function isAnswerTo(question: WaitingQuestion, answer: WaitingAnswer) {
+export function isAnswerTo(question: WaitingQuestion, answer: WaitingAnswer) {
   if (answer.answer === "NEW_CUSTOMER") return question.kind === "NEW" || (question.kind === "SAME_NAME" && question.customers.every(({ id }) => answer.customerIds.includes(id)));
   if (answer.answer !== "CUSTOMER" && question.kind !== "OWNER") return false;
   const asked = "customers" in question ? question.customers : "customer" in question ? [question.customer] : [];
