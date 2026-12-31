@@ -81,6 +81,11 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (!found.messages.some((one) => one.id === reply.id)) { found.messages.push(reply); detail.version += 1; detail.waitingSince = null; }
     return Response.json({ data: { message: reply } }, { status: 201 });
   }
+  if (step === "notes") {
+    const note = message(`mine-${String(body.idempotencyKey)}`, 0, { direction: "INTERNAL", type: body.kind as "NOTE" | "CALL", sender: me.name, body: body.body as string | null, status: "SENT" });
+    if (!found.messages.some((one) => one.id === note.id)) { found.messages.push(note); if (body.kind === "CALL") { detail.version += 1; detail.waitingSince = null; } }
+    return Response.json({ data: { message: note } }, { status: 201 });
+  }
   if (body.expectedVersion !== detail.version) return refusal("STALE_VERSION");
   detail.version += 1;
   detail.status = body.action === "close" ? "CLOSED" : body.action === "snooze" ? "SNOOZED" : "OPEN";
@@ -232,12 +237,12 @@ describe("answering", () => {
     await act(async () => lose());
     await wait(10);
     expect(text()).toContain("It is not known if your reply was sent.");
-    expect(readInboxDraft(me.id, "mikko")).toBe("Kyllä käy.");
+    expect(readInboxDraft(me.id, "mikko").text).toBe("Kyllä käy.");
     await press("Try again");
     const keys = sent("POST conversations/mikko/messages").map(({ idempotencyKey }) => idempotencyKey);
     expect(keys).toHaveLength(2);
     expect(new Set(keys).size).toBe(1);
-    expect(readInboxDraft(me.id, "mikko")).toBe("");
+    expect(readInboxDraft(me.id, "mikko").text).toBe("");
     // The same words later are a new reply.
     await write("Kyllä käy.");
     await press("Send");
@@ -268,9 +273,136 @@ describe("answering", () => {
     await wait(5_100);
     expect(text()).toContain("This conversation is gone");
     expect(shownText(row("sari"))).toContain("Sari Niemi");
-    expect(readInboxDraft(me.id, "mikko")).toBe("");
+    expect(readInboxDraft(me.id, "mikko").text).toBe("");
     saveInboxDraft("juha", "sari", "Juhan teksti");
-    expect(readInboxDraft(me.id, "sari")).toBe("");
+    expect(readInboxDraft(me.id, "sari").text).toBe("");
+  });
+});
+
+describe("notes and calls", () => {
+  const REPLIES = "POST conversations/mikko/messages";
+  const NOTES = "POST conversations/mikko/notes";
+  const choose = async (label: string) => {
+    const option = [...document.querySelectorAll<HTMLElement>(".ui-inbox-composer .ui-segment")].find((item) => shownText(item) === label)!;
+    await act(async () => option.querySelector("input")!.click());
+  };
+  const chosen = () => shownText(document.querySelector(".ui-inbox-composer .ui-segment:has(:checked)")!);
+  const ctrlEnter = () => act(async () => { box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })); });
+  const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+
+  it("saves a note for staff only, once for a double press of the button or the keys, and goes back to Reply", async () => {
+    await open("?open=mikko");
+    await write("Soitan illalla.");
+    await choose("Note");
+    expect(text()).toContain("Only staff see a note.");
+    expect(control("Send")).toBeUndefined();
+    await act(async () => { control("Save note")!.click(); control("Save note")!.click(); });
+    await wait(10);
+    expect(sent(NOTES)).toEqual([{ kind: "NOTE", body: "Soitan illalla.", idempotencyKey: expect.any(String) }]);
+    expect(find("mikko").detail.waitingSince).not.toBeNull();
+    expect([chosen(), box().value]).toEqual(["Reply", ""]);
+    expect(document.activeElement).toBe(box());
+    await ctrlEnter();
+    await choose("Note");
+    await write("Toinen");
+    await ctrlEnter();
+    await ctrlEnter();
+    await wait(10);
+    expect(sent(NOTES).map(({ body }) => body)).toEqual(["Soitan illalla.", "Toinen"]);
+    expect(sent(REPLIES)).toEqual([]);
+  });
+
+  it("writes down a call also without words, once for a double press", async () => {
+    await open("?open=mikko");
+    await choose("Call");
+    await act(async () => { control("Save call")!.click(); control("Save call")!.click(); });
+    await ctrlEnter();
+    await wait(10);
+    expect(sent(NOTES)).toEqual([{ kind: "CALL", body: null, idempotencyKey: expect.any(String) }]);
+    expect(find("mikko").detail.waitingSince).toBeNull();
+    expect(text()).toContain("Phone call");
+    expect(sent(REPLIES)).toEqual([]);
+  });
+
+  it("tries a note again as a note with its own key, never as the reply that was lost before it", async () => {
+    await open("?open=mikko");
+    await write("Sama teksti");
+    instead[REPLIES] = lost;
+    await press("Send");
+    expect(control("Try again")).toBeDefined();
+    await choose("Note");
+    // It would send the reply.
+    expect(control("Try again")).toBeUndefined();
+    instead[NOTES] = lost;
+    await press("Save note");
+    expect(text()).toContain("It is not known if your note was saved.");
+    await press("Try again");
+    expect(sent(REPLIES)).toHaveLength(1);
+    const [first, second] = sent(NOTES);
+    expect(second).toEqual(first);
+    expect(first.idempotencyKey).not.toBe(sent(REPLIES)[0].idempotencyKey);
+  });
+
+  it("keeps the key of a lost reply while the person looks at Note and comes back", async () => {
+    await open("?open=mikko");
+    await write("Kyllä käy.");
+    instead[REPLIES] = lost;
+    await press("Send");
+    await choose("Note");
+    await choose("Reply");
+    await press("Send");
+    const [first, second] = sent(REPLIES);
+    expect(second.idempotencyKey).toBe(first.idempotencyKey);
+    expect(sent(NOTES)).toEqual([]);
+  });
+
+  it("brings an unfinished note back as a note, and drops a draft of an unknown kind", async () => {
+    await open("?open=mikko");
+    await choose("Note");
+    await write("Vain meille");
+    await act(async () => row("sari").click());
+    await wait(10);
+    expect([chosen(), box().value]).toEqual(["Reply", ""]);
+    await act(async () => row("mikko").click());
+    await wait(10);
+    expect([chosen(), box().value]).toEqual(["Note", "Vain meille"]);
+    await ctrlEnter();
+    await wait(10);
+    expect(sent(NOTES)).toHaveLength(1);
+    expect(sent(REPLIES)).toEqual([]);
+    window.sessionStorage.setItem("metsanilo-admin-inbox-drafts", JSON.stringify({ userId: me.id, drafts: [["mikko", "Vain meille", "MEMO"]] }));
+    expect(readInboxDraft(me.id, "mikko")).toEqual({ text: "", kind: "REPLY" });
+  });
+
+  it("does not stop a note after a colleague's answer, and still stops the reply", async () => {
+    await open("?open=mikko");
+    await write("Klo 19 on liian myöhään.");
+    find("mikko").messages.push(answerOf("juha-1", "Juha", "Käy hyvin."));
+    instead[REPLIES] = () => refusal("CONVERSATION_MOVED_ON");
+    await press("Send");
+    await choose("Note");
+    expect(text()).not.toContain("answered while you were writing");
+    await choose("Reply");
+    await ctrlEnter();
+    expect(control("Send")).toBeUndefined();
+    expect(sent(REPLIES)).toHaveLength(1);
+    await choose("Note");
+    await press("Save note");
+    expect(sent(NOTES)).toHaveLength(1);
+  });
+
+  it.each(["BLOCKED", "PAUSED"] as const)("takes a call but no reply while the customer cannot be answered here: %s", async (reason) => {
+    find("mikko").detail.reply = { allowed: false, reason };
+    await open("?open=mikko");
+    expect(box()).toBeNull();
+    await choose("Call");
+    await write("Sovittu klo 18.");
+    box().focus();
+    await press("Save call");
+    expect(sent(NOTES)).toMatchObject([{ kind: "CALL", body: "Sovittu klo 18." }]);
+    expect(box()).toBeNull();
+    // The writing box is gone, so the keyboard goes on from the choice.
+    expect(document.activeElement).toBe(document.querySelector('.ui-inbox-composer input[value="REPLY"]'));
   });
 });
 
@@ -316,6 +448,7 @@ describe("rights", () => {
     await open("?open=mikko");
     expect(text()).toContain("You can read, but not answer.");
     expect(box()).toBeNull();
+    expect(document.querySelector(".ui-inbox-composer .ui-segmented")).toBeNull();
     for (const label of ["Send", "Close", "Set for later", "Take it", "I’m watching today"]) expect(control(label), label).toBeUndefined();
     expect(control("Mark as unread")).toBeDefined();
   });
