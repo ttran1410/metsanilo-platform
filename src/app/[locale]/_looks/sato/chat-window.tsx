@@ -170,7 +170,9 @@ function Person({ write, t, locale, contact }: EntryProps) {
 }
 
 /** The next steps. A link leaves the chat for the page, also on a computer, where the panel would cover it. */
-function Next({ buttons, locale, ask }: EntryProps & { buttons: Button[] }) {
+function Next({ buttons: all, locale, ask }: EntryProps & { buttons: Button[] }) {
+  // The window cannot make an order yet, and no shop has them on (#1210).
+  const buttons = all.filter((button) => button.kind !== "order");
   if (buttons.length === 0) return null;
   const href = (button: Extract<Button, { kind: "link" }>) => button.page === "reserve" ? `/${locale}/reserve${button.productId ? `?product=${encodeURIComponent(button.productId)}` : ""}` : `/${locale}/${button.page === "how" ? "how-it-works" : "about"}`;
   // The reservation opens the waiting list form for that day, or the day step when the day can no longer wait (#1196).

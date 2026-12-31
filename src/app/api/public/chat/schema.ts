@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { ANSWER_TOPICS, MATCH_KEYS } from "@/domain/chat";
+import { MAX_DRAFT_ML } from "@/domain/chat/order";
 import { CUSTOM_KEY } from "@/domain/chat/staff-topics";
-import { VISITOR_MESSAGE_MAX_LENGTH } from "@/domain/inbox/inbox-values";
+import { ORDER_TRAIL_TOPIC, VISITOR_MESSAGE_MAX_LENGTH } from "@/domain/inbox/inbox-values";
 import { VISITOR_KEY } from "@/domain/inbox/visitor";
-import { IDEMPOTENCY_KEY_MAX_LENGTH, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "@/domain/order-input";
+import { IDEMPOTENCY_KEY_MAX_LENGTH, orderInputSchema, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "@/domain/order-input";
 
 /** A question in the body is at most this long; the whole body at most `MAX_BODY_BYTES`. */
 export const MAX_QUESTION_LENGTH = 500;
@@ -20,10 +21,29 @@ const topicOf = (keys: readonly string[]) => z.enum(keys as [string, ...string[]
 /** Staff trying a look (#1200). Only a session with `theme.manage` may send it. */
 const preview = z.literal(true).optional();
 
+/** An open order (#1210). It is strict, so a name, a phone number or an address is refused here. */
+const draft = z.object({
+  productId: z.string().min(1).max(100).optional(),
+  volumeMl: z.number().int().min(1).max(MAX_DRAFT_ML).optional(),
+  date: z.iso.date().optional(),
+  method: z.enum(["PICKUP", "DELIVERY"]).optional(),
+  missedDate: z.iso.date().optional(),
+}).strict();
+
 export const questionInput = z.union([
-  z.object({ locale, question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), preview }).strict(),
-  z.object({ locale, topic: topicOf(MATCH_KEYS), productId: z.string().min(1).max(100).optional(), preview }).strict(),
+  z.object({ locale, question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), draft: draft.optional(), preview }).strict(),
+  z.object({ locale, topic: topicOf(MATCH_KEYS), productId: z.string().min(1).max(100).optional(), draft: draft.optional(), preview }).strict(),
+  z.object({ locale, draft, preview }).strict(),
 ]);
+
+/** One visitor: 3 orders an hour in the chat (#1210). The reservation page has no such limit. */
+export const ORDER_LIMIT = { kind: "chat_order", max: 3, windowMinutes: 60 };
+const { shape } = orderInputSchema;
+/** What the chat asks, by the rules of the reservation page. Strict: `entryPoint`, an email or a permission for offers is refused. */
+export const chatOrderInput = z.object({
+  locale: shape.locale, productId: shape.productId, packageId: shape.packageId, quantity: shape.quantity, fulfillmentDate: shape.fulfillmentDate, fulfillmentMethod: shape.fulfillmentMethod,
+  customerName: shape.customerName, mobile: shape.mobile.unwrap().min(1), streetAddress: shape.streetAddress, postalCode: shape.postalCode, city: shape.city, idempotencyKey: shape.idempotencyKey.trim(),
+}).strict();
 
 export const feedbackInput = z.object({ locale, topic: topicOf(ANSWER_TOPICS), helped: z.boolean() }).strict();
 
@@ -41,7 +61,7 @@ export const firstMessageInput = z.object({
   idempotencyKey, message,
   name: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(1).max(40),
-  trail: z.array(z.object({ question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), topic: topicOf([...new Set([...ANSWER_TOPICS, ...MATCH_KEYS])]).nullable() }).strict()).max(10),
+  trail: z.array(z.object({ question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), topic: topicOf([...new Set([...ANSWER_TOPICS, ...MATCH_KEYS, ORDER_TRAIL_TOPIC])]).nullable() }).strict()).max(10),
 }).strict();
 export const nextMessageInput = z.object({ idempotencyKey, message }).strict();
 export const seenInput = z.object({ messageId: z.string().min(1).max(100) }).strict();

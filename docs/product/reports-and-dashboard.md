@@ -53,7 +53,7 @@ Openings of shop pages ([what is counted](overview.md#visit-counts-1252)) beside
 | Rule | Behavior |
 | --- | --- |
 | Shows | Page openings, reservation page openings, web shop reservations, reservations per 100 openings; openings by day, week or month; by berry (reservation page openings and reservations); by source (arrivals from outside the shop, so without `INSIDE`); by page |
-| Web shop reservation | An order whose `order.created` history entry has the actor `public`. The order source is not used, because staff can also choose Website. Cancelled and archived orders count; deleted orders do not |
+| Web shop reservation | An order whose `order.created` history entry has the actor `public`. The order source is not used, because staff can also choose Website. Orders from the website chat (`orders.entry_point` = `CHAT`, #1210) are left out, because nobody opened the reservation page for them. Cancelled and archived orders count; deleted orders do not |
 | Day | The shop day the reservation was **made**. The other reports use the pickup or delivery day, or the day money was recorded |
 | Choices | The period or a season, and the step. The other filters have no effect |
 | Season | Its start to end dates, not the season's orders. No comparison |
@@ -111,7 +111,7 @@ The same request also starts the [cleanup of old data](customers.md#cleanup-of-o
 
 **Needs you now** (`needsActionReason` in `src/domain/order-triage.ts`):
 
-- It holds every order of the Needs attention view, and new orders from their first minute. So its number is higher than that view while a new order is younger than 15 minutes (`TRIAGE_NEW_MINUTES`); until then the row is blue, after that yellow.
+- It holds every order of the Needs attention view, and new orders from their first minute. So its number is higher than that view while a new order is younger than 15 minutes (`TRIAGE_NEW_MINUTES`); until then the row is blue, after that yellow. A new order from the website chat adds ", from the chat" (`fromChat`, #1210), unless staff wrote another way it came in.
 - An order shows its most urgent reason: `OVERDUE` (its day has passed), `IDENTITY_REVIEW`, `NEW`, `ADDRESS_MISSING`, `FEE_MISSING`, `READY_UNPAID` (ready, on its way or handed over), `EXCEPTION` (customer cancelled, rejected, no-show). The rows have the same order; new orders with the longest wait first, the others by day.
 - The waiting list rows come first, by day and place in line: "Free on 6 Aug", Where "Waiting list", the name, the berries, and Write (`waiting_list.write`) or Open, which open the place. The header number counts them too, and the card is not finished while somebody is to be contacted. When this part fails (`waitingList: null`), the card keeps the order rows, says "This did not load." with Try again, and is neither finished nor empty; without `waiting_list.read` the part is left out and nothing shows. The column that names the order is called Where.
 - **One person has one row** (#1207). A place whose linked conversation is among the inbox rows loses its own; the inbox row then says "Wrote, and berries are free" and shows the berries. Only somebody with both rights gets it. The two menu numbers stay as they are, because each counts what its own screen shows. The same number without a link stays two rows.

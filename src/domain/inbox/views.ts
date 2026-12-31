@@ -18,7 +18,7 @@ import { shopToday } from "../shop-time";
 import { matchesText } from "../text-search";
 import { cameAfter, chatClosedToVisitor, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
 import { linkedOrders, orderSummary } from "./conversation-orders";
-import { ANSWER_NOT_SEEN_MINUTES, type InboxView } from "./inbox-values";
+import { ANSWER_NOT_SEEN_MINUTES, ORDER_TRAIL_TOPIC, type InboxView } from "./inbox-values";
 import { staffChat } from "./visitor";
 import { linksOfPlaces, pairKey, waitingBeside } from "./waiting-link";
 import { todaysWatcher } from "./watch";
@@ -39,7 +39,7 @@ const notFound = () => new DomainError("NOT_FOUND", "Conversation not found", 40
 const chatEnded = and(eq(channelAccounts.channel, "WEB_CHAT"), isNull(channelContacts.externalId))!;
 const metaOf = (metaJson: string | null) => metaJson ? JSON.parse(metaJson) as MessageMeta : {};
 /** What a topic of the bot is called for staff. Without one the bot had no answer, or left it to a person. */
-const topicLabel = (topic: string | null, own?: ReadonlyMap<string, string>) => topic?.startsWith("custom:") ? own?.get(topic) ?? "A deleted answer" : TOPICS.find(({ key }) => key === topic)?.question.en ?? (topic === "berry" ? "One berry" : "No answer");
+const topicLabel = (topic: string | null, own?: ReadonlyMap<string, string>) => topic?.startsWith("custom:") ? own?.get(topic) ?? "A deleted answer" : TOPICS.find(({ key }) => key === topic)?.question.en ?? (topic === "berry" ? "One berry" : topic === ORDER_TRAIL_TOPIC ? "Wanted to reserve" : "No answer");
 
 /** A website answer that nobody has seen in 10 minutes shows under Needs reply, not Answered. After the visitor ended the chat it does at once. */
 function answerNotSeenAt(now: Date) {

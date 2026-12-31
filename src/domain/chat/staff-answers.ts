@@ -219,7 +219,7 @@ function shown(key: string, { facts }: ChatShop) {
   const own = staffAnswers.get(key);
   const open: ChatFacts = own ? { ...facts, staffAnswers: new Map([...staffAnswers, [key, { ...own, enabled: true }]]) } : facts;
   // These two are about one berry: the first one that can be reserved now stands for the others.
-  const productId = key === "days" || key === "berry" ? buildAnswer({ kind: "topic", key: "days", found: [] }, { ...facts, staffAnswers: undefined }).next.find((button) => button.kind === "topic" && button.productId)?.productId ?? facts.products[0]?.id : undefined;
+  const productId = key === "days" || key === "berry" ? buildAnswer({ kind: "topic", key: "days", found: [] }, { ...facts, staffAnswers: undefined }).next.flatMap((button) => button.kind === "topic" && button.productId ? [button.productId] : [])[0] ?? facts.products[0]?.id : undefined;
   const match: Match = key === OFF_KEY ? { kind: "off", found: [] } : key === "berry" ? { kind: "berry", productId: productId ?? "", found: [] } : { kind: "topic", key: key as MatchKey, productId, found: [] };
   return buildAnswer(match, open).blocks;
 }

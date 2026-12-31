@@ -20,7 +20,7 @@ last_verified: 2026-12-31
 
 # Website chatbot
 
-Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Staff's own version of the answers, its page Bot answers and the promised reply time ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206)). Both switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
+Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Staff's own version of the answers, its page Bot answers and the promised reply time ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206)). The server side of orders in the chat, and what staff see of them, are built; customers cannot reach them before the window and the switch ([#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210)). Both switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -71,7 +71,7 @@ When online reservations are paused or the season is over, the bot says so first
 ### How it understands a typed question
 
 1. It looks for a word that must go to a person, such as “home” (mould) or “allergia”. If it finds one, it stops there.
-2. It looks for a berry and a day. “Lauantaina” and “tomorrow” become dates.
+2. It looks for a berry and a day. “Lauantaina”, “tomorrow”, “5.8.”, “5. elokuuta” and “5 August” become dates. Times, prices, weights and several days together do not. A date only says when: “Can I pick up on 5 August?” is still about picking up.
 3. It gives each topic points for the words it finds. Finnish endings are covered: `puhd*` finds puhdas and puhdistettu. Small typing mistakes in long words are accepted.
 4. One clear winner gives the answer. Two equal topics give “Do you mean one of these?” with buttons.
 5. No winner gives “I cannot answer that”, what the bot can answer, three common questions and the way to staff. It never asks the customer to try again and again.
@@ -121,18 +121,18 @@ Before step 6 nothing is saved and no litres are held. The bot says so if the cu
 | The shop is paused or the season is over | No order |
 | Confirm is pressed twice | One order |
 
-An order from the chat makes a customer, or joins the one with that number, as website orders do today. It makes no conversation, because nobody waits for an answer.
+An order from the chat makes a customer, or joins the one with that number, as website orders do today. It makes no conversation, because nobody waits for an answer. When the same browser has a conversation with the same phone number, the order is linked to it, as for the waiting list; the owner accepted this on 31 December 2026.
 
 ### How it is built
 
 | Part | Detail |
 | --- | --- |
-| Reading the facts | `POST /questions` also takes the draft: berry, litres, day, pickup or delivery. It returns the draft and the next question. The draft stays in the browser |
+| Reading the facts | `POST /questions` also takes the draft: berry, litres, day, pickup or delivery. It returns the draft and the next question. The draft stays in the browser. The server side is built ([system](../../architecture/system.md#website-chat-answers)) and off for every shop until the switch exists |
 | Name, phone and address | Sent only with Confirm, never with a question |
-| Making the order | `POST /api/public/chat/orders` checks the switch and the limit, then calls `submitOrder` |
+| Making the order | `POST /api/public/chat/orders` checks the switch and the limit, then calls `submitOrder` (built) |
 | One order only | One `idempotencyKey` for each summary. A changed summary gets a new key |
-| Where it came from | The order source stays `WEBSITE`. A new empty-by-default column, `orders.entry_point`, holds `CHAT` |
-| Visits report | Must leave chat orders out. The chat uses `submitOrder`, so their history has the actor `public`, like a web shop reservation. #1210 adds the `entry_point` condition in `src/domain/visits-report.ts`, with a test |
+| Where it came from | The order source stays `WEBSITE`. A new empty-by-default column, `orders.entry_point`, holds `CHAT` (built, migration 0080) |
+| Visits report | Leaves chat orders out (built). The chat uses `submitOrder`, so their history has the actor `public`, like a web shop reservation. `src/domain/visits-report.ts` leaves out every order with an `entry_point` |
 | Switch | Settings, Website chat, “Customers can reserve in the chat” |
 | Private link | Made together with the order, as in the reservation link plan. The answer to Confirm carries linkPath. The chat must wait for steps 2 and 4 of that plan. The live shop has no private link yet |
 | Same confirmation | The website and the chat use the same facts and texts, so they cannot say different things |
@@ -254,7 +254,7 @@ The chat is a new channel, `WEB_CHAT`, in the tables of the Technical design tab
 
 The first texts live in the code. “Use the original text” only removes the staff version; added words and on or off stay, and so does the row with its version, so an old open form is always noticed.
 
-There is no table for settings. Chat on or off (`chat_enabled`, #1199), messages to staff (`chat_staff_enabled`, #1205) and the promised reply time (`chat_promise_fi`, `chat_promise_en`, #1206) are columns of `shops`, saved with the shop's other settings. The switch for orders in the chat comes with [#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210), so that no switch promises something that does not work yet.
+There is no table for settings. Chat on or off (`chat_enabled`, #1199), messages to staff (`chat_staff_enabled`, #1205) and the promised reply time (`chat_promise_fi`, `chat_promise_en`, #1206) are columns of `shops`, saved with the shop's other settings. The column for orders in the chat, `chat_orders_enabled`, is there; its switch comes with the window of [#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210), so that no switch promises something that does not work yet.
 
 ### The answer
 
@@ -360,7 +360,7 @@ The shared limit is built ([request limits](../../architecture/system.md#request
 | “Did this help?” | 30 a minute (built, #1199) |
 | New conversations | 3 an hour (built, #1205) |
 | Messages to staff | 20 in 10 minutes (built, #1205). A wrong form and a repeat of a saved message do not count |
-| Orders in the chat | 3 an hour |
+| Orders in the chat | 3 an hour (built, #1210) |
 | Content | Plain text only; no files or links that open by themselves |
 
 - **Asking for replies.** The page asks every 5 seconds, only while the chat is open, visible and waiting. It slows to 15 seconds after 2 minutes and to 60 seconds after 10 minutes. The free Vercel plan includes one million function calls a month.

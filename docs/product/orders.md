@@ -69,6 +69,7 @@ An order reserves one package × quantity of one product for a fulfillment date,
 | Channel | Endpoint | Permission | Initial status | Capacity |
 | --- | --- | --- | --- | --- |
 | Public | `POST /api/public/orders` (body ≤ 16 KB) | none | `NEW` | reserved |
+| Website chat (#1210, not open to customers yet) | `POST /api/public/chat/orders` (body ≤ 4 KB) | none; 3 an hour for one visitor | `NEW` | reserved |
 | External (staff) | `POST /api/admin/orders/external` | `orders.create`; `CONFIRMED` also `orders.transition`; [some answers](#who-is-ordering-srcdomainorder-customerts-1176) also `customers.write`; `waitingEntry`, which closes a [place in line](waiting-list.md) in the same transaction, also `waiting_list.write`; `conversationId`, which links the order to a [conversation](inbox.md#orders-in-a-conversation-1204) in the same transaction, also `inbox.reply` | `NEW` or `CONFIRMED` | reserved |
 | Historical | `POST /api/admin/orders/historical` | `orders.create` | `PICKED_UP` or `DELIVERED` | none |
 
@@ -387,7 +388,7 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 
 - **Last day** (`ORDER_LINK_MONTHS`, 3). The link of an open order has none. The link of a closed order works to the end of the day, by the shop's clock, 3 months after the latest of: the handover (without one, the planned day), the day the link was made, and the day staff last asked for a review.
 - **The review form** opens after the handover, when nobody has to answer who is ordering, Reviews are shown, and the order has no review. A review sent through the link closes it. When staff reject or delete that review, it stays closed until they ask again (owner, 31 December 2026). A new link, after the old one was turned off, starts with an open form.
-- `POST /api/public/orders` answers with `linkPath` beside the receipt. It is missing while the page is off, and when staff turned the link off. It is private: never log it.
+- `POST /api/public/orders` and `/api/public/chat/orders` answer with `linkPath` beside the receipt. It is missing while the page is off, and when staff turned the link off. It is private: never log it.
 - **The page's data** (`readOrderLink`) has the first name, the short name, the order number, berry, size, quantity, day, method and, after the handover, the day of the handover. Until the order is over it also has `coming` (#1220): the pickup place in both languages, the price, what is left to pay, and the steps with their times by the shop's clock. Never the full name, phone, email, address or note. A wrong or turned-off link, another shop's, an erased customer's and a switched-off page all answer `NOT_FOUND`.
 - Erasing the customer and deleting the order delete the link.
 - Audit: `order.link_created`, `order.link_turned_off`, `order.review_asked`, with the order number and never the link's secret.
@@ -560,6 +561,6 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - Creating or changing an order (edit, status, handover, price, delivery fee, new and past order) answers the order only with `orders.read`. Without it the answer is `id`, `publicReference`, `status` and `version`; a handover adds the payment it recorded (#1052).
 - Search everything (⌘K, #961) asks the lists of customers, orders, reviews and products with the same `q`, only those the person may open, and shows five of each with a link to the rest.
 - Order sources load from `GET /api/admin/order-sources` (`orders.read` or `settings.sources.read`); on failure screens fall back to `DEFAULT_ORDER_SOURCES` (`src/lib/order-sources.ts`).
-- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default. Created At and the date in the file name are the shop's (#740). The last column, Berry, is the product's Finnish name.
+- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default. Created At and the date in the file name are the shop's (#740). The last columns are Berry, the product's Finnish name, and Came In By, the name of the order source or "Website chat" (#1210).
 
 > Open question: Settings lets staff add custom order-source keys, but `/orders/external` and `/orders/historical` accept only the six default keys (`PHONE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `WEBSITE`, `OTHER`); only `PATCH /orders/{id}` accepts any string.

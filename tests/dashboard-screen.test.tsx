@@ -174,6 +174,7 @@ describe("what the dashboard shows", () => {
 
   it.each<[string, NeedsActionItem, string, string, string | null]>([
     ["new for a while", newItem("x", 42), "New for 42 min", "Confirm, R-x", null],
+    ["new from the chat", item("x", { reason: "NEW", waitingMinutes: 3, fromChat: true }), "New, 3 min ago, from the chat", "Confirm, R-x", null],
     ["new for hours", newItem("x", 200), "New for 3 hours", "Confirm, R-x", null],
     ["new at the limit", newItem("x", 15), "New for 15 min", "Confirm, R-x", null],
     ["just new", newItem("x", 14), "New, 14 min ago", "Confirm, R-x", null],
@@ -188,7 +189,7 @@ describe("what the dashboard shows", () => {
     await render(dashboard({}, [row]));
     expect(shownText(container.querySelector("tbody td")!)!.replace(/ /g, " ")).toBe(reason);
     expect(control(step).getAttribute("href")).toBe(href);
-    expect(Boolean(container.querySelector("[data-fresh]"))).toBe(reason === "New, 14 min ago");
+    expect(Boolean(container.querySelector("[data-fresh]"))).toBe(reason.startsWith("New, "));
 
     await render(dashboard({}, [row]), { ...none, canReadOrders: true });
     expect([...container.querySelectorAll("[data-step]")].map((button) => [button.getAttribute("aria-label"), button.getAttribute("href")])).toEqual([["Open, R-x", "/admin/orders/x"]]);

@@ -2,7 +2,7 @@
 
 import { MessageSquare, Phone } from "lucide-react";
 import { formatPhone } from "@/domain/phone-number";
-import { DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
+import { cameInBy, DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
 import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminListPreview } from "../../ui/admin-list";
 import { AdminNote } from "../../ui/admin-messages";
@@ -42,7 +42,7 @@ export function OrderPreview({ order, products, canTransition, saving, error, on
         <div><dt>Berries</dt><dd><OrderBerries order={order} products={products} /></dd></div>
         <div><dt>Handover</dt><dd>{orderMethod(order)}, {orderDay(order.fulfillmentDate)}</dd></div>
         {order.fulfillmentMethod === "DELIVERY" && <div><dt>Address</dt><dd>{address || <strong className="ui-order-due">Missing</strong>}</dd></div>}
-        <div><dt>Came through</dt><dd>{DEFAULT_ORDER_SOURCES.find(({ key }) => key === order.orderSource)?.labelEn ?? order.orderSource}</dd></div>
+        <div><dt>Came through</dt><dd>{cameInBy(order, DEFAULT_ORDER_SOURCES)}</dd></div>
         {order.archived && <div><dt>Archived</dt><dd>Yes</dd></div>}
       </dl>
       <dl className="ui-order-money">

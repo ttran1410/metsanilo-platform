@@ -55,6 +55,21 @@ async function open(database: Database, key: string | null) {
   return found;
 }
 
+/**
+ * The conversation in the customer's browser, when the number is the same too (accepted by the owner on 31 December 2026):
+ * for a place on the waiting list (#1207) and an order from the chat (#1210). On a shared computer another person can use
+ * their own number. A lookup that fails links nothing and never stops the request. Only the type is logged: the text can hold data.
+ */
+export async function ownConversation(database: Database, key: string | null, phone: string) {
+  try {
+    const chat = await findOpen(database, key);
+    return chat && !chat.blockedAt && chat.phone !== null && chat.phone === normalizeMobile(phone, await shopCountry(database, env().SHOP_ID)) ? chat.id : null;
+  } catch (error) {
+    if (!(error instanceof DomainError)) console.error("Own conversation lookup failed", { errorType: error instanceof Error ? error.name : typeof error });
+    return null;
+  }
+}
+
 /** Whether this very message was saved for this key, so sending it again after a lost answer counts nothing. */
 async function wasSaved(database: Database, key: string, { idempotencyKey, body }: Pick<CustomerMessage, "idempotencyKey" | "body">) {
   const [prior] = await database.select({ body: messages.body }).from(messages)

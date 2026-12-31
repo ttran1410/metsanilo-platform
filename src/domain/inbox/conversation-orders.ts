@@ -4,6 +4,7 @@ import type { Database } from "@/db/client";
 import { channelContacts, conversationOrders, conversations, customers, orders } from "@/db/schema";
 import { assertAdminActionContext, type AdminActionContext } from "../admin-action-context";
 import { DomainError } from "../errors";
+import { withBusyRetry } from "../payment-retry";
 import { shopToday } from "../shop-time";
 import { writeContact } from "./contacts";
 import { audit, holdActive, loadConversation, oldestKeptMessageTime } from "./conversations";
@@ -37,6 +38,11 @@ export async function linkNewOrder(tx: Transaction, input: { shopId: string; con
   if (contact.customerId || !customerId) return;
   await writeContact(tx, contact, { customerId, linkStatus: "LINKED", linkedBy: actor, linkedAt: now }, now);
   await audit(tx, shopId, actor, "conversation.customer_linked", conversationId, { contactId: contact.id, customerId, orderId: input.orderId }, now);
+}
+
+/** An order that the customer made in the chat (#1210), linked after it was saved. It changes nothing about whose conversation it is. */
+export async function linkChatOrder(database: Database, input: { shopId: string; conversationId: string; orderId: string }) {
+  await withBusyRetry(() => database.transaction((tx) => link(tx, { ...input, actor: "system", now: new Date().toISOString() })));
 }
 
 /** Links an order that exists, by its ID or its whole number. */

@@ -136,7 +136,7 @@ export function nextPickup(products: HomeProduct[], today: string): { date: stri
 /** The only size that a customer can take several of. The server has the same rule (`order-intake.ts`). */
 const BUCKET_ML = 10_000;
 /** The server takes no more in one reservation. */
-const MOST_IN_ONE = 100;
+export const MOST_IN_ONE = 100;
 type Package = PublicProduct["packages"][number];
 
 export const canTakeSeveral = (item: Package) => item.volumeMl === BUCKET_ML;
