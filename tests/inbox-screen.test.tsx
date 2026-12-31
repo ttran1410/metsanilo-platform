@@ -301,6 +301,7 @@ describe("notes and calls", () => {
     expect(sent(NOTES)).toEqual([{ kind: "NOTE", body: "Soitan illalla.", idempotencyKey: expect.any(String) }]);
     expect(find("mikko").detail.waitingSince).not.toBeNull();
     expect([chosen(), box().value]).toEqual(["Reply", ""]);
+    expect(document.activeElement).toBe(box());
     await ctrlEnter();
     await choose("Note");
     await write("Toinen");
@@ -396,9 +397,12 @@ describe("notes and calls", () => {
     expect(box()).toBeNull();
     await choose("Call");
     await write("Sovittu klo 18.");
+    box().focus();
     await press("Save call");
     expect(sent(NOTES)).toMatchObject([{ kind: "CALL", body: "Sovittu klo 18." }]);
     expect(box()).toBeNull();
+    // The writing box is gone, so the keyboard goes on from the choice.
+    expect(document.activeElement).toBe(document.querySelector('.ui-inbox-composer input[value="REPLY"]'));
   });
 });
 

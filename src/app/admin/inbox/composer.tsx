@@ -50,6 +50,14 @@ export function Composer({ detail, messages, me, attempts, onSent, onReload }: {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   // Without a draft there is nothing to try again, and the same words later are a new reply.
   useEffect(() => { if (!text.trim()) for (const { value } of KINDS) attempts.current.delete(`${value} ${id}`); }, [attempts, id, text]);
+  /** After saving, the box takes the next text. Where Reply has no box, the focus stays on the choice, which is off while sending. */
+  const composer = useRef<HTMLDivElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    if (sending || !done.current) return;
+    done.current = false;
+    (field.current ?? composer.current?.querySelector<HTMLElement>("input:checked"))?.focus();
+  }, [sending]);
   const hintId = `ui-inbox-hint-${id}`;
 
   const forStaff = kind === "REPLY" ? null : FOR_STAFF[kind];
@@ -92,7 +100,7 @@ export function Composer({ detail, messages, me, attempts, onSent, onReload }: {
         : await saveNote(id, { kind, body: body || null, idempotencyKey: key });
       saveInboxDraft(me.id, id, "");
       // Somebody who went away and came back meanwhile has the text in a new box, where the same key keeps it one message.
-      if (mounted.current) { attempts.current.delete(`${kind} ${id}`); setText(""); setKind("REPLY"); setStartedAt(null); setStopped(false); field.current?.focus(); }
+      if (mounted.current) { attempts.current.delete(`${kind} ${id}`); setText(""); setKind("REPLY"); setStartedAt(null); setStopped(false); done.current = true; }
       onSent({ ...message, sender: me.name, attachments: [] });
     } catch (error) {
       if (codeOf(error) === "CONVERSATION_MOVED_ON") {
@@ -121,14 +129,14 @@ export function Composer({ detail, messages, me, attempts, onSent, onReload }: {
 
   const kinds = <AdminSegmented label="What do you write?" value={kind} options={KINDS.map((one) => ({ ...one, disabled: sending }))} onChange={choose} />;
   // Staff can still write down a call to somebody who cannot be answered here.
-  if (!reply.allowed && (!forStaff || reply.reason === "NO_PERMISSION")) return <div className="ui-inbox-composer">
+  if (!reply.allowed && (!forStaff || reply.reason === "NO_PERMISSION")) return <div ref={composer} className="ui-inbox-composer">
     {reply.reason !== "NO_PERMISSION" && kinds}
     <div className={`ui-note ui-note-${reply.reason === "NO_PERMISSION" ? "new" : "needs"}`} role="status"><Info aria-hidden="true" /><p><strong>{WHY_NOT[reply.reason].title}</strong> {WHY_NOT[reply.reason].text}</p></div>
     {text && <textarea className="ui-control" aria-label="Your text, not sent" readOnly rows={3} value={text} />}
   </div>;
 
   const label = forStaff?.label ?? `Write to ${greetedName(detail.name)}`;
-  return <div className="ui-inbox-composer" data-for-staff={forStaff ? "" : undefined}>
+  return <div ref={composer} className="ui-inbox-composer" data-for-staff={forStaff ? "" : undefined}>
     {kinds}
     {!forStaff && (stopped || answers.length > 0) && <div className="ui-note ui-note-needs ui-inbox-moved" role="alert">
       <UserRound aria-hidden="true" />
