@@ -25,7 +25,7 @@ function dashboard(more: Partial<Dashboard> = {}, items: NeedsActionItem[] = [ne
     ...more,
   };
 }
-const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true, canReadWaitingList: true, canWriteWaitingList: true };
+const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true, canReadWaitingList: true, canWriteWaitingList: true, canReplyInInbox: true };
 const none = Object.fromEntries(Object.keys(all).map((name) => [name, false])) as DashboardCapabilities;
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
 const ok = (data: unknown) => new Response(JSON.stringify({ data }));
@@ -110,6 +110,61 @@ describe("what the dashboard shows", () => {
     await render(dashboard({ waitingList: [{ id: "w1", name: "Kaisa Esimerkki", productId: "blue", productNameEn: "Blueberry", wantedMl: 5000, fulfillmentDate: "2026-08-20" }] }, []));
     expect(areaText("Needs you now")).toContain("Free today");
     expect(areaText("Needs you now")).not.toContain("Nothing needs you now");
+  });
+
+  const mikko = { id: "c1", name: "Mikko Esimerkki", answerNotSeen: false };
+  const nameless = { id: "c2", name: null, answerNotSeen: true };
+  const cells = () => [...container.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => shownText(cell)!));
+
+  it("puts who wrote above the orders and the chat nobody watches last, with a step only for a person who may answer (#1203)", async () => {
+    const inbox = { total: 2, items: [mikko, nameless], nobodyWatches: true };
+    await render(dashboard({ inbox }, [newItem("a", 42)]));
+    expect(shownText(area("Needs you now").querySelector("h2")!)).toBe("Needs you now 4");
+    expect(cells().map((row) => [row[0], row[1], row[2], row[4]])).toEqual([
+      ["Wrote to you", "Inbox", "Mikko Esimerkki", "Reply"], ["Answer not seen", "Inbox", "Website visitor", "Open"], ["New for 42 min", "R-a", "Customer a", "Confirm"], ["Nobody watches today", "Inbox", "Website chat", "I’m watching"],
+    ]);
+    expect(control("Reply, Mikko Esimerkki").getAttribute("href")).toBe("/admin/inbox?open=c1");
+
+    // May read the inbox, but neither answer nor read orders.
+    await render(dashboard({ inbox }, [newItem("a", 42)]), none);
+    expect(cells().map((row) => row.length)).toEqual([5, 5, 5, 5]);
+    expect([...container.querySelectorAll("[data-step]")].map((step) => [step.getAttribute("aria-label"), step.getAttribute("href")])).toEqual([["Open, Mikko Esimerkki", "/admin/inbox?open=c1"], ["Open, Website visitor", "/admin/inbox?open=c2"], ["Open, Inbox", "/admin/inbox"]]);
+
+    phone = true;
+    await render(dashboard({ inbox }, [newItem("a", 42), newItem("b", 9)]));
+    const rows = () => [...area("Needs you now").querySelectorAll("li")].map((row) => shownText(row));
+    expect(rows()).toEqual(["Mikko EsimerkkiWrote to youReply", "Website visitorAnswer not seenOpen", "Customer aNew for 42 minConfirm", "Customer bNew, 9 min agoConfirm"]);
+    await click("Show all 5");
+    expect(rows().at(-1)).toBe("Website chatNobody watches todayI’m watching");
+  });
+
+  it("starts watching from the list, says when a colleague was first, and puts the focus on the step that is left (#1203)", async () => {
+    const waits = dashboard({ inbox: { total: 1, items: [mikko], nobodyWatches: true } }, []);
+    const watched = dashboard({ inbox: { total: 1, items: [mikko], nobodyWatches: false } }, []);
+    await render(waits);
+    control("I’m watching").focus();
+    await click("I’m watching");
+    expect(pending.at(-1)).toMatchObject({ url: "/api/admin/inbox/watch", body: { shown: null } });
+    expect(container.querySelectorAll("[data-step][aria-busy=true]")).toHaveLength(1);
+    await answer(pending.at(-1)!, ok({ userId: "me", name: "Me", since: "2026-08-20T08:32:00.000Z" }));
+    expect(text()).toContain("You watch the chat today");
+    await answer(pending.at(-1)!, ok(watched));
+    expect(text()).not.toContain("Nobody watches today");
+    expect(document.activeElement).toBe(control("Reply, Mikko Esimerkki"));
+
+    await render(waits);
+    await click("I’m watching");
+    await answer(pending.at(-1)!, new Response(JSON.stringify({ code: "WATCH_CHANGED", message: "Somebody else changed who watches today" }), { status: 409 }));
+    expect(text()).toContain("Somebody else was first.");
+    await answer(pending.at(-1)!, ok(watched));
+    expect(text()).not.toContain("Nobody watches today");
+
+    await render(waits);
+    await click("I’m watching");
+    await answer(pending.at(-1)!, new Response("Bad gateway", { status: 502 }));
+    await answer(pending.at(-1)!, ok(waits));
+    expect(text()).toContain("It is not known if it was saved.");
+    expect(control("I’m watching").getAttribute("aria-busy")).toBeNull();
   });
 
   it.each<[string, NeedsActionItem, string, string, string | null]>([
@@ -198,6 +253,21 @@ describe("a day that needs nobody", () => {
     // Without the right to read it the list is left out, and nothing changes.
     await render(finished());
     expect(areaText("Needs you now")).not.toContain("This did not load.");
+  });
+
+  it.each<[string, Partial<Dashboard>, string]>([
+    ["the inbox did not load", { inbox: null }, "This did not load."],
+    ["somebody waits in the inbox", { inbox: { total: 1, items: [{ id: "c1", name: "Mikko Esimerkki", answerNotSeen: false }], nobodyWatches: false } }, "Wrote to you"],
+    ["nobody watches the chat", { inbox: { total: 0, items: [], nobodyWatches: true } }, "Nobody watches today"],
+  ])("never looks finished while %s (#1203)", async (_case, more, says) => {
+    for (const small of [false, true]) {
+      phone = small;
+      await render(finished(more));
+      expect(areaText("Needs you now")).toContain(says);
+      expect(areaText("Needs you now")).not.toMatch(/Everything is handled|Nothing needs you now/);
+    }
+    await render(finished({ inbox: { total: 0, items: [], nobodyWatches: false } }));
+    expect(areaText("Needs you now")).toContain("Everything is handled");
   });
 
   it("offers each step only with its permission, and says nothing about payments to a person who may not see them", async () => {

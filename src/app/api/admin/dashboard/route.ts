@@ -13,6 +13,7 @@ export async function GET(request: Request) {
         canReadOrders: permissions.includes("orders.read"),
         canReadPayments: permissions.includes("orders.payment.read") || permissions.includes("orders.payment.write"),
         canReadWaitingList: permissions.includes("waiting_list.read"),
+        inbox: permissions.includes("inbox.read") ? { context: { actor: context.actor, shop: { id: context.shop.shopId } }, canReadCustomers: permissions.includes("customers.read") } : undefined,
       });
     },
   });

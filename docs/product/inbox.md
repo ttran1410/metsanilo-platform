@@ -17,7 +17,7 @@ last_verified: 2026-12-31
 
 # Inbox
 
-Conversations between customers and staff (#1201). The base, the staff API ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)) and [the screen](#the-screen-admininbox-1203) are built. **Staff see it when the first conversation exists**, and customers can write only from [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205) on. The dashboard rows and the alert come in the next part of [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203); notes, calls, ready texts, orders, blocking and deleting on the screen in [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+Conversations between customers and staff (#1201). The base, the staff API ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)) and [the screen](#the-screen-admininbox-1203) are built. **Staff see it when the first conversation exists**, and customers can write only from [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205) on. [The dashboard and the bell](#the-dashboard-and-the-bell-1203) say when somebody waits. Notes, calls, ready texts, orders, blocking and deleting come to the screen in [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## Who sees it
 
@@ -75,6 +75,13 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 
 - Blocking closes the conversation, so the visitor leaves Needs reply and the menu count. It is found under Closed, and opening it again, setting it for later and replying are refused with `CONTACT_BLOCKED`. A call can still be written down, and the conversation stays closed. Unblocking leaves it closed until the visitor writes.
 - Deleting (`deleteConversation`) takes a reason of 2 to 500 characters, kept in the audit entry `conversation.deleted`. It removes the messages, marks, order links and the contact, **so a block ends too**, as when the visitor clears the browser. Places in line lose the link; the customer and orders stay. It is refused with `CUSTOMER_RETENTION_HOLD_ACTIVE` while the linked customer has a hold.
+
+## The dashboard and the bell (#1203)
+
+Both need `inbox.read`, and like the menu they show nothing while the shop has no conversation.
+
+- **The dashboard** lists the people under Needs reply, the longest wait first, as "Wrote to you" or "Answer not seen", and as its last row "Nobody watches today" until somebody watches. **I'm watching** saves it from there; when a colleague was first, nothing changes and the row leaves. The rows are described with [Needs you now](reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard).
+- **The bell** gets `NEW_CONVERSATION`, "Somebody wrote in the website chat.", saved with the message that starts a conversation or opens a closed one again. Further messages ring nothing. It never has the name, the number or the text, because notifications are not deleted, and it opens the inbox ([notifications](notifications-and-automation.md)).
 
 ## Watching today (`watch.ts`)
 

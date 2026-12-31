@@ -11,14 +11,16 @@ import { PUT as READ } from "@/app/api/admin/inbox/conversations/[id]/read/route
 import { DELETE as REMOVE, GET as ONE, PATCH as CHANGE } from "@/app/api/admin/inbox/conversations/[id]/route";
 import { GET as LIST } from "@/app/api/admin/inbox/conversations/route";
 import { DELETE as UNBLOCK, POST as BLOCK } from "@/app/api/admin/inbox/contacts/[id]/block/route";
+import { GET as DASHBOARD } from "@/app/api/admin/dashboard/route";
 import { GET as SUMMARY } from "@/app/api/admin/navigation-summary/route";
+import { GET as NOTIFICATIONS } from "@/app/api/admin/notifications/route";
 import { GET as UPDATES } from "@/app/api/admin/inbox/updates/route";
 import { DELETE as STOP, PUT as WATCH } from "@/app/api/admin/inbox/watch/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, channelContacts, conversations, customers, inboxWatch, messages, shops, users } from "@/db/schema";
+import { auditEntries, channelContacts, conversations, customers, inboxWatch, messages, notifications, shops, users } from "@/db/schema";
 import type { AdminActionContext } from "@/domain/admin-action-context";
 import { answerWhoIsWriting } from "@/domain/inbox/contacts";
-import { receiveCustomerMessage, sendReply, snoozeConversation } from "@/domain/inbox/conversations";
+import { closeConversation, receiveCustomerMessage, sendReply, snoozeConversation } from "@/domain/inbox/conversations";
 import { countNeedingReply, hasConversations, inboxUpdates, listConversations, type DetailRights } from "@/domain/inbox/views";
 import { watchToday } from "@/domain/inbox/watch";
 import { resetEnvForTests } from "@/lib/env";
@@ -557,5 +559,68 @@ describe("watching today", () => {
     await watch("staff", { shown: null });
     const next = (await call(UPDATES, "GET", `/updates?since=${first.token}`, "admin")).body.data;
     expect(next).toMatchObject({ changed: true, list: { watcher: { userId: "staff" } } });
+  });
+});
+
+describe("the dashboard and the bell (#1203)", () => {
+  const dashboard = async (who: Person) => (await call(DASHBOARD, "GET", "/../dashboard", who)).body.data;
+  const bell = async (who: Person) => (await call(NOTIFICATIONS, "GET", "/../notifications?state=ALL", who)).body.data;
+  const unread = async (who: Person) => (await call(SUMMARY, "GET", "/../navigation-summary", who)).body.data.unreadCount;
+  /** The clerk loses the inbox. A changed right ends the session, so they sign in again. */
+  async function withoutInbox() {
+    await setTestPermission(database, { userId: "clerk", permission: "inbox.read", granted: false });
+    cookies.clerk = (await authenticatedTestRequest(database, "clerk@example.test", password)).headers.get("cookie")!;
+  }
+
+  it("shows nothing before the first conversation, then who waits, by the reader's rights, and whether nobody watches", async () => {
+    await withoutInbox();
+    expect(await dashboard("staff")).not.toHaveProperty("inbox");
+
+    const now = Date.now();
+    await pekkaWithLiisasNumber();
+    await database.insert(customers).values({ id: "sari", shopId: "shop-main", name: "Sari Anneli Niemi", mobile: "+358405550222", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" });
+    const sari = await write("sari", "Hei", { name: "Sari Niemi", phone: "040 555 0222", now: new Date(now - 60 * 60_000) });
+    const olli = await write("olli", "Moi", { name: "Olli Salo", now: new Date(now - 2 * 60 * 60_000) });
+    await sendReply(database, as("staff"), olli.conversationId, { idempotencyKey: key(), body: "Kyllä", lastSeenMessageId: olli.messageId });
+    await database.update(messages).set({ createdAt: new Date(now - 30 * 60_000).toISOString() }).where(eq(messages.direction, "OUT"));
+    const answered = await write("eeva", "Kiitos", { name: "Eeva Aho" });
+    await closeConversation(database, as("staff"), answered.conversationId, { expectedVersion: (await conversation(answered.conversationId)).version });
+
+    const { inbox } = await dashboard("staff");
+    expect(inbox).toMatchObject({ total: 3, nobodyWatches: true });
+    expect(inbox.items.find(({ id }: { id: string }) => id === sari.conversationId)).toEqual({ id: sari.conversationId, name: "Sari Anneli Niemi", answerNotSeen: false });
+    expect(inbox.items.map(({ answerNotSeen }: { answerNotSeen: boolean }) => answerNotSeen).filter(Boolean)).toHaveLength(1);
+    expect((await dashboard("reader")).inbox.items.map(({ name }: { name: string }) => name).sort()).toEqual(["Olli Salo", "Pekka Niemi", "Sari Niemi"]);
+    expect(await dashboard("clerk")).not.toHaveProperty("inbox");
+
+    await watchToday(database, as("staff"), { shown: null });
+    expect((await dashboard("staff")).inbox.nobodyWatches).toBe(false);
+  });
+
+  it("rings once when a conversation starts and when a closed one opens again, and never says who wrote or what", async () => {
+    await withoutInbox();
+    const { conversationId: id } = await write("kaisa", "Salainen viesti", { name: "Kaisa Virta", phone: "040 555 0101" });
+    await write("kaisa", "Vielä yksi");
+    const alerts = () => database.select().from(notifications);
+    expect(await alerts()).toHaveLength(1);
+    await closeConversation(database, as("staff"), id, { expectedVersion: (await conversation(id)).version });
+    await write("kaisa", "Uusi kysymys");
+    expect(await alerts()).toHaveLength(2);
+    // Every field in full: nothing in it can be the name, the number or the text.
+    const started = await database.select({ id: messages.id, body: messages.body }).from(messages).where(eq(messages.conversationId, id));
+    const alertOf = (body: string) => ({ id: expect.any(String), shopId: "shop-main", eventKey: `conversation:${id}:${started.find((message) => message.body === body)!.id}`, category: "NEW_CONVERSATION", title: "New conversation", body: "Somebody wrote in the website chat.", orderId: null, pickerId: null, createdAt: expect.any(String) });
+    expect(await alerts()).toEqual([alertOf("Salainen viesti"), alertOf("Uusi kysymys")]);
+
+    expect((await bell("staff")).items[0]).toMatchObject({ category: "NEW_CONVERSATION", title: "New conversation", deepLink: "/admin/inbox" });
+    expect(await unread("staff")).toBe(2);
+    expect(await bell("clerk")).toMatchObject({ items: [], unreadCount: 0, allCount: 0, categories: [] });
+    expect(await unread("clerk")).toBe(0);
+
+    // The inbox left the menu with its last conversation, so its alerts leave too.
+    const { version } = await conversation(id);
+    expect((await call(REMOVE, "DELETE", `/conversations/${id}`, "manager", { expectedVersion: version, reason: "Roskaviesti" }, id)).status).toBe(200);
+    expect(await bell("staff")).toMatchObject({ items: [], unreadCount: 0, allCount: 0 });
+    expect(await unread("staff")).toBe(0);
+    expect(await dashboard("staff")).not.toHaveProperty("inbox");
   });
 });

@@ -13,6 +13,7 @@ code:
   - src/app/api/admin/automation/run/route.ts
   - src/app/admin/notifications
   - src/domain/waiting-list.ts
+  - src/domain/inbox/conversations.ts
 last_verified: 2026-12-31
 ---
 
@@ -29,12 +30,14 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 | `READY_REVIEW` | Automation: today's order still `PICKING` at/after 19:00 shop time | `order:{id}:ready-review:v1` |
 | `NEW_PICKER` | The "Become a picker" form, also new answers from a known number (#1186) | `picker:{id}:applied:{random}`, one per sign-up |
 | `WAITING_LIST_FREE` | A change that frees litres, or a harvest activated with free days, when somebody on the waiting list is to be contacted now (#1197, #1209). `{date}` is the day they wait for, or the one found for "any new day" | `waiting-list:{productId}:{date}:{hash of the people}`, one per group of people |
+| `NEW_CONVERSATION` | A message in the website chat that starts a conversation, or opens a closed one again (#1203) | `conversation:{id}:{messageId}` |
 
 - Event keys are unique per shop; re-creating the same event is a no-op.
 - Events are kept independently of linked orders.
 - `outbox_jobs` exists in the schema but nothing writes or reads it.
 - `NEW_PICKER` is shown, counted and marked read only for users with `pickers.read`. It names no person; its link opens the picker at `/admin/pickers?open={id}`. When the picker is deleted, the notification stays without a link ([pickers](pickers.md)).
 - `WAITING_LIST_FREE` is shown, counted and marked read only for users with `waiting_list.read`. It says how many people can get which berry on which day, never who; its link opens `/admin/waiting-list` ([waiting list](waiting-list.md#when-litres-come-free)).
+- `NEW_CONVERSATION` is shown, counted and marked read only for users with `inbox.read`, and only while the shop has a conversation. It names no person and quotes nothing; its link opens `/admin/inbox` ([inbox](inbox.md#the-dashboard-and-the-bell-1203)).
 
 ## Read state
 

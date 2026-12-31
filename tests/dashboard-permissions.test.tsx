@@ -49,11 +49,11 @@ describe("dashboard page permission", () => {
   });
 
   it("passes each permission as its own capability", async () => {
-    ["dashboard.read", "availability.read", "orders.transition", "orders.payment.read", "customers.identity.resolve", "waiting_list.read"].forEach((permission) => granted.add(permission));
+    ["dashboard.read", "availability.read", "orders.transition", "orders.payment.read", "customers.identity.resolve", "waiting_list.read", "inbox.reply"].forEach((permission) => granted.add(permission));
 
     const content = (await renderPageContent()) as ReactElement<{ capabilities: DashboardCapabilities }>;
 
-    expect(content.props.capabilities).toEqual({ canReadOrders: false, canReadAvailability: true, canPlanCapacity: false, canReadPaymentsReport: false, canTransitionOrders: true, canUpdateOrders: false, canRecordPayment: false, canReadWaitingList: true, canWriteWaitingList: false });
+    expect(content.props.capabilities).toEqual({ canReadOrders: false, canReadAvailability: true, canPlanCapacity: false, canReadPaymentsReport: false, canTransitionOrders: true, canUpdateOrders: false, canRecordPayment: false, canReadWaitingList: true, canWriteWaitingList: false, canReplyInInbox: true });
   });
 
   it("sends a user without the dashboard to the first module they can open (#531)", async () => {

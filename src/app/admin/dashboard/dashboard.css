@@ -10,7 +10,7 @@
 .ui-dash-empty { color: var(--ui-ink-quiet); }
 .ui-dash-needs > .ui-dash-empty { padding: 4px 16px 16px !important; }
 .ui-dash-failed { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-/* In Needs you now the waiting list failed, and the orders follow (#1197). */
+/* In Needs you now the waiting list or the inbox failed, and the orders follow (#1197, #1203). */
 .ui-dash-needs .ui-dash-failed { padding: 4px 16px 12px; border-bottom: 1px solid var(--ui-line); }
 
 /* Stages */
