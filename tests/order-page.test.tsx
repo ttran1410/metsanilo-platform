@@ -49,6 +49,9 @@ let server: OrderDetail;
 let writes: Array<{ path: string; method: string; body: Record<string, unknown> }>;
 let onWrite: () => Response;
 let onSearch: (path: string) => Response;
+/** Who waits for the order's berry and day (#1197). */
+let waitingReads: string[];
+let toContact: number;
 const saved = () => Response.json({ data: {} });
 const lost = (after: OrderDetail) => () => { server = after; throw new TypeError("Failed to fetch"); };
 
@@ -60,6 +63,8 @@ beforeEach(() => {
   writes = [];
   onWrite = saved;
   onSearch = () => Response.json({ data: { items: [], total: 0 } });
+  waitingReads = [];
+  toContact = 0;
   push.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const path = String(input);
@@ -68,6 +73,10 @@ beforeEach(() => {
       return onWrite();
     }
     if (path.startsWith("/api/admin/customers?")) return onSearch(path);
+    if (path.startsWith("/api/admin/waiting-list/days?")) {
+      waitingReads.push(path);
+      return Response.json({ data: { days: toContact ? [{ productId: "p1", date: "2099-08-13", people: toContact, wantedMl: 5000 * toContact, toContact, freeMl: 5000 }] : [] } });
+    }
     if (path.endsWith("/order-sources")) return Response.json({ data: [{ key: "WEBSITE", labelEn: "Website" }] });
     return Response.json({ data: server });
   });
@@ -79,7 +88,7 @@ afterEach(async () => {
 });
 
 const usePhoneScreen = () => vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
-async function open(detail: OrderDetail, capabilities = all, more: { canChangeCustomers?: boolean; canReadCustomers?: boolean } = {}) {
+async function open(detail: OrderDetail, capabilities = all, more: { canChangeCustomers?: boolean; canReadCustomers?: boolean; canReadWaitingList?: boolean } = {}) {
   server = detail;
   await act(async () => root.render(createElement("div", { key: crypto.randomUUID() }, createElement(OrderDetailView, { initial: detail, capabilities, ...more }), createElement(AdminToastRegion), createElement(CustomerMessageRegion))));
 }
@@ -573,6 +582,30 @@ describe("cancelling", () => {
     expect(writes).toEqual([{ path: "/status", method: "POST", body: { status: "NO_SHOW", reason: "Nobody home", expectedVersion: 7 } }]);
   });
 
+  it("says who on the waiting list can get the litres that came free, only to a reader of the list (#1197)", async () => {
+    const cancel = async (more: { canReadWaitingList?: boolean }) => {
+      await open(makeDetail({ status: "CONFIRMED", fulfillmentDate: "2099-08-13" }), all, more);
+      await choose("Cancel order");
+      await type("What happened", "CANCELLED");
+      await type("Reason", "Rain");
+      await submit();
+      await act(async () => {});
+    };
+    toContact = 1;
+    await cancel({});
+    expect(waitingReads).toEqual([]);
+    expect(shown()).toContain("R-1001 cancelled");
+
+    await cancel({ canReadWaitingList: true });
+    expect(waitingReads).toEqual(["/api/admin/waiting-list/days?from=2099-08-13&to=2099-08-13&productId=p1"]);
+    expect(shown()).toContain("R-1001 cancelled. 5 L free for 13 Aug 2099. 1 person who waits can get them");
+    expect(control("See who")!.getAttribute("href")).toBe("/admin/waiting-list?view=to_contact&productId=p1");
+
+    toContact = 0;
+    await cancel({ canReadWaitingList: true });
+    expect(shown()).not.toContain("can get them");
+  });
+
   it("shows how the order ended instead of its progress", async () => {
     await open(makeDetail({ status: "CANCELLED_BY_CUSTOMER", statusReason: "Found berries elsewhere" }));
     expect(document.querySelector('[aria-label="Order progress"]')).toBeNull();
@@ -955,6 +988,8 @@ describe("Change customer (#1178)", () => {
     expect(shown(dialog())).toContain("Find a customer and choose one.");
     expect(writes).toEqual([]);
     onSearch = () => Response.json({ data: { items: [], total: 0 } });
+  waitingReads = [];
+  toContact = 0;
     await find("nobody");
     expect(shown(dialog())).toContain("No saved customer matches. For a new customer, correct the name and number under Edit.");
     onSearch = () => new Response(null, { status: 500 });
@@ -992,5 +1027,10 @@ describe("Change customer (#1178)", () => {
     expect(describeActivity(entry, { koski: "Hanna Koski", salo: "Hanna Salo" })).toEqual({ title: "Changed the customer", lines: ["From Hanna Koski to Hanna Salo"] });
     expect(describeActivity({ ...entry, detailsJson: JSON.stringify({ previousCustomerId: null, customerId: "salo" }) }, { salo: "Hanna Salo" }).lines).toEqual(["To Hanna Salo"]);
     expect(describeActivity(entry).lines).toEqual([]);
+  });
+
+  it("names what happened to the private link (#1217)", () => {
+    const titles = ["order.link_created", "order.link_turned_off", "order.review_asked"].map((action) => describeActivity({ action, actor: "boss", detailsJson: '{"publicReference":"R-1"}' }));
+    expect(titles).toEqual(["Made the customer's private link", "Turned off the customer's private link", "Asked the customer for a review"].map((title) => ({ title, lines: [] })));
   });
 });

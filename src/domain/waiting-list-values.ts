@@ -11,3 +11,6 @@ export const WAITING_LIST_STAFF_SOURCES = ["PHONE", "SMS", "WHATSAPP", "FACEBOOK
 export const MAX_OPEN_PLACES = 5;
 /** Days a place stays in the Archive before it is deleted (ADR-0025). */
 export const ARCHIVE_DAYS = 7;
+
+/** The bell alert when somebody in line can get litres that came free (#1197). It holds no name or number. */
+export const WAITING_LIST_FREE = "WAITING_LIST_FREE";

@@ -3,6 +3,7 @@ import type { WAITING_LIST_STAFF_SOURCES } from "@/domain/waiting-list-values";
 import { orderDay, orderLitres, orderMoment, type ProductLabel } from "../orders/list/order-presentation";
 import { AdminBadge, AdminProductName } from "../ui/admin-controls";
 import { sentence } from "../customers/customer-presentation";
+import { shopToday } from "../shared/shop-location";
 import type { AskedVia, Place } from "./waiting-list-requests";
 
 /** How the waiting list and its preview say where somebody is (#1197). */
@@ -18,6 +19,8 @@ export const firstName = (name: string) => name.trim().split(/\s+/)[0];
 export const placeDay = ({ fulfillmentDate }: Pick<Place, "fulfillmentDate">) => fulfillmentDate ? sentence(orderDay(fulfillmentDate)) : "Any new day";
 export const ordinal = (place: number) => `${place}${place % 10 === 1 && place % 100 !== 11 ? "st" : place % 10 === 2 && place % 100 !== 12 ? "nd" : place % 10 === 3 && place % 100 !== 13 ? "rd" : "th"}`;
 export const dayPassed = (place: Place) => !place.archivedAt && !place.orderId;
+/** Archived by staff, without an order, for a day that has not passed: what the server puts back. */
+export const canPutBack = (place: Place) => place.view === "archive" && !!place.archivedAt && !place.orderId && (!place.fulfillmentDate || place.fulfillmentDate >= shopToday());
 
 export function PlaceBerries({ place, products }: { place: Place; products: ProductLabel[] }) {
   return <AdminProductName color={products.find(({ id }) => id === place.productId)?.color ?? null} amount={orderLitres(place.wantedMl)}>{place.productName.en}</AdminProductName>;
@@ -48,7 +51,7 @@ export function placeNote(place: Place): { kind: "needs" | "information" | "bloc
       if (place.noAnswerAt) return { kind: "needs", title: "No answer.", text: `${name} now comes after the others in line. You can still make the order, or put ${name} back to waiting.` };
       const how = VIA[place.askedVia as AskedVia]?.toLowerCase() ?? "message";
       const title = `${place.askedOtherDay ? "Asked about another day" : "Asked"} at ${orderMoment(place.askedAt!)}, by ${how}.`;
-      if (place.noAnswerDue) return { kind: "needs", title, text: "Two hours have passed. Press “No answer”, and the next in line is asked." };
+      if (place.noAnswerDue) return { kind: "needs", title, text: "Two hours have passed. Press “No answer”, then write to the next in line." };
       return { kind: "information", title, text: `${place.askedVia === "PHONE" ? "" : "The answer comes to the phone you wrote from. "}${name} keeps the place in line for ${day}.` };
     }
     case "waiting": {

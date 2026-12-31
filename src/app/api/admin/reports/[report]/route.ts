@@ -3,6 +3,7 @@ import { DomainError, fromZodError } from "@/domain/errors";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { getReport, getReportView, reportCsv, type ReportKey } from "@/domain/reports";
 import { shopToday } from "@/domain/shop-time";
+import { getVisitsReport, visitsCsv } from "@/domain/visits-report";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { failure, success } from "../../../response";
 import { executeAdmin } from "../../module";
@@ -14,6 +15,7 @@ const permissions = {
   capacity: "reports.capacity.read",
   payments: "reports.payments.read",
   customers: "reports.customers.read",
+  visits: "reports.sales.read",
 } as const;
 
 // An empty parameter means "not supplied": the workspace sends filters only when set, and "All" options are empty strings.
@@ -42,7 +44,7 @@ export async function GET(request: Request, context: { params: Promise<{ report:
   try {
     const { report: rawReport } = await context.params;
     if (!(rawReport in permissions)) throw new DomainError("NOT_FOUND", "Report not found", 404);
-    const report = rawReport as ReportKey;
+    const report = rawReport as ReportKey | "visits";
     const result = await executeAdmin(request, {
       permission: permissions[report],
       parse: async () => parseReportQuery(request),
@@ -53,16 +55,16 @@ export async function GET(request: Request, context: { params: Promise<{ report:
         if (start > end) throw new DomainError("VALIDATION_ERROR", "Report start date cannot be after end date", 422, { to: "Must be on or after the start date" });
         const reportFilters = { from: start, to: end, groupBy, ...filters };
         if (format === "csv") {
-          const data = await getReport(database, reportFilters);
-          const { from, to, season } = data.meta;
-          return new Response(reportCsv(data, report), {
+          const { meta, csv } = report === "visits" ? await visitsCsv(database, reportFilters) : await getReport(database, reportFilters).then((data) => ({ meta: data.meta, csv: reportCsv(data, report) }));
+          const { from, to, season } = meta;
+          return new Response(csv, {
             headers: {
               "content-type": "text/csv; charset=utf-8",
               "content-disposition": `attachment; filename="metsanilo-${report}-${season ? "season-" : ""}${from}-${to}.csv"`,
             },
           });
         }
-        return getReportView(database, report, reportFilters);
+        return report === "visits" ? getVisitsReport(database, reportFilters) : getReportView(database, report, reportFilters);
       },
     });
     if (result instanceof Response) return result;
