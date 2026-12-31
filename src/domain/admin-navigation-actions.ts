@@ -6,6 +6,7 @@ import { inProductView } from "./admin-search";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { findDuplicateCustomers } from "./customer-duplicates";
 import { countCustomersEndingSoon } from "./customers";
+import { countNeedingReply } from "./inbox/views";
 import { countUnreadNotifications } from "./notifications";
 import { orderOwedSql } from "./order-payment-summary";
 import { TRIAGE_CLOSED_STATUSES } from "./order-triage";
@@ -39,9 +40,9 @@ async function countPendingReviews(database: Database, context: AdminActionConte
  * Counts for the menu and the header. The triage count follows `orders.read` and the unread count `notifications.read` (#604 B5).
  * The menu's counts are left out when the person may not read them.
  */
-export async function getAdminNavigationSummary(database: Database, context: AdminActionContext, permissions: { orders: boolean; notifications: boolean; reviews: boolean; duplicates: boolean; endingCustomers: boolean; products: boolean; pickers: boolean; waitingList: boolean }) {
+export async function getAdminNavigationSummary(database: Database, context: AdminActionContext, permissions: { orders: boolean; notifications: boolean; reviews: boolean; duplicates: boolean; endingCustomers: boolean; products: boolean; pickers: boolean; waitingList: boolean; inbox: boolean }) {
   assertAdminActionContext(context);
-  const [triageCount, unreadCount, waitingOrders, pendingReviews, duplicates, endingCustomerCount, products, pickersToDecideCount, waitingListToContactCount] = await Promise.all([
+  const [triageCount, unreadCount, waitingOrders, pendingReviews, duplicates, endingCustomerCount, products, pickersToDecideCount, waitingListToContactCount, inboxCount] = await Promise.all([
     permissions.orders ? countAdminTriageOrders(database, context) : 0,
     permissions.notifications ? countUnreadNotifications(database, context.actor.id, permissions.orders, { canReadPickers: permissions.pickers, canReadWaitingList: permissions.waitingList }) : 0,
     permissions.orders ? countWaitingOrders(database, context) : undefined,
@@ -52,6 +53,7 @@ export async function getAdminNavigationSummary(database: Database, context: Adm
     permissions.pickers ? countPickersToDecide(database, context.shop.id) : undefined,
     // The shortcut is under Orders.
     permissions.orders && permissions.waitingList ? countWaitingToContact(database, context.shop.id) : undefined,
+    permissions.inbox ? countNeedingReply(database, context) : undefined,
   ]);
-  return { triageCount, unreadCount, ...waitingOrders, ...pendingReviews, ...(duplicates && { duplicateCustomerCount: duplicates.size }), ...(endingCustomerCount !== undefined && { endingCustomerCount }), ...(products && { productsNeedingWorkCount: products.filter(inProductView.needs_work).length }), ...(pickersToDecideCount !== undefined && { pickersToDecideCount }), ...(waitingListToContactCount !== undefined && { waitingListToContactCount }) };
+  return { triageCount, unreadCount, ...waitingOrders, ...pendingReviews, ...(duplicates && { duplicateCustomerCount: duplicates.size }), ...(endingCustomerCount !== undefined && { endingCustomerCount }), ...(products && { productsNeedingWorkCount: products.filter(inProductView.needs_work).length }), ...(pickersToDecideCount !== undefined && { pickersToDecideCount }), ...(waitingListToContactCount !== undefined && { waitingListToContactCount }), ...(inboxCount !== undefined && { inboxCount }) };
 }

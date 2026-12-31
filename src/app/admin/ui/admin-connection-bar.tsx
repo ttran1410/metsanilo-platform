@@ -29,9 +29,14 @@ export async function checkAdminConnection() {
   if (check === lastCheck) setLost(lost);
 }
 
+/** Since when the server cannot be reached, or null. A page that asks by itself waits meanwhile. */
+export function useLostConnection() {
+  return useSyncExternalStore(subscribe, () => lostAt, () => null);
+}
+
 /** The bar under the header while the server cannot be reached. It leaves by itself when the connection is back. */
 export function AdminConnectionBar() {
-  const since = useSyncExternalStore(subscribe, () => lostAt, () => null);
+  const since = useLostConnection();
   const [trying, setTrying] = useState(false);
   useEffect(() => {
     const onOffline = () => setLost(true);

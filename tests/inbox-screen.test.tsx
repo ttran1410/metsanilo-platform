@@ -1,0 +1,363 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+// Like Next, useSearchParams follows pushState, replaceState and Back.
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const listeners = new Set<() => void>();
+  for (const name of ["pushState", "replaceState"] as const) {
+    const original = window.history[name].bind(window.history);
+    window.history[name] = (...args) => { original(...args); listeners.forEach((notify) => notify()); };
+  }
+  const subscribe = (notify: () => void) => { listeners.add(notify); window.addEventListener("popstate", notify); return () => { listeners.delete(notify); window.removeEventListener("popstate", notify); }; };
+  return { useRouter: () => router, useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/inbox" };
+});
+
+import type { ConversationDetail, Message } from "@/app/admin/inbox/inbox-requests";
+import { InboxWorkspace } from "@/app/admin/inbox/inbox-workspace";
+import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { INBOX_VIEWS } from "@/domain/inbox/inbox-values";
+import { readInboxDraft, saveInboxDraft } from "@/lib/browser-storage";
+import "./shop-location-setup";
+import { shownText } from "./shown-text";
+
+// Made-up people and numbers.
+const me = { id: "laura", name: "Laura" };
+const NOW = "2027-01-07T10:00:00.000Z";
+const at = (minutesAgo: number) => new Date(Date.parse(NOW) - minutesAgo * 60_000).toISOString();
+const message = (id: string, minutesAgo: number, values: Partial<Message> = {}): Message => ({ id, direction: "IN", type: "TEXT", body: `Text ${id}`, sentAt: at(minutesAgo), createdAt: at(minutesAgo), sender: null, status: "RECEIVED", errorCode: null, attachments: [], ...values });
+const answerOf = (id: string, sender: string, body: string) => message(id, 0, { direction: "OUT", sender, body, status: "SENT" });
+type Talk = { detail: ConversationDetail; messages: Message[] };
+const talk = (id: string, name: string, values: Partial<ConversationDetail> = {}): Talk => ({
+  messages: [message(`${id}-1`, 185, { body: `Hei, ${name} kysyy` })],
+  detail: {
+    id, version: 1, channel: "WEB_CHAT", name, preview: { kind: "TEXT", text: `Hei, ${name} kysyy`, from: "CUSTOMER", sender: null }, status: "OPEN", waitingSince: at(185), snoozedUntil: null, lastMessageAt: at(185),
+    assignee: null, unread: 1, answerNotSeen: false, blocked: false, customerLink: { status: "LINKED", checked: false, customerId: `c-${id}`, nameFits: true },
+    contact: { id: `contact-${id}`, version: 1, name, phone: "+358405550131", blocked: false }, reply: { allowed: true, until: null },
+    customer: { id: `c-${id}`, name, phone: "+358405550131", language: "fi", note: null }, question: null, suggestedCustomers: 0, openOrders: [], ...values,
+  },
+});
+
+let container: HTMLDivElement;
+let root: Root;
+let talks: Talk[];
+let canReply: boolean;
+let requests: Array<{ request: string; body: Record<string, unknown> }>;
+/** Answers instead of the server, by "METHOD path after inbox/". Used once. */
+let instead: Record<string, () => Response | Promise<Response>>;
+let hidden: boolean;
+let phone: boolean;
+const refusal = (code: string, status = 409) => Response.json({ code, message: "Refused" }, { status });
+const find = (id: string) => talks.find(({ detail }) => detail.id === id)!;
+const sent = (request: string) => requests.filter((one) => one.request === request).map(({ body }) => body);
+const asked = () => requests.filter(({ request }) => request === "GET updates").length;
+
+async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = new URL(String(input), "http://localhost");
+  if (!url.pathname.startsWith("/api/admin/inbox")) return Response.json({ data: {} });
+  const path = url.pathname.replace("/api/admin/inbox/", "");
+  const request = `${init?.method ?? "GET"} ${path}`;
+  const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+  requests.push({ request, body });
+  if (instead[request]) { const answer = instead[request]; delete instead[request]; return answer(); }
+  if (path === "updates") {
+    const open = url.searchParams.get("conversationId");
+    const found = open ? talks.find(({ detail }) => detail.id === open) : undefined;
+    const summary = Object.fromEntries(INBOX_VIEWS.map((view) => [view, view === "needs_reply" ? talks.filter(({ detail }) => detail.waitingSince).length : 0]));
+    const shown = structuredClone({ list: { items: talks.map(({ detail }) => detail), total: talks.length, page: 1, summary, watcher: null }, canReply, ...(open && { conversation: found ? { detail: found.detail, messages: { items: found.messages.toReversed(), hasMore: false } } : null }) });
+    const token = JSON.stringify(shown);
+    return Response.json({ data: url.searchParams.get("since") === token ? { changed: false, token } : { changed: true, token, ...shown } });
+  }
+  const [, id, step] = path.split("/");
+  const found = find(id);
+  if (!found) return refusal("NOT_FOUND", 404);
+  const { detail } = found;
+  if (step === "read") { detail.unread = "unread" in body ? 1 : 0; return Response.json({ data: null }); }
+  if (step === "messages") {
+    const reply = answerOf(`mine-${String(body.idempotencyKey)}`, me.name, String(body.body));
+    if (!found.messages.some((one) => one.id === reply.id)) { found.messages.push(reply); detail.version += 1; detail.waitingSince = null; }
+    return Response.json({ data: { message: reply } }, { status: 201 });
+  }
+  if (body.expectedVersion !== detail.version) return refusal("STALE_VERSION");
+  detail.version += 1;
+  detail.status = body.action === "close" ? "CLOSED" : body.action === "snooze" ? "SNOOZED" : "OPEN";
+  detail.waitingSince = body.action === "reopen" ? at(185) : null;
+  return Response.json({ data: { version: detail.version } });
+}
+
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+async function open(query = "") {
+  window.history.replaceState(null, "", `/admin/inbox${query}`);
+  await act(async () => root.render(createElement("div", null, createElement(InboxWorkspace, { me }), createElement(AdminToastRegion))));
+  await wait(10);
+}
+const text = () => shownText(document.body)!.replace(/\s+/g, " ");
+const control = (label: string) => [...document.querySelectorAll<HTMLElement>("button, a")].find((item) => (item.getAttribute("aria-label") ?? shownText(item)) === label);
+async function press(label: string) {
+  expect(control(label), label).toBeDefined();
+  await act(async () => control(label)!.click());
+  await wait(10);
+}
+const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
+const box = () => document.querySelector<HTMLTextAreaElement>("textarea")!;
+async function write(value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box(), value);
+    box().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+async function show(isHidden: boolean) { hidden = isHidden; await act(async () => { document.dispatchEvent(new Event("visibilitychange")); }); await wait(10); }
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
+  vi.useFakeTimers({ now: new Date(NOW) });
+  hidden = false; phone = false; canReply = true; requests = []; instead = {};
+  talks = [talk("mikko", "Mikko Koski"), talk("sari", "Sari Niemi")];
+  vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: phone && query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+  vi.spyOn(globalThis, "fetch").mockImplementation(server);
+  window.sessionStorage.clear();
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe("reading", () => {
+  it("opens with nobody chosen and marks nothing; opening one takes “new” away and leaves it under Needs reply", async () => {
+    await open();
+    expect(text()).toContain("Choose a conversation");
+    expect(text()).toContain("Waiting 3 h 5 min");
+    expect(requests.map(({ request }) => request)).toEqual(["GET updates"]);
+    await act(async () => row("mikko").click());
+    await wait(10);
+    expect(sent("PUT conversations/mikko/read")).toEqual([{ seen: "mikko-1" }]);
+    expect(shownText(row("mikko"))).not.toContain("new");
+    expect(shownText(row("mikko"))).toContain("Waiting");
+    expect(shownText(row("sari"))).toContain("1 new");
+    expect(document.querySelector("[data-new-line]")).not.toBeNull();
+  });
+
+  it("asks every 5 seconds with a conversation and every 15 without, nothing while the page is hidden, and at once when it is back", async () => {
+    await open();
+    await wait(14_000);
+    expect(asked()).toBe(1);
+    await wait(1_500);
+    expect(asked()).toBe(2);
+    await open("?open=mikko");
+    await wait(200);
+    const before = asked();
+    await wait(5_100);
+    expect(asked()).toBe(before + 1);
+    await show(true);
+    const hiddenFrom = requests.length;
+    find("mikko").messages.push(message("mikko-2", 0));
+    find("mikko").detail.unread = 1;
+    await wait(60_000);
+    expect(requests).toHaveLength(hiddenFrom);
+    await show(false);
+    await wait(20);
+    expect(sent("PUT conversations/mikko/read").at(-1)).toEqual({ seen: "mikko-2" });
+  });
+
+  it("marks nothing on a phone while the customer covers the messages", async () => {
+    phone = true;
+    await open("?open=mikko&customer=1");
+    expect(sent("PUT conversations/mikko/read")).toEqual([]);
+    await press("Back to the conversation");
+    expect(sent("PUT conversations/mikko/read")).toHaveLength(1);
+  });
+
+  it("reads a new message out politely and leaves the focus and the text where they are", async () => {
+    await open("?open=mikko");
+    box().focus();
+    await write("Hei Mikko");
+    find("mikko").messages.push(message("mikko-2", 0, { body: "Vielä yksi asia" }));
+    await wait(5_100);
+    expect([...document.querySelectorAll(".sr-only[role=status]")].map(({ textContent }) => textContent)).toContain("New message from Mikko Koski: Vielä yksi asia");
+    expect(document.activeElement).toBe(box());
+    expect(box().value).toBe("Hei Mikko");
+  });
+
+  it("shows the typed name while it does not fit the saved customer, and says that nobody has checked", async () => {
+    talks = [talk("pekka", "Pekka Niemi", { customer: { id: "liisa", name: "Liisa Koskinen", phone: "+358405550131", language: "fi", note: null }, customerLink: { status: "LINKED", checked: false, customerId: "liisa", nameFits: false } })];
+    await open("?open=pekka");
+    expect(document.querySelector(".ui-inbox-conversation h2")!.textContent).toBe("Pekka Niemi");
+    expect(box().placeholder).toBe("Write to Pekka");
+    expect(document.querySelector(".ui-inbox-conversation > header")!.textContent).not.toContain("Finnish");
+    const customer = shownText(document.querySelector(".ui-inbox-customer")!)!;
+    expect(customer.indexOf("Nobody has checked that this is the customer")).toBeLessThan(customer.indexOf("Liisa Koskinen"));
+    expect(customer).toContain("Nobody has checked that this is the customer");
+  });
+});
+
+describe("answering", () => {
+  it("stops the first Send after a colleague's answer, keeps the text, and sends it once with a choice", async () => {
+    await open("?open=mikko");
+    await write("Klo 19 on liian myöhään.");
+    find("mikko").messages.push(answerOf("juha-1", "Juha", "Käy hyvin."));
+    instead["POST conversations/mikko/messages"] = () => refusal("CONVERSATION_MOVED_ON");
+    await press("Send");
+    expect(text()).toContain("Juha answered while you were writing.");
+    expect(text()).toContain("Käy hyvin.");
+    expect(box().value).toBe("Klo 19 on liian myöhään.");
+    expect(control("Send")).toBeUndefined();
+    // The keyboard must not get past the choice.
+    await act(async () => { box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })); });
+    expect(sent("POST conversations/mikko/messages")).toHaveLength(1);
+    await press("Send mine too");
+    const [first, second] = sent("POST conversations/mikko/messages");
+    expect(first).toMatchObject({ lastSeenMessageId: "mikko-1" });
+    expect(first).not.toHaveProperty("sendAnyway");
+    expect(second).toMatchObject({ sendAnyway: true, body: "Klo 19 on liian myöhään." });
+    expect(box().value).toBe("");
+  });
+
+  it("sends one message for a double press and for another try after a lost answer", async () => {
+    await open("?open=mikko");
+    await write("Kyllä käy.");
+    let lose!: () => void;
+    instead["POST conversations/mikko/messages"] = () => new Promise((_, reject) => { lose = () => reject(new TypeError("Failed to fetch")); });
+    await act(async () => { control("Send")!.click(); control("Send")!.click(); });
+    expect(sent("POST conversations/mikko/messages")).toHaveLength(1);
+    await act(async () => lose());
+    await wait(10);
+    expect(text()).toContain("It is not known if your reply was sent.");
+    expect(readInboxDraft(me.id, "mikko")).toBe("Kyllä käy.");
+    await press("Try again");
+    const keys = sent("POST conversations/mikko/messages").map(({ idempotencyKey }) => idempotencyKey);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+    expect(readInboxDraft(me.id, "mikko")).toBe("");
+    // The same words later are a new reply.
+    await write("Kyllä käy.");
+    await press("Send");
+    expect(sent("POST conversations/mikko/messages").at(-1)!.idempotencyKey).not.toBe(keys[0]);
+  });
+
+  it("Enter makes a new line, and Ctrl or ⌘ with Enter sends", async () => {
+    await open("?open=mikko");
+    await write("Hei");
+    const key = (init: KeyboardEventInit) => act(async () => { box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...init })); });
+    await key({});
+    expect(sent("POST conversations/mikko/messages")).toHaveLength(0);
+    await key({ metaKey: true });
+    expect(sent("POST conversations/mikko/messages")).toHaveLength(1);
+  });
+
+  it("keeps each draft for its conversation and person, and removes it with the conversation", async () => {
+    await open("?open=mikko");
+    await write("Luonnos");
+    await act(async () => row("sari").click());
+    await wait(10);
+    expect(box().value).toBe("");
+    await act(async () => row("mikko").click());
+    await wait(10);
+    expect(box().value).toBe("Luonnos");
+    expect(Object.values({ ...window.sessionStorage }).join()).not.toMatch(/Koski|555/);
+    talks = talks.filter(({ detail }) => detail.id !== "mikko");
+    await wait(5_100);
+    expect(text()).toContain("This conversation is gone");
+    expect(shownText(row("sari"))).toContain("Sari Niemi");
+    expect(readInboxDraft(me.id, "mikko")).toBe("");
+    saveInboxDraft("juha", "sari", "Juhan teksti");
+    expect(readInboxDraft(me.id, "sari")).toBe("");
+  });
+});
+
+describe("changing a conversation", () => {
+  it("closes it, and Undo opens it again with the saved version", async () => {
+    await open("?open=mikko");
+    await press("Close");
+    expect(text()).toContain("Closed: Mikko Koski");
+    expect(window.location.search).toBe("");
+    await press("Undo");
+    expect(sent("PATCH conversations/mikko")).toEqual([{ action: "close", expectedVersion: 1 }, { action: "reopen", expectedVersion: 2 }]);
+    expect(find("mikko").detail.status).toBe("OPEN");
+  });
+
+  it("changes nothing with Undo after somebody else changed it, and says so", async () => {
+    await open("?open=mikko");
+    await press("Set for later");
+    await act(async () => document.querySelector<HTMLFormElement>("[role=dialog] form")!.requestSubmit());
+    await wait(10);
+    expect(sent("PATCH conversations/mikko")).toEqual([{ action: "snooze", until: expect.stringMatching(/^2027-01-07T13:00:00/), expectedVersion: 1 }]);
+    find("mikko").detail.version += 1;
+    await press("Undo");
+    expect(find("mikko").detail.status).toBe("SNOOZED");
+    expect(text()).toContain("Not undone. Somebody changed this conversation meanwhile, so it stays as it is now.");
+  });
+
+  it("offers Mark as unread only while the customer waits, and closes the conversation so it stays unread", async () => {
+    await open("?open=mikko");
+    await press("Mark as unread");
+    await wait(20_000);
+    expect(sent("PUT conversations/mikko/read").at(-1)).toEqual({ unread: true });
+    expect(shownText(row("mikko"))).toContain("1 new");
+    find("sari").detail.waitingSince = null;
+    await open("?open=sari");
+    expect(control("Mark as unread")).toBeUndefined();
+  });
+});
+
+describe("rights", () => {
+  it("shows no writing box and no button that changes something to somebody who may only read", async () => {
+    canReply = false;
+    find("mikko").detail.reply = { allowed: false, reason: "NO_PERMISSION" };
+    await open("?open=mikko");
+    expect(text()).toContain("You can read, but not answer.");
+    expect(box()).toBeNull();
+    for (const label of ["Send", "Close", "Set for later", "Take it", "I’m watching today"]) expect(control(label), label).toBeUndefined();
+    expect(control("Mark as unread")).toBeDefined();
+  });
+
+  it("keeps the text on the screen when the right to answer goes away", async () => {
+    await open("?open=mikko");
+    await write("Luonnos");
+    canReply = false;
+    find("mikko").detail.reply = { allowed: false, reason: "NO_PERMISSION" };
+    await wait(5_100);
+    expect(box().readOnly).toBe(true);
+    expect(box().value).toBe("Luonnos");
+    expect(control("Send")).toBeUndefined();
+  });
+
+  it("takes the customers off the screen and stops asking when the right to read goes away", async () => {
+    await open("?open=mikko");
+    instead["GET updates"] = () => refusal("FORBIDDEN", 403);
+    await wait(5_100);
+    expect(text()).toContain("You can no longer open Inbox");
+    expect(text()).not.toContain("Mikko");
+    const before = asked();
+    await wait(60_000);
+    expect(asked()).toBe(before);
+  });
+});
+
+it("says that the list did not load and tries again", async () => {
+  instead["GET updates"] = () => refusal("INTERNAL_ERROR", 500);
+  await open();
+  expect(text()).toContain("Conversations did not load");
+  await press("Try again");
+  expect(row("mikko")).not.toBeNull();
+});
+
+it("moves the focus into a conversation opened with the keyboard, and Escape brings it back to the row", async () => {
+  await open();
+  row("sari").focus();
+  await act(async () => row("sari").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })));
+  await wait(10);
+  expect(document.activeElement!.textContent).toBe("Sari Niemi");
+  await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  await wait(10);
+  expect(document.activeElement).toBe(row("sari"));
+});

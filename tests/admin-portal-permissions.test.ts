@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), listUserPermissions: vi.fn(), redirect: vi.fn(), shopRows: vi.fn(), requestHeaders: new Headers() }));
+const mocks = vi.hoisted(() => ({ currentUser: vi.fn(), listUserPermissions: vi.fn(), redirect: vi.fn(), shopRows: vi.fn(), hasConversations: vi.fn(), requestHeaders: new Headers() }));
 
 // Model React's request-scoped `cache`: one memo per simulated request, cleared between tests.
 const requestScope = vi.hoisted(() => ({ memos: new Map<unknown, Promise<unknown>>() }));
@@ -14,6 +14,7 @@ vi.mock("react", async (importOriginal) => ({
 vi.mock("next/headers", () => ({ headers: async () => mocks.requestHeaders }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/db/client", () => ({ db: () => ({ select: () => ({ from: () => ({ where: mocks.shopRows }) }) }) }));
+vi.mock("@/domain/inbox/views", () => ({ hasConversations: mocks.hasConversations }));
 vi.mock("@/domain/access", () => ({ currentUser: mocks.currentUser, listUserPermissions: mocks.listUserPermissions }));
 
 import { adminContext, adminLocation, adminNavigation, hasAdminPermission } from "@/app/admin/portal-auth";
@@ -31,6 +32,7 @@ describe("admin portal permission checks", () => {
       throw new Error(`NEXT_REDIRECT ${url}`);
     });
     mocks.currentUser.mockReset().mockResolvedValue({ id: "usr_staff", shopId: "shop-main", role: "STAFF", mustChangePassword: false });
+    mocks.hasConversations.mockReset().mockResolvedValue(false);
     mocks.listUserPermissions.mockReset().mockResolvedValue(["orders.read", "orders.update", "dashboard.read"]);
   });
 
@@ -107,6 +109,24 @@ describe("admin portal permission checks", () => {
     mocks.listUserPermissions.mockResolvedValue(["picking.read"]);
     const item = (await adminNavigation()).find(({ id }) => id === "pickers");
     expect(item).toMatchObject({ enabled: true, href: "/admin/pickers/trips", shortcuts: [{ id: "trips" }] });
+  });
+
+  it("shows Inbox after Orders only with inbox.read and a conversation, and asks for one only with the right (#1203)", async () => {
+    const inbox = async (role: Parameters<typeof defaultPermissionsForRole>[0]) => {
+      requestScope.memos.clear();
+      mocks.listUserPermissions.mockResolvedValue(defaultPermissionsForRole(role));
+      const items = await adminNavigation();
+      const at = items.findIndex(({ id }) => id === "inbox");
+      return { after: items[at - 1].id, item: items[at] };
+    };
+    expect(await inbox("STAFF")).toMatchObject({ after: "orders", item: { enabled: false } });
+    mocks.hasConversations.mockResolvedValue(true);
+    expect(await inbox("STAFF")).toMatchObject({ after: "orders", item: { enabled: true, group: "Daily work" } });
+    mocks.hasConversations.mockRejectedValue(new Error("database unavailable"));
+    expect((await inbox("STAFF")).item.enabled).toBe(false);
+    mocks.hasConversations.mockClear().mockResolvedValue(true);
+    expect((await inbox("CONTENT_CREATOR")).item.enabled).toBe(false);
+    expect(mocks.hasConversations).not.toHaveBeenCalled();
   });
 
   describe("redirects keep the requested page (#530)", () => {

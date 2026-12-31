@@ -403,7 +403,7 @@ Manager gets every permission except a short list, so `inbox.channels.manage` mu
 
 ## Screen
 
-What staff see and do is in [inbox.md](inbox.md). This is how it is built.
+What staff see and do is in [inbox.md](inbox.md). This is how it is built. **Built in [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203)** in `src/app/admin/inbox/`: `inbox-workspace.tsx` with the shared list, `use-inbox.ts` (refreshing), `conversation.tsx`, `composer.tsx`, `customer-panel.tsx` and `later-dialog.tsx`. The other parts come with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204) and [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206).
 
 | Part | Built from |
 | --- | --- |
@@ -416,7 +416,7 @@ What staff see and do is in [inbox.md](inbox.md). This is how it is built.
 
 - The address holds the view, the search and the conversation. The search words stay out of logs.
 - `/updates` is asked every 5 seconds with a conversation open and every 15 seconds on the list, never while the page is hidden. Each row carries your own number of new messages. The menu count is Needs reply, never unread, and joins `navigation-summary`.
-- Drafts stay in the browser for that person until sent, and are removed at sign-out.
+- Drafts stay in the tab for that person until sent, and are removed at sign-out and when the session ends.
 - New order opens `/admin/manual-orders?customer=ID&source=FACEBOOK&conversation=ID`, or `WHATSAPP`.
 - `contactChannel` on order status accepts PHONE, SMS, WHATSAPP and FACEBOOK (#925, #1263). "Website chat" can be added later, for when staff agreed the order in the chat (#1192).
 
