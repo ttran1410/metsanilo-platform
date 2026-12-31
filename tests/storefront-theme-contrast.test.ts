@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 import { afterAll, describe, expect, it } from "vitest";
-import { STOREFRONT_THEME_KEYS } from "@/domain/storefront-themes";
+import { storefrontLook } from "@/domain/storefront-looks";
+
+const THEMES = storefrontLook("classic").themes.map(({ key }) => key);
 
 // happy-dom drops the rule after an at-rule it does not know, so the lines for Tailwind go.
 const classic = (file: string) => readFileSync(`src/app/[locale]/_looks/classic/${file}`, "utf8").replace('@reference "tailwindcss";', "");
@@ -33,7 +35,7 @@ function contrast(one: Rgb, other: Rgb) {
 }
 
 /** White text stands on these. Midnight spruce and Arctic mist had light colours there. */
-it.each(STOREFRONT_THEME_KEYS)("keeps white text readable on filled areas in %s", (theme) => {
+it.each(THEMES)("keeps white text readable on filled areas in %s", (theme) => {
   window.document.body.innerHTML = `<main class="storefront" data-theme="${theme}"><section class="storefront-hero"></section><button class="btn"></button><div class="reservation-summary-bar"></div><section class="info-cta"></section><div class="harvest-seal"></div></main>`;
   for (const element of window.document.querySelectorAll("main > *")) {
     const { backgroundColor } = window.getComputedStyle(element);
@@ -92,7 +94,7 @@ const READABLE_TEXT = {
   "small print in the footer": `<footer class="storefront-footer"><span class="footer-copy-note" data-text></span></footer>`,
 };
 
-describe.each(STOREFRONT_THEME_KEYS)("text in %s", (theme) => {
+describe.each(THEMES)("text in %s", (theme) => {
   it.each(Object.entries(READABLE_TEXT))("keeps the %s readable", (_name, html) => {
     expect(drawnContrast(theme, html)).toBeGreaterThanOrEqual(4.5);
   });

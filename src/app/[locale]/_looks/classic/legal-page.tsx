@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { StorefrontThemeKey } from "@/domain/storefront-themes";
+import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import { formatStorefrontDate, type Locale } from "@/lib/format";
 
 /** The frame of the privacy notice and the Cookies page. `updated` is a business date (`YYYY-MM-DD`). */

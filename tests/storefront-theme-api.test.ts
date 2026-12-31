@@ -28,6 +28,7 @@ const shopId = "shop-theme-api";
 const adminId = "theme-admin";
 const adminEmail = "theme-admin@example.fi";
 const adminPassword = "Password123!";
+const classic = (themeKey: string) => ({ lookKey: "classic", themeKey });
 let database: Database;
 let closeDatabase: () => void;
 let auth: ReturnType<typeof createBetterAuthInstance>;
@@ -129,13 +130,13 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 describe("storefront theme member routes", () => {
   it("publishes through the authenticated route and returns the persisted state", async () => {
     const cookie = await signIn();
-    const first = await saveStorefrontThemeDraft(database, "nordic-ink", adminEmail);
-    await publishStorefrontThemeDraft(database, first.id, "nordic-ink", adminEmail);
-    const draft = await saveStorefrontThemeDraft(database, "berry-season", adminEmail);
+    const first = await saveStorefrontThemeDraft(database, classic("nordic-ink"), adminEmail);
+    await publishStorefrontThemeDraft(database, first.id, classic("nordic-ink"), adminEmail);
+    const draft = await saveStorefrontThemeDraft(database, classic("berry-season"), adminEmail);
     const correlationId = "11111111-1111-4111-8111-111111111111";
 
     const response = await publishThemeDraft(
-      memberRequest(`http://localhost/api/admin/storefront-theme/drafts/${draft.id}/publish`, correlationId, cookie, { themeKey: "berry-season" }),
+      memberRequest(`http://localhost/api/admin/storefront-theme/drafts/${draft.id}/publish`, correlationId, cookie, classic("berry-season")),
       { params: Promise.resolve({ draftId: draft.id }) },
     );
 
@@ -166,10 +167,10 @@ describe("storefront theme member routes", () => {
 
   it("rolls back through the authenticated route and returns the new published version", async () => {
     const cookie = await signIn();
-    const first = await saveStorefrontThemeDraft(database, "nordic-ink", adminEmail);
-    await publishStorefrontThemeDraft(database, first.id, "nordic-ink", adminEmail);
-    const second = await saveStorefrontThemeDraft(database, "berry-season", adminEmail);
-    await publishStorefrontThemeDraft(database, second.id, "berry-season", adminEmail);
+    const first = await saveStorefrontThemeDraft(database, classic("nordic-ink"), adminEmail);
+    await publishStorefrontThemeDraft(database, first.id, classic("nordic-ink"), adminEmail);
+    const second = await saveStorefrontThemeDraft(database, classic("berry-season"), adminEmail);
+    await publishStorefrontThemeDraft(database, second.id, classic("berry-season"), adminEmail);
     const correlationId = "22222222-2222-4222-8222-222222222222";
 
     const response = await rollbackThemeVersion(
@@ -213,14 +214,14 @@ describe("storefront theme member routes", () => {
     expect(await unauthenticated.json()).toMatchObject({ code: "UNAUTHORIZED" });
 
     const invalidPath = await publishThemeDraft(
-      memberRequest("http://localhost:3000/api/admin/storefront-theme/drafts/not-a-uuid/publish", correlationId, cookie, { themeKey: "nordic-ink" }),
+      memberRequest("http://localhost:3000/api/admin/storefront-theme/drafts/not-a-uuid/publish", correlationId, cookie, classic("nordic-ink")),
       { params: Promise.resolve({ draftId: "not-a-uuid" }) },
     );
     expect(invalidPath.status).toBe(422);
     expect(await invalidPath.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId });
 
     const staleDraft = await publishThemeDraft(
-      memberRequest("http://localhost:3000/api/admin/storefront-theme/drafts/00000000-0000-4000-8000-000000000004/publish", correlationId, cookie, { themeKey: "nordic-ink" }),
+      memberRequest("http://localhost:3000/api/admin/storefront-theme/drafts/00000000-0000-4000-8000-000000000004/publish", correlationId, cookie, classic("nordic-ink")),
       { params: Promise.resolve({ draftId: "00000000-0000-4000-8000-000000000004" }) },
     );
     expect(staleDraft.status).toBe(409);
@@ -229,23 +230,23 @@ describe("storefront theme member routes", () => {
 
   it("needs the reviewed theme and refuses another one in the draft (#809)", async () => {
     const cookie = await signIn();
-    const draft = await saveStorefrontThemeDraft(database, "nordic-ink", adminEmail);
-    await saveStorefrontThemeDraft(database, "berry-season", "colleague@example.fi");
+    const draft = await saveStorefrontThemeDraft(database, classic("nordic-ink"), adminEmail);
+    await saveStorefrontThemeDraft(database, classic("berry-season"), "colleague@example.fi");
     const publish = (body: unknown) => publishThemeDraft(
       memberRequest(`http://localhost:3000/api/admin/storefront-theme/drafts/${draft.id}/publish`, "55555555-5555-4555-8555-555555555555", cookie, body),
       { params: Promise.resolve({ draftId: draft.id }) },
     );
 
-    for (const body of [{}, null, { themeKey: "neon" }]) {
+    for (const body of [{}, null, { themeKey: "berry-season" }, { lookKey: "kirkas", themeKey: "berry-season" }, classic("neon")]) {
       const refused = await publish(body);
       expect(refused.status).toBe(422);
       expect(await refused.json()).toMatchObject({ code: "VALIDATION_ERROR" });
     }
-    const stale = await publish({ themeKey: "nordic-ink" });
+    const stale = await publish(classic("nordic-ink"));
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ code: "STALE_VERSION" });
     expect((await database.query.shops.findFirst({ where: eq(shops.id, shopId) }))?.storefrontTheme).toBe("forest-harvest");
-    expect((await publish({ themeKey: "berry-season" })).status).toBe(200);
+    expect((await publish(classic("berry-season"))).status).toBe(200);
   });
 
   it("requires theme.manage for member route publication", async () => {

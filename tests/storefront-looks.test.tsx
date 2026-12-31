@@ -9,7 +9,7 @@ import StorefrontNotFound from "@/app/[locale]/not-found";
 import RootNotFound from "@/app/not-found";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { shops } from "@/db/schema";
-import { STOREFRONT_LOOK_KEYS, storefrontAppearance } from "@/domain/storefront-looks";
+import { newStorefrontLooks, STOREFRONT_LOOK_KEYS, storefrontAppearance, storefrontLook } from "@/domain/storefront-looks";
 import { resetEnvForTests } from "@/lib/env";
 import { ADMIN_REQUESTED_PATH_HEADER } from "@/lib/safe-redirect";
 
@@ -18,14 +18,18 @@ vi.mock("next/headers", () => ({ headers: async () => request.headers }));
 
 describe("which look and theme a shop page gets", () => {
   it.each([
-    ["the shop's own", { storefrontLook: "classic", storefrontTheme: "arctic-mist" }, undefined, { look: "classic", theme: "arctic-mist" }],
-    ["classic for a shop without a look", { storefrontTheme: "arctic-mist" }, undefined, { look: "classic", theme: "arctic-mist" }],
-    ["classic for an unknown look, and the first theme for an unknown one", { storefrontLook: "gone", storefrontTheme: "gone" }, undefined, { look: "classic", theme: "forest-harvest" }],
-    ["both defaults without a shop", undefined, undefined, { look: "classic", theme: "forest-harvest" }],
-    ["the theme that staff preview", { storefrontTheme: "arctic-mist" }, "berry-season", { look: "classic", theme: "berry-season" }],
-    ["the shop's own for an unknown preview", { storefrontTheme: "arctic-mist" }, ["berry-season"], { look: "classic", theme: "arctic-mist" }],
-  ] as const)("is %s", (_name, shop, preview, expected) => {
-    expect(storefrontAppearance(shop, preview)).toEqual(expected);
+    ["the shop's own", { storefrontLook: "classic", storefrontTheme: "arctic-mist" }, "arctic-mist"],
+    ["classic and its first theme for an unknown look", { storefrontLook: "gone", storefrontTheme: "gone" }, "forest-harvest"],
+    ["the first theme for an unknown one", { storefrontLook: "classic", storefrontTheme: "gone" }, "forest-harvest"],
+    ["never a name that every object has", { storefrontLook: "constructor", storefrontTheme: "toString" }, "forest-harvest"],
+    ["both defaults without a shop", undefined, "forest-harvest"],
+  ])("is %s", (_name, shop, themeKey) => {
+    expect(storefrontAppearance(shop)).toEqual({ lookKey: "classic", themeKey });
+  });
+
+  it("keeps all five themes of the shop before the redesign, and does not offer it as a look", () => {
+    expect(storefrontLook("classic").themes.map(({ key }) => key)).toEqual(["forest-harvest", "nordic-ink", "berry-season", "arctic-mist", "midnight-spruce"]);
+    expect(newStorefrontLooks()).toEqual([]);
   });
 });
 

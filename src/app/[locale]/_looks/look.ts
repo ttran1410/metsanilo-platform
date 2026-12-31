@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import type { StorefrontThemeKey } from "@/domain/storefront-themes";
+import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import type { Locale } from "@/lib/format";
 import type { HomeData, ReserveData, ReviewsData, ShopInfo } from "../_shop/load";
 

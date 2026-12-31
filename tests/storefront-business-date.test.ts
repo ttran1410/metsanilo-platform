@@ -11,6 +11,8 @@ import ShopPage from "@/app/[locale]/page";
 import { addCalendarDays, suggestedFulfillmentDate } from "@/lib/calendar-date";
 import { todayInTimezone } from "@/lib/format";
 
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+
 describe("storefront business dates", () => {
   it.each([
     ["2026-01-31", 1, "2026-02-01"],

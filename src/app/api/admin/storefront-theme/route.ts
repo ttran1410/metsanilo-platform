@@ -1,11 +1,8 @@
 import { z } from "zod";
 import { DomainError } from "@/domain/errors";
-import {
-  isStorefrontThemeKey,
-} from "@/domain/storefront-themes";
 import { discardAdminStorefrontThemeDraft, getAdminStorefrontTheme, saveAdminStorefrontThemeDraft } from "@/domain/admin-storefront-theme-actions";
 import { executeAdminRoute, parseJson } from "../module";
-import { executeStorefrontThemeLifecycle, parseStorefrontThemeLifecycleCommand } from "./lifecycle";
+import { executeStorefrontThemeLifecycle, requestedAppearance, parseStorefrontThemeLifecycleCommand } from "./lifecycle";
 
 export const runtime = "nodejs";
 
@@ -21,15 +18,12 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   return executeAdminRoute(request, {
     permission: "theme.manage",
-    parse: async (incoming) => parseJson<{ themeKey?: unknown }>(incoming),
-    run: async (body, { database, context }) => {
-      if (!isStorefrontThemeKey(body.themeKey)) {
-        throw new DomainError("VALIDATION_ERROR", "Select one of the supported storefront themes", 422, {
-          themeKey: "Unsupported storefront theme",
-        });
-      }
-      return saveAdminStorefrontThemeDraft(database, { actor: context.actor, shop: { id: context.shop.shopId } }, body.themeKey);
+    parse: async (incoming) => {
+      const parsed = requestedAppearance.safeParse(await parseJson<unknown>(incoming));
+      if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Select a look and one of its own themes", 422, { themeKey: "Unsupported look or theme" });
+      return parsed.data;
     },
+    run: async (appearance, { database, context }) => saveAdminStorefrontThemeDraft(database, { actor: context.actor, shop: { id: context.shop.shopId } }, appearance),
   });
 }
 

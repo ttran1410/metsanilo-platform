@@ -3,17 +3,17 @@ status: future
 area: design
 code:
   - src/app/[locale]/_looks/classic
-  - src/domain/storefront-themes.ts
+  - src/domain/storefront-look-registry.ts
 last_verified: 2026-12-31
 ---
 
 # Classic: the shop before the redesign
 
-Look key `classic`. It is the way back, not a new design: the pages and the reservation as they are on the day the work on the looks starts. They were read on 30 December 2026 at commit [`da65994`](https://github.com/ttran1410/metsanilo-platform/tree/da6599457126b7d94a856ad5d9c5d8d55e4a894d), with today's five themes from `src/domain/storefront-themes.ts`.
+Look key `classic`. It is the way back, not a new design: the pages and the reservation as they are on the day the work on the looks starts. They were read on 30 December 2026 at commit [`da65994`](https://github.com/ttran1410/metsanilo-platform/tree/da6599457126b7d94a856ad5d9c5d8d55e4a894d), with today's five themes from `src/domain/storefront-look-registry.ts`.
 
 - Repairs made to the shop after that commit are part of it, for example #1160, #1161, #1163, #1170 and #1212. Start from the newest `main`, never from the old commit.
 - Its code is in `src/app/[locale]/_looks/classic/` ([#1139](https://github.com/ttran1410/metsanilo-platform/issues/1139)). The data and the logic of the reservation are shared with the other looks: see [Building a look](../rules.md#building-a-look).
 - The code is its design. There are no pictures here, because the real shop shows real reviews.
 - It gets repairs for security, wrong orders, wrong prices and the paused-shop message (#917). It gets no new features.
-- In the admin it is called "The shop before the redesign". It is always in History and is not offered under Look.
+- In the admin it is called "The shop before the redesign". It is always the last line of History once there is a new look, and is not offered under Look.
 - It is removed in its own issue, after the owner's yes.

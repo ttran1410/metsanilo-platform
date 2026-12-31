@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatPhone } from "@/domain/phone-number";
-import type { StorefrontThemeKey } from "@/domain/storefront-themes";
+import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import { BROWSER_STORAGE } from "@/lib/browser-storage";
 import type { Locale } from "@/lib/format";
 import type { LegalParts } from "./[locale]/_looks/look";

@@ -109,6 +109,8 @@ Notes that a release operator must know about specific migrations:
 
   When there are any, send the anonymize request again for those customers (`POST /api/admin/customers/{id}`): it changes nothing else on an erased profile, and deletes these names.
 
+- **0062 storefront look (#1140).** Adds `shops.storefront_look` and `storefront_theme_versions.look_key`, both `classic` by default; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them and shows its first theme for one it does not know. That release cannot take a new look down: before a rollback, go back to "The shop before the redesign" ([release](release.md#roll-back)).
+
 ## If a migration fails in production
 
 Follow [release: if a migration fails](release.md#if-a-migration-fails). Never edit `__drizzle_migrations` by hand.

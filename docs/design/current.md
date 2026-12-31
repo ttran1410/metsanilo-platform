@@ -44,6 +44,7 @@ code:
   - src/app/admin/orders/list/batch-packing-slip.tsx
   - src/app/admin/theme
   - src/domain/storefront-themes.ts
+  - src/domain/storefront-look-registry.ts
   - .storybook/main.ts
   - .storybook/preview.ts
 last_verified: 2026-12-31
@@ -69,9 +70,9 @@ The admin follows the rules in [admin-redesign/](admin-redesign/README.md). The 
 | Root | Where set | Notes |
 |---|---|---|
 | `:root` | `globals.css` top | Legacy palette, semantic colours, form tokens, fonts, plus both `--ops-*` and `--admin-*` sets |
-| `.storefront[data-theme="<key>"]` | Every shop page, also the two not-found pages: `showLook` gives it the published theme, from `storefrontAppearance` in `src/domain/storefront-looks.ts` | Sets `--store-*` and overrides the legacy palette per theme |
+| `.storefront[data-theme="<key>"]` | Every shop page, also the two not-found pages: `showLook` gives it the published theme, or the one that staff try, from `storefrontAppearance` in `src/domain/storefront-looks.ts` | Sets `--store-*` and overrides the legacy palette per theme |
 | `.admin-app[data-theme="operations"]` | `src/app/admin/route-frame.tsx` (`AdminRouteFrame`) | `data-theme="operations"` has no CSS selector of its own; styling hangs off `.admin-app` |
-| `.ui-theme-preview.storefront[data-theme]`, `.ui-theme-swatch.storefront[data-theme]` | `src/app/admin/theme/storefront-theme.tsx` | Preview and colour samples of a storefront theme in Admin, with the real theme variables |
+| `.ui-theme-swatch.storefront[data-theme]` | `src/app/admin/theme/storefront-theme.tsx` | Colour samples of a storefront theme in Admin, with the real theme variables. The preview (`.ui-theme-preview`) is a frame with the shop's own front page |
 
 `body` defaults to `background: var(--cream)` and `font-family: var(--sans)`.
 
@@ -100,7 +101,7 @@ Rules for new code: use `--store-*` on storefront surfaces, and `--ui-*` in Admi
 
 ## Storefront themes
 
-Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled by `.storefront[data-theme=…]` in `src/app/[locale]/_looks/classic/themes.css`, labelled in `src/app/admin/theme/theme-requests.ts` (`THEME_NAMES`).
+The themes of the look `classic`. Keys and names are in `src/domain/storefront-look-registry.ts`, styled by `.storefront[data-theme=…]` in `src/app/[locale]/_looks/classic/themes.css`.
 
 | Key | Label | Canvas | Brand (`--forest`) | Accent (`--berry`) |
 |---|---|---|---|---|
@@ -123,7 +124,7 @@ Storefront text reaches a contrast of 4.5 : 1 in every theme, also example text 
 | `--form-control-error-border` | Error text, the * on required fields and the border of invalid fields | Midnight spruce, which uses its own light `--error` |
 | `--store-unavailable-opacity`, `--store-unavailable-picture-opacity`, `--store-unavailable-surface` | Products and packages that cannot be ordered: a muted card where only the picture is faded, and words that say why (#1092) | Midnight spruce, which fades the whole card to .8 |
 
-Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`), styled by `storefront.css`; Settings → Storefront links to it. `StorefrontTabs` joins it with Storefront photos. On a phone the publish button is fixed at the bottom, where the tabs of the portal are. Stories are under Admin / Storefront. The published key is stored on `shops.storefrontTheme` and server-rendered.
+Lifecycle (`storefront-themes.ts`, table `storefrontThemeVersions`, API `src/app/api/admin/storefront-theme/`): save draft → preview in Admin or [try it in the shop](../product/settings-and-themes.md#trying-a-look-1140) → publish → rollback to a previous version → discard draft. Every step writes an audit entry. Managed at `/admin/theme` (permission `theme.manage`), styled by `storefront.css`; Settings → Storefront links to it. `StorefrontTabs` joins it with Storefront photos. On a phone the publish button is fixed at the bottom, where the tabs of the portal are. Stories are under Admin / Storefront. The published look and theme are stored on `shops` and server-rendered.
 
 ## Admin primitives
 
@@ -279,7 +280,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 | Area | Files |
 |---|---|
 | Routes | `src/app/[locale]/page.tsx`, `reserve/`, `reviews/`, `about/`, `how-it-works/`, `not-found.tsx`; `src/app/fi/`, `src/app/en/` and `src/app/not-found.tsx`. They load the data and draw it with `showLook` |
-| Look and theme | `src/app/[locale]/_looks/`: `look.ts` (what a look must draw), `show-look.tsx`, `look-styles.tsx`; the choice is in `src/domain/storefront-looks.ts` |
+| Look and theme | `src/app/[locale]/_looks/`: `look.ts` (what a look must draw), `show-look.tsx`, `look-styles.tsx`; the list of looks is `src/domain/storefront-look-registry.ts`, the choice is in `src/domain/storefront-looks.ts`. The bar for staff who try a look: `_shop/trying-bar.tsx` |
 | Shared by all looks | `src/app/[locale]/_shop/`: `load.ts`, `catalog.ts`, `use-reservation.ts`, `reserve-selection.ts`, `order-form-validation.ts`, `customer-form-validation.ts`, `review-form-validation.ts`, `locale-document.tsx` |
 | Pages of `classic` | `_looks/classic/`: `home-page.tsx` (includes `.harvest-band`), `reserve-page.tsx`, `reviews-page.tsx`, `info-page.tsx`, `legal-page.tsx`, `not-found-page.tsx`, `no-shop-page.tsx` |
 | Reservation form of `classic` | `_looks/classic/`: `order-form.tsx`, `reservation-date-picker.tsx`, `customer-address-fields.tsx`, `field-error.tsx` |
@@ -307,7 +308,7 @@ Admin pages treat missing permissions the same way (#455).
 - On a computer the cancel button of every popup stands at the left edge.
 - Every confirmation uses `AdminConfirmDialog`; a question with two ways on, such as pay first or pay later, uses `AdminDialog`. No `window.confirm`, no one-off modal markup. Bespoke dialogs/drawers that are not confirmations use `useAdminDialogFocus`.
 - Anatomy: title (the decision in plain words) → description (immediate consequence) → optional minimal children (reason/impact field) → footer with Cancel (secondary) and a verb-specific confirm label.
-- Confirm label names the action: `Publish theme`, `Archive product`, `Revoke sessions`, `Confirm pickup`. Never `OK`; avoid the default `Confirm`.
+- Confirm label names the action: `Publish`, `Archive product`, `Revoke sessions`, `Confirm pickup`. Never `OK`; avoid the default `Confirm`.
 - Pass `destructive` for archive, anonymize, revoke, delete; the description must name the record and the consequence.
 - Behaviour the component provides and callers must not break: `role="alertdialog"`, `aria-modal`, labelled title/description, focus on the first focusable element (Cancel unless children add a field), focus trap, Escape and backdrop dismiss when not busy, a panel from the bottom under 640 px, focus returns to the trigger, buttons disabled with a progress label while `onConfirm` runs.
 - Don't add a second confirmation after the dialog unless the risk or dependency result changed.

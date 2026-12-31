@@ -4,13 +4,15 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { eq, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { availability, orders, packages, products, shops } from "@/db/schema";
 import { intakeOrderCore } from "@/domain/order-intake";
 import { resetEnvForTests } from "@/lib/env";
 import { POST } from "@/app/api/public/orders/route";
 import ShopPage from "@/app/[locale]/page";
+
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-staff-only-"));
 const DAY = "2099-08-14";

@@ -4,7 +4,7 @@ import { ChevronDown, Mail, MessageSquare, Phone, ShieldCheck } from "lucide-rea
 import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import { formatDecimal, isLocale, type Locale } from "@/lib/format";
 import { LocaleDocument } from "../../_shop/locale-document";
-import type { StorefrontThemeKey } from "@/domain/storefront-themes";
+import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import { ReviewForm } from "./review-form";
 import { MobileNav } from "./mobile-nav";
 

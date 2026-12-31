@@ -435,6 +435,13 @@
       "when": 1798704065346,
       "tag": "0061_wakeful_madripoor",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1798708207017,
+      "tag": "0062_abandoned_rocket_racer",
+      "breakpoints": true
     }
   ]
 }

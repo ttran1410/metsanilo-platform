@@ -3,25 +3,25 @@ import { and, desc, eq } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, shops, storefrontThemeVersions, users } from "@/db/schema";
 import { DomainError } from "./errors";
+import { canChooseLook, isStorefrontAppearance, storefrontAppearance, type StorefrontAppearance } from "./storefront-looks";
 import { env } from "@/lib/env";
 import { withoutFields } from "./without-fields";
 
-export const STOREFRONT_THEME_KEYS = [
-  "forest-harvest",
-  "nordic-ink",
-  "berry-season",
-  "arctic-mist",
-  "midnight-spruce",
-] as const;
-export type StorefrontThemeKey = (typeof STOREFRONT_THEME_KEYS)[number];
+/** What a request asks for. It is checked here, so no caller can save a theme of another look. */
+export type RequestedAppearance = { lookKey: string; themeKey: string };
 
-export function isStorefrontThemeKey(value: unknown): value is StorefrontThemeKey {
-  return typeof value === "string" && (STOREFRONT_THEME_KEYS as readonly string[]).includes(value);
+function knownAppearance({ lookKey, themeKey }: RequestedAppearance): StorefrontAppearance {
+  const asked = { lookKey, themeKey };
+  if (!isStorefrontAppearance(asked)) throw new DomainError("VALIDATION_ERROR", "Select a look and one of its own themes", 422, { themeKey: "Unsupported look or theme" });
+  return asked;
 }
 
-export function resolveStorefrontTheme(value: unknown): StorefrontThemeKey {
-  return isStorefrontThemeKey(value) ? value : "forest-harvest";
+function assertCanChoose({ lookKey }: StorefrontAppearance, shop: typeof shops.$inferSelect) {
+  if (!canChooseLook(lookKey, storefrontAppearance(shop).lookKey)) throw new DomainError("VALIDATION_ERROR", "Go back to the shop before the redesign in History", 422, { lookKey: "This look cannot be chosen" });
 }
+
+/** The columns of an appearance on the shop. */
+const onShop = ({ lookKey, themeKey }: StorefrontAppearance) => ({ storefrontLook: lookKey, storefrontTheme: themeKey });
 
 export async function getStorefrontThemeState(database: Database) {
   const shopId = env().SHOP_ID;
@@ -36,20 +36,29 @@ export async function getStorefrontThemeState(database: Database) {
   ]);
   if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
   const nameOf = (actor: string | null) => staff.find(({ id, email }) => actor !== null && (email === actor || id === actor))?.displayName ?? null;
+  // A version of a look that this release does not know cannot be shown or restored.
+  const known = versions.flatMap((item) => isStorefrontAppearance(item) ? [item] : []);
+  const history = known.filter((item) => item.status === "PUBLISHED" || item.status === "SUPERSEDED")
+    .map((item) => ({ ...withoutFields(item, ["publishedBy"]), publishedByName: nameOf(item.publishedBy) }));
+  const live = storefrontAppearance(shop);
   return {
-    publishedTheme: resolveStorefrontTheme(shop.storefrontTheme),
-    draft: versions.find((item) => item.status === "DRAFT") ?? null,
-    versions: versions.filter((item) => item.status !== "DRAFT" && item.status !== "DISCARDED").slice(0, 12)
-      .map((item) => ({ ...withoutFields(item, ["publishedBy"]), publishedByName: nameOf(item.publishedBy) })),
+    publishedLook: live.lookKey,
+    publishedTheme: live.themeKey,
+    draft: known.find((item) => item.status === "DRAFT") ?? null,
+    versions: history.slice(0, 12),
+    /** The newest version of `classic`, also when more than 12 came after it. Null before the very first publish. */
+    beforeRedesign: history.find((item) => item.lookKey === "classic") ?? null,
   };
 }
 
-export async function saveStorefrontThemeDraft(database: Database, themeKey: StorefrontThemeKey, actor: string) {
+export async function saveStorefrontThemeDraft(database: Database, requested: RequestedAppearance, actor: string) {
+  const appearance = knownAppearance(requested);
   const shopId = env().SHOP_ID;
   const now = new Date().toISOString();
   return database.transaction(async (tx) => {
     const shop = await tx.query.shops.findFirst({ where: eq(shops.id, shopId) });
     if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
+    assertCanChoose(appearance, shop);
     const existingDraft = await tx.query.storefrontThemeVersions.findFirst({
       where: and(eq(storefrontThemeVersions.shopId, shopId), eq(storefrontThemeVersions.status, "DRAFT")),
       orderBy: desc(storefrontThemeVersions.version),
@@ -58,7 +67,7 @@ export async function saveStorefrontThemeDraft(database: Database, themeKey: Sto
     if (existingDraft) {
       [draft] = await tx
         .update(storefrontThemeVersions)
-        .set({ themeKey, updatedAt: now })
+        .set({ ...appearance, updatedAt: now })
         .where(and(eq(storefrontThemeVersions.id, existingDraft.id), eq(storefrontThemeVersions.shopId, shopId)))
         .returning();
     } else {
@@ -72,7 +81,7 @@ export async function saveStorefrontThemeDraft(database: Database, themeKey: Sto
           id: randomUUID(),
           shopId,
           version: (latest?.version ?? 0) + 1,
-          themeKey,
+          ...appearance,
           status: "DRAFT",
           createdBy: actor,
           createdAt: now,
@@ -87,15 +96,16 @@ export async function saveStorefrontThemeDraft(database: Database, themeKey: Sto
       action: "theme.draft_saved",
       entityType: "storefront_theme",
       entityId: draft.id,
-      detailsJson: JSON.stringify({ version: draft.version, themeKey }),
+      detailsJson: JSON.stringify({ version: draft.version, ...appearance }),
       createdAt: now,
     });
     return draft;
   });
 }
 
-/** `reviewed` is the theme the person saw: saving a draft keeps its ID, so the ID alone would publish a colleague's choice (#809). */
-export async function publishStorefrontThemeDraft(database: Database, draftId: string, reviewed: StorefrontThemeKey, actor: string) {
+/** `reviewed` is the look and theme the person saw: saving a draft keeps its ID, so the ID alone would publish a colleague's choice (#809). */
+export async function publishStorefrontThemeDraft(database: Database, draftId: string, reviewed: RequestedAppearance, actor: string) {
+  const appearance = knownAppearance(reviewed);
   const shopId = env().SHOP_ID;
   const now = new Date().toISOString();
   return database.transaction(async (tx) => {
@@ -106,7 +116,8 @@ export async function publishStorefrontThemeDraft(database: Database, draftId: s
           eq(storefrontThemeVersions.id, draftId),
           eq(storefrontThemeVersions.shopId, shopId),
           eq(storefrontThemeVersions.status, "DRAFT"),
-          eq(storefrontThemeVersions.themeKey, reviewed),
+          eq(storefrontThemeVersions.lookKey, appearance.lookKey),
+          eq(storefrontThemeVersions.themeKey, appearance.themeKey),
         ),
       }),
       tx.query.storefrontThemeVersions.findFirst({
@@ -115,6 +126,7 @@ export async function publishStorefrontThemeDraft(database: Database, draftId: s
     ]);
     if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
     if (!draft) throw new DomainError("STALE_VERSION", "The theme choice changed. Load the page again and check it.", 409);
+    assertCanChoose(appearance, shop);
 
     // Drafts start at version 1, so 0 is free for the look the shop had before it ever published one (P9).
     if (!published) {
@@ -122,7 +134,7 @@ export async function publishStorefrontThemeDraft(database: Database, draftId: s
         id: randomUUID(),
         shopId,
         version: 0,
-        themeKey: resolveStorefrontTheme(shop.storefrontTheme),
+        ...storefrontAppearance(shop),
         status: "SUPERSEDED",
         createdBy: actor,
         createdAt: now,
@@ -137,7 +149,7 @@ export async function publishStorefrontThemeDraft(database: Database, draftId: s
       .update(storefrontThemeVersions)
       .set({ status: "PUBLISHED", publishedBy: actor, publishedAt: now, updatedAt: now })
       .where(and(eq(storefrontThemeVersions.id, draft.id), eq(storefrontThemeVersions.shopId, shopId)));
-    await tx.update(shops).set({ storefrontTheme: draft.themeKey }).where(eq(shops.id, shopId));
+    await tx.update(shops).set(onShop(appearance)).where(eq(shops.id, shopId));
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId,
@@ -147,8 +159,8 @@ export async function publishStorefrontThemeDraft(database: Database, draftId: s
       entityId: draft.id,
       detailsJson: JSON.stringify({
         version: draft.version,
-        before: { themeKey: resolveStorefrontTheme(shop.storefrontTheme) },
-        after: { themeKey: draft.themeKey },
+        before: storefrontAppearance(shop),
+        after: appearance,
       }),
       createdAt: now,
     });
@@ -174,6 +186,7 @@ export async function rollbackStorefrontTheme(database: Database, versionId: str
     if (!target || !["PUBLISHED", "SUPERSEDED"].includes(target.status)) {
       throw new DomainError("VALIDATION_ERROR", "Only a previously published theme can be restored", 422);
     }
+    const appearance = knownAppearance(target);
 
     await tx
       .update(storefrontThemeVersions)
@@ -189,7 +202,7 @@ export async function rollbackStorefrontTheme(database: Database, versionId: str
         id: randomUUID(),
         shopId,
         version: (latest?.version ?? 0) + 1,
-        themeKey: target.themeKey,
+        ...appearance,
         status: "PUBLISHED",
         createdBy: actor,
         createdAt: now,
@@ -198,7 +211,7 @@ export async function rollbackStorefrontTheme(database: Database, versionId: str
         publishedAt: now,
       })
       .returning();
-    await tx.update(shops).set({ storefrontTheme: target.themeKey }).where(eq(shops.id, shopId));
+    await tx.update(shops).set(onShop(appearance)).where(eq(shops.id, shopId));
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId,
@@ -209,8 +222,8 @@ export async function rollbackStorefrontTheme(database: Database, versionId: str
       detailsJson: JSON.stringify({
         restoredFromVersion: target.version,
         version: restored.version,
-        before: { themeKey: resolveStorefrontTheme(shop.storefrontTheme) },
-        after: { themeKey: target.themeKey },
+        before: storefrontAppearance(shop),
+        after: appearance,
       }),
       createdAt: now,
     });
@@ -239,9 +252,19 @@ export async function discardStorefrontThemeDraft(database: Database, draftId: s
       action: "theme.draft_discarded",
       entityType: "storefront_theme",
       entityId: draft.id,
-      detailsJson: JSON.stringify({ version: draft.version, themeKey: draft.themeKey }),
+      detailsJson: JSON.stringify({ version: draft.version, lookKey: draft.lookKey, themeKey: draft.themeKey }),
       createdAt: now,
     });
     return draft;
   });
+}
+
+/** The look and theme that staff try before publishing. Null when nothing is chosen. */
+export async function getStorefrontDraft(database: Database): Promise<StorefrontAppearance | null> {
+  const draft = await database.query.storefrontThemeVersions.findFirst({
+    where: and(eq(storefrontThemeVersions.shopId, env().SHOP_ID), eq(storefrontThemeVersions.status, "DRAFT")),
+    orderBy: desc(storefrontThemeVersions.version),
+    columns: { lookKey: true, themeKey: true },
+  });
+  return draft && isStorefrontAppearance(draft) ? draft : null;
 }
