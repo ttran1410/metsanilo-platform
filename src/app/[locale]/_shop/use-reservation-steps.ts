@@ -6,8 +6,8 @@ import { readPhone } from "@/domain/phone-number";
 import { canOrderProduct, canOrderVolume, canTakeSeveral, mostBuckets, newDaysOffer, packageSizes, type PublicProduct } from "./catalog";
 import { shopDays } from "./days";
 import { localizeServerFieldErrors, validateReservationFields, type ReservationField } from "./order-form-validation";
-import { reservationWords } from "./reservation-words";
-import { loadProductsNow, sendReservation, sendWaitingWish } from "./send-reservation";
+import { changedSizeText, reservationWords } from "./reservation-words";
+import { isChangedSize, loadProductsNow, sendReservation, sendWaitingWish } from "./send-reservation";
 import type { ReservationSetup } from "./use-reservation";
 
 /** `wait`: the form of the waiting list for a full day or for any new day (#1209), and `waiting`: after sending it (#1196). */
@@ -37,6 +37,8 @@ type State = {
   date: string;
   /** The chosen day that was taken away. */
   lost?: { date: string; why: LostReason };
+  /** The chosen size as the page showed it, when the shop has changed its price or litres since (#1365, #1366). */
+  was?: { packageId: string; volumeMl: number; priceCents: number; quantity: number };
   /** The list of berries is open on a later step. */
   changing: boolean;
   /** The berry or size was just changed. */
@@ -241,7 +243,7 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     if (!next || !size) return;
     const count = canTakeSeveral(size) && several ? Math.max(1, Math.min(buckets, mostBuckets(next))) : 1;
     const keepsDay = !date || hasRoom(next, size.volumeMl * count, date);
-    const patch: Partial<State> = { productId: next.id, packageId: size.id, buckets: count, lowered: canTakeSeveral(size) && quantity > count, date: keepsDay ? date : "", lost: keepsDay ? undefined : { date, why: "berry" }, changing: false, changed: step !== "berry", refusal: undefined, roomAgain: next.id === productId ? state.roomAgain : undefined };
+    const patch: Partial<State> = { productId: next.id, packageId: size.id, buckets: count, lowered: canTakeSeveral(size) && quantity > count, date: keepsDay ? date : "", lost: keepsDay ? undefined : { date, why: "berry" }, changing: false, changed: step !== "berry", refusal: undefined, was: undefined, roomAgain: next.id === productId ? state.roomAgain : undefined };
     if (step === "berry") return open("day", patch);
     update(patch);
     if (keepsDay) return;
@@ -288,21 +290,39 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     const answer = await sendReservation({
       locale, productId: product.id, packageId: chosen.id, quantity, fulfillmentDate: date, fulfillmentMethod: state.method,
       customerName: typed.customerName, mobile, email: typed.email, notes: typed.notes, marketingConsent: typed.marketingConsent, idempotencyKey: state.idempotencyKey,
+      shownSubtotalCents: chosen.priceCents * quantity, shownVolumeMl: volumeMl,
       ...(delivery ? { streetAddress: typed.streetAddress, postalCode: typed.postalCode, city: typed.city } : {}),
     });
     const why = answer.receipt ? undefined : LOST_BY_REFUSAL[answer.code ?? ""];
-    const loaded = why && await loadProductsNow(locale);
+    const otherSize = !answer.receipt && isChangedSize(answer.code);
+    const loaded = (why || otherSize) ? await loadProductsNow(locale) : undefined;
     busy.current = false;
     setSending(false);
     if (why) return askAgain(why, loaded);
+    if (otherSize && loaded) return showChangedSize(loaded, chosen);
     if (answer.receipt) {
       goTo.current = "heading";
-      return update({ step: "sent", refusal: undefined, wrong: [], sent: { receipt: answer.receipt, productId: product.id, quantity, packageMl: chosen.volumeMl, mobile } });
+      // The litres of the saved order: a repeated key answers with one from before a change (#1366).
+      return update({ step: "sent", refusal: undefined, was: undefined, wrong: [], sent: { receipt: answer.receipt, productId: product.id, quantity, packageMl: answer.receipt.volumeMl / quantity, mobile } });
     }
     // Only those that the customer can correct on this step.
     const fields = (Object.keys(localizeServerFieldErrors(answer.fieldErrors, locale, country)) as ReservationField[]).filter((field) => field in typed);
     goTo.current = fields.length > 0 ? "wrong field" : "refusal";
-    update({ wrong: fields, serverErrors: answer.fieldErrors, refusal: fields.length > 0 ? undefined : { code: answer.code }, keyUsed: answer.code === "IDEMPOTENCY_CONFLICT" });
+    update({ wrong: fields, serverErrors: answer.fieldErrors, refusal: fields.length > 0 ? undefined : { code: answer.code }, was: undefined, keyUsed: answer.code === "IDEMPOTENCY_CONFLICT" });
+  }
+
+  /** The size has another price or other litres now: shows them, and the customer sends again. A day without room for it is asked again at once. */
+  function showChangedSize(loaded: PublicProduct[], before: PublicProduct["packages"][number]) {
+    const next = loaded.find((item) => item.id === productId);
+    const size = packageOf(next, packageId);
+    if (!next || !size) return askAgain("gone", loaded);
+    const count = canTakeSeveral(size) ? quantity : 1;
+    if (!hasRoom(next, size.volumeMl * count, date)) {
+      const reason = shopDays(next, size.volumeMl * count).find((day) => day.date === date)?.reason;
+      return askAgain(reason === "few" ? "berry" : reason === "full" ? "full" : "closed", loaded);
+    }
+    goTo.current = "refusal";
+    update({ now: { load: setup.idempotencyKey, products: loaded }, buckets: count, was: { packageId, volumeMl: before.volumeMl, priceCents: before.priceCents, quantity }, wrong: [], refusal: undefined });
   }
 
   /** Opens the form of the waiting list for the full day whose offer is open. */
@@ -400,13 +420,15 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     const current = withRefusedDay(loaded ?? products, productId, refusedDay, why, !!loaded).filter((item) => why !== "gone" || loaded || item.id !== productId);
     const next = current.find((item) => item.id === productId);
     const size = packageOf(next, packageId);
-    const count = next && size && several ? Math.max(1, Math.min(buckets, mostBuckets(next))) : 1;
+    const more = !!size && canTakeSeveral(size);
+    const count = next && more ? Math.max(1, Math.min(quantity, mostBuckets(next))) : 1;
+    const otherSize = size && chosen && (size.priceCents !== chosen.priceCents || size.volumeMl !== chosen.volumeMl);
     // Somebody can have gone to another step or page while it was being sent.
     const here = !!pageRef.current && (kept?.step === "details" || kept?.step === "wait");
     update({
       now: { load: setup.idempotencyKey, products: current },
-      ...size ? { buckets: count, lowered: count < quantity } : { productId: "", packageId: "", buckets: 1, lowered: false },
-      date: "", lost: { date: refusedDay, why: size ? why : "gone" }, changing: false, changed: false, wrong: [], refusal: undefined, offer: undefined, waitProblem: undefined,
+      ...size ? { buckets: count, lowered: more && count < quantity } : { productId: "", packageId: "", buckets: 1, lowered: false },
+      date: "", lost: { date: refusedDay, why: size ? why : "gone" }, was: otherSize ? { packageId, volumeMl: chosen.volumeMl, priceCents: chosen.priceCents, quantity } : undefined, changing: false, changed: false, wrong: [], refusal: undefined, offer: undefined, waitProblem: undefined,
     });
     goTo.current = "heading";
     if (here) goBack();
@@ -419,6 +441,8 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     stepNumber: step === "berry" ? 1 : step === "day" || step === "wait" ? 2 : 3,
     product, chosen, several, quantity, volumeMl,
     totalCents: (chosen?.priceCents ?? 0) * quantity,
+    /** What the shop changed about the chosen size since the page showed it, in words. */
+    changedSize: state.was && chosen && state.was.packageId === chosen.id ? changedSizeText(state.was, { ...chosen, quantity }, locale) : undefined,
     most: product ? mostBuckets(product) : 0,
     days, offer,
     /** The chosen size fits no day. */
@@ -429,7 +453,7 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     canGoBack: step === "details" || (step === "wait" && !forNewDays) || ((step === "day" || step === "wait") && depth > 0), goBack,
     choose, setBuckets,
     setChanging: (changing: boolean) => update({ changing, changed: false }),
-    setDate: (next: string) => update({ date: next, lost: undefined, refusal: undefined, offer: undefined, roomAgain: undefined }),
+    setDate: (next: string) => update({ date: next, lost: undefined, was: undefined, refusal: undefined, offer: undefined, roomAgain: undefined }),
     /** "Waiting list" is on in Settings, so a full day offers it (#1196). */
     waitingList: !!setup.waitingList,
     /** Opens the offer of a full day that can be waited for, under the days. The chosen day stays. */

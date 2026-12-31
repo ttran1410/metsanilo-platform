@@ -27,6 +27,9 @@ export const orderInputSchema = z
     notes: z.string().trim().max(1000).optional(),
     facebookProfile: z.string().trim().max(200).optional(),
     marketingConsent: z.boolean().optional(),
+    /** What the page showed for the whole order, without delivery. Only compared, never used; a page from before #1365 sends none. */
+    shownSubtotalCents: z.number().int().nonnegative().optional(),
+    shownVolumeMl: z.number().int().positive().optional(),
 
     idempotencyKey: z.string().min(PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH),
   })

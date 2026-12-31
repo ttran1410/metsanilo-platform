@@ -37,8 +37,8 @@ export function LegalLinks({ locale }: { locale: Locale }) {
 }
 
 /** A message of the shop. `bad`: something did not work. */
-export function Note({ title, text, bad = false }: { title?: string; text: string; bad?: boolean }) {
-  return <div className={`sato-note${bad ? " sato-note-bad" : ""}`}>{title && <strong>{title}</strong>}<p>{text}</p></div>;
+export function Note({ title, text, bad = false }: { title?: string; text?: string; bad?: boolean }) {
+  return <div className={`sato-note${bad ? " sato-note-bad" : ""}`}>{title && <strong>{title}</strong>}{text && <p>{text}</p>}</div>;
 }
 
 export function PausedNote({ locale, contact, notSent = false }: { locale: Locale; contact: Contact; notSent?: boolean }) {

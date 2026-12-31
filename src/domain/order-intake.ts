@@ -88,6 +88,9 @@ export type PublicOrderChannelInput = {
   city?: string;
   notes?: string;
   marketingConsent?: boolean;
+  /** The price and litres of the whole order as the customer saw them. Another one now refuses the order (#1365, #1366). */
+  shownSubtotalCents?: number;
+  shownVolumeMl?: number;
   /** Set by the server, never from the request (#1210). */
   entryPoint?: "CHAT";
   idempotencyKey: string;
@@ -438,6 +441,12 @@ async function intakeOrder(
     const { row, season, totalVolumeMl } = sale;
     let { current } = sale;
     const catalogSubtotalCents = row.package.priceCents * normalizedInput.quantity;
+    // After the replay, which answers a saved order whatever has changed since, and before any litres are held. Not in the
+    // fingerprint, so the customer can send again with the same key.
+    if (normalizedInput.channel === "PUBLIC") {
+      const { shownSubtotalCents = catalogSubtotalCents, shownVolumeMl = totalVolumeMl } = normalizedInput;
+      if (shownSubtotalCents !== catalogSubtotalCents || shownVolumeMl !== totalVolumeMl) throw new DomainError("PACKAGE_CHANGED", "The price or the litres of this size have changed", 409);
+    }
     const agreedCents = normalizedInput.channel === "EXTERNAL" ? normalizedInput.agreedItemSubtotalCents : undefined;
     const itemSubtotalCents = agreedCents ?? catalogSubtotalCents;
     const adjustmentReason = normalizedInput.channel === "EXTERNAL" ? normalizedInput.adjustmentReason?.trim() ?? "" : "";

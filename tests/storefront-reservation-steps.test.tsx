@@ -24,7 +24,7 @@ let sent: Array<Record<string, unknown>>;
 let answer: () => Response | Promise<Response>;
 /** What the shop says about its berries after a refusal. */
 let products: () => Response;
-const receipt = { publicReference: "R-1234", productName: "Mustikka", packageLabel: "10 l", itemSubtotalCents: 4700, fulfillmentDate: "2027-08-05", pickup: { name: "Porin tori", address: "Kauppatori 1", instructions: "", time: "17:00" }, delivery: null };
+const receipt = { publicReference: "R-1234", productName: "Mustikka", packageLabel: "10 l", volumeMl: 10_000, itemSubtotalCents: 4700, fulfillmentDate: "2027-08-05", pickup: { name: "Porin tori", address: "Kauppatori 1", instructions: "", time: "17:00" }, delivery: null };
 const refused = (code: string, status: number, fieldErrors = {}) => Response.json({ code, message: "No", correlationId: "c", fieldErrors }, { status });
 
 beforeEach(() => {
@@ -370,6 +370,106 @@ describe("sending", () => {
     expect(document.querySelector('[role="alert"]')!.textContent).toContain("to 5.8.");
     expect(dayButton("to 5.8.")).toEqual([closedDay, true]);
     expect(dayButton("ke 4.8.")).toEqual(["ke 4.8.40 l jäljellä", false]);
+  });
+
+  describe("a size that changed since the page showed it (#1365, #1366)", () => {
+    const only = (litres: number, euros: number, dates = blue.dates): PublicProduct => ({ ...blue, packages: [size("blue-10", litres, euros), size("blue-5", 5, 25)], dates });
+    const KEPT = "Varausta ei ole vielä tehty, ja tietosi ovat tallessa.";
+    const message = () => document.querySelector("[data-refusal]")!.textContent!.replaceAll("\u00a0", " ");
+    const total = () => document.querySelector(".sato-total")!.textContent!.replaceAll("\u00a0", " ");
+    const chosen = () => document.querySelector(".sato-chosen p")!.textContent!.replaceAll("\u00a0", " ");
+    async function refuse(berry: PublicProduct, buckets = 1, code = "PACKAGE_CHANGED") {
+      answer = () => refused(code, code === "PACKAGE_CHANGED" ? 409 : 422);
+      now(berry, lingon);
+      await open();
+      if (buckets > 1) await press(`${buckets} ämpäriä`);
+      await fill();
+      await send();
+    }
+
+    it.each([
+      ["a higher price", only(10, 50), 1, "Marjojen hinta on nyt 50 €Hinta oli 47 €, kun avasit sivun.", "Jos uusi hinta sopii, lähetä uudelleen.", "Mustikka, 10 l ämpäri", 5000, 10_000],
+      ["a lower price of three buckets", only(10, 40), 3, "Marjojen hinta on nyt 120 €Hinta oli 141 €, kun avasit sivun.", "Jos uusi hinta sopii, lähetä uudelleen.", "Mustikka, 3 × 10 l ämpäri (30 l)", 12_000, 30_000],
+      ["other litres", only(8, 47), 1, "Koko on nyt 8 lSe oli 10 l, kun avasit sivun. Hinta on sama, 47 €.", "Jos uusi koko sopii, lähetä uudelleen.", "Mustikka, 8 l ämpäri", 4700, 8000],
+      ["both", only(8, 35), 1, "Koko on nyt 8 l ja hinta 35 €Koko oli 10 l ja hinta 47 €, kun avasit sivun.", "Jos tämä sopii, lähetä uudelleen.", "Mustikka, 8 l ämpäri", 3500, 8000],
+    ])("shows %s, keeps the details, and sends again with the same key", async (_name, berry, buckets, words, suits, summary, cents, ml) => {
+      await refuse(berry, buckets);
+      expect(sent[0]).toMatchObject({ shownSubtotalCents: 4700 * buckets, shownVolumeMl: 10_000 * buckets });
+      expect(heading()).toBe(DETAILS);
+      expect(message()).toBe(`${words} ${KEPT} ${suits}`);
+      expect(document.activeElement).toBe(document.querySelector("[data-refusal]"));
+      expect([chosen(), total()]).toEqual([summary, `Yhteensä${cents / 100} €`]);
+      expect(value("customerName")).toBe("Aino");
+      expect(document.querySelector("form [type=submit]")!.textContent).toBe("Lähetä uudelleen");
+      answer = () => Response.json({ data: receipt }, { status: 201 });
+      await send();
+      expect(sent[1]).toMatchObject({ idempotencyKey: "key-1", quantity: buckets, shownSubtotalCents: cents, shownVolumeMl: ml });
+    });
+
+    it("offers one of a size that is not 10 litres any more, after the server refused the number", async () => {
+      await refuse(only(8, 47), 2, "INVALID_QUANTITY");
+      expect(message()).toBe(`Koko on nyt 8 l ja hinta 47 €Valitsit 2 × 10 l, yhteensä 94 €. Tätä kokoa voi varata vain yhden. ${KEPT} Jos tämä sopii, lähetä uudelleen.`);
+      await send();
+      expect(sent[1]).toMatchObject({ quantity: 1, shownSubtotalCents: 4700, shownVolumeMl: 8000 });
+    });
+
+    it("asks for another day at once when the new litres do not fit the day", async () => {
+      await refuse(only(12, 47, [day("2027-08-04", 40), day("2027-08-05", 11)]));
+      expect(heading()).toBe(DAY);
+      const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((item) => item.textContent!.replaceAll("\u00a0", " ")).filter(Boolean);
+      expect(alerts()).toEqual(["Koko on nyt 12 lSe oli 10 l, kun avasit sivun. Hinta on sama, 47 €.", "Päivälle to 5.8. ei ole tarpeeksi jäljelläValitse toinen päivä. Kaikki muu on tallessa."]);
+      await press("ke 4.8.");
+      expect(alerts()).toEqual([]);
+      await press("Jatka");
+      expect(value("customerName")).toBe("Aino");
+      expect(message()).toBe("");
+    });
+
+    it("also tells the new price when the day filled up", async () => {
+      answer = () => refused("SOLD_OUT", 409);
+      now(only(10, 50, [day("2027-08-04", 40), { ...day("2027-08-05", 0), soldOut: true }]));
+      await open();
+      await fill();
+      await send();
+      expect(heading()).toBe(DAY);
+      expect(text()).toContain("Marjojen hinta on nyt 50 €Hinta oli 47 €, kun avasit sivun.");
+      expect(text()).toContain("Päivä to 5.8. ehti täyttyä");
+    });
+
+    it("does not call fewer buckets another price", async () => {
+      answer = () => refused("CAPACITY_CHANGED", 409);
+      now({ ...blue, dates: [day("2027-08-04", 20), day("2027-08-05", 10)] });
+      await open();
+      await press("4 ämpäriä");
+      await fill();
+      await send();
+      expect(text()).not.toContain("hinta on nyt");
+    });
+
+    it("asks for another berry when the size is gone, and forgets the change when another size is chosen", async () => {
+      await refuse({ ...blue, packages: [size("blue-5", 5, 25)] });
+      expect(heading()).toBe("Mitä haluat varata?");
+      expect(text()).toContain("Tätä marjaa tai kokoa ei voi enää varata");
+      expect(text()).not.toContain("on nyt");
+    });
+
+    it("says only that it was not sent when the berries cannot be read, and tries again", async () => {
+      await refuse(only(10, 50));
+      products = () => { throw new TypeError("Failed to fetch"); };
+      await send();
+      expect(message()).toContain("Varausta ei voitu lähettää");
+      now(only(10, 55), lingon);
+      await send();
+      expect(message()).toContain("Marjojen hinta on nyt 55 €Hinta oli 50 €");
+    });
+
+    it("confirms the litres of the saved order", async () => {
+      answer = () => Response.json({ data: { ...receipt, volumeMl: 8000 } }, { status: 201 });
+      await open();
+      await fill();
+      await send();
+      expect(document.querySelector(".sato-receipt-line")!.textContent!.replaceAll("\u00a0", " ")).toContain("Mustikka, 8 l ämpäri");
+    });
   });
 
   it("keeps the new days when Back and Forward draw the page anew", async () => {

@@ -43,6 +43,8 @@ const { shape } = orderInputSchema;
 export const chatOrderInput = z.object({
   locale: shape.locale, productId: shape.productId, packageId: shape.packageId, quantity: shape.quantity, fulfillmentDate: shape.fulfillmentDate, fulfillmentMethod: shape.fulfillmentMethod,
   customerName: shape.customerName, mobile: shape.mobile.unwrap().min(1), streetAddress: shape.streetAddress, postalCode: shape.postalCode, city: shape.city, idempotencyKey: shape.idempotencyKey.trim(),
+  // Never left out: no chat was open before the server compared them (#1365).
+  shownSubtotalCents: shape.shownSubtotalCents.unwrap(), shownVolumeMl: shape.shownVolumeMl.unwrap(),
 }).strict();
 
 export const feedbackInput = z.object({ locale, topic: topicOf(ANSWER_TOPICS), helped: z.boolean() }).strict();
