@@ -114,6 +114,8 @@ describe.each(["classic", "sato"].flatMap((storefrontLook) => [{ active: true, s
       // Only at the bottom, never in the menu at the top (#1186).
       expect(linkCount(html, "become-a-picker"), label).toBe(visibility.pickersVisible && footer ? 1 : 0);
       if (visibility.pickersVisible && footer) expect(html.slice(html.indexOf("<footer")), label).toContain('href="/en/become-a-picker"');
+      // No floating reserve button over the picker form on a phone.
+      if (page === "become-a-picker") expect(html, label).not.toContain("mobile-reserve-cta");
       expect(html, label).toContain('href="tel:+358401234567"');
       // The steps of Sato's reservation show the phone, and the email only without one.
       if (footer) expect(html, label).toContain('href="mailto:shop@example.test"');

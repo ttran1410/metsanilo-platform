@@ -176,6 +176,15 @@ describe("new answers in the admin", () => {
     expect(JSON.parse(entry.detailsJson)).toEqual({ changedFields: ["town", "evenings", "hasCar", "message", "language"] });
   });
 
+  it("keeps the old message when the new sign-up has none", async () => {
+    await database.insert(pickers).values({ id: "sanna", shopId: "shop-main", name: "Sanna Virtanen", mobile: "+358405550142", town: "Nakkila", weekends: true, hasCar: false, experience: "SOMETIMES", message: "Minulla on oma ämpäri.", status: "TEAM", createdAt: "2026-07-01T08:00:00.000Z", updatedAt: "2026-07-01T08:00:00.000Z" });
+    await apply({ name: "Sanna Virtanen", mobile: "040 555 0142", town: "Pori", weekdays: false, evenings: false, weekends: true, hasCar: false, experience: "SOMETIMES", message: "   ", language: "fi", confirmedAdultInFinland: true });
+    const before = (await onePicker("sanna")).body.data;
+    expect(await settle("sanna", { choice: "use", expectedVersion: before.version })).toMatchObject({ status: 200, body: { data: { town: "Pori", message: "Minulla on oma ämpäri." } } });
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "picker.answers_used"));
+    expect(JSON.parse(entry.detailsJson)).toEqual({ changedFields: ["town", "language"] });
+  });
+
   it("keeps the old answers when staff choose so", async () => {
     const before = await signedUpAgain();
     expect(await settle("sanna", { choice: "keep", expectedVersion: before.version })).toMatchObject({ status: 200, body: { data: { town: "Nakkila", hasCar: false, pendingAnswers: null } } });
