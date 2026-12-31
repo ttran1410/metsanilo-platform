@@ -31,6 +31,7 @@ export async function saveSecondNames(tx: Pick<Database, "insert" | "delete">, c
 
 export const secondNamesOf = async (database: Pick<Database, "select">, shopId: string, customerId: string) => (await loadSecondNames(database, shopId, customerId)).get(customerId) ?? [];
 
+/** Says how many there were. */
 export async function forgetSecondNames(tx: Pick<Database, "delete">, shopId: string, customerId: string) {
-  await tx.delete(customerSecondNames).where(and(eq(customerSecondNames.shopId, shopId), eq(customerSecondNames.customerId, customerId)));
+  return (await tx.delete(customerSecondNames).where(and(eq(customerSecondNames.shopId, shopId), eq(customerSecondNames.customerId, customerId)))).rowsAffected;
 }

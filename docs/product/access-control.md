@@ -25,7 +25,7 @@ code:
   - src/app/admin/audit
   - src/proxy.ts
   - src/lib/safe-redirect.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Access control, authentication, and audit
@@ -154,6 +154,7 @@ The screen (#959) is a list beside one event. The address holds the view (Everyt
 - A row says when, who, what, which record and the first change, such as "40 € to 35 €". Times are the shop's, whatever the device's time zone is, and an open event shows them to the second (#935). The date in the name of an exported file is the shop's too.
 - An event opened by a link shows even when the page, view or period leaves it out. "Copy support ID" copies the event's own ID, and the search finds it.
 - Field names, amounts, litres, dates and statuses are written in words (`audit-words.ts`). "Everything stored" shows the entry as it was saved.
+- A cleanup of old data (`data.cleaned_up`, #1194) is by System, such as "37 request counts". The event says what started it, and its record, "Storage times", opens Settings, Customer data.
 - When details are hidden from the reader, the row says "Hidden" and the event names the missing permission: `customers.read` for a customer, `orders.read` for an order, `pickers.read` for a picker. The area Pickers holds the picker entries, and Personal data shows them too.
 - When nothing is found, the page offers a longer period: 30 days, then all time.
 - Export downloads a CSV of everything that matches, and only people with `audit.export` see it. The file also has a severity; the list does not (#963). The JSON export is in the API only.

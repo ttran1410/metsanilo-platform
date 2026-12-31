@@ -11,6 +11,7 @@ import type { OrderFailure, OrderRequest } from "../actions/order-page-requests"
 import { firstName, NONE_LEFT, readable } from "../form/question-box";
 import { orderDay, orderLitres, orderMoney, STEPS } from "../list/order-presentation";
 import { ConfirmOrdersDialog } from "./contact-customer";
+import { ChangeCustomerDialog } from "./change-customer-dialog";
 import { DeleteOrderDialog } from "./delete-order-dialog";
 import { DELIVERY_PROBLEMS } from "./order-activity";
 import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REASON, mustKeepDeliveryFee, type OrderDetailCapabilities } from "./order-detail-capabilities";
@@ -42,6 +43,7 @@ export function OrderDialogs({ kind, ...props }: DialogProps & { kind: Exclude<O
     case "problem": return <ProblemDialog {...props} />;
     case "cancel": return <CancelDialog {...props} />;
     case "newOwner": return <NewOwnerDialog {...props} />;
+    case "customer": return <ChangeCustomerDialog detail={props.detail} saving={props.saving} failure={props.failure} onClose={props.onClose} onChange={(payload, name) => props.onSend({ kind: "customer", payload }, `The order is now ${name}'s`)} />;
     case "delete": return <DeleteDialog {...props} />;
   }
 }

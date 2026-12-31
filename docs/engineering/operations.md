@@ -5,6 +5,7 @@ code:
   - ops/turso-token-rotation.json
   - .github/workflows/turso-token-rotation-reminder.yml
   - scripts/customer-retention.ts
+  - src/domain/data-cleanup.ts
   - scripts/season-mapping.ts
   - src/domain/season-mapping.ts
   - scripts/season-cutover.ts
@@ -57,6 +58,8 @@ NODE_ENV=production node --env-file=.env.production.local node_modules/tsx/dist/
 ```
 
 The report starts with `target`, the database host. Check it in the dry run before you apply. A remote database is refused outside production mode (`NODE_ENV=production` or `RELEASE_PREFLIGHT=true`) before the script connects (#792). Each `--apply` handles one batch (`--batch-limit`, default 100), and the next run continues with the next customers, so repeat it until `eligibleCount` is 0.
+
+Both modes also show `oldData`: how much the [cleanup of old data](../product/customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) would delete (#1194). `--apply` deletes it first, all at once whatever the batch limit is, and then prints `deletedOldData`.
 
 It validates the full runtime environment, so `.env.production.local` must also hold `BETTER_AUTH_SECRET` (pulled empty as a sensitive variable; export it in the shell for the run).
 

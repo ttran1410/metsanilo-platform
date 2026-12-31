@@ -18,7 +18,7 @@ import "./audit.css";
 
 type AuditPage = { items: AuditListItem[]; total: number; actors: Array<{ value: string; label: string }> };
 const VIEW_LABELS = { all: "Everything", money: "Money", permissions: "Permissions", personal: "Personal data" };
-const OPEN_LABELS: Readonly<Record<string, string>> = { order: "Open the order", customer: "Open the customer", user: "Open the user", product: "Open the product", package: "Open the product", availability: "Open the day", season: "Open the season", harvest_season: "Open the harvest", review: "Open the review" };
+const OPEN_LABELS: Readonly<Record<string, string>> = { order: "Open the order", customer: "Open the customer", user: "Open the user", product: "Open the product", package: "Open the product", availability: "Open the day", season: "Open the season", harvest_season: "Open the harvest", review: "Open the review", data_cleanup: "Open the storage times" };
 const RANGE_WORDS: Readonly<Record<string, string>> = { "24h": "in the last 24 hours", [DEFAULT_RANGE]: "in the last 7 days", "30d": "in the last 30 days", all: "at any time" };
 
 export function AuditLog({ canExport, moduleAccess }: { canExport: boolean; moduleAccess: AdminModuleAccess }) {

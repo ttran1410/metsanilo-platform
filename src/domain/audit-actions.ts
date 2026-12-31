@@ -20,6 +20,7 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "order.unarchived": "Restored the order",
   "order.permanently_deleted": "Deleted the order",
   "order.customer_identity_resolved": "Chose the customer of the order",
+  "order.customer_changed": "Changed the customer of the order",
   "order.season_link_changed": "Linked the order to a season",
   "order.delivery_exception.customer_unavailable": "Customer was not there",
   "order.delivery_exception.address_issue": "Problem with the address",
@@ -139,6 +140,7 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "auth.cutover_executed": "Moved sign-in to the new system",
   "auth.cutover_lock_recovered": "Unlocked the move of sign-in",
   "production.test_data_cleanup": "Removed test data",
+  "data.cleaned_up": "Deleted old data",
 
   // Only on older rows.
   "order.deleted": "Deleted the order",
@@ -203,7 +205,9 @@ export const AUDIT_VIEW_ACTIONS: Readonly<Record<Exclude<AuditView, "all">, read
   ],
   personal: [
     ...Object.keys(AUDIT_ACTION_TITLES).filter((action) => action.startsWith("customer.") || action.startsWith("picker.")),
-    "order.customer_identity_resolved", "order.permanently_deleted", "order.deleted", "orders.export",
+    "order.customer_identity_resolved", "order.customer_changed", "order.permanently_deleted", "order.deleted", "orders.export",
     "review.identity_linked", "review.publication_identity_changed", "review.deleted", "user.profile_updated",
+    // Places in line and messages will be personal data (#1195, #1201).
+    "data.cleaned_up",
   ],
 };

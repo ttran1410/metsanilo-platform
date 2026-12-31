@@ -10,6 +10,8 @@ code:
   - src/domain/orders.ts
   - src/domain/order-intake.ts
   - src/domain/availability-resolver.ts
+  - src/domain/request-limits.ts
+  - src/app/api/request.ts
   - src/db/client.ts
   - src/db/schema.ts
   - src/lib/admin-list-query.ts
@@ -95,12 +97,27 @@ See [season operations](../product/availability.md#shared-season-api) and [order
 - **State:** local React state, URL state (`src/lib/admin-list-query.ts` and each area's `url-state.ts`), and server queries. No global client state library; keep state local to the feature.
 - Navigation shows only pages the user can open, but the server still authorizes every request.
 
+## Request limits
+
+`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. **No live route uses it yet**: the waiting list form (#1196) is the first, and orders and reviews are in the [backlog](../roadmap/backlog.md).
+
+```ts
+await limitRequests(db(), { kind: "waiting_list", max: 5, windowMinutes: 60 }, visitorAddress(request));
+```
+
+- `visitorAddress` (`src/app/api/request.ts`) reads the address from `x-forwarded-for`, which Vercel [overwrites](https://vercel.com/docs/headers/request-headers) so that nobody can choose it. With a proxy in front of Vercel, `x-vercel-forwarded-for` would be the safer one. Without the header, as on a laptop, all visitors share one count.
+- The address is stored nowhere. `request_limits` holds an HMAC of it with the shop's random key of the day (`request_limit_keys`). While that key exists, somebody with the database could still try addresses against the hash, so the key is deleted together with the counts, from the next day on. A database backup keeps the key and the counts of its day until the backup is destroyed ([backups](../engineering/operations.md#backups)).
+- A day is the shop's, by the time zone in Settings. A new day has a new key, so the counts start from zero at midnight.
+- Adding one and checking the limit are one statement. A refused request writes nothing.
+- People behind one network share a limit, so a limit must leave room for them. Vercel [has no IPv6](https://vercel.com/docs/domains/troubleshooting#ipv6-support) today; with it, one visitor could change address freely and pass every limit.
+
 ## Runtime processes
 
 | Process | Runs where | Trigger |
 |---|---|---|
 | Web app and API | Vercel functions | HTTP |
 | Time-based automation (confirmed → picking, reminders) | Web app | An operator clicks **Run automation** on the dashboard ([decision 0006](../decisions/0006-manual-time-based-automation.md)) |
+| Cleanup of old data | Web app | Somebody opens the dashboard ([customers](../product/customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194)); also the retention script |
 | Migrations, seed, retention | Operator's machine | By hand ([release](../engineering/release.md), [operations](../engineering/operations.md)) |
 | CI | GitHub Actions | PRs and pushes to `main` |
 

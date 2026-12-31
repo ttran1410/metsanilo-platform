@@ -158,7 +158,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 5 | Manager | Price 140 € with a reason | same | New total |
 | 6 | Staff | Finish the order; change quantity, then phone | `PATCH /orders/{id}` | `409 ORDER_LOCKED`; phone saved |
 
-**Variations:** package archived since the order; frozen day; day in the past.
+**Variations:** package archived since the order; frozen day; day in the past; another name in **Edit order** → **Who is ordering?** before saving; **Change customer** on the finished order → `PUT /orders/{id}/customer`.
 
 ## E2E-08 Settings reach the shop
 

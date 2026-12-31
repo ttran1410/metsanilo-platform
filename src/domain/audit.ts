@@ -152,12 +152,15 @@ async function loadTargets(database: Database, shopId: string, access: AuditAcce
 const ENTITY_NAMES: Readonly<Record<string, string>> = {
   order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review", picker: "Picker",
   shop: "Shop", storefront_theme: "Storefront theme", notification: "Notifications", automation_run: "Daily run", shop_payment_method: "Payment method",
+  data_cleanup: "Storage times",
 };
 
 function auditTarget(row: AuditRow, targets: Map<string, AuditTarget>, details: Record<string, unknown>): AuditTarget {
   const found = targets.get(targetKey(row.entityType, row.entityId));
   if (found) return found;
   const type = row.entityType.toLowerCase();
+  // A cleanup has no record of its own. The times it followed are in Settings (#1194).
+  if (type === "data_cleanup") return { label: ENTITY_NAMES[type], href: "/admin/settings?section=data" };
   if (type === "shop_payment_method") {
     const method = [row.entityId, details.method].find((value): value is PaymentMethod => typeof value === "string" && Object.hasOwn(PAYMENT_METHOD_NAMES, value));
     return { label: method ? PAYMENT_METHOD_NAMES[method] : ENTITY_NAMES[type] };

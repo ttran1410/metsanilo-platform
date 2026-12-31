@@ -825,6 +825,8 @@ describe("sections", () => {
     expect(card.textContent).toContain(`the ${PROFILE_KEPT_MONTHS} months count from the day the profile was added`);
     expect(card.textContent).toContain(`for ${CONTACT_CONFIRMATION_MONTHS} months from that day`);
     expect([PROFILE_KEPT_MONTHS, CONTACT_CONFIRMATION_MONTHS]).toEqual([24, 12]);
+    expect(card.textContent).toContain("A profile is never erased by itself.");
+    expect(card.textContent).toContain("Request counts: the next day.");
   });
 
   it("keeps the address, older links too", async () => {

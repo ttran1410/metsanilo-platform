@@ -3,10 +3,13 @@ status: current
 area: customers
 code:
   - src/domain/customers.ts
+  - src/domain/customer-records.ts
+  - src/domain/data-cleanup.ts
   - src/domain/customer-search.ts
   - src/domain/customer-second-names.ts
   - src/domain/customer-identity.ts
   - src/domain/order-customer.ts
+  - src/domain/order-customer-change.ts
   - src/domain/phone-number.ts
   - src/domain/customer-link-eligibility.ts
   - src/domain/customer-duplicates.ts
@@ -23,7 +26,7 @@ last_verified: 2026-12-31
 
 # Customers
 
-A customer profile is the deduplicated record of a buyer, separate from the contact snapshot stored on each order. Profiles are matched from phone, email, and Facebook ID at order time; staff answer [who is ordering](orders.md#who-is-ordering-srcdomainorder-customerts-1176) before they save their own order, and before they confirm an [unclear website order](orders.md#customer-identity-review). Profiles carry saved defaults (address, method, language), marketing consent, contact confirmation, retention holds, and can be merged or anonymized. Every audited customer mutation commits its change and audit entry in one shop-scoped transaction.
+A customer profile is the deduplicated record of a buyer, separate from the contact snapshot stored on each order. Profiles are matched from phone, email, and Facebook ID at order time; staff answer [who is ordering](orders.md#who-is-ordering-srcdomainorder-customerts-1176) before they save their own order or [an edit of it](orders.md#the-customer-of-a-saved-order-srcdomainorder-customer-changets-1178), and before they confirm an [unclear website order](orders.md#customer-identity-review). Profiles carry saved defaults (address, method, language), marketing consent, contact confirmation, retention holds, and can be merged or anonymized. Every audited customer mutation commits its change and audit entry in one shop-scoped transaction.
 
 ## Permissions
 
@@ -73,13 +76,14 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 ### Suggestions in the order forms (`src/domain/customer-search.ts`, #1174)
 
-With `customers.read`, Phone, Name, Email and Facebook name in New order and Record a past order suggest saved customers while somebody types, from 2 letters or 3 digits. Each field finds a customer by any of the four.
+With `customers.read`, Phone, Name, Email and Facebook name in New order, Record a past order and Edit order suggest saved customers while somebody types, from 2 letters or 3 digits. Each field finds a customer by any of the four.
 
 - **Order.** A whole word counts 6 points, the start of a word 4 and the middle 1, and a match in the field somebody writes in gets 4 more. A second name counts as the name. Equal customers come by their latest order.
 - **List.** It shows five customers with their level, orders, phone, city and last order, and says how many more match. What matched is marked. Second names are shown as **Also orders**. An email or Facebook name is shown when it is the reason for the match.
 - **Keyboard.** The arrow keys and Enter choose, Escape closes, Tab goes on. Enter with nobody marked only closes the list and does not save the order.
 - **New order.** Choosing fills in the contact details, language, method and address. What somebody already wrote stays, except the text they searched with, a number or email that is not complete, and the start of the same name ("Anna" becomes "Anna Laine"). An address stays or changes as a whole.
 - **Past order.** Choosing fills in only empty fields and the one somebody searched from, and links the order. Choosing changes no profile.
+- **Edit order.** Choosing moves the order and fills in only the name and contact details, also over what the order had. There is no **Not this customer**. The [Change customer](orders.md#the-customer-of-a-saved-order-srcdomainorder-customer-changets-1178) dialog searches the same way.
 - **Who orders.** When the name somebody searched or wrote fits a second name, that name goes on the order; otherwise the first name does. **Who is ordering?** switches between a customer's names.
 - **Another number or email.** What was written stays, the other saved details are filled in, and staff are [asked about the difference](orders.md#who-is-ordering-srcdomainorder-customerts-1176).
 - **Not this customer** puts back what stood there before, where nobody changed it since.
@@ -133,6 +137,8 @@ Other people who order as the same customer, such as a couple with one phone num
 | Answer on a waiting website order | Yes, without opt-in | Only with `customers.write`: `SHARED` (second name) and `NEW_OWNER` (details move) |
 | Staff order creation | Yes | Only with `customers.write`: by explicit save intent with a matching profile version, or by an [answer](orders.md#who-is-ordering-srcdomainorder-customerts-1176) (second name, new number, number moved) |
 | Historical order entry | Yes | Only a second name (`customers.write`); contact stays in the order snapshot |
+| Edit order | Yes, for somebody else than the order's customer | Only with `customers.write`: the [answers](orders.md#who-is-ordering-srcdomainorder-customerts-1176), a detail the customer has none of (not on a past order), and **Save to customer profile** |
+| Change customer | No | No |
 | Customer management | Yes | With the relevant permission |
 
 - Automatic enrichment of an existing profile during staff order entry also needs `customers.write`.
@@ -162,9 +168,13 @@ Other people who order as the same customer, such as a couple with one phone num
 - `marketingConsentStatus`: `NOT_CONSENTED`, `CONSENTED`, `REVOKED`; source `ORDER_FORM`, `ADMIN`, or `MANUAL`; actor and time recorded.
 - Repeating the current decision keeps the original consent metadata.
 
+## One list for merge and anonymization (`src/domain/customer-records.ts`, #1194)
+
+`CUSTOMER_RECORDS` says for every table about a customer what an anonymization and a merge do with it: orders, reviews, second names, kept-apart pairs, identity keys and candidate lists. `anonymizeCustomer` and `mergeCustomers` run it in their transaction. A new table is added there and nowhere else. `tests/customer-records.test.ts` knows every table of the schema and fails for one that nobody has sorted, also when the table has no customer ID.
+
 ## Retention and anonymization
 
-Settings → Customer data tells staff these periods as text (#1120).
+Settings → Customer data tells staff these periods as text (#1120). Customers are only erased when somebody starts it. What is deleted by itself is under [cleanup of old data](#cleanup-of-old-data-srcdomaindata-cleanupts-1194).
 
 - Contact confirmation sets `contactConfirmationExpiresAt` to confirmation + 12 months. Renewal needs a previously verified channel (not `MIGRATION`).
 - Confirmation notes and hold reasons are stored only on the profile. Their audit entries hold the channel and expiry, or the hold's end, never the free text (#771). Entries written before that keep it.
@@ -186,5 +196,17 @@ Settings → Customer data tells staff these periods as text (#1120).
 - Anonymization (`anonymizeCustomer`): name → "Anonymized customer", mobile → `ANONYMIZED-…`, clears email, Facebook, address, preferences, notes, the confirmation note and the hold reason; revokes consent; deletes every second name and identity key; removes the customer from identity-review candidate lists. Re-running is a no-op. Order snapshots are not changed, but the profile no longer shows the address from them (`anonymized: true`).
 - The same transaction clears the name, contact and name-consent note of the customer's reviews in every status, and makes them anonymous (#818). It covers reviews linked to the customer, and reviews without a customer linked to one of their orders. Rating, text, reply, product and moderation stay. Staff must check review text that names someone. Audit `customer.anonymized` records only how many reviews were cleared. The profile's `erasableReviewCount` gives that number beforehand.
 - Staff see it as "erase personal data". After it, a toast says that it is done, and the profile says so in place of the action (#908).
+
+## Cleanup of old data (`src/domain/data-cleanup.ts`, #1194)
+
+`cleanUpOldData` deletes what is too old ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). Nothing schedules it: it runs each time the [dashboard](reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) loads its figures, and in `scripts/customer-retention.ts`.
+
+| What | Too old | Built in |
+| --- | --- | --- |
+| Request counts and the key of their day ([request limits](../architecture/system.md#request-limits)) | From the next day, by the shop's date | #1194 |
+
+- The deletion and one audit entry are one transaction, so a run that stops in the middle changes nothing and can be started again. The entry `data.cleaned_up` is by `system` and holds what started the run (`DASHBOARD` or `SCRIPT`) and the counts. A run that deletes nothing writes no entry.
+- A trial run (`dryRun`, or `--dry-run` in the script) only counts.
+- A new kind of old data is one step in `STEPS`. The type check then asks for its words in the audit log (`audit-words.ts`) and in Settings (`customer-data.tsx`).
 
 > Open question: legal retention periods for order-snapshot PII, backups, audit records, and accounting documents are not defined in code and need owner/legal confirmation.

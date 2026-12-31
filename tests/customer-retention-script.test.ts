@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { asc, eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { auditEntries, customers, orders, packages, products, shops } from "@/db/schema";
+import { auditEntries, customers, orders, packages, products, requestLimitKeys, requestLimits, shops } from "@/db/schema";
 import { setCustomerRetentionHold } from "@/domain/customers";
 import { PRODUCTION_ORIGIN } from "@/lib/auth-config";
 
@@ -131,6 +131,25 @@ describe("retention script target (#792)", () => {
   it.each([[[]], [["--dry-run", "--apply"]]])("needs exactly one mode, not %j", async (args) => {
     await expect(runScript(...args)).rejects.toThrow(/one mode/);
     expect(connections.opened).toEqual([]);
+  });
+});
+
+describe("retention script and other old data (#1194)", () => {
+  it("shows the numbers in a trial run, and deletes only with --apply and only in this shop", async () => {
+    for (const shopId of ["shop-main", "shop-other"]) {
+      await database.insert(requestLimitKeys).values({ shopId, day: "2020-01-01", key: `key-${shopId}` });
+      await database.insert(requestLimits).values(["one", "two"].map((visitorHash) => ({ shopId, day: "2020-01-01", kind: "example", visitorHash, windowStart: createdAt, count: 1 })));
+    }
+    const shopsLeft = async () => [await database.select().from(requestLimits), await database.select().from(requestLimitKeys)].map((rows) => rows.map(({ shopId }) => shopId).toSorted());
+
+    expect(await runScript("--dry-run")).toMatchObject([{ mode: "dry-run", eligibleCount: 0, oldData: { requestCounts: 2 } }]);
+    expect(await shopsLeft()).toEqual([["shop-main", "shop-main", "shop-other", "shop-other"], ["shop-main", "shop-other"]]);
+    expect(await database.select().from(auditEntries)).toEqual([]);
+
+    expect(await runScript("--apply")).toMatchObject([{ oldData: { requestCounts: 2 } }, { deletedOldData: { requestCounts: 2 } }]);
+    expect(await shopsLeft()).toEqual([["shop-other", "shop-other"], ["shop-other"]]);
+    expect(await database.select().from(auditEntries)).toMatchObject([{ shopId: "shop-main", actor: "system", action: "data.cleaned_up" }]);
+    expect(await runScript("--apply")).toMatchObject([{ oldData: { requestCounts: 0 } }]);
   });
 });
 

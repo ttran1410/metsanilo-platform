@@ -748,6 +748,19 @@ describe("saving next to other people", () => {
     expect(writes()[0].body).toMatchObject({ startDate: "2027-06-10", notes: "Theirs", expectedVersion: 9 });
   });
 
+  it("unticks a berry whose state somebody else changed before the season starts, and keeps the other ticks (#1301)", async () => {
+    await openSeason([upcoming("blue"), upcoming("rasp"), upcoming("straw"), paused("cloud")], { season: { status: "UPCOMING" } });
+    await press("Start season");
+    await tick("straw");
+    await tick("cloud");
+    const ticks = () => ["blue", "rasp", "straw", "cloud"].map((name) => field(name).checked);
+    expect(ticks()).toEqual([true, true, false, true]);
+    await meets({ assignments: [paused("blue", { version: 7 }), upcoming("rasp"), upcoming("straw"), paused("cloud", { version: 3 })] });
+    expect(ticks()).toEqual([false, true, false, true]);
+    await submit();
+    expect(writes()[0].body).toMatchObject({ harvests: [{ assignmentId: "a-rasp", expectedVersion: 2 }, { assignmentId: "a-cloud", expectedVersion: 3 }] });
+  });
+
   it("keeps the reason of a pause, and closes a form that no longer applies (#1287)", async () => {
     await openSeason([berry("blue")]);
     await pick("blue", "Pause harvest");
@@ -1007,6 +1020,20 @@ describe("adding berries (#826)", () => {
       { productId: "straw", startDate: "2027-06-11", endDate: "2027-08-31", status: "UPCOMING", targetVolumeMl: null, notes: null },
     ] } }]);
     expect(toast()).toBe("2 berries added");
+  });
+
+  it("says the result is not known without an answer, and not that trying again is safe (#1277)", async () => {
+    await openAdd(option("rasp"));
+    await tick("rasp");
+    for (const answer of [() => { throw new TypeError("Failed to fetch"); }, refuse("UNAVAILABLE", { correlationId: "c-2" }, 503)]) {
+      instead = (request) => request.method === "GET" ? undefined : answer(request);
+      await submit();
+      expect(dialogText()).toContain("It is not known if the berries were added.");
+      expect(dialogText()).toContain("The shop did not answer. Check the season before you try again.");
+      expect(dialogText()).not.toMatch(/Nothing was added|Trying again is safe/);
+      expect(field("rasp").checked).toBe(true);
+    }
+    expect(dialogText()).toContain("(Reference: c-2)");
   });
 
   it("starts a berry with the longest free part of the season, and takes no berry without a free day (#1246)", async () => {

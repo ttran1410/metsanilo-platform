@@ -18,8 +18,8 @@ describe("titles", () => {
   it("has a title for every action the code writes", () => {
     const files = ["src/domain", "src/lib"].flatMap((folder) => readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts")).map((name) => readFileSync(join(folder, name), "utf8")));
     // Both `action: "a.b"` with its variants on one line, and helpers that take the action as an argument.
-    const written = files.flatMap((text) => text.split("\n").filter((line) => /\baction:|[aA]udit\w*\(/.test(line)).flatMap((line) => [...line.matchAll(/"((?:order|capacity|availability|sold_out|product|package|media|season|harvest_season|customer|review|theme|shop|payment_method|settings|user|notification|automation|auth)\.[a-z_]+(?:\.[a-z_]+)?)"/g)].map(([, name]) => name)));
-    expect(written).toEqual(expect.arrayContaining(["order.created", "season.cloned", "settings.order_source.created", "customer.profile_updated", "user.suspended"]));
+    const written = files.flatMap((text) => text.split("\n").filter((line) => /\baction:|[aA]udit\w*\(/.test(line)).flatMap((line) => [...line.matchAll(/"((?:order|capacity|availability|sold_out|product|package|media|season|harvest_season|customer|review|theme|shop|payment_method|settings|user|notification|automation|auth|data)\.[a-z_]+(?:\.[a-z_]+)?)"/g)].map(([, name]) => name)));
+    expect(written).toEqual(expect.arrayContaining(["order.created", "season.cloned", "settings.order_source.created", "customer.profile_updated", "user.suspended", "data.cleaned_up"]));
     const permissions = readFileSync("src/lib/permissions.ts", "utf8");
     expect([...new Set(written)].filter((name) => !AUDIT_ACTION_TITLES[name] && !permissions.includes(`"${name}"`))).toEqual([]);
     for (const status of ["pending", "pending_confirmation", "approved", "rejected", "hidden", "archived"]) expect(AUDIT_ACTION_TITLES).toHaveProperty([`review.${status}`]);
@@ -111,6 +111,7 @@ describe("entries", () => {
       entry("method-kept", "payment_method.deleted", "shop_payment_method", "method-1", { method: "BANK_TRANSFER" }),
       entry("method-unknown", "payment_method.deleted", "shop_payment_method", "method-2"),
       entry("person", "customer.updated", "customer", "aino", { changedFields: ["name"] }),
+      entry("cleanup", "data.cleaned_up", "data_cleanup", "cleanup-1", { startedBy: "DASHBOARD", requestCounts: 37 }),
       entry("role", "user.role_updated", "user", "nobody-here", { fromRole: "STAFF", toRole: "MANAGER" }),
     ]);
   });
@@ -126,12 +127,13 @@ describe("entries", () => {
       method: { label: "MobilePay" },
       "method-kept": { label: "Bank transfer" },
       "method-unknown": { label: "Payment method" },
+      cleanup: { label: "Storage times", href: "/admin/settings?section=data" },
       person: { label: "Aino Example", href: "/admin/customers/aino" },
       role: { label: "User nobody-h" },
     });
   });
 
-  it.each([["money", ["paid", "package", "method", "method-kept", "method-unknown"]], ["permissions", ["role"]], ["personal", ["person", "gone"]], ["all", ["role", "person", "package", "method", "method-kept", "method-unknown", "gone-product", "gone", "capacity", "paid"]]] as const)("shows and exports the view %s", async (view, ids) => {
+  it.each([["money", ["paid", "package", "method", "method-kept", "method-unknown"]], ["permissions", ["role"]], ["personal", ["person", "gone", "cleanup"]], ["all", ["role", "cleanup", "person", "package", "method", "method-kept", "method-unknown", "gone-product", "gone", "capacity", "paid"]]] as const)("shows and exports the view %s", async (view, ids) => {
     const { items, total } = await listAuditEntries(database, EVERYTHING, { view, limit: 100 });
     expect(items.map(({ id }) => id).toSorted()).toEqual([...ids].toSorted());
     expect(total).toBe(ids.length);

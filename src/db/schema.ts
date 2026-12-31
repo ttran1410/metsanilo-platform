@@ -711,3 +711,21 @@ export const orderCustomerIdentityReviews = sqliteTable("order_customer_identity
   uniqueIndex("order_customer_identity_reviews_shop_order_unique").on(table.shopId, table.orderId),
   index("order_customer_identity_reviews_shop_status_idx").on(table.shopId, table.status),
 ]);
+
+/** How often one visitor sent one kind of request in one window (#1194). `visitorHash` is made with the key of `day`, so without that key nobody can work out the network address. See `src/domain/request-limits.ts`. */
+export const requestLimits = sqliteTable("request_limits", {
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  /** The shop's date. The cleanup deletes earlier days. */
+  day: text("day").notNull(),
+  kind: text("kind").notNull(),
+  visitorHash: text("visitor_hash").notNull(),
+  windowStart: text("window_start").notNull(),
+  count: integer("count").notNull(),
+}, (table) => [primaryKey({ columns: [table.shopId, table.day, table.kind, table.visitorHash, table.windowStart] })]);
+
+/** The random key of each day's `visitorHash`, deleted together with that day's counts. */
+export const requestLimitKeys = sqliteTable("request_limit_keys", {
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  day: text("day").notNull(),
+  key: text("key").notNull(),
+}, (table) => [primaryKey({ columns: [table.shopId, table.day] })]);

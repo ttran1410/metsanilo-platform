@@ -79,6 +79,8 @@ Reports, the Orders season filter, the Seasons and Products screens, and reviews
 
 Page and API both need `dashboard.read`. One request loads three parts at the same time: the orders that need somebody, today's orders, and the litres. A part that fails is `null` and its cards offer to try again; the others stay. The server logs the part and the error type only.
 
+The same request also starts the [cleanup of old data](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) (#1194). The page does not show it, and a cleanup that fails is only logged, as the part `cleanup`.
+
 | Card | Extra permission | Rule |
 | --- | --- | --- |
 | Stages, with litres | — | Orders planned for today. Ready includes orders on their way |

@@ -145,7 +145,7 @@ The waiting list and the inbox each keep their own tables. The link is three col
 | `waiting_list_entries` | `asked_via`, can be empty | `CHAT`, `TEXT`, `WHATSAPP` or `PHONE` |
 | `waiting_list_entries` | `asked_message_id`, can be empty | The message in the chat, so “seen” and “not seen” can be shown |
 | `conversation_orders` | No change | Already links an order to a conversation |
-| `request_limits` | New, used by both | Replaces `chat_rate_limits`, so limits are built once |
+| `request_limits` | Used by both | **Built** ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)): [request limits](../../architecture/system.md#request-limits). The random key of each day is in `request_limit_keys` |
 | waiting_list_entries | asked_other_day, archived_at | Whether staff offered another day, and when the record was archived. A passed day is worked out from the date, never saved. The day of the order is read from the order |
 
 - “Same number” is worked out when a screen opens, with an index on shop and phone number. It is not saved.
@@ -242,7 +242,7 @@ Decided on 30 December 2026: a conversation with a phone number always has a cus
 
 **Storage.** `customerDataEnd` in `src/domain/customer-data-periods.ts` works out the last day, also for a customer without any order (#1224). The last message becomes one more day in it: the latest of the last order, the last message and, if there is neither, the day the customer was made. An open place in line also protects the customer. ADR-0018 and `docs/product/customers.md` change with it. The script is still run by hand. Messages and notes older than 24 months are deleted also when the customer stays, by the cleanup that runs when staff open the inbox.
 
-`mergeCustomers` moves contacts to the primary. `anonymizeCustomer` deletes contacts, conversations and messages in its transaction, and the places in line that have one of the customer’s numbers. Stored files are removed after it, with a repeat by the timer.
+Erasing and joining have one list of tables, **built** in `src/domain/customer-records.ts` (#1194); the tables here are added to it. `mergeCustomers` moves contacts to the primary. `anonymizeCustomer` deletes contacts, conversations and messages in its transaction, and the places in line that have one of the customer’s numbers. Stored files are removed after it, with a repeat by the timer.
 
 ## Sending
 

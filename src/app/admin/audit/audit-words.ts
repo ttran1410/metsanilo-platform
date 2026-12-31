@@ -1,8 +1,9 @@
 import type { AuditChange, AuditListItem } from "@/domain/audit";
+import type { CleanedKind, CleanupStart } from "@/domain/data-cleanup";
 import { isPhoneCountry } from "@/domain/phone-number";
 import { STOREFRONT_LOOK_KEYS, storefrontLook } from "@/domain/storefront-looks";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
-import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
+import { dateKeyInTimezone, formatDecimal, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
 import { PERMISSION_LABELS, permissionLabel, type Permission } from "@/lib/permissions";
 import { countryName } from "../../phone-countries";
 import { CHANNELS } from "../customers/[id]/customer-activity";
@@ -68,6 +69,23 @@ const LINE_FIELDS: Readonly<Record<string, readonly string[]>> = { "order.create
 /** Said elsewhere in the entry, or of no use to a reader. All of it is still under "Everything stored". */
 const NOT_FACTS = new Set(["before", "after", "changedFields", "summary", "message", "reason", "moderationReason", "correlationId", "traceId", "requestId", "version", "createdAt", "updatedAt", "publicReference", "reference", "mechanism", "affectedCount", "selfService", "scope", "deltaMl", "active", "enabled", "acceptsOrders", "profilePrecedence", "impact", "capacityChanged", "sizeBytes"]);
 
+/** What a cleanup deleted, stored as counts only (#1194). `why` says what made it too old. */
+const CLEANED: Readonly<Record<CleanedKind, { one: string; many: string; label: string; why: string }>> = {
+  requestCounts: { one: "request count", many: "request counts", label: "Request counts", why: "from earlier days" },
+};
+const CLEANUP_STARTS: Readonly<Record<CleanupStart, string>> = { DASHBOARD: "Opening the dashboard", SCRIPT: "The retention script" };
+
+function cleanupWords(stored: Record<string, unknown>): AuditWords {
+  const kinds = Object.entries(CLEANED).flatMap(([kind, said]) => { const number = stored[kind]; return typeof number === "number" ? [{ ...said, number, shown: formatDecimal(number, "fi") }] : []; });
+  const start = Object.entries(CLEANUP_STARTS).find(([code]) => code === stored.startedBy)?.[1];
+  return {
+    changes: [],
+    facts: [...(start ? [{ label: "Started by", text: start }] : []), ...kinds.map(({ label, shown, why }) => ({ label, text: `${shown}, ${why}` }))],
+    reason: null,
+    line: kinds.map(({ number, shown, one, many }) => `${shown} ${number === 1 ? one : many}`).join(", "),
+  };
+}
+
 export type AuditFact = { label: string; text: string };
 export type AuditWords = { changes: Array<{ label: string; before: string; after: string }>; facts: AuditFact[]; reason: string | null; /** One line for the list. */ line: string };
 
@@ -75,6 +93,7 @@ export function auditWords({ action, diff }: Pick<AuditListItem, "action" | "dif
   if (diff.hidden) return { changes: [], facts: [], reason: null, line: "Hidden" };
   const name = action.toLowerCase();
   const stored = diff.rawPayload ?? {};
+  if (name === "data.cleaned_up") return cleanupWords(stored);
   // The day's own state is in the name of the action only.
   const day: AuditChange[] = name === "availability.closed" ? [{ field: "day", oldVal: "Open", newVal: "Closed" }] : name === "availability.reopened" ? [{ field: "day", oldVal: "Closed", newVal: "Open" }] : [];
   const readable = [...day, ...(diff.changes ?? [])].filter(({ field }) => !/(^id|Ids?)$/.test(field) && field !== "version" && field !== "updatedAt");

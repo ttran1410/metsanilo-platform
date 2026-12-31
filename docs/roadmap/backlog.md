@@ -73,7 +73,7 @@ last_verified: 2026-12-30
 - **MFA (enrollment, challenge, recovery).** Source: ADR-0003.
 - **User invitations and password recovery.** Today, admins set temporary passwords. Blockers: identity policy (Q10).
 - **Admin UI in Finnish and Vietnamese.** Admin is English only.
-- **Rate limiting on public endpoints** (order, review submission). [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194) makes the shared limit for the waiting list and the chat; these two routes can then use it.
+- **Rate limiting on public endpoints** (order, review submission). The shared limit exists ([request limits](../architecture/system.md#request-limits), #1194); these two routes do not use it yet.
 - **Customer consent read view.** Placeholder permission: `customers.consent.read`.
 - **Package read permission.** Placeholder permission: `catalog.package.read`.
 

@@ -323,7 +323,7 @@ Staff answer customers through the inbox API that is already planned.
 
 ## Limits and personal data
 
-The shop has no request limits today, so this work must add them.
+The shared limit is built ([request limits](../../architecture/system.md#request-limits), [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)). The chat routes must call it with these values.
 
 | Limit for one visitor | Value |
 | --- | --- |
