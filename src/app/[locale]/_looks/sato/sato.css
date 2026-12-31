@@ -355,8 +355,8 @@
 .sato-picker-choices .sato-error { margin-bottom: .25rem; }
 .sato .sato-picker .sato-picker-choice { display: flex; font-weight: 400; min-height: 3.75rem; align-items: center; gap: .875rem; margin-top: .625rem; padding: .5rem 1rem; border: 1.5px solid var(--sato-edge); border-radius: var(--sato-radius); background: var(--sato-surface); cursor: pointer; }
 .sato .sato-picker-choice input { flex: none; width: 1.75rem; height: 1.75rem; margin: 0; accent-color: var(--sato-button); }
-.sato-picker-choice:has(input:checked) { border: 2px solid var(--sato-brand); }
-.sato-field-wrong .sato-picker-choice { border-color: var(--sato-error); }
+.sato .sato-picker .sato-picker-choice:has(input:checked) { border: 2px solid var(--sato-brand); }
+.sato .sato-picker .sato-field-wrong .sato-picker-choice { border-color: var(--sato-error); }
 .sato-picker .sato-field textarea { min-height: 7rem; }
 .sato-picker-fine { margin-top: 1rem; color: var(--sato-quiet); }
 .sato-picker [role="alert"]:not(:empty) { margin-top: 1.25rem; }

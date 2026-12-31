@@ -193,9 +193,12 @@ export const InfoPage = ({ locale, kind, shop, theme, paymentMethods, ...rest }:
           </div>
         </div>
       </footer>
-      <Link className="mobile-reserve-cta" href={`/${locale}/reserve`}>
-        {nav.reserve}<span aria-hidden="true">→</span>
-      </Link>
+      {/* Not over a form: the reserve page leaves it out too. */}
+      {kind !== "become-a-picker" && (
+        <Link className="mobile-reserve-cta" href={`/${locale}/reserve`}>
+          {nav.reserve}<span aria-hidden="true">→</span>
+        </Link>
+      )}
     </main>
   );
 };
