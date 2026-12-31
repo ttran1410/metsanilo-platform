@@ -12,7 +12,7 @@ import { AdminBadge, AdminButton, AdminButtonLink } from "../ui/admin-controls";
 import { AdminListPreview } from "../ui/admin-list";
 import { AdminNote } from "../ui/admin-messages";
 import type { Place, PlaceFailure } from "./waiting-list-requests";
-import { canPutBack, firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, placeNote, SOURCE, wantedDay, type WaitingPermissions } from "./waiting-presentation";
+import { canPutBack, firstName, hasAnswered, ordinal, PlaceBadge, PlaceBerries, placeDay, placeNote, SOURCE, wantedDay, type WaitingPermissions } from "./waiting-presentation";
 
 const NOTE_ICONS = { needs: MessageSquare, information: Clock, blocked: Ban };
 
@@ -63,7 +63,7 @@ export function WaitingPreview({ place, products, permissions, menu, failure, bu
   const archive = step("ARCHIVE", "Archive", "quiet", <Archive aria-hidden="true" />, "ui-waiting-archive");
   const actions = permissions.canWrite && (
     view === "to_contact" ? <><AdminButton kind="main" icon={<MessageSquare aria-hidden="true" />} disabled={!!busy} onClick={onWrite}>Write</AdminButton>{makeOrder("second")}{archive}</>
-    : view === "contacted" ? <>{makeOrder("main")}{place.noAnswerAt ? step("KEEP_WAITING", "Keep waiting") : step("NO_ANSWER", "No answer", permissions.canCreateOrders ? "second" : "main")}{archive}</>
+    : view === "contacted" ? <>{makeOrder("main")}{place.noAnswerAt || hasAnswered(place) ? step("KEEP_WAITING", "Keep waiting") : step("NO_ANSWER", "No answer", permissions.canCreateOrders ? "second" : "main")}{archive}</>
     : view === "waiting" ? <>{place.fulfillmentDate && <AdminButton icon={<CalendarDays aria-hidden="true" />} disabled={!!busy} onClick={onOffer}>Offer another day</AdminButton>}{archive}</>
     : <>{canPutBack(place) && step("PUT_BACK", "Put back")}<AdminButton kind="quiet" disabled={!!busy} onClick={onDelete}>Delete now</AdminButton></>
   );

@@ -22,6 +22,7 @@ import { addCalendarDays } from "@/lib/calendar-date";
 import type { Place } from "@/app/admin/waiting-list/waiting-list-requests";
 import type { WaitingPermissions } from "@/app/admin/waiting-list/waiting-presentation";
 import { WaitingListWorkspace } from "@/app/admin/waiting-list/waiting-list-workspace";
+import type { PlaceConversation } from "@/domain/inbox/views";
 import { WAITING_LIST_VIEWS } from "@/domain/waiting-list-values";
 import { PORI } from "./shop-location-setup";
 import { shownText } from "./shown-text";
@@ -29,6 +30,7 @@ import { shownText } from "./shown-text";
 /** The screen writes a day of this year without the year. */
 const YEAR = shopToday().slice(0, 4);
 const everything: WaitingPermissions = { canWrite: true, canCreateOrders: true, canReadOrders: true, canReadCustomers: true, canReply: true };
+const talk = (values: Partial<PlaceConversation> = {}): PlaceConversation => ({ id: "talk", state: "ANSWERED", waits: false, lastMessageId: "m1", closed: null, asked: null, ...values });
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Bilberry", color: "blue" as const }];
 const formProducts = [{ product: { id: "blue", nameEn: "Bilberry", color: "blue" as const, active: true }, packages: [{ id: "five", labelEn: "5 L", volumeMl: 5000, priceCents: 2000, active: true }] }];
 
@@ -49,6 +51,12 @@ const refusal = (code: string, message = "Refused", status = 409) => Response.js
 
 async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input), "http://localhost");
+  if (url.pathname.startsWith("/api/admin/inbox/")) {
+    writes.push({ request: `${init?.method} ${url.pathname.replace("/api/admin/", "")}`, body: JSON.parse(String(init?.body)) });
+    const answer = instead.ask;
+    delete instead.ask;
+    return answer ?? Response.json({ data: { message: { id: "asked" } } }, { status: 201 });
+  }
   if (!url.pathname.startsWith("/api/admin/waiting-list")) return Response.json({ data: {} });
   const path = url.pathname.replace("/api/admin/waiting-list", "").slice(1);
   const method = init?.method ?? "GET";
@@ -244,7 +252,7 @@ describe("the conversation of a place (#1207)", () => {
     places = [place("kaisa", "Kaisa Esimerkki")];
     await openList("?open=kaisa");
     expect(part()).toBe("");
-    places[0].conversation = { linked: null, suggested: { id: "talk", state: "WAITS" } };
+    places[0].conversation = { linked: null, suggested: talk({ state: "WAITS" }) };
     await act(async () => root.unmount());
     root = createRoot(container);
     await openList("?open=kaisa");
@@ -259,12 +267,81 @@ describe("the conversation of a place (#1207)", () => {
   });
 
   it("says where a linked one is, and only somebody who answers in the inbox unlinks it", async () => {
-    places = [place("kaisa", "Kaisa Esimerkki", { conversation: { linked: { id: "talk", state: "WAITS" }, suggested: null } })];
+    places = [place("kaisa", "Kaisa Esimerkki", { conversation: { linked: talk({ state: "WAITS" }), suggested: null } })];
     await openList("?open=kaisa", { ...everything, canReply: false });
     expect(part()).toContain("Waits for your reply");
     expect(control("Unlink")).toBeUndefined();
     await openList("?open=kaisa");
     await press("Unlink");
     expect(writes.at(-1)!.body).toEqual({ action: "UNLINK", expectedVersion: 1 });
+  });
+
+  const linked = (values: Partial<PlaceConversation> = {}, more: Partial<Place> = {}) => { places = [place("kaisa", "Kaisa Esimerkki", { conversation: { linked: talk(values), suggested: null }, ...more })]; };
+  const dialog = () => text('[role="dialog"]');
+
+  it("asks in the chat, and trying again after a lost answer uses the same key", async () => {
+    linked();
+    await openList("?open=kaisa");
+    await press("Write");
+    expect(dialog()).toContain("Kaisa has a chat with us, so you can ask there. The answer then comes to the inbox.");
+    instead.ask = new Response("", { status: 502 });
+    await press("Send in the chat");
+    expect(dialog()).toContain("It is not known if the message was sent. Trying again sends it only once.");
+    await press("Send in the chat");
+    const asks = writes.filter(({ request }) => request === "POST inbox/conversations/talk/messages").map(({ body }) => body);
+    expect(asks).toHaveLength(2);
+    expect(asks[1]).toEqual(asks[0]);
+    expect(asks[0]).toMatchObject({ lastSeenMessageId: "m1", waitingEntry: { id: "kaisa", expectedVersion: 1, otherDay: false } });
+    expect(text(".ui-toast-region")).toContain("Sent. Kaisa is marked as asked.");
+    expect(dialog()).toBe("");
+  });
+
+  it("sends staff to a question that waits before they ask, and says why nobody can be asked there", async () => {
+    const ways = () => ["Send in the chat", "Open conversation", "Text message", "WhatsApp"].filter((label) => [...document.querySelectorAll('[role="dialog"] :is(a, button)')].some((item) => shownText(item) === label));
+    for (const [values, words, offered] of [
+      [{ waits: true, state: "WAITS" }, "Kaisa wrote and waits for an answer. Read it before you ask.", ["Open conversation", "Text message", "WhatsApp"]],
+      [{ closed: "OFF" }, "Customers cannot write in the chat now, so Kaisa could not answer there.", ["Text message", "WhatsApp"]],
+      [{ closed: "NOT_OPEN" }, "The chat no longer opens on Kaisa’s device", ["Text message", "WhatsApp"]],
+      [{ closed: "BLOCKED" }, "Kaisa is blocked in the inbox", ["Text message", "WhatsApp"]],
+    ] as const) {
+      linked(values);
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await openList("?open=kaisa");
+      await press("Write");
+      expect(dialog()).toContain(words);
+      expect(ways()).toEqual(offered);
+      await press("Cancel");
+    }
+    // Without the right to answer it is the phone's own message, as before.
+    linked();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await openList("?open=kaisa", { ...everything, canReply: false });
+    await press("Write");
+    expect(ways()).toEqual(["Text message", "WhatsApp"]);
+    expect(dialog()).toContain("It opens in your own phone");
+  });
+
+  it("says what became of a question in the chat, by what the person may know", async () => {
+    const askedAt = `${YEAR}-08-04T06:15:00.000Z`;
+    const asked = { view: "contacted", askedAt, askedVia: "CHAT" } as const;
+    const note = async (values: Partial<PlaceConversation> | null, more: Partial<Place> = {}) => {
+      linked(values ?? {}, { ...asked, ...more });
+      if (!values) delete places[0].conversation;
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await openList("?view=contacted&open=kaisa");
+      return text(".ui-list-preview .ui-note");
+    };
+    expect(await note({ asked: "NOT_SEEN" })).toMatch(/^Asked at .*, in the chat\. Not seen yet\. The answer comes to the inbox\./);
+    expect(text("table")).toContain("Website chat");
+    expect(await note({ asked: "SEEN", closed: "OFF" })).toContain("Seen. Kaisa cannot answer in the chat now, only call.");
+    expect(await note({ asked: "SEEN" }, { noAnswerDue: true })).toContain("Two hours have passed. Press “No answer”");
+    expect(control("No answer")).toBeDefined();
+    // An answer wins over the two hours.
+    expect(await note({ asked: "ANSWERED" }, { noAnswerDue: true })).toBe("Kaisa has answered. Read it in the inbox.");
+    expect(control("No answer")).toBeUndefined();
+    expect(await note(null, { noAnswerDue: true })).toContain("Ask a colleague who can read the inbox if Kaisa has answered.");
   });
 });

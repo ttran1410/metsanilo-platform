@@ -11,7 +11,7 @@ last_verified: 2026-12-30
 
 ## Status
 
-Accepted on 2026-12-30 by the repository owner. The link is built; asking in the chat from the list and the shared order come with part 2 of [#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207).
+Accepted on 2026-12-30 by the repository owner. Built in [#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207).
 
 ## Context
 
@@ -33,4 +33,4 @@ A person can wait for a full day and also write to staff in the website chat. St
 
 ## Code evidence
 
-`src/domain/inbox/waiting-link.ts` ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207), part 1) and `tests/waiting-link.test.ts`. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/how-it-works.md).
+`src/domain/inbox/waiting-link.ts` ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)) and `tests/waiting-link.test.ts`. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/how-it-works.md).

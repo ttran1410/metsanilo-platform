@@ -31,11 +31,11 @@ export type VisitorConversation = {
 type CountRequest = () => Promise<void>;
 
 /** Whether customers can write to staff now. */
-export async function staffChat(database: Database) {
+export async function staffChat(database: Pick<Database, "query">) {
   const shop = await database.query.shops.findFirst({ columns: { chatEnabled: true, chatStaffEnabled: true }, where: eq(shops.id, env().SHOP_ID) });
   return shop?.chatEnabled === true && shop.chatStaffEnabled === true;
 }
-async function assertStaffChat(database: Database) {
+export async function assertStaffChat(database: Pick<Database, "query">) {
   if (!await staffChat(database)) throw new DomainError("CHAT_OFF", "Messages to staff are turned off", 409);
 }
 

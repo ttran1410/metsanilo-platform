@@ -213,12 +213,15 @@ async function repeated(tx: Transaction, shopId: string, conversationId: string,
 }
 
 export type Reply = { idempotencyKey: string; body: string; /** The newest message the person saw. */ lastSeenMessageId: string; /** "Send mine too", after seeing a colleague's answer. */ sendAnyway?: boolean };
+/** Saved in the reply's own transaction: when it throws, nothing is sent. Not called again for a repeated request. */
+type SavedWithReply = (tx: Transaction, sent: { messageId: string; now: string }) => Promise<void>;
 
 /**
  * Staff answer. Refused when a colleague answered after the message the person last saw, until they have seen it. The
- * website chat collects the answer itself, so no provider is called and the message is sent at once.
+ * website chat collects the answer itself, so no provider is called and the message is sent at once. With `together` the
+ * customer's own newer message stops it too, because staff write it without the conversation in front of them (#1207).
  */
-export async function sendReply(database: Database, context: AdminActionContext, id: string, input: Reply) {
+export async function sendReply(database: Database, context: AdminActionContext, id: string, input: Reply, together?: SavedWithReply) {
   assertAdminActionContext(context);
   const shopId = context.shop.id;
   const me = context.actor.id;
@@ -231,12 +234,13 @@ export async function sendReply(database: Database, context: AdminActionContext,
     if (prior) return { message: shownMessage(prior), conversation: shownConversation(conversation) };
     if (account.status !== "CONNECTED" || (account.provider === "FAKE" && isProduction()) || chatClosedToVisitor(found, new Date())) throw channelNotAvailable();
     if (contact.blockedAt) throw new DomainError("CONTACT_BLOCKED", "This contact is blocked", 409);
-    if (!input.sendAnyway) {
+    if (!input.sendAnyway || together) {
       const seen = await tx.query.messages.findFirst({ where: and(eq(messages.shopId, shopId), eq(messages.conversationId, id), eq(messages.id, input.lastSeenMessageId ?? "")) });
       if (!seen) throw new DomainError("VALIDATION_ERROR", "Unknown last seen message", 422, { lastSeenMessageId: "UNKNOWN" });
       const answered = await tx.select({ id: messages.id }).from(messages)
-        .where(and(eq(messages.shopId, shopId), eq(messages.conversationId, id), cameAfter(messages, seen.createdAt, seen.id), isAnswer(), or(isNull(messages.actor), ne(messages.actor, me)))).orderBy(asc(messages.createdAt), asc(messages.id));
-      if (answered.length) throw new DomainError("CONVERSATION_MOVED_ON", "Somebody answered while you were writing", 409, undefined, { messageIds: answered.map((row) => row.id) });
+        .where(and(eq(messages.shopId, shopId), eq(messages.conversationId, id), cameAfter(messages, seen.createdAt, seen.id),
+          or(and(isAnswer(), or(isNull(messages.actor), ne(messages.actor, me))), together && eq(messages.direction, "IN")))).orderBy(asc(messages.createdAt), asc(messages.id));
+      if (answered.length) throw new DomainError("CONVERSATION_MOVED_ON", together ? "Somebody wrote while you were writing" : "Somebody answered while you were writing", 409, undefined, { messageIds: answered.map((row) => row.id) });
     }
     const now = new Date().toISOString();
     const [message] = await tx.insert(messages).values({
@@ -247,6 +251,7 @@ export async function sendReply(database: Database, context: AdminActionContext,
       status: "OPEN", waitingSince: null, snoozedUntil: null, closedAt: null, closedBy: null, assignedUserId: conversation.assignedUserId ?? me, lastMessageAt: now, lastMessageId: message.id,
     }, now);
     await audit(tx, shopId, me, "message.sent", id, { messageId: message.id, ...(assigned && { assignedTo: assigned }) }, now);
+    await together?.(tx, { messageId: message.id, now });
     return { message: shownMessage(message), conversation: shownConversation(updated) };
   });
 }

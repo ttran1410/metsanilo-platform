@@ -19,6 +19,7 @@ import { matchesText } from "../text-search";
 import { cameAfter, chatClosedToVisitor, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
 import { linkedOrders, orderSummary } from "./conversation-orders";
 import { ANSWER_NOT_SEEN_MINUTES, type InboxView } from "./inbox-values";
+import { staffChat } from "./visitor";
 import { linksOfPlaces, pairKey, waitingBeside } from "./waiting-link";
 import { todaysWatcher } from "./watch";
 
@@ -253,7 +254,8 @@ export async function getConversation(database: Database, context: AdminActionCo
     // The same number says that somebody is on the list, so only a reader of customers gets the suggestion (#1207).
     ...(rights.canReadWaiting && { waiting: {
       canChange: rights.canWriteWaiting === true && rights.canReply,
-      ...await waitingBeside(database, context, { id, phone: contact.phone, blocked: contact.blockedAt !== null }, rights.canReadCustomers),
+      ...await waitingBeside(database, context, { id, phone: contact.phone, blocked: contact.blockedAt !== null }, rights.canReadCustomers)
+        .then(async (beside) => ({ ...beside, places: await withConversations(database, context, beside.places, rights, now) })),
     } }),
   };
 }
@@ -315,7 +317,13 @@ export async function inboxUpdates(database: Database, context: AdminActionConte
 
 /** Where a conversation is, for the waiting list (#1207). */
 export type ConversationState = "WAITS" | "ANSWERED" | "LATER" | "CLOSED";
-export type PlaceConversation = { id: string; state: ConversationState };
+export type PlaceConversation = {
+  id: string; state: ConversationState;
+  /** The customer wrote, and nobody has answered: staff read it before they ask something. */ waits: boolean;
+  /** The newest message, so a question stops when somebody wrote after it. */ lastMessageId: string | null;
+  /** Why nobody can be asked there now: messages to staff are off, the chat no longer opens for the customer, or they are blocked. */ closed: "OFF" | "NOT_OPEN" | "BLOCKED" | null;
+  /** What became of the question about this place that was sent there. */ asked: "NOT_SEEN" | "SEEN" | "ANSWERED" | null;
+};
 /** More conversations with one page's numbers than anybody has. */
 const MOST_SUGGESTED = 200;
 
@@ -325,21 +333,35 @@ const MOST_SUGGESTED = 200;
  */
 export async function withConversations<Place extends { id: string; phone: string; view: string }>(database: Database, context: AdminActionContext, places: Place[], rights: ReadRights, now = new Date()) {
   const clock = await inboxClock(database, context, now);
-  const { linked, refused } = await linksOfPlaces(database, clock.shopId, places.map(({ id }) => id));
+  if (!places.length) return [];
+  const { linked, askedIn, refused } = await linksOfPlaces(database, clock.shopId, places.map(({ id }) => id));
   const asks = (place: Place) => rights.canReadCustomers && place.view !== "archive" && !linked.get(place.id);
   const ids = [...new Set([...linked.values()].filter((id) => id !== null))];
   const phones = [...new Set(places.filter(asks).map(({ phone }) => phone))];
   const read = (where: SQL, limit: number) => readRows(database, clock, rights, and(clock.shown, where)!, [desc(conversations.lastMessageAt)], limit);
-  const [own, same] = await Promise.all([
+  const questions = [...askedIn.values()].filter((id) => id !== null);
+  const [own, same, asked, chatOn] = await Promise.all([
     ids.length ? read(inArray(conversations.id, ids), ids.length) : [],
     phones.length ? read(and(inArray(channelContacts.phone, phones), isNull(channelContacts.blockedAt))!, MOST_SUGGESTED) : [],
+    questions.length ? database.select({ id: messages.id, conversationId: messages.conversationId, status: messages.status, createdAt: messages.createdAt }).from(messages).where(and(eq(messages.shopId, clock.shopId), inArray(messages.id, questions))) : [],
+    ids.length + phones.length ? staffChat(database) : false,
   ]);
-  const shownAs = (row?: (typeof own)[number]): PlaceConversation | null => row ? {
+  const closed = ({ raw }: (typeof own)[number]): PlaceConversation["closed"] => raw.contact.blockedAt ? "BLOCKED" : chatClosedToVisitor(raw, now) ? "NOT_OPEN"
+    : !chatOn || raw.account.status !== "CONNECTED" || (raw.account.provider === "FAKE" && isProduction()) ? "OFF" : null;
+  const askedOf = (place: Place, { raw }: (typeof own)[number]): PlaceConversation["asked"] => {
+    const question = asked.find(({ id, conversationId }) => id === askedIn.get(place.id) && conversationId === raw.conversation.id);
+    return !question ? null : (raw.conversation.lastInboundAt ?? "") > question.createdAt ? "ANSWERED" : question.status === "READ" ? "SEEN" : "NOT_SEEN";
+  };
+  const shownAs = (place: Place, row?: (typeof own)[number]): PlaceConversation | null => row ? {
     id: row.item.id,
+    waits: row.item.waitingSince !== null,
+    lastMessageId: row.raw.conversation.lastMessageId,
+    closed: closed(row),
+    asked: askedOf(place, row),
     state: row.item.status === "CLOSED" ? "CLOSED" : row.item.status === "SNOOZED" ? "LATER" : row.item.waitingSince || row.item.answerNotSeen ? "WAITS" : "ANSWERED",
   } : null;
   return places.map((place) => ({ ...place, conversation: {
-    linked: shownAs(own.find(({ item }) => item.id === linked.get(place.id))),
-    suggested: asks(place) ? shownAs(same.find(({ item, raw }) => raw.contact.phone === place.phone && !refused.has(pairKey(place.id, item.id)))) : null,
+    linked: shownAs(place, own.find(({ item }) => item.id === linked.get(place.id))),
+    suggested: asks(place) ? shownAs(place, same.find(({ item, raw }) => raw.contact.phone === place.phone && !refused.has(pairKey(place.id, item.id)))) : null,
   } }));
 }

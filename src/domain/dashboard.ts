@@ -47,10 +47,7 @@ export async function getDashboard(database: Database, access: DashboardAccess) 
     businessDate,
     asOf: new Date().toISOString(),
     needsAction,
-    /** The people on the waiting list who can get their berries now, by day and place in line. Left out without the right. */
-    ...(waitingList !== undefined && { waitingList }),
-    /** Who waits for staff in the inbox, and whether nobody watches the chat today. Left out without the right and before the first conversation. */
-    ...(inbox !== undefined && { inbox }),
+    ...onePersonOneRow(waitingList, inbox),
     funnel: today && today.funnel,
     // Left out without payment access.
     financials: access.canReadPayments ? today && today.financials : undefined,
@@ -68,6 +65,27 @@ async function part<Result>(name: string, load: Promise<Result>): Promise<Result
     console.error("Dashboard part failed", { part: name, errorType: error instanceof Error ? error.name : typeof error });
     return null;
   }
+}
+
+type InboxPart = NonNullable<Awaited<ReturnType<typeof loadInbox>>>;
+type InLine = Awaited<ReturnType<typeof waitingToContact>>;
+
+/**
+ * Somebody whose berries are free and who also waits for an answer in the linked conversation has one row, the inbox's
+ * (#1207). Only somebody with both rights sees it; the same number without a link stays two rows.
+ */
+function onePersonOneRow(waitingList: InLine | null | undefined, inbox: InboxPart | null | undefined) {
+  const freeFor = (id: string) => waitingList?.find(({ conversationId }) => conversationId === id);
+  const listed = new Set(inbox?.items.map(({ id }) => id));
+  return {
+    /** The people on the waiting list who can get their berries now, by day and place in line. Left out without the right. */
+    ...(waitingList !== undefined && { waitingList: waitingList && waitingList.flatMap(({ conversationId, ...person }) => conversationId && listed.has(conversationId) ? [] : [person]) }),
+    /** Who waits for staff in the inbox, and whether nobody watches the chat today. Left out without the right and before the first conversation. */
+    ...(inbox !== undefined && { inbox: inbox && { ...inbox, items: inbox.items.map((item) => {
+      const free = freeFor(item.id);
+      return { ...item, /** The berries that are free for them now. */ ...(free && { free: { productId: free.productId, productNameEn: free.productNameEn, wantedMl: free.wantedMl } }) };
+    }) } }),
+  };
 }
 
 /** The people under Needs reply, the longest wait first. An inbox without conversations stays out, as in the menu. */

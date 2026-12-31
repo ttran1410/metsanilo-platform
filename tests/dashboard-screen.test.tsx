@@ -138,6 +138,11 @@ describe("what the dashboard shows", () => {
     expect(rows().at(-1)).toBe("Website chatNobody watches todayI’m watching");
   });
 
+  it("says in one row that somebody wrote and that their berries are free (#1207)", async () => {
+    await render(dashboard({ waitingList: [], inbox: { total: 2, items: [{ ...mikko, free: { productId: "blue", productNameEn: "Blueberry", wantedMl: 10000 } }, nameless], nobodyWatches: false } }, []));
+    expect(cells().map((row) => row.map((cell) => cell.replace(/\u00a0/g, " ")))).toEqual([["Wrote, and berries are free", "Inbox", "Mikko Esimerkki", "Blueberry 10 L", "Reply"], ["Answer not seen", "Inbox", "Website visitor", "", "Open"]]);
+  });
+
   it("starts watching from the list, says when a colleague was first, and puts the focus on the step that is left (#1203)", async () => {
     const waits = dashboard({ inbox: { total: 1, items: [mikko], nobodyWatches: true } }, []);
     const watched = dashboard({ inbox: { total: 1, items: [mikko], nobodyWatches: false } }, []);

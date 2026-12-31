@@ -2,27 +2,42 @@
 
 import { useEffect, useState } from "react";
 import { Copy } from "lucide-react";
+import { MESSAGE_MAX_LENGTH } from "@/domain/inbox/inbox-values";
+import type { PlaceConversation } from "@/domain/inbox/views";
 import { waitingMessage } from "@/domain/order-message";
 import { formatPhone } from "@/domain/phone-number";
+import { conversationHref } from "../inbox/url-state";
 import { orderDay, orderLitres } from "../orders/list/order-presentation";
 import type { FormProduct } from "../orders/form/order-form-model";
 import "../orders/detail/contact-customer.css";
 import { messageLink } from "../shared/message-link";
 import { shopToday } from "../shared/shop-location";
-import { AdminButton, AdminField, AdminSelect } from "../ui/admin-controls";
+import { AdminButton, AdminButtonLink, AdminField, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
-import { addPlace, deletePlace, loadOtherDays, placeFailure, type AskedVia, type NewPlace, type Place, type PlaceFailure } from "./waiting-list-requests";
+import { addPlace, askInChat, deletePlace, loadOtherDays, placeFailure, type AskedVia, type NewPlace, type Place, type PlaceFailure } from "./waiting-list-requests";
 import { firstName, STAFF_SOURCES, wantedDay } from "./waiting-presentation";
 
 /** The most days one message names. */
 const DAYS_IN_MESSAGE = 3;
 
+const CLOSED: Record<NonNullable<PlaceConversation["closed"]>, (name: string) => string> = {
+  OFF: (name) => `Customers cannot write in the chat now, so ${name} could not answer there.`,
+  NOT_OPEN: (name) => `The chat no longer opens on ${name}’s device, so an answer there would not be read.`,
+  BLOCKED: (name) => `${name} is blocked in the inbox, so you cannot ask there.`,
+};
+
 /**
  * Write, or Offer another day: a ready message in the person's language, opened in staff's own phone. Pressing Text
- * message or WhatsApp also saves that they were asked (#1197); the link opens whatever the save does.
+ * message or WhatsApp also saves that they were asked (#1197); the link opens whatever the save does. Somebody with a
+ * linked chat is asked there instead, and the message is saved with "asked" or not at all (#1207).
  */
-export function WriteDialog({ place, otherDay, onSent, onClose }: { place: Place; otherDay: boolean; onSent: (via: AskedVia) => void; onClose: () => void }) {
+export function WriteDialog({ place, otherDay, chat, inInbox = false, onSent, onAsked, onFailed, onClose }: {
+  /** As it was when the dialog opened, so a colleague's change stops the question. */ place: Place; otherDay: boolean;
+  /** The linked chat as it is now, for somebody who may answer there. */ chat?: PlaceConversation | null;
+  /** The conversation stands beside the dialog, so a question that waits has been read. */ inInbox?: boolean;
+  onSent: (via: AskedVia) => void; onAsked: () => void; /** Loads again what the dialog did not know. */ onFailed: () => void; onClose: () => void;
+}) {
   const name = firstName(place.name);
   const [days, setDays] = useState<string[] | null>(otherDay ? null : []);
   const [failure, setFailure] = useState<PlaceFailure | null>(null);
@@ -37,20 +52,51 @@ export function WriteDialog({ place, otherDay, onSent, onClose }: { place: Place
   const ready = days !== null && (!otherDay || days.length > 0);
   const text = typed ?? (days ? waitingMessage(place, otherDay ? { days } : {}) : "");
   const contact = { mobile: place.phone };
+  const readFirst = !!chat?.waits && !inInbox;
+  const canAsk = !!chat && !chat.closed && !readFirst;
+  /** The newest message when the person began. After a stop it is the one they can read now. */
+  const [seen, setSeen] = useState(chat?.lastMessageId ?? null);
+  const [attempt, setAttempt] = useState({ body: "", key: "" });
+  const [asking, setAsking] = useState(false);
+  async function ask() {
+    const body = text.trim();
+    const lastSeenMessageId = seen ?? chat?.lastMessageId;
+    if (!chat || !lastSeenMessageId || !body || asking) return;
+    const key = attempt.body === body ? attempt.key : crypto.randomUUID();
+    setAttempt({ body, key });
+    setAsking(true);
+    setFailure(null);
+    try {
+      await askInChat(chat.id, { place, otherDay, body, idempotencyKey: key, lastSeenMessageId });
+      onAsked();
+    } catch (error) {
+      const problem = placeFailure(error, "Not sent.");
+      if (problem.code === "CONVERSATION_MOVED_ON") setSeen(null);
+      setFailure(problem.code === "CONVERSATION_MOVED_ON" ? { ...problem, text: `${name} or a colleague wrote while you were writing. Read it, then send again.` }
+        : problem.code ? problem : { title: "The shop did not answer.", text: "It is not known if the message was sent. Trying again sends it only once." });
+      onFailed();
+    } finally {
+      setAsking(false);
+    }
+  }
   const send = (via: AskedVia, way: "SMS" | "WHATSAPP", label: string, kind: "main" | "second") => {
     const link = messageLink(contact, way, text)!;
     return <a className={`ui-button ui-button-${kind} ui-button-medium`} href={link} {...(link.startsWith("http") && { target: "_blank", rel: "noreferrer" })} onClick={() => onSent(via)}>{label}</a>;
   };
   return (
-    <AdminDialog title={otherDay ? `Offer ${name} another day` : `Write to ${name}`} description="It opens in your own phone, and you press Send there. The answer comes to that phone." onClose={onClose} onSubmit={() => {}}
+    <AdminDialog title={otherDay ? `Offer ${name} another day` : `Write to ${name}`} description={canAsk ? `${name} has a chat with us, so you can ask there. The answer then comes to the inbox. A text message goes from your own phone.` : "It opens in your own phone, and you press Send there. The answer comes to that phone."} busy={asking} onClose={onClose} onSubmit={() => {}}
       actions={ready && <>
         {send("WHATSAPP", "WHATSAPP", "WhatsApp", "second")}
-        {send("TEXT", "SMS", "Text message", "main")}
+        {send("TEXT", "SMS", "Text message", canAsk || readFirst ? "second" : "main")}
+        {canAsk && <AdminButton kind="main" saving={asking} disabled={!text.trim()} onClick={() => void ask()}>Send in the chat</AdminButton>}
+        {readFirst && <AdminButtonLink kind="main" href={conversationHref(chat!.id)}>Open conversation</AdminButtonLink>}
       </>}>
       {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
+      {readFirst && <AdminNote kind="blocking-warning" title={`${name} wrote and waits for an answer.`} text="Read it before you ask." />}
+      {chat?.closed && <p>{CLOSED[chat.closed](name)}</p>}
       {otherDay && days === null && !failure && <p>Finding days with {orderLitres(place.wantedMl)} free…</p>}
       {otherDay && days?.length === 0 && <AdminNote kind="blocking-warning" title={`No day in the next two weeks has ${orderLitres(place.wantedMl)} free.`} text={`${name} keeps the place in line for ${wantedDay(place)}.`} />}
-      {ready && <AdminField label={`Message, in ${place.language === "fi" ? "Finnish" : "English"}`} hint={otherDay ? "Only days with enough litres now are named. Nothing is held for them." : undefined}>{(control) => <textarea {...control} rows={5} lang={place.language} value={text} onChange={(event) => setTyped(event.target.value)} />}</AdminField>}
+      {ready && <AdminField label={`Message, in ${place.language === "fi" ? "Finnish" : "English"}`} hint={otherDay ? "Only days with enough litres now are named. Nothing is held for them." : undefined}>{(control) => <textarea {...control} rows={5} lang={place.language} maxLength={canAsk ? MESSAGE_MAX_LENGTH : undefined} readOnly={asking} value={text} onChange={(event) => setTyped(event.target.value)} />}</AdminField>}
       {/* Copying alone saves nothing: nobody knows if it was sent. */}
       {ready && <div className="ui-contact-ways"><AdminButton icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(text), () => undefined)}>{copied && copied === text ? "Copied" : "Copy the message"}</AdminButton></div>}
     </AdminDialog>

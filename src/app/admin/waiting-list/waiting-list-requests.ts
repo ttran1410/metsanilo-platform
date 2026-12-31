@@ -18,6 +18,9 @@ export const changePlace = (place: Pick<Place, "id" | "version">, action: Waitin
 /** Whether the conversation is the same person's (#1207). The answer has the version that Undo needs. */
 export const changeLink = (place: Pick<Place, "id" | "version">, action: WaitingLinkAction, conversationId?: string) =>
   send<Place>(placePath(place.id), "PATCH", { action, expectedVersion: place.version, ...(conversationId && { conversationId }) });
+/** The message and "asked" are saved together or not at all. The same key again sends nothing twice. */
+export const askInChat = (conversationId: string, { place, otherDay, ...reply }: { place: Pick<Place, "id" | "version">; otherDay: boolean; body: string; idempotencyKey: string; lastSeenMessageId: string }) =>
+  send<unknown>(`/api/admin/inbox/conversations/${encodeURIComponent(conversationId)}/messages`, "POST", { ...reply, waitingEntry: { id: place.id, expectedVersion: place.version, otherDay } });
 export const deletePlace = (place: Pick<Place, "id" | "version">, reason: string) => send<{ deleted: true }>(placePath(place.id), "DELETE", { expectedVersion: place.version, reason });
 export const loadOtherDays = (id: string) => adminRequest<{ days: Array<{ date: string; freeMl: number }> }>(`${placePath(id)}/other-days`, { cache: "no-store" });
 export type NewPlace = { productId: string; packageId: string; quantity: number; fulfillmentDate: string; name: string; phone: string; language: "fi" | "en"; source: (typeof WAITING_LIST_STAFF_SOURCES)[number]; idempotencyKey: string };
@@ -78,6 +81,8 @@ export function placeFailure(error: unknown, title: string): PlaceFailure {
     STALE_VERSION: "Somebody else changed this place in line. Look at it again.",
     NOT_FOUND: "This place in line or the conversation was deleted.",
     CONTACT_BLOCKED: "This person is blocked in the inbox.",
+    CHAT_OFF: "Customers cannot write in the chat now. Your text is still here, so send it as a text message.",
+    CHANNEL_NOT_AVAILABLE: "The chat no longer opens for this person. Your text is still here, so send it as a text message.",
     NOTHING_TO_UNDO: "Something changed since, so it stays as it is now.",
     INVALID_TRANSITION: "Somebody else changed this place in line. Look at it again.",
     DAY_HAS_ROOM: "This day has enough litres now. Make the order instead.",
