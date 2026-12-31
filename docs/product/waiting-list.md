@@ -9,6 +9,9 @@ code:
   - src/app/[locale]/_shop/waiting-words.ts
   - src/app/[locale]/_looks/sato/wait-step.tsx
   - src/app/[locale]/_looks/sato/days.tsx
+  - src/app/[locale]/_looks/sato/berry-card.tsx
+  - src/app/[locale]/_looks/sato/berry-list.tsx
+  - src/domain/chat/answer.ts
   - src/app/privacy-notice.tsx
   - src/app/api/admin/waiting-list
   - src/app/api/admin/orders/external/route.ts
@@ -20,7 +23,7 @@ last_verified: 2026-12-31
 
 # Waiting list
 
-People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Customers join from a full day in the shop (#1196), or from the website chat's "Tell me if Friday frees up" (#1200). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). **Not built yet:** the link to the inbox ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Customers join from a full day in the shop (#1196), or from the website chat's "Tell me if Friday frees up" (#1200). While a berry has nothing free, or its harvest has not started, they can also wait without a day, for any new day of that harvest (#1209). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). **Not built yet:** the link to the inbox ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## In the shop (#1196)
 
@@ -37,7 +40,21 @@ Every look except `classic` offers it, through the shared reservation (`_shop/us
 | Sent | "Your request has been sent", the wish, what happens next, and that one number waits for at most 5 days and a sixth is not added, the same for everybody |
 | Refusals | `DAY_HAS_ROOM`: back to the days with that day chosen and "Good news". `DATE_CLOSED`, `SAME_DAY_CUTOFF`: back to the days with the usual note. `429`: the shop's number first. `NOT_AVAILABLE`, `SHOP_PAUSED`, no answer and others: a note. Name and number are always kept |
 
-The deletion time is said as "7 days after the day you wanted, or soon after", because the cleanup runs when staff next open the dashboard or the list. The privacy notice has a part "Waiting list", and "When you open a page" says what the request counts of the public forms keep. The owner must accept these words before the release.
+The deletion time is said as "7 days after the day you wanted, or soon after", because the cleanup runs when staff next open the dashboard or the list. The privacy notice has a part "Waiting list", and "When you open a page" says what the request counts of the public forms keep. The owner accepted these words, and those of #1209, on 31 December 2026.
+
+### Without a day (#1209)
+
+"Tell me when there are new days", or "Tell me when the harvest starts" before its first day, shows while the tick is on, the shop is not paused, and **no size** of the berry fits any day (`newDaysOffer`). It needs one harvest that goes on or comes next (`newDayWindow`): none that is paused, and none that overlaps another, because a request belongs to one harvest and never moves. A berry without any harvest uses its own sale dates while shared seasons are not enforced.
+
+| Where | What the customer sees |
+|---|---|
+| Home page card and step 1 | An outlined button. When a full day can be waited for too, the link "Tell me when a day frees up" stays below it |
+| The website chat | The same button in answers about one clear berry, the season and the days. A day the customer named that can be waited for wins. The link has `wait=new` |
+| The form | "Any new day" in place of the day, and "If we have enough berries for you, we may suggest a day". It promises no message |
+| Sent | The wish, that nothing is reserved, and the limit: a request without a date also counts as one of the 5 places. The button leads to other berries |
+| Refusals | `DAY_HAS_ROOM`, when any size fits a day now: the free days, with "Good news: there are free days now" and what was typed kept; the sizes are open when the asked one does not fit. `DATE_CLOSED`, when the harvest is no longer the one the page showed: "You cannot join the waiting list right now", without a send button |
+
+The form says that name and number are deleted when the berry's season ends or 7 days after the place is archived, whichever comes first, or soon after.
 
 ## Who sees it
 
@@ -54,8 +71,9 @@ One place holds the berry, the size, the quantity, the day, a name, a number and
 
 - **Full** is decided on the server, by the rules of an order without "Take this order anyway". The day takes orders and has a plan, and fewer litres are left than the person wants. A closed day, a day marked sold out by hand, a past day and today after the cutoff are refused (`DATE_CLOSED`, `SAME_DAY_CUTOFF`). A day with enough litres is refused with `DAY_HAS_ROOM`, because the person can reserve at once.
 - A customer gets the rules of the website: the shop must not be paused (`SHOP_PAUSED`) and the berry must be on the reservation page (`NOT_AVAILABLE`). Staff get the rules of an order they type in, so they can add somebody while the shop is paused or for a berry that only staff sell.
-- One number waits for at most 5 days at once. Only places that are not archived and whose day has not passed count.
+- One number has at most 5 places at once. A place without a day counts too. Only places that are not archived and whose day, or harvest, has not passed count.
 - The same number, berry and day again changes the first place: the size, quantity, name and language. It keeps its turn and its question.
+- **Without a day** (#1209) the place keeps its harvest in `harvest_id`, or, for a berry without a harvest, the last sale date in `waits_through`. It never moves to a later harvest. One number has one such place per berry and harvest. SQLite cannot check that with a unique index, because it treats empty days as different, so `savePlace` and Put back check it inside their transaction. Only the shop makes these places: staff add people for a day.
 - The price is always today's.
 
 ## First in line
@@ -66,7 +84,9 @@ Nothing about the line is saved. It is worked out each time the list is read, pe
 2. Then those who were not asked, oldest first. Somebody who was offered another day keeps their turn here.
 3. Then those who did not answer.
 
-The litres are read with the first size in the line that is still sold, so taking a size out of use closes no line. Walking the line, a person fits when their litres fit in what is left, and takes them. A person who wants more is passed over, and each person after them who fits carries `passedOver`, so the screen can say "Timo is before her but wants 20 L". Freed litres are never held: anybody can reserve them in the shop meanwhile. A place for "any new day" ([#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209)) comes after every exact day and never fits until #1209 is built.
+The litres are read with the first size in the line that is still sold, so taking a size out of use closes no line. Walking the line, a person fits when their litres fit in what is left, and takes them. A person who wants more is passed over, and each person after them who fits carries `passedOver`, so the screen can say "Timo is before her but wants 20 L". Freed litres are never held: anybody can reserve them in the shop meanwhile.
+
+People who wait without a day come after everybody who wants exactly that day (#1209). Each gets the first day of their harvest that takes a customer's order and still has their whole amount left; an amount is never split over days. That day is `suggestedDate`. It is worked out on reading like the rest, so it can change, and it holds nothing.
 
 | View | Who |
 |---|---|
@@ -91,8 +111,10 @@ The litres are read with the first size in the line that is still sold, so takin
 |---|---|
 | To contact | Write, Make the order, Archive |
 | Contacted | Make the order, then No answer, or Keep waiting after No answer; Archive |
-| Waiting | Offer another day, Archive |
+| Waiting | Offer another day (not without a day: a day that fits moves them to To contact), Archive |
 | Archive | Put back (not after an order), Delete now |
+
+Somebody who waits without a day has "Any new day" as the day, and "Suggested day" when one fits. The list, its date filter, Write, Make the order, the bell, the dashboard and Availability all use the suggested day.
 
 - The preview shows litres wanted, free now and the place in line, one note for the state, who is before but wants more, and the request. A day that cannot be asked for says why (`dayClosedBecause`: sold out by hand, closed, or the berry or size not sold).
 - **Write** and **Offer another day** open a ready message in the person's language (`waitingMessage`). Offer another day names up to three days in the next two weeks that have enough litres now (`GET .../{id}/other-days`), and says the wanted day is still full only when it takes orders and has too few litres. Pressing Text message or WhatsApp opens the app and saves `ASKED` in the same click, with Undo (`KEEP_WAITING`) for somebody not contacted before; for anybody else Undo would also take back the first question, so there is none. The link opens also when the save fails; the preview then says so. "Copy the message" saves nothing.
@@ -105,21 +127,22 @@ The litres are read with the first size in the line that is still sold, so takin
 
 The people under To contact are the same everywhere: the menu number, the dashboard rows and the alert all use `waitingToContact`.
 
-- **The bell.** Inside the transaction that frees litres (an order cancelled, declined, rejected or a no-show; an order moved to another day or deleted; a day's litres raised, a day reopened or a plan applied), `noteFreedLitres` adds the notification `WAITING_LIST_FREE` when somebody on that berry and day is to be contacted now: "2 people on the waiting list can get bilberry for Fri 6 Aug." It holds no name or number. Its event key is made from the people, so the same people ring once however often the litres change; somebody new to contact rings again. Only people with `waiting_list.read` see it ([notifications](notifications-and-automation.md)).
+- **The bell.** Inside the transaction that frees litres (an order cancelled, declined, rejected or a no-show; an order moved to another day or deleted; a day's litres raised, a day reopened or a plan applied; a harvest activated that has free days), `noteFreedLitres` adds the notification `WAITING_LIST_FREE` when somebody on that berry and day is to be contacted now: "2 people on the waiting list can get bilberry for Fri 6 Aug." It holds no name or number. Its event key is made from the people, so the same people ring once however often the litres change; somebody new to contact rings again. Only people with `waiting_list.read` see it ([notifications](notifications-and-automation.md)).
 - **The dashboard.** Needs you now starts with one row per person to contact, "Free on 6 Aug" (or today, tomorrow), with Where "Waiting list", the name, the berries and **Write** (or **Open** without `waiting_list.write`), which opens the place. The rows need `waiting_list.read` only ([dashboard](reports-and-dashboard.md)).
 - **Availability.** A day with people waiting says "2 waiting" under its numbers, and on a phone "Waiting: 2 people, 30 L". The day panel has the line Waiting and **See who can get them** (to To contact, the main button) or **See who waits** (to Waiting) ([availability](availability.md)).
 - **The message after a change.** After litres are saved or a day reopened in Availability, and after an order is cancelled or deleted on its page, the message adds "1 person who waits can get them" with **See who**, when somebody can. It asks `GET .../days` for that berry and day; without an answer the message stays as it was.
+- **How many wait in all** (#1209). After a day is saved or reopened, or a plan applied, in Availability, the message first says "3 people are waiting": everybody in line for the berry, also those no day fits yet. On a phone the open day sheet repeats it, because the message stands behind the sheet.
 
 ## API
 
 | Method and path | Permission | Purpose |
 |---|---|---|
-| `POST /api/public/waiting-list` | Public | Join. Answers `201 {received: true}` |
+| `POST /api/public/waiting-list` | Public | Join. Answers `201 {received: true}`. `fulfillmentDate: null` waits for any new day and needs `waitWindow`, the harvest or sale dates the page showed (`newDays.window` of the public catalog); with a day, `waitWindow` is refused |
 | `GET /api/admin/waiting-list?view&productId&date&q&page&pageSize` | `waiting_list.read` | The list, with counts per view for the whole shop. Starts the cleanup |
 | `POST /api/admin/waiting-list` | `waiting_list.write` | Add somebody who called or wrote, with `source` and `idempotencyKey` |
 | `GET /api/admin/waiting-list/{id}` | `waiting_list.read` | One place |
-| `GET /api/admin/waiting-list/{id}/other-days` | `waiting_list.read` | Days in the next 14 with enough litres for the wish now, besides its own day; none for a place in the Archive |
-| `GET /api/admin/waiting-list/days?from&to&productId` | `waiting_list.read` | Per berry and day with open places: `people`, `wantedMl`, `toContact` and `freeMl`. At most 62 days |
+| `GET /api/admin/waiting-list/{id}/other-days` | `waiting_list.read` | Days in the next 14 with enough litres for the wish now, besides its own or suggested day; none for a place in the Archive. Without a day, only days of its harvest, with what the line leaves |
+| `GET /api/admin/waiting-list/days?from&to&productId` | `waiting_list.read` | `days`: per berry and day with open places, `people`, `wantedMl`, `toContact` and `freeMl`; somebody without a day counts on their suggested day. `waiting`: everybody in line per berry (`productId`, `people`). At most 62 days |
 | `PATCH /api/admin/waiting-list/{id}` | `waiting_list.write` | One action |
 | `DELETE /api/admin/waiting-list/{id}` | `waiting_list.write` | Delete now, from the Archive |
 
@@ -130,6 +153,7 @@ The public route works only when `shops.waiting_list_visible` is on: the tick "W
 ## Storage and personal data
 
 - A place is deleted 7 days after it moves to the Archive: after staff archived it, or after the day it waited for, whichever is first ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). The [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) does it. Until then a place past that day is never shown and cannot be changed.
+- A place without a day (#1209, migration 0075) is deleted the day after its harvest's last day, or 7 days after staff archived it, whichever is first. Completing the harvest or its season, or deleting the harvest, deletes all its places without a day at once, also archived ones, in the same transaction (`forgetPlacesIn`). The audit entry `data.cleaned_up` then has `startedBy` `SEASON_COMPLETED` or `HARVEST_DELETED`.
 - Erasing a customer deletes the places with the customer's number or a number the profile holds a claim on. Joining customers changes nothing, because a place has no customer.
 - While one of a customer's numbers has an active place, that customer's data has no end ([customers](customers.md#retention-and-anonymization), #1201). An archived place, or one whose day has passed, does not count.
 - `conversation_id` and `asked_message_id` are emptied when the conversation or message is deleted; the place stays (`src/domain/inbox/waiting-link.ts`). Nothing sets them before #1207.

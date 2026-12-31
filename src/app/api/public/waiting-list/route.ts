@@ -17,12 +17,13 @@ const wish = z.object({
   productId: z.string().min(1).max(100),
   packageId: z.string().min(1).max(100),
   quantity: z.number().int().min(1).max(100),
-  fulfillmentDate: z.iso.date(),
+  fulfillmentDate: z.iso.date().nullable(),
+  waitWindow: z.string().min(1).max(150).optional(),
   name: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(1).max(40),
   language: z.enum(["fi", "en"]),
   idempotencyKey: z.string().trim().min(PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH),
-});
+}).refine((value) => (value.fulfillmentDate === null) === (value.waitWindow !== undefined), { path: ["waitWindow"] });
 
 /** A customer asks to be told when a full day frees up (#1195). The answer never says whether the number waited before. */
 export async function POST(request: Request) {

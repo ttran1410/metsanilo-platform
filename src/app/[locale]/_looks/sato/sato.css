@@ -214,7 +214,11 @@
 .sato .sato-wait-offer .sato-button { width: 100%; }
 /* The call buttons of a refusal stand above the note "This is not a reservation yet". */
 .sato-wait-problem .sato-contact-buttons { margin-bottom: 1.125rem; }
-.sato-wait-berry { display: inline-flex; min-height: 3rem; align-items: center; }
+.sato-wait-berry { display: inline-flex; min-height: 3rem; align-items: center; grid-column: 1 / -1; justify-self: start; }
+/* "Tell me when there are new days" (#1209), as wide as the button of a size. */
+.sato .sato-button.sato-new-days { width: 100%; margin-top: .625rem; }
+.sato-berry-text > .sato-new-days + .sato-link { margin-top: .375rem; }
+.sato .sato-berry-list .sato-button.sato-new-days { grid-column: 1 / -1; margin-top: 0; }
 .sato-wish { padding: .75rem 1rem; border-radius: var(--sato-radius); background: var(--sato-muted); }
 .sato-wish > * { padding-block: .375rem; }
 .sato-wish > * + * { border-top: 1px solid var(--sato-line); }

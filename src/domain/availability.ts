@@ -13,6 +13,7 @@ import {
   customerSaleRow,
   effectiveAssignmentStatus,
   matchAssignmentsForDate,
+  newDayWindow,
   planningBlockedError,
   requirePlanningAssignment,
   resolveSeasonForAvailabilityFromRows,
@@ -220,7 +221,7 @@ export async function getStorefrontShop(database: Database) {
 }
 
 /** Also while the web shop is paused, so the pages can say so (#917); null only when the shop does not exist. */
-export async function getPublicCatalog(database: Database) {
+export async function getPublicCatalog(database: Pick<Database, "select" | "query">) {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
   const shop = await database.query.shops.findFirst({
     where: eq(shops.id, SHOP_ID),
@@ -325,7 +326,13 @@ export async function getPublicCatalog(database: Database) {
   const seasonOver = !seasonAhead && (SHARED_SEASONS_ENFORCED
     ? !!storefrontSaleWindow(listed.flatMap((product) => seasonsByProduct.get(product.id) ?? []), parentSeasons, today)?.ended
     : listed.length > 0 && listed.every((product) => product.availableThrough < today));
-  return { shop, today, seasonOver, rows: adjustedPublicRows, saleWindows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
+  const newDayWindows = Object.fromEntries(shop.active && shop.waitingListVisible && !seasonOver
+    ? listed.flatMap((product) => {
+        const window = product.showOnReserve && newDayWindow(product, seasonsByProduct.get(product.id) ?? [], parentSeasons, today, SHARED_SEASONS_ENFORCED);
+        return window ? [[product.id, window] as const] : [];
+      })
+    : []);
+  return { shop, today, seasonOver, rows: adjustedPublicRows, saleWindows, newDayWindows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
 }
 
 /** Every product's daily rows and harvests, for the availability page. It holds no orders: their litres are in `reservedMl` (#604 C3). */

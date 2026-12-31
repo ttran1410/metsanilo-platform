@@ -13,6 +13,8 @@ export type PublicProduct = {
   description: string;
   availableFrom?: string;
   availableThrough?: string;
+  /** The harvest a customer can wait in without a day. Missing while the list is off or the shop paused, and when no harvest goes on or comes (#1209). */
+  newDays?: { window: string; /** The harvest has not started. */ coming: boolean };
   media: Array<{ id: string; url: string; alt: string; isPrimary: boolean }>;
   packages: Array<{ id: string; label: string; volumeMl: number; priceCents: number; isDefault?: boolean; sortOrder?: number }>;
   /** `soldOut`: marked sold out or nothing left. `markedSoldOut`: staff marked it, so nobody can wait for it either (#1196). */
@@ -32,10 +34,12 @@ function publicProducts<Extra extends object>(data: Catalog, locale: Locale, sho
     if (!shown(row.product)) continue;
     let product = products.get(row.product.id);
     if (!product) {
+      const newDays = data.newDayWindows[row.product.id];
       product = {
         id: row.product.id,
         name: fi ? row.product.nameFi : row.product.nameEn,
         description: fi ? row.product.descriptionFi : row.product.descriptionEn,
+        ...(newDays && { newDays: { window: newDays.key, coming: data.today < newDays.startDate } }),
         media: data.media.filter((image) => image.productId === row.product.id).map((image) => ({ id: image.id, url: image.url, alt: fi ? image.altFi : image.altEn, isPrimary: image.isPrimary })),
         packages: [],
         dates: [],
@@ -93,6 +97,9 @@ export const canOrderVolume = (product: PublicProduct, volumeMl: number) => orde
 const hasOffer = (product: PublicProduct, day: PublicProduct["dates"][number]) => isOpen(day) && product.packages.some((item) => item.volumeMl <= day.remainingMl);
 
 export const canOrderProduct = (product: PublicProduct) => product.dates.some((day) => hasOffer(product, day));
+
+/** "Tell me when there are new days", only while no size of the berry fits any day (#1209). */
+export const newDaysOffer = (product: PublicProduct) => canOrderProduct(product) ? undefined : product.newDays;
 
 /** Its days are taken, and not only closed or missing: "Full" is true then. */
 export const isFull = (product: PublicProduct) => !canOrderProduct(product) && product.dates.some((day) => day.acceptsOrders);

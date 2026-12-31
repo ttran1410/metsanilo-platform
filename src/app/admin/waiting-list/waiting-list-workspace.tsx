@@ -28,7 +28,7 @@ type WaitingPage = { items: Place[]; total: number; summary: Record<WaitingListV
 const EMPTY: Record<WaitingListView, { title: string; text: string; done?: boolean }> = {
   to_contact: { title: "Nobody to contact", text: "When litres come free for somebody in line, they appear here, and the number shows in the menu.", done: true },
   contacted: { title: "Nobody to hear from", text: "People you have asked wait here for their answer." },
-  waiting: { title: "Nobody is waiting", text: "People who want a full day appear here. Add somebody who called with “Add to the list”." },
+  waiting: { title: "Nobody is waiting", text: "People who want a full day or any new day appear here. Add somebody who called with “Add to the list”." },
   archive: { title: "The Archive is empty", text: "Places that ended stay here for 7 days, then they are deleted." },
 };
 
@@ -82,7 +82,7 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
       ...(inPreview ? [] : [{ id: "open", label: "Open", onClick: () => openAnywhere(item) }]),
       ...(canWrite && open ? (Object.keys(VIA) as AskedVia[]).map((via) => ({ id: `asked-${via}`, label: `Mark as asked by ${VIA[via].toLowerCase()}`, onClick: () => void run(item, "ASKED", { via, otherDay: item.askedAt ? item.askedOtherDay : item.view === "waiting" }) })) : []),
       ...(canWrite && item.view === "contacted" && !item.noAnswerAt ? [{ id: "keep", label: "Keep waiting", onClick: () => void run(item, "KEEP_WAITING") }] : []),
-      ...(canWrite && open && (item.view !== "waiting" || !inPreview) ? [{ id: "other-day", label: "Offer another day", onClick: () => setWriting({ place: item, otherDay: true }) }] : []),
+      ...(canWrite && open && (item.view !== "waiting" || (!inPreview && item.fulfillmentDate)) ? [{ id: "other-day", label: "Offer another day", onClick: () => setWriting({ place: item, otherDay: true }) }] : []),
       { id: "copy", label: "Copy phone number", onClick: () => copyToClipboard(item.phone) },
       ...(canWrite && open && !inPreview ? [{ id: "archive", label: "Archive", onClick: () => void run(item, "ARCHIVE") }] : []),
       ...(canWrite && !inPreview && canPutBack(item) ? [{ id: "put-back", label: "Put back", onClick: () => void run(item, "PUT_BACK") }] : []),
@@ -94,7 +94,7 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
   const columns: Array<AdminListColumn<Place>> = [
     { id: "name", label: "Customer", width: "26%", cell: (item) => <><strong>{item.name}</strong><small>{formatPhone(item.phone)}</small></> },
     { id: "berries", label: "Berries", wide: true, cell: (item) => <PlaceBerries place={item} products={products} /> },
-    { id: "day", label: view === "to_contact" ? "Free on" : "Day", width: "14%", cell: placeDay },
+    { id: "day", label: view === "to_contact" ? "Free on" : "Day", width: "14%", cell: (item) => item.suggestedDate ? <>{placeDay(item)}<small className="ui-waiting-suggested">Suggested day</small></> : placeDay(item) },
     view === "contacted" ? { id: "how", label: "How", width: "14%", cell: (item) => item.askedVia ? VIA[item.askedVia as AskedVia] : "–" }
       : view === "archive" ? { id: "deletes", label: "Deleted on", width: "14%", cell: (item) => item.deletesOn ? orderDay(item.deletesOn, { names: false }) : "–" }
       : { id: "place", label: "In line", width: "10%", cell: (item) => item.place ? ordinal(item.place) : "–" },
@@ -133,7 +133,7 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
         empty={{ ...EMPTY[view], action: view === "to_contact" && summary?.waiting ? <AdminButton onClick={() => change({ view: "waiting" })}>See who is waiting</AdminButton> : view === "waiting" && canWrite ? <AdminButton onClick={() => setAdding(true)}>Add to the list</AdminButton> : undefined }}
         notice={!canWrite
           ? <AdminNote kind="information" id="waiting-list-view-only" title="You can look, but not change the waiting list." text={`Ask an admin for the permission “${permissionLabel("waiting_list.write")}”.`} />
-          : view === "archive" && <p className="ui-field-hint">Everybody here is deleted after 7 days. Orders stay.</p>}
+          : view === "archive" && <p className="ui-field-hint">Everybody here is deleted after 7 days, or when the harvest ends if they had no day. Orders stay.</p>}
         openId={address.open}
         preview={address.open && (place
           ? <WaitingPreview place={place} products={products} permissions={permissions} failure={failure?.id === place.id ? failure : null} busy={busy?.id === place.id ? busy.step : null}

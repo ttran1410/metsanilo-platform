@@ -40,6 +40,7 @@ describe("the message to somebody on the waiting list (#1197)", () => {
     ["another day while the wanted day has room", { freeMl: 10_000 }, ["2027-08-04"], "Hei Kaisa! Meillä on vapaana Mustikka 10 l keskiviikkona 4.8. Sopisiko se? Vastaa kyllä, niin teemme varauksen.\nTerveisin Metsänilo"],
     ["another day while the wanted day is closed or the berry not sold", { dayOpen: false, freeMl: 0 }, ["2027-08-04"], "Hei Kaisa! Meillä on vapaana Mustikka 10 l keskiviikkona 4.8. Sopisiko se? Vastaa kyllä, niin teemme varauksen.\nTerveisin Metsänilo"],
     ["another day for any new day", { fulfillmentDate: null, dayOpen: false, freeMl: 0, language: "en" }, ["2027-08-04"], "Hello Kaisa! We have Bilberry 10 l free on Wednesday 4 August. Would that suit you? Answer yes, and we will make the reservation.\nBest regards, Metsänilo"],
+    ["the day found for any new day", { fulfillmentDate: null, suggestedDate: "2027-08-06", freeMl: 10_000 }, undefined, "Hei Kaisa! Meillä on nyt vapaana Mustikka 10 l perjantaina 6.8. Haluatko ne vielä? Vastaathan pian, koska marjoja voi varata myös verkkokaupasta.\nTerveisin Metsänilo"],
   ])("%s", (_case, values, days, expected) => {
     expect(waitingMessage(place(values), days ? { days } : {})).toBe(expected);
   });

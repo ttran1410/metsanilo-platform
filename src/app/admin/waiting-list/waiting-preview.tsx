@@ -5,11 +5,12 @@ import Link from "next/link";
 import { Archive, Ban, CalendarDays, Clock, MessageSquare, Phone } from "lucide-react";
 import { formatPhone } from "@/domain/phone-number";
 import { orderLitres, orderMoment, orderMoney, type ProductLabel } from "../orders/list/order-presentation";
+import { sentence } from "../customers/customer-presentation";
 import { AdminButton, AdminButtonLink } from "../ui/admin-controls";
 import { AdminListPreview } from "../ui/admin-list";
 import { AdminNote } from "../ui/admin-messages";
 import type { Place, PlaceFailure } from "./waiting-list-requests";
-import { canPutBack, firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, placeNote, SOURCE, type WaitingPermissions } from "./waiting-presentation";
+import { canPutBack, firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, placeNote, SOURCE, wantedDay, type WaitingPermissions } from "./waiting-presentation";
 
 const NOTE_ICONS = { needs: MessageSquare, information: Clock, blocked: Ban };
 
@@ -40,7 +41,7 @@ export function WaitingPreview({ place, products, permissions, menu, failure, bu
   const actions = permissions.canWrite && (
     view === "to_contact" ? <><AdminButton kind="main" icon={<MessageSquare aria-hidden="true" />} disabled={!!busy} onClick={onWrite}>Write</AdminButton>{makeOrder("second")}{archive}</>
     : view === "contacted" ? <>{makeOrder("main")}{place.noAnswerAt ? step("KEEP_WAITING", "Keep waiting") : step("NO_ANSWER", "No answer", permissions.canCreateOrders ? "second" : "main")}{archive}</>
-    : view === "waiting" ? <><AdminButton icon={<CalendarDays aria-hidden="true" />} disabled={!!busy} onClick={onOffer}>Offer another day</AdminButton>{archive}</>
+    : view === "waiting" ? <>{place.fulfillmentDate && <AdminButton icon={<CalendarDays aria-hidden="true" />} disabled={!!busy} onClick={onOffer}>Offer another day</AdminButton>}{archive}</>
     : <>{canPutBack(place) && step("PUT_BACK", "Put back")}<AdminButton kind="quiet" disabled={!!busy} onClick={onDelete}>Delete now</AdminButton></>
   );
   return (
@@ -49,7 +50,7 @@ export function WaitingPreview({ place, products, permissions, menu, failure, bu
       <div className="ui-customer-contact"><p>{formatPhone(place.phone)}</p><a className="ui-button ui-button-second ui-button-medium ui-button-icon" href={`tel:${place.phone}`} aria-label={`Call ${name}`} title="Call"><Phone aria-hidden="true" /></a></div>
       {view !== "archive" && <div className="ui-customer-figures">
         <div><strong>{orderLitres(place.wantedMl)}</strong><small>wanted</small></div>
-        <div><strong>{place.dayOpen ? orderLitres(place.freeMl) : "–"}</strong><small>{place.dayOpen ? "free now" : "day closed"}</small></div>
+        <div><strong>{place.dayOpen ? orderLitres(place.freeMl) : "–"}</strong><small>{place.dayOpen ? "free now" : place.fulfillmentDate ? "day closed" : "no day yet"}</small></div>
         <div><strong>{place.place ? ordinal(place.place) : "–"}</strong><small>in line</small></div>
       </div>}
       <div className={`ui-note ui-note-${note.kind === "information" ? "new" : note.kind}`} role="status">
@@ -60,7 +61,8 @@ export function WaitingPreview({ place, products, permissions, menu, failure, bu
       <section className="ui-customer-note" aria-label="Request"><div><h3>Request</h3></div></section>
       <dl>
         <div><dt>Berries</dt><dd><PlaceBerries place={place} products={products} /></dd></div>
-        <div><dt>Day</dt><dd>{placeDay(place)}</dd></div>
+        <div><dt>Day</dt><dd>{sentence(wantedDay(place))}</dd></div>
+        {place.suggestedDate && <div><dt>Suggested day</dt><dd>{placeDay(place)}</dd></div>}
         <div><dt>Price</dt><dd>{orderMoney(place.priceCents)}</dd></div>
         <div><dt>Joined</dt><dd>{orderMoment(place.createdAt, { dated: true })}</dd></div>
         <div><dt>Came in by</dt><dd>{SOURCE[place.source]}</dd></div>
