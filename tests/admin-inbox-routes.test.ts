@@ -12,12 +12,14 @@ import { DELETE as REMOVE, GET as ONE, PATCH as CHANGE } from "@/app/api/admin/i
 import { GET as LIST } from "@/app/api/admin/inbox/conversations/route";
 import { DELETE as UNBLOCK, POST as BLOCK } from "@/app/api/admin/inbox/contacts/[id]/block/route";
 import { GET as UPDATES } from "@/app/api/admin/inbox/updates/route";
+import { DELETE as STOP, PUT as WATCH } from "@/app/api/admin/inbox/watch/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, channelContacts, conversations, customers, messages, shops, users } from "@/db/schema";
+import { auditEntries, channelContacts, conversations, customers, inboxWatch, messages, shops, users } from "@/db/schema";
 import type { AdminActionContext } from "@/domain/admin-action-context";
 import { answerWhoIsWriting } from "@/domain/inbox/contacts";
 import { receiveCustomerMessage, sendReply, snoozeConversation } from "@/domain/inbox/conversations";
-import { inboxUpdates, type DetailRights } from "@/domain/inbox/views";
+import { inboxUpdates, listConversations, type DetailRights } from "@/domain/inbox/views";
+import { watchToday } from "@/domain/inbox/watch";
 import { resetEnvForTests } from "@/lib/env";
 import { addCalendarMonths } from "@/lib/format";
 import { askWhoOrdered } from "@/domain/order-customer-identity-review";
@@ -443,5 +445,60 @@ describe("privacy", () => {
     for (const text of [JSON.stringify(logged), JSON.stringify(errors), JSON.stringify(audit)]) {
       for (const sentinel of ["Sentinelbody", "Sentinelname", "Sentinelquery", "Sentinelreply", "555 0177", "5550177"]) expect(text).not.toContain(sentinel);
     }
+  });
+});
+
+describe("watching today", () => {
+  const watch = (who: Person | "", body: unknown) => call(WATCH, "PUT", "/watch", who, body);
+  const stop = (who: Person | "") => call(STOP, "DELETE", "/watch", who);
+  const watcher = async (who: Person = "admin") => (await list(who)).body.data.watcher;
+
+  it("takes the person from the login; the first press counts, Take over needs who was shown, and only the watcher stops", async () => {
+    const [{ name }] = await database.select({ name: users.displayName }).from(users).where(eq(users.id, "staff"));
+    expect(await watcher()).toBeNull();
+    expect(await watch("staff", { shown: null })).toMatchObject({ status: 200, body: { data: { userId: "staff", name } } });
+    expect(await watcher("reader")).toMatchObject({ userId: "staff", name });
+    // Pressing again changes nothing.
+    expect((await watch("staff", { shown: null })).status).toBe(200);
+    // A colleague who still saw nobody is told who watches.
+    expect(await watch("manager", { shown: null })).toMatchObject({ status: 409, body: { code: "WATCH_CHANGED", detail: { watcher: { userId: "staff" } } } });
+    expect(await watch("manager", { shown: "staff" })).toMatchObject({ status: 200, body: { data: { userId: "manager" } } });
+    // A take-over of somebody who no longer watches is refused.
+    expect(await watch("admin", { shown: "staff" })).toMatchObject({ status: 409, body: { code: "WATCH_CHANGED", detail: { watcher: { userId: "manager" } } } });
+    expect(await stop("staff")).toMatchObject({ status: 409, body: { code: "WATCH_CHANGED" } });
+    expect(await watcher()).toMatchObject({ userId: "manager" });
+    expect(await stop("manager")).toMatchObject({ status: 200, body: { data: null } });
+    expect(await watcher()).toBeNull();
+    expect((await stop("manager")).status).toBe(200);
+  });
+
+  it("needs inbox.reply and never takes a name from the page", async () => {
+    expect((await watch("", { shown: null })).status).toBe(401);
+    expect((await stop("")).status).toBe(401);
+    expect((await watch("content", { shown: null })).status).toBe(403);
+    expect((await stop("content")).status).toBe(403);
+    expect((await watch("staff", { shown: null, userId: "admin" })).status).toBe(422);
+    expect((await watch("staff", { shown: null, name: "Joku" })).status).toBe(422);
+    expect((await watch("staff", "{")).status).toBe(422);
+    expect(await database.select().from(inboxWatch)).toEqual([]);
+  });
+
+  it("lasts the shop's day, and the next press forgets earlier days", async () => {
+    // 22:30 in UTC is already the next day in Helsinki.
+    const evening = new Date("2027-07-01T22:30:00.000Z");
+    await watchToday(database, as("staff"), { shown: null }, evening);
+    expect(await database.select({ date: inboxWatch.date }).from(inboxWatch)).toEqual([{ date: "2027-07-02" }]);
+    const shownAt = async (at: Date) => (await listConversations(database, as("admin"), { q: "", page: 1, pageSize: 25, offset: 0 }, "needs_reply", everything, at)).watcher;
+    expect(await shownAt(new Date("2027-07-02T20:59:00.000Z"))).toMatchObject({ userId: "staff" });
+    expect(await shownAt(new Date("2027-07-02T21:00:00.000Z"))).toBeNull();
+    await watchToday(database, as("manager"), { shown: null }, new Date("2027-07-03T08:00:00.000Z"));
+    expect(await database.select({ date: inboxWatch.date, userId: inboxWatch.userId }).from(inboxWatch)).toEqual([{ date: "2027-07-03", userId: "manager" }]);
+  });
+
+  it("shows in the updates", async () => {
+    const first = (await call(UPDATES, "GET", "/updates", "admin")).body.data;
+    await watch("staff", { shown: null });
+    const next = (await call(UPDATES, "GET", `/updates?since=${first.token}`, "admin")).body.data;
+    expect(next).toMatchObject({ changed: true, list: { watcher: { userId: "staff" } } });
   });
 });
