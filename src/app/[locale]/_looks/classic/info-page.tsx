@@ -42,7 +42,7 @@ export const InfoPage = ({ locale, kind, shop, theme, paymentMethods, ...rest }:
   const navLink = (href: string, label: string, active: boolean) => <Link className={active ? "nav-link-active" : ""} href={href}>{label}</Link>;
 
   return (
-    <main className="storefront info-page" data-theme={theme} data-picker-page={"otherLanguage" in rest || undefined}>
+    <main className="storefront info-page" data-theme={theme} data-private-page={"otherLanguage" in rest || undefined}>
       <LocaleDocument locale={locale} />
       <header className="storefront-header">
         <div className="shell storefront-nav">

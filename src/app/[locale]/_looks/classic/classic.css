@@ -651,15 +651,15 @@
 @container (width < 18rem) {
   .classic-picker-trip .classic-picker-level { display: block; padding: .5rem; }
 }
-[data-picker-page] :is(header, footer) :is(a, summary) { display: inline-flex; align-items: center; min-height: 3rem; min-width: 3rem; }
-[data-picker-page] :is(header, footer) :is(a, strong, summary, .footer-copy-note) { font-size: 1.0625rem; overflow-wrap: anywhere; }
-[data-picker-page] .classic-picker-button { min-width: 0; padding-inline: .5rem; overflow-wrap: anywhere; }
+[data-private-page] :is(header, footer) :is(a, summary) { display: inline-flex; align-items: center; min-height: 3rem; min-width: 3rem; }
+[data-private-page] :is(header, footer) :is(a, strong, summary, .footer-copy-note) { font-size: 1.0625rem; overflow-wrap: anywhere; }
+[data-private-page] .classic-picker-button { min-width: 0; padding-inline: .5rem; overflow-wrap: anywhere; }
 @media (max-width: 30rem) {
-  [data-picker-page] .storefront-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; padding-block: .5rem; }
-  [data-picker-page] .mobile-nav-menu nav { left: 0; right: auto; min-width: min(12rem, 85vw); }
-  [data-picker-page] .mobile-nav-menu { position: static; }
-  [data-picker-page] .storefront-nav { position: relative; }
-  [data-picker-page] .classic-picker-trip { padding: .625rem; }
+  [data-private-page] .storefront-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; padding-block: .5rem; }
+  [data-private-page] .mobile-nav-menu nav { left: 0; right: auto; min-width: min(12rem, 85vw); }
+  [data-private-page] .mobile-nav-menu { position: static; }
+  [data-private-page] .storefront-nav { position: relative; }
+  [data-private-page] .classic-picker-trip { padding: .625rem; }
 }
 
 /* The page of one order (#1218), shared with the new looks. Text 19 px, nothing under 17, everything to press from 48 px. */

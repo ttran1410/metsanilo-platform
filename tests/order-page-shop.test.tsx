@@ -12,7 +12,7 @@ vi.mock("next/headers", () => ({ headers: async () => request.headers }));
 vi.mock("next/navigation", async (original) => ({ ...await original<object>(), usePathname: () => "/fi/order/x", useSearchParams: () => new URLSearchParams() }));
 vi.mock("next/server", async (original) => ({ ...await original<object>(), after: () => { throw new Error("an order's page was counted as a visit"); } }));
 
-import OrderLinkPage, { generateMetadata } from "@/app/[locale]/order/[token]/page";
+import OrderLinkPage, { dynamic, generateMetadata } from "@/app/[locale]/order/[token]/page";
 import FinnishPrivacyNoticePage from "@/app/fi/tietosuoja/page";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { orderCustomerIdentityReviews, orderLinks, orders, packages, products, reviews, shops } from "@/db/schema";
@@ -144,6 +144,7 @@ describe.each(STOREFRONT_LOOK_KEYS)("in the look %s", (storefrontLook) => {
 
   it("leads to the same page in the other language, and works while the shop is paused", async () => {
     await database.update(shops).set({ active: false });
+    expect(await read()).toMatchObject({ title: "Kiitos, Päivi!", form: true });
     expect(await html()).toContain(`href="/en/order/${TOKEN}"`);
     expect(await html("en")).toContain(`href="/fi/order/${TOKEN}"`);
   });
@@ -169,6 +170,8 @@ it("keeps the address from search engines, other websites, caches and previews, 
   expect(metadata).toEqual({ title: "Varauksesi | METSÄNILO", description: null, alternates: null, openGraph: { title: "METSÄNILO" }, twitter: { title: "METSÄNILO", card: "summary" }, robots: { index: false, follow: false }, referrer: "no-referrer" });
   const rule = (await nextConfig.headers!()).find(({ source }) => source === "/:locale(fi|en)/order/:path*")!;
   expect(Object.fromEntries(rule.headers.map(({ key, value }) => [key, value]))).toEqual({ "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" });
+  // Next.js then sends "private, no-store" by itself.
+  expect(dynamic).toBe("force-dynamic");
   const { ignore } = (nextConfig.logging as { incomingRequests: { ignore: RegExp[] } }).incomingRequests;
   for (const locale of ["fi", "en"]) expect(ignore.some((pattern) => pattern.test(`/${locale}/order/${TOKEN}`))).toBe(true);
 });
@@ -186,7 +189,7 @@ it("does not name the address in the error when the database fails", async () =>
 
 it("tells about the page in the privacy notice only while it is on", async () => {
   const notice = async () => renderToStaticMarkup(await FinnishPrivacyNoticePage());
-  expect(await notice()).toContain("Linkki lakkaa toimimasta 3 kuukautta sen jälkeen");
+  expect(await notice()).toContain("Linkki lakkaa toimimasta 3 kuukautta sen jälkeen, kun varaus on päättynyt, kun teimme linkin tai kun viimeksi pyysimme arvostelua.");
   await database.update(shops).set({ orderPageVisible: false });
   expect(await notice()).not.toContain("yksityisellä linkillä");
 });

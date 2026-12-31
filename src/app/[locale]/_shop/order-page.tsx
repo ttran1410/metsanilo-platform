@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { formatPhone, phoneDigits } from "@/domain/phone-number";
+import { ContactLinks } from "./contact-links";
 import type { OrderPageData } from "./load";
 import { orderDay, orderHeading, orderWords, type OpenOrder } from "./order-words";
 import { reservationWords, sizeText } from "./reservation-words";
@@ -47,13 +47,7 @@ export function OrderPage({ locale, shop, today, country, order: loaded, linkTok
     {order.state === "OPEN" && order.review === "FORM" && linkToken && <ReviewForm locale={locale} country={country} styles={parts.form} link={{ token: linkToken, shortName: order.shortName, onClosed: setClosed }} onSent={() => setClosed("SENT")} />}
     {(phone || email) && <section className={parts.contact}>
       <h2>{phone ? r.questions : r.questionsEmail}</h2>
-      <div className={parts.contactButtons}>{phone
-        ? <>
-          <a className={parts.button} href={`tel:${phone}`}>{r.call} <span>{formatPhone(phone)}</span></a>
-          <a className={parts.button} href={`sms:${phone}`}>{r.text}</a>
-          <a className={parts.button} href={`https://wa.me/${phoneDigits(phone)}`} target="_blank" rel="noreferrer">WhatsApp</a>
-        </>
-        : <a className={parts.button} href={`mailto:${email}`}>{r.email1}</a>}</div>
+      <ContactLinks locale={locale} phone={phone} email={email} list={parts.contactButtons} first={parts.button} other={parts.button} />
     </section>}
   </div>;
 }

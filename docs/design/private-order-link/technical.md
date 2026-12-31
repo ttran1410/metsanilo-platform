@@ -90,7 +90,7 @@ export type OrderLinkPage =
       stage: "RECEIVED" | "CONFIRMED" | "READY" | "ON_THE_WAY" | "HANDED_OVER" | "CANCELLED" | "NOT_PICKED_UP";
       review: "NOT_YET" | "FORM" | "SENT" | "HIDDEN";
       firstName: string; shortName: string; publicReference: string;
-      productName: Localized; packageLabel: Localized; quantity: number; volumeMl: number;
+      productName: Localized; quantity: number; volumeMl: number;
       fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY";
       handedOverOn: string | null;
       // Built up to here. The page before the handover (#1220) adds the rest.
