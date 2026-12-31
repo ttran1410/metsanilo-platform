@@ -105,6 +105,13 @@ describe("planning a trip", () => {
     expect(await database.select().from(pickingTrips)).toHaveLength(1);
   });
 
+  it("refuses the same key with another day, so a second save never reports a trip that was not made", async () => {
+    await create({ idempotencyKey: "same-key-456" });
+    const again = await create({ idempotencyKey: "same-key-456", businessDate: "2027-08-09" });
+    expect(again).toMatchObject({ status: 409, body: { code: "IDEMPOTENCY_CONFLICT" } });
+    expect((await database.select().from(pickingTrips)).map(({ businessDate }) => businessDate)).not.toContain("2027-08-09");
+  });
+
   it.each([
     [{ endTime: "09:00" }, "endTime"], [{ businessDate: "2020-01-01" }, "businessDate"], [{ places: 0 }, "places"], [{ places: 100 }, "places"],
     [{ needsCleaningCents: 251 }, "needsCleaningCents"], [{ cleanCents: null }, "cleanCents"], [{ meetingPlace: " " }, "meetingPlace"], [{ startTime: "9.00" }, "startTime"],

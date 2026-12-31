@@ -7,6 +7,7 @@ import type { PickerPrice } from "@/domain/picker-prices";
 import { tripTime } from "@/domain/picking-trip-values";
 import { permissionLabel } from "@/lib/permissions";
 import { formatAdminQueryError } from "../../shared/admin-query-result";
+import { AdminRequestError } from "../../shared/admin-response";
 import { useAdminListData } from "../../shared/use-admin-list";
 import { AdminButton, AdminProductName } from "../../ui/admin-controls";
 import { AdminHeaderActions } from "../../ui/admin-header-actions";
@@ -81,7 +82,11 @@ export function TripsWorkspace({ access }: { access: TripAccess }) {
       ? berries.data.length === 0
         ? <CannotStart title="No berries in use" text="A trip needs a berry. Add a berry or bring one back in Products." onClose={() => setCreating(false)} />
         : <NewTripDialog berries={berries.data} meetingPlace={latestPlace} today={today} onClose={() => setCreating(false)} onSave={async (input) => {
-          const made = await sendTripCommand<{ id: string }>("", "POST", input);
+          const made = await sendTripCommand<{ id: string }>("", "POST", input).catch((error: unknown) => {
+            // An earlier try was saved with other details: the list shows it, and the form says to find it there.
+            if (error instanceof AdminRequestError && error.code === "IDEMPOTENCY_CONFLICT") list.reload();
+            throw error;
+          });
           setCreating(false);
           showAdminToast(`Trip on ${tripDay(input.businessDate)} created`);
           list.reload();

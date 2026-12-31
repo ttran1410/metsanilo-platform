@@ -140,7 +140,7 @@ function LoadedTrip({ trip, access: { canManage, canAnswer }, reload }: { trip: 
             const items = menuOf(person);
             return <li key={person.pickerId} aria-busy={busy === person.pickerId || undefined}>
               <span><strong>{person.name}</strong>{!person.inTeam && <small>Not in the team</small>}</span>
-              <span><AnswerBadge answer={person.answer} />{person.byPhone && person.answer && <small>by phone</small>}</span>
+              <span><AnswerBadge answer={person.answer} />{/* Asked again belongs to the system, not to the old answer by phone. */}{person.byPhone && (person.answer === "COMING" || person.answer === "NOT_COMING") && <small>by phone</small>}</span>
               <span>{items.length > 0 && <AdminRowActionMenu compact="row" label={`More actions for ${person.name}`} items={items} />}</span>
             </li>;
           })}
@@ -164,7 +164,7 @@ function LoadedTrip({ trip, access: { canManage, canAnswer }, reload }: { trip: 
       const saved = await sendTripCommand<{ askedAgain: number }>(path, "PATCH", { action: "prices", ...input, ...loadedOf(dialog.trip) });
       succeed(`Prices saved${askedText(saved.askedAgain)}`);
     }} />}
-    {dialog?.kind === "cancel" && <AdminConfirmDialog open title={`Cancel ${trip.berry.toLowerCase()} on ${tripDay(trip.businessDate)}?`} description={`Nobody can say yes to it any more, and it cannot change. This cannot be undone.${coming + askedAgain > 0 ? ` Tell the ${coming + askedAgain === 1 ? "person" : `${coming + askedAgain} people`} who hold a place: the shop sends no message.` : ""}`} confirmLabel="Cancel the trip" cancelLabel="Keep the trip" destructive onCancel={close} onConfirm={async () => {
+    {dialog?.kind === "cancel" && <AdminConfirmDialog open title={`Cancel ${trip.berry.toLowerCase()} on ${tripDay(trip.businessDate)}?`} description={`Nobody can say yes to it any more, and it cannot change. This cannot be undone.${coming + askedAgain > 0 ? ` Tell the ${coming + askedAgain === 1 ? "person who holds" : `${coming + askedAgain} people who hold`} a place: the shop sends no message.` : ""}`} confirmLabel="Cancel the trip" cancelLabel="Keep the trip" destructive onCancel={close} onConfirm={async () => {
       try {
         await sendTripCommand(path, "PATCH", { action: "cancel", ...loadedOf(trip) });
         succeed("Trip cancelled");

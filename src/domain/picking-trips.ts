@@ -104,14 +104,18 @@ export async function createPickingTrip(database: Database, context: AdminAction
   const problems = { ...tripDetailProblems(input, await shopToday(database, shopId)), ...tripPriceProblems(input) };
   if (Object.keys(problems).length) throw invalid(problems);
   return database.transaction(async (tx) => {
+    const values = { productId: input.productId, businessDate: input.businessDate, startTime: input.startTime, endTime: input.endTime, meetingPlace: input.meetingPlace.trim(), places: input.places, cleanCents: input.cleanCents!, needsCleaningCents: input.needsCleaningCents };
     const done = await tx.query.pickingTrips.findFirst({ where: and(eq(pickingTrips.shopId, shopId), eq(pickingTrips.idempotencyKey, input.idempotencyKey)) });
+    // A retry after a lost answer finds its trip; the same key with other details would report a trip that was not saved.
+    if (done && (Object.keys(values) as Array<keyof typeof values>).some((field) => done[field] !== values[field])) {
+      throw new DomainError("IDEMPOTENCY_CONFLICT", "This form already saved a trip with other details. Close it and find the trip in the list.", 409);
+    }
     if (done) return { id: done.id, created: false };
     const product = await tx.query.products.findFirst({ columns: { active: true }, where: and(eq(products.id, input.productId), eq(products.shopId, shopId)) });
     if (!product) throw new DomainError("NOT_FOUND", "Berry not found", 404);
     if (!product.active) throw new DomainError("PRODUCT_ARCHIVED", "An archived berry cannot get a new trip.", 409);
     const id = randomUUID();
     const now = new Date().toISOString();
-    const values = { productId: input.productId, businessDate: input.businessDate, startTime: input.startTime, endTime: input.endTime, meetingPlace: input.meetingPlace.trim(), places: input.places, cleanCents: input.cleanCents!, needsCleaningCents: input.needsCleaningCents };
     await tx.insert(pickingTrips).values({ id, shopId, ...values, idempotencyKey: input.idempotencyKey, createdAt: now, updatedAt: now });
     await tx.insert(auditEntries).values(audit(context, "picking_trip.created", id, values, now));
     return { id, created: true };

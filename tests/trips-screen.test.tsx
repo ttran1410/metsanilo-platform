@@ -20,14 +20,14 @@ import { TripsWorkspace } from "@/app/admin/pickers/trips/trips-workspace";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { shownText } from "./shown-text";
 
-/** Made-up people (#1189). Juha and Mari hold the two places; Pekka left the team but still holds his yes from before. */
+/** Made-up people (#1189). Juha (asked again after a yes by phone) and Mari hold two places; Pekka left the team but still holds his yes from before. */
 const TODAY = "2027-08-01";
-const person = (pickerId: string, name: string, answer: TripDetail["people"][number]["answer"], inTeam = true) => ({ pickerId, name, inTeam, answer, answeredAt: null, byPhone: false });
+const person = (pickerId: string, name: string, answer: TripDetail["people"][number]["answer"], inTeam = true, byPhone = false) => ({ pickerId, name, inTeam, answer, answeredAt: null, byPhone });
 const trip = {
   id: "t1", productId: "blue", businessDate: "2027-08-07", startTime: "09:00", endTime: "13:00", meetingPlace: "Torin kulma", places: 3,
   cleanCents: 250, needsCleaningCents: 200, status: "PLANNED", cancelledAt: null, version: 4, createdAt: "", updatedAt: "",
   berry: "Blueberry", berryFi: "Mustikka", color: "blue", usual: { cleanCents: 250, needsCleaningCents: 200 }, today: TODAY,
-  people: [person("p1", "Juha Testi", "COMING"), person("p2", "Mari Testi", "COMING"), person("p3", "Pekka Testi", "COMING", false), person("p4", "Olli Testi", null)],
+  people: [person("p1", "Juha Testi", "ASKED_AGAIN", true, true), person("p2", "Mari Testi", "COMING"), person("p3", "Pekka Testi", "COMING", false), person("p4", "Olli Testi", null), person("p5", "Sanna Testi", "NOT_COMING", true, true)],
 } as TripDetail;
 
 let container: HTMLDivElement;
@@ -85,6 +85,10 @@ afterEach(async () => {
 it("lets somebody out of the team only give the place back, and somebody in it say either", async () => {
   await open();
   expect(text()).toContain("Pekka TestiNot in the team");
+  // "by phone" is about the answer shown, so it never stands beside Asked again.
+  expect(text()).toContain("Juha TestiAsked again");
+  expect(text()).not.toContain("Asked againby phone");
+  expect(text()).toContain("Can't comeby phone");
   await press("More actions for Pekka Testi");
   expect(menuItems()).toEqual(["Said no by phone"]);
   await press("More actions for Olli Testi");
@@ -98,7 +102,7 @@ it("sends the version that was read, and offers Change the trip when the trip is
   expect(writes).toEqual([{ request: "PUT picking-trips/t1/answers/p4", body: { answer: "COMING", expectedVersion: 4 } }]);
   expect(text()).toContain("This trip is full. Add a place first, then write the answer.");
   await press("Change the trip");
-  expect(document.querySelector("[role=dialog]")?.textContent).toContain("3 people have said yes.");
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain("2 people have said yes.");
 });
 
 it("copies a text for the group in Finnish and English, without names", async () => {
