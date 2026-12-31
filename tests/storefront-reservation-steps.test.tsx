@@ -20,6 +20,9 @@ let root: Root;
 /** The browser's history, which happy-dom does not have. */
 let entries: Array<{ state: unknown; address: string }>;
 let position: number;
+/** Whether the browser puts each entry's scroll position back, and where the page is now. */
+let restoring: ScrollRestoration[];
+let scrolledTo: number;
 let sent: Array<Record<string, unknown>>;
 let answer: () => Response | Promise<Response>;
 /** What the shop says about its berries after a refusal. */
@@ -33,11 +36,13 @@ beforeEach(() => {
   answer = () => Response.json({ data: receipt }, { status: 201 });
   products = () => { throw new TypeError("Failed to fetch"); };
   const write = (state: unknown, address?: string | URL | null) => ({ state, address: String(address ?? entries[position]?.address ?? "") });
-  vi.spyOn(window.history, "pushState").mockImplementation((state, _title, address) => { entries = [...entries.slice(0, position + 1), write(state, address)]; position += 1; });
+  vi.spyOn(window.history, "pushState").mockImplementation((state, _title, address) => { entries = [...entries.slice(0, position + 1), write(state, address)]; restoring = [...restoring.slice(0, position + 1), restoring[position]]; position += 1; });
   vi.spyOn(window.history, "replaceState").mockImplementation((state, _title, address) => { entries[position] = write(state, address); });
   vi.spyOn(window.history, "back").mockImplementation(() => { setTimeout(() => move(-1), 0); });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (address, init) => { if (String(address).startsWith("/api/public/catalog?")) return products(); sent.push(JSON.parse(String(init!.body))); return answer(); });
-  window.scrollTo = () => undefined;
+  scrolledTo = 0; restoring = ["auto"];
+  Object.defineProperty(window.history, "scrollRestoration", { configurable: true, get: () => restoring[position], set: (value: ScrollRestoration) => { restoring[position] = value; } });
+  window.scrollTo = ((to: ScrollToOptions) => { scrolledTo = to.top!; }) as typeof window.scrollTo;
   HTMLElement.prototype.scrollIntoView = () => undefined;
   root = createRoot(document.body.appendChild(document.createElement("div")));
 });
@@ -61,6 +66,13 @@ async function open(more: Partial<ReservationSetup> = {}) {
   await settle();
 }
 const browser = async (by: number) => { await act(async () => move(by)); await settle(); };
+/** Back to a step that was left at `y`: a browser puts that back after `popstate`, unless the entry says not to (#1371). */
+async function comeBackTo(y: number) {
+  let restores = false;
+  await act(async () => { move(-1); restores = window.history.scrollRestoration === "auto"; });
+  if (restores) scrolledTo = y;
+  await settle();
+}
 const heading = () => document.querySelector("h1")!.textContent;
 const text = () => document.querySelector("main")!.textContent!.replaceAll("\u00a0", " ");
 const nameOf = (element: Element) => (element.getAttribute("aria-label") ?? element.textContent)!.replaceAll("\u00a0", " ");
@@ -104,6 +116,17 @@ describe("the steps", () => {
     expect(heading()).toBe(DAY);
     // Nothing of the reservation is before this step, so Back is a link to the front page.
     expect([...document.querySelectorAll("a")].find((link) => link.textContent === "Takaisin")!.getAttribute("href")).toBe("/fi");
+  });
+
+  it("starts at the top after Back, not where the step was left, and keeps the place of a look at another page (#1371)", async () => {
+    await open();
+    await press("to 5.8.");
+    scrolledTo = 886;
+    await press("Jatka");
+    expect(scrolledTo).toBe(0);
+    await comeBackTo(886);
+    expect([heading(), scrolledTo]).toEqual([DAY, 0]);
+    expect(window.history.scrollRestoration).toBe("auto");
   });
 
   it("waits with its first note in the history until Next.js has written its own", async () => {

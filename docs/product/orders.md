@@ -129,6 +129,7 @@ New order, Past order, Edit order, the customer form and Settings have the same 
 The reservation of every look after `classic` (`src/app/[locale]/_shop/use-reservation-steps.ts`). Today only Sato draws it; `classic` keeps its one-page form. Design: [rules](../design/storefront/rules.md#the-reservation).
 
 - Steps: berry and size, day, details, sent. A link with a product opens the day step. Each step is one in the browser's history.
+- Going back from a step, also after a refusal, starts the earlier step at its top, with the message in sight. Coming back from another page, such as the privacy notice, keeps the place (#1371).
 - No day is chosen beforehand, and Continue is off until one is. Pickup is chosen beforehand.
 - Every day the berry is on sale from today is shown: up to 7 as buttons, more as a calendar. A day that cannot be chosen says why.
 - Several can be reserved only of the 10 l size, at most 100 and what one day has room for.
