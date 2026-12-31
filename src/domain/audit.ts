@@ -16,12 +16,13 @@ export type { AuditCategory, AuditDateRange } from "./audit-query";
 /** How much a change matters, for the exported file. */
 export type AuditSeverity = "HIGH" | "MEDIUM" | "STANDARD";
 
-/** Whose data the reader may see: `customers.read` and `orders.read` (#1051). */
-export type AuditAccess = { customers: boolean; orders: boolean };
+/** Whose data the reader may see: `customers.read`, `orders.read` (#1051) and `pickers.read`. */
+export type AuditAccess = { customers: boolean; orders: boolean; pickers: boolean };
 
 const DETAIL_PERMISSIONS: Readonly<Record<string, { access: keyof AuditAccess; permission: Permission }>> = {
   customer: { access: "customers", permission: "customers.read" },
   order: { access: "orders", permission: "orders.read" },
+  picker: { access: "pickers", permission: "pickers.read" },
 };
 
 /** The permission the reader lacks for this entry's details, if any. The entry itself is always shown. */
@@ -149,7 +150,7 @@ async function loadTargets(database: Database, shopId: string, access: AuditAcce
 
 /** What a record without a name of its own is called. */
 const ENTITY_NAMES: Readonly<Record<string, string>> = {
-  order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review",
+  order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review", picker: "Picker",
   shop: "Shop", storefront_theme: "Storefront theme", notification: "Notifications", automation_run: "Daily run", shop_payment_method: "Payment method",
 };
 
@@ -194,6 +195,7 @@ export const AUDIT_ACTION_SEVERITY: Readonly<Record<string, Exclude<AuditSeverit
   "media.deleted": "HIGH",
   "harvest_season.deleted": "HIGH",
   "review.deleted": "HIGH",
+  "picker.deleted": "HIGH",
   "auth.canary_rotated": "HIGH",
   "auth.cutover_executed": "HIGH",
   "auth.cutover_lock_recovered": "HIGH",
@@ -231,6 +233,7 @@ const AUDIT_CATEGORY_ENTITY_TYPES: Readonly<Record<Exclude<AuditCategory, "SYSTE
   ORDERS: ["order"],
   USERS: ["user", "permission", "role"],
   CUSTOMERS: ["customer"],
+  PICKERS: ["picker"],
   AVAILABILITY: ["product", "availability", "package", "season", "harvest_season"],
 };
 

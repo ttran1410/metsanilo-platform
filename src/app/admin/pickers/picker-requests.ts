@@ -1,0 +1,31 @@
+import type { Picker, PickerDetails, PickerStatus } from "@/domain/pickers";
+import { AdminRequestError, adminRequest } from "../shared/admin-response";
+import { conflictOf, conflictText } from "../shared/conflict-text";
+import type { NoteFailure } from "../shared/record-note";
+
+export const pickerPath = (id: string) => `/api/admin/pickers/${encodeURIComponent(id)}`;
+const send = <Answer>(path: string, method: string, body?: unknown) => adminRequest<Answer>(path, { method, ...(body !== undefined && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
+const read = ({ version, updatedAt }: Partial<Pick<Picker, "version" | "updatedAt">>) => ({ expectedVersion: version, expectedUpdatedAt: updatedAt });
+
+export const loadPicker = (id: string) => adminRequest<Picker>(pickerPath(id), { cache: "no-store" });
+export const addPicker = (details: PickerDetails & { confirmedAdultInFinland: boolean }) => send<Picker>("/api/admin/pickers", "POST", details);
+export const savePicker = (picker: Picker, details: PickerDetails) => send<Picker>(pickerPath(picker.id), "PATCH", { action: "update", ...details, ...read(picker) });
+export const savePickerNote = (id: string, note: string, version: Partial<Pick<Picker, "version" | "updatedAt">>) => send<Picker>(pickerPath(id), "PATCH", { action: "note", note, ...read(version) });
+export const movePicker = (picker: Picker, status: PickerStatus) => send<Picker>(pickerPath(picker.id), "PATCH", { action: "status", status, ...read(picker) });
+export const deletePicker = (picker: Picker) => send<{ deleted: true }>(`${pickerPath(picker.id)}?${new URLSearchParams({ expectedVersion: String(picker.version), expectedUpdatedAt: picker.updatedAt })}`, "DELETE");
+
+/** How the conflict message names the fields. */
+export const PICKER_FIELD_NAMES: Record<string, string> = { name: "name", mobile: "phone", town: "town", weekdays: "when they can come", evenings: "when they can come", weekends: "when they can come", hasCar: "car", experience: "picking before", note: "note", status: "status" };
+
+export type PickerFailure = NoteFailure & { /** The picker who has this number already. */ pickerId?: string };
+/** `title` says what did not happen, such as "Not saved.". */
+export function pickerFailure(error: unknown, title: string): PickerFailure {
+  if (!(error instanceof AdminRequestError) || error.status >= 500 || !error.code) return { title: "We could not reach the shop.", text: "It is not known if the change was saved. Check before you try again." };
+  const conflict = conflictOf(error);
+  const changed = conflict && conflictText(conflict, PICKER_FIELD_NAMES, "this picker");
+  const pickerId = (error.detail as { pickerId?: unknown } | undefined)?.pickerId;
+  if (error.code === "PICKER_PHONE_TAKEN") return { title, text: "Another picker already has this number.", code: error.code, ...(typeof pickerId === "string" && { pickerId }) };
+  if (error.code === "NOT_FOUND") return { title, text: "This picker was deleted.", code: error.code };
+  if (error.code === "INVALID_TRANSITION") return { title, text: "Somebody else changed the status. Close this and look again.", code: error.code };
+  return { title, text: changed ? `${changed} The latest version did not load. Try again.` : error.message, code: error.code, changed };
+}

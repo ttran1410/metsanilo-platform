@@ -88,6 +88,17 @@ describe("admin portal permission checks", () => {
     expect((await adminNavigation()).find((item) => item.id === "storefront")).toMatchObject({ enabled: true, href: "/admin/theme" });
   });
 
+  it("shows Pickers after Customers, with To decide, only to roles that may read pickers (#1185)", async () => {
+    const pickers = async (role: Parameters<typeof defaultPermissionsForRole>[0]) => {
+      requestScope.memos.clear();
+      mocks.listUserPermissions.mockResolvedValue(defaultPermissionsForRole(role));
+      const items = await adminNavigation();
+      return { at: items.findIndex(({ id }) => id === "pickers") - items.findIndex(({ id }) => id === "customers"), item: items.find(({ id }) => id === "pickers") };
+    };
+    for (const role of ["ADMIN", "MANAGER"] as const) expect(await pickers(role)).toMatchObject({ at: 1, item: { enabled: true, group: "Daily work", shortcuts: [{ id: "to-decide", href: "/admin/pickers?view=decide" }] } });
+    for (const role of ["STAFF", "CONTENT_CREATOR"] as const) expect((await pickers(role)).item).toMatchObject({ enabled: false });
+  });
+
   describe("redirects keep the requested page (#530)", () => {
     const expireSession = () => mocks.currentUser.mockRejectedValue(new DomainError("UNAUTHORIZED", "Session expired", 401));
 

@@ -89,6 +89,9 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Customer profile | Deduplicated customer record (`customers`), separate from order snapshots. |
 | Second name | Another person who orders as the same customer, such as a partner with the same phone number. **Also orders** on screen. For staff only ([customers](customers.md#second-names-srcdomaincustomer-second-namests-1175)). |
 | Customer level | VIP, regular or none, worked out from handed-over orders by the shop's rule. For staff only ([customers](customers.md#customer-levels-srcdomaincustomer-levelsts-951)). |
+| Picker | A person who picks berries with the shop's team and may sell the berries that pass the quality check to the shop (`pickers`). Never a user and never a customer, even when the same person is both ([pickers](pickers.md)). Statuses: New, Called, In the team, Not now. |
+| Trip | A planned day of picking for one berry, with a meeting place, places and its own prices for the two quality levels. Not built yet ([plan](../design/pickers/plan.md), #1188). |
+| Purchase | Berries the shop buys from one picker after the quality check: litres and price for each level, kept with the price of that day. Not built yet ([plan](../design/pickers/plan.md#buying-berries), #1191). Not an order. |
 | Possible duplicate | A profile that shares a phone, email or Facebook profile with another one that staff did not decide to keep apart (`customer_distinct_pairs`). |
 | Identity key | Hashed normalized phone, email, or Facebook ID that resolves to one customer (`customer_identity_keys`). |
 | Marketing consent | Opt-in status `NOT_CONSENTED`, `CONSENTED`, `REVOKED` with source and actor. |
@@ -191,6 +194,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Season, harvest | `SEASON_WINDOW_CONFLICT` (dates overlap), `SEASON_OUTSIDE_PARENT`, `SEASON_ASSIGNMENT_EXISTS`, `SEASON_REQUIRED`, `SEASON_IN_USE`, `SEASON_HAS_UNFINISHED_ORDERS`, `SEASON_NOT_COMPLETED`, `SEASON_WINDOWS_OPEN`, `SEASON_ARCHIVED` |
 | Product | `DUPLICATE_PRODUCT`, `PRODUCT_IN_USE`, `PRODUCT_WINDOW_CONFLICT`, `PRODUCT_DATES_MANAGED` (harvests set the dates), `DEFAULT_PACKAGE_REQUIRED`, `PACKAGE_IN_USE`, `MEDIA_LIMIT`, `PRIMARY_MEDIA_REQUIRED` |
 | Customer, review | `CUSTOMER_ALREADY_EXISTS`, `CUSTOMER_IDENTITY_AMBIGUOUS`, `CUSTOMER_IDENTITY_PENDING`, `CUSTOMER_MERGE_REVIEW_REQUIRED`, `CONFLICT_REVIEW` (records do not match), `CUSTOMER_RETENTION_HOLD_ACTIVE` and `CUSTOMER_HAS_OPEN_ORDERS` (cannot anonymize yet), `IDENTITY_REVIEW_NOT_PENDING`, `IDENTITY_REVIEW_BUSY`, `STALE_CONSENT`, `REVIEW_ORDER_AMBIGUOUS` |
+| Picker | `PICKER_PHONE_TAKEN` (another picker has the number; `detail.pickerId`) |
 | Users | `PERMISSION_REVIEW_REQUIRED`; reason `PASSWORD_CHANGE_REQUIRED` |
 
 Reasons with `DATE_CLOSED`: `SEASON_NOT_ACTIVE`, `ASSIGNMENT_NOT_ACTIVE` (harvest), `NO_ASSIGNMENT` (no harvest, switch on), `ARCHIVED` (harvest or season), `MISSING_PARENT` (harvest without a season), `NO_LEGACY_AVAILABILITY`, `CLOSED_AT_CUTOVER`. With `SEASON_MISMATCH`: `DIFFERENT_ASSIGNMENT`, `AMBIGUOUS_ASSIGNMENT`.
