@@ -20,7 +20,7 @@ const createSchema = customerProfileSchema.extend({
 const listSchema = z.object({
   q: z.string().optional(),
   field: z.enum(CUSTOMER_SEARCH_FIELDS).optional(),
-  view: z.enum(["all", "vip", "regulars", "duplicates", "consent"]).optional(),
+  view: z.enum(["all", "vip", "regulars", "duplicates", "ending", "consent"]).optional(),
   productId: z.string().min(1).max(128).optional(),
   lastOrderFrom: z.iso.date().optional(),
   lastOrderTo: z.iso.date().optional(),
@@ -37,7 +37,12 @@ export async function GET(request: Request) {
       if (!parsed.success) throw fromZodError(parsed.error, "Invalid customer list query");
       return parsed.data;
     },
-    run: async ({ q, ...query }, { database, context }) => getAdminCustomers(database, { actor: context.actor, shop: { id: context.shop.shopId } }, { search: q, ...query }),
+    authorize: async ({ view }, { context }) => {
+      if (view === "ending") await assertAdminPermission(context, "customers.retention.manage");
+    },
+    run: async ({ q, ...query }, { database, context }) => getAdminCustomers(database, { actor: context.actor, shop: { id: context.shop.shopId } }, {
+      search: q, ...query, withDataEnds: await hasUserPermission(database, context.actor, "customers.retention.manage"),
+    }),
   });
 }
 

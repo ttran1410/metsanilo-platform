@@ -81,7 +81,10 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
     ] },
     { id: "availability", label: "Availability", group: "Daily work", enabled: await can("availability.read"), shortcuts: await can("availability.write") ? [{ id: "plan-capacity", label: "Plan capacity", href: "/admin/availability?plan=1" }] : [] },
     { id: "manual-orders", label: "New order", enabled: await can("orders.create") },
-    { id: "customers", label: "Customers", group: "Daily work", enabled: await can("customers.read"), shortcuts: await can("customers.identity.resolve") ? [{ id: "duplicates", label: "Possible duplicates", href: "/admin/customers?view=duplicates" }] : [] },
+    { id: "customers", label: "Customers", group: "Daily work", enabled: await can("customers.read"), shortcuts: [
+      ...(await can("customers.identity.resolve") ? [{ id: "duplicates", label: "Possible duplicates", href: "/admin/customers?view=duplicates" }] : []),
+      ...(await can("customers.retention.manage") ? [{ id: "data-ends", label: "Data ends soon", href: "/admin/customers?view=ending" }] : []),
+    ] },
     // Somebody who may see only the trips opens them from Pickers (#1189).
     { id: "pickers", label: "Pickers", group: "Daily work", ...(!pickers && trips && { href: "/admin/pickers/trips" }), enabled: pickers || trips, shortcuts: [
       ...(pickers ? [{ id: "to-decide", label: "To decide", href: "/admin/pickers?view=decide" }] : []),

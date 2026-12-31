@@ -40,13 +40,14 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 | Merge or keep separate | `PATCH /customers/{id}` (merge) or `POST /customers/{id}/identity` | `customers.identity.resolve` |
 | Marketing consent change | `PATCH /customers/{id}` | `customers.consent.write` |
 | Anonymize | `POST /customers/{id}` | `customers.anonymize` |
-| Contact confirmation, renew, retention hold, retention review | `/contact-confirmation`, `/renew`, `/retention-hold`, `/customers/retention-review` | `customers.retention.manage` |
+| Contact confirmation, renew, retention hold | `/contact-confirmation`, `/renew`, `/retention-hold` | `customers.retention.manage` |
+| Data ends soon | `GET /customers?view=ending`, and `summary.endingCount` and `dataEnd` in the list | `customers.read` and `customers.retention.manage` |
 
 - A profile includes the customer's orders with totals but no payment state. Its review list needs `reviews.read`; New order, order, and review links show only with `orders.create`, `orders.read`, `reviews.read`. With `orders.read`, each order in the profile's answer has its [`customerLink`](orders.md#the-customers-private-link-srcdomainorder-linksts-1217). Each `audit` entry has `actorName`, the name of the staff member, or `null` for the customer, automation and people whose account is gone.
 - The profile's `timelineBySeason` (#487) groups its orders by shared season, latest start date first, orders newest first. An order counts towards its reviewed season link, else the harvest season it was sold from ([orders](orders.md)); with neither, or when that harvest season has no shared season, it is in the last group, No season (`sharedSeasonId: null`), shown with its year only. Each group has `orderCount` (every status) and `fulfilledMl` (orders handed over: `PICKED_UP`, `DELIVERED`, `REFUNDED`). It covers the customer's whole history in this shop, as do the profile's orders and metrics, so a season's fulfilled litres match the Sales report (#756). The screen shows 20 orders of a season at a time.
 - Completed orders, lifetime litres, total spend and preferred method, in the list and the profile, count every order except `CAPACITY_RELEASING_STATUSES`: cancelled by staff or customer, declined, rejected, and no-show (#719). Open and refunded orders count, but spend leaves out refunded money ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). Reliability is completed orders out of completed orders and no-shows. Excluded orders stay in the history and in the total number of orders.
 - The last order is the latest fulfilment day of those orders, not the day of the order entered last.
-- `GET /customers` takes `q`, `field`, `view` (`all`, `vip`, `regulars`, `duplicates`, `consent`), `productId`, `lastOrderFrom`, `lastOrderTo`, `sort`, `page` and `limit`; another value is `422`. `summary` counts the whole shop.
+- `GET /customers` takes `q`, `field`, `view` (`all`, `vip`, `regulars`, `duplicates`, `ending`, `consent`), `productId`, `lastOrderFrom`, `lastOrderTo`, `sort`, `page` and `limit`; another value is `422`. `summary` counts the whole shop.
 - `q` finds a customer when every word of it matches, in any order. Capital letters and the marks on letters do not matter (`makela` finds Mäkelä), and a phone number can be written without the country code (`040 123`). `q` also looks in the note, unless `field` is given.
 - `field` (`name`, `mobile`, `email`, `facebookProfile`) says which form field somebody searches from (#1174). The best match then comes first, whatever `sort` says, and erased customers are left out. See [Suggestions in the order forms](#suggestions-in-the-order-forms-srcdomaincustomer-searchts-1174).
 - Creating, editing or joining a customer answers the profile only with `customers.read`. Without it the answer is `id`, `version` and `consentVersion` (#1050).
@@ -56,8 +57,8 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 **List**
 
-- Views: All, VIP, Regulars, Possible duplicates, Agreed to offers. Filters: last order (30, 90 or 365 days, or over a year ago) and berry. Name, volume and spent can be sorted. The address holds all of it, as in every shared list.
-- A row opens a preview with contact, totals, the note and the three latest orders, and leads to a new order for this customer (`/admin/manual-orders?customer=ID`, which needs `customers.read` to fill the form). On a phone a row opens the profile.
+- Views: All, VIP, Regulars, Possible duplicates, [Data ends soon](#data-ends-soon-viewending-1225) (only with `customers.retention.manage`), Agreed to offers. Filters: last order (30, 90 or 365 days, or over a year ago) and berry. Name, volume and spent can be sorted. The address holds all of it, as in every shared list.
+- A row opens a preview with contact, totals, the note and the three latest orders, and leads to a new order for this customer (`/admin/manual-orders?customer=ID`, which needs `customers.read` to fill the form). On a phone a row opens the profile, except in Possible duplicates and Data ends soon, where it opens the preview.
 - In Possible duplicates the preview is "Same person?" with the reason, **Compare** and **Keep both**, or **Try again** when the two profiles did not load. On a phone the comparison is in the preview itself.
 - Old links still work: `?customer=ID` leads to `/admin/customers/ID`, `filter=conflicts` to `?view=duplicates`, and other `filter=` values to the view of that name.
 
@@ -75,6 +76,18 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - **Erase personal data** is replaced by what stands in the way: a hold, or open orders with a link to the first one. The dialog lists what is erased and what stays.
 
 **View only:** without `customers.write` the screens say which permission is missing, and offer no changes. Without `customers.identity.resolve` duplicates are shown but cannot be joined, and the menu has no shortcut to them.
+
+### Data ends soon (`view=ending`, #1225)
+
+Customers whose [data ends](#retention-and-anonymization) within 3 months (`DATA_END_WARNING_MONTHS`), so staff keep or erase each one. Nothing is erased by itself: a customer whose time is over stays until somebody decides.
+
+- **In the list** from the same day 3 months before the end, by the shop's date. Without `sort`, the nearest end comes first, and the screen keeps only the sort by name from another view. Each row shows orders, the last order (a cancelled one too, when the end counts from it) and how long is left: **Time is over**, **Today**, **Tomorrow**, days, or from 31 days weeks.
+- **Number.** `summary.endingCount` and `endingCustomerCount` in the [menu's counts](reports-and-dashboard.md#navigation-counts-get-apiadminnavigation-summary) count the same people. On a phone, All shows a line that leads to the view.
+- **Preview.** It says why the data ends, and shows contact, totals, the answer about offers, the note and the latest orders. When a hold is why, it shows the hold's reason.
+- **Keep 12 months** confirms the contact. **Erase** also needs `customers.anonymize`. During a hold it is hidden, and somebody who may erase is told to release the hold in the profile. When the server refuses, the reason stays in the dialog, and the list is read again when it closes.
+- **Keep until another day** sets a hold, on a day after the current end.
+- Somebody who has left the list since, such as after a new order, gets the usual preview.
+- Without `customers.retention.manage` there is no view, number or line, an old link shows All, and the API answers `403`.
 
 ### Suggestions in the order forms (`src/domain/customer-search.ts`, #1174)
 
@@ -191,7 +204,7 @@ Settings → Customer data tells staff these periods as text (#1120). Customers 
   | `HOLD` | The day staff chose |
 
   A shorter month ends on its last day: 24 months after 29 February is 28 February. While an order is open, or one of the customer's numbers has an active place in line ([waiting list](waiting-list.md)), there is no end.
-- The profile answers `dataEnd: { on, because, from }`, or `null` without an end, only with `customers.retention.manage`. Personal data on the customer's page shows it as **Kept until**, with the reason.
+- The profile and each row of the list answer `dataEnd: { on, because, from }`, or `null` without an end, only with `customers.retention.manage`. Personal data on the customer's page shows it as **Kept until**, with the reason.
 - Retention eligible (`findRetentionEligibleCustomers`): the end is over, and the customer is not anonymized yet. The earliest end first, then customer ID (#731).
 - `scripts/customer-retention.ts` runs `--dry-run` or `--apply` (with `--batch-limit`, default 100) manually; nothing schedules it. Both modes select the same customers, and each `--apply` continues with the next ones. A remote database needs production mode (#792).
 - A retention hold lasts through the day staff chose, by the shop's date, also when the shop's time zone changes. Only the day of `retentionHoldUntil` counts, not the time saved with it (#1157).

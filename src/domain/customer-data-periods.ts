@@ -5,6 +5,8 @@ import { isClosedOrderStatus } from "./order-transitions";
 /** How long customer data stays (ADR-0018). Settings shows these numbers, so they must be the ones the code uses. */
 export const PROFILE_KEPT_MONTHS = 24;
 export const CONTACT_CONFIRMATION_MONTHS = 12;
+/** How long before the end staff are asked whether to keep the customer (#1225). */
+export const DATA_END_WARNING_MONTHS = 3;
 /** How long the website chat keeps its daily counts, and the questions it did not understand, counted from the first time (#1199). */
 export const CHAT_COUNTS_KEPT_MONTHS = 15;
 export const CHAT_QUESTIONS_KEPT_DAYS = 30;
@@ -43,3 +45,6 @@ export function customerDataEnd(customer: KeptCustomer, orders: Array<{ status: 
   if (retentionHoldUntil) ends.push({ on: retentionHoldUntil.slice(0, 10), because: "HOLD", from: null });
   return ends.reduce((latest, end) => end.on > latest.on ? end : latest);
 }
+
+/** Whether staff should decide now: from the same day three months before the end, and as long as nobody decided. */
+export const dataEndsSoon = ({ on }: CustomerDataEnd, today: string) => today >= addCalendarMonths(on, -DATA_END_WARNING_MONTHS);

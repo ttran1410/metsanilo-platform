@@ -1,20 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Plus } from "lucide-react";
+import { ArrowRight, Plus, Shield } from "lucide-react";
+import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS, type CustomerDataEnd } from "@/domain/customer-data-periods";
 import type { DuplicateReason } from "@/domain/customer-duplicates";
 import type { CustomerLevelRule } from "@/domain/customer-levels";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import { permissionLabel } from "@/lib/permissions";
-import { orderLitres, orderMoney, type ProductLabel } from "../orders/list/order-presentation";
+import { orderDay, orderLitres, orderMoney, type ProductLabel } from "../orders/list/order-presentation";
 import type { AdminQueryFailure } from "../shared/admin-query-result";
+import { shopToday } from "../shared/shop-location";
 import { AdminButton, AdminButtonLink, AdminField, AdminSelect, initials } from "../ui/admin-controls";
 import { AdminListPreview, usePhone } from "../ui/admin-list";
 import { AdminNote } from "../ui/admin-messages";
 import { ContactButtons, contactLine, duplicateSentence, LevelBadge, orderedBy, OrderLine, type CustomerPermissions } from "./customer-presentation";
 import { CustomerNote, type NoteDraft } from "./customer-note";
 import { JoinButton, JoinDialog, JoinFields, KeepBothDialog, useJoin, type JoinedCustomer } from "./join-profiles";
-import type { OrderItem } from "./types/customer-profile";
+import { usePersonalData } from "./personal-data";
+import type { CustomerProfile, OrderItem } from "./types/customer-profile";
 import type { CustomerRow } from "./types/customer-row";
 
 export const newOrderPath = (id: string) => `/admin/manual-orders?customer=${encodeURIComponent(id)}`;
@@ -37,7 +40,6 @@ export function CustomerPreview({ customer, rule, orders, failure, onRetry, prod
 }) {
   const { metrics } = customer;
   const erased = !isCustomerLinkEligible(customer);
-  const latest = orders && [...orders].sort((a, b) => b.fulfillmentDate.localeCompare(a.fulfillmentDate)).slice(0, 3);
   return (
     <AdminListPreview id={customer.id} title={customer.name} lead={<span className="ui-account-initials" aria-hidden="true">{initials(customer.name)}</span>} badge={metrics?.level && <LevelBadge level={metrics.level} rule={rule} />} onClose={onClose} actions={!erased && (permissions.canCreateOrder || permissions.canEdit) && <>
       {permissions.canCreateOrder && <AdminButtonLink kind={draft ? "second" : "main"} href={newOrderPath(customer.id)} icon={<Plus aria-hidden="true" />}>New order</AdminButtonLink>}
@@ -50,15 +52,70 @@ export function CustomerPreview({ customer, rule, orders, failure, onRetry, prod
         <li><strong>{orderMoney(metrics.totalSpendCents)}</strong><small>spent</small></li>
       </ul>}
       {!erased && <CustomerNote key={customer.id} customer={customer} canEdit={permissions.canEdit} draft={draft} onDraft={onDraft} onSaved={onChanged} />}
-      <section className="ui-customer-latest" aria-label="Latest orders">
-        <h3>Latest orders</h3>
-        {latest ? latest.length > 0 ? <ul>{latest.map((order) => <li key={order.id}><OrderLine order={order} products={products} by={orderedBy(order, customer)} /></li>)}</ul> : <p className="ui-customer-quiet">No orders yet.</p>
-          : failure ? <AdminNote kind="blocking-error" text="The orders did not load." action={<AdminButton size="small" onClick={onRetry}>Try again</AdminButton>} />
-            : <p role="status" className="ui-customer-quiet">Loading the orders</p>}
-        <AdminButtonLink kind="quiet" size="small" className="ui-customer-open" href={`/admin/customers/${customer.id}`}>Open profile<ArrowRight aria-hidden="true" /></AdminButtonLink>
-      </section>
+      <LatestOrders customer={customer} orders={orders} failure={failure} onRetry={onRetry} products={products} />
     </AdminListPreview>
   );
+}
+
+function LatestOrders({ customer, orders, failure, onRetry, products, children }: { customer: CustomerRow; /** Null while they load. */ orders: OrderItem[] | null; failure: AdminQueryFailure | null; onRetry: () => void; products: ProductLabel[]; children?: React.ReactNode }) {
+  const latest = orders && [...orders].sort((a, b) => b.fulfillmentDate.localeCompare(a.fulfillmentDate)).slice(0, 3);
+  return (
+    <section className="ui-customer-latest" aria-label="Latest orders">
+      <h3>Latest orders</h3>
+      {latest ? latest.length > 0 ? <ul>{latest.map((order) => <li key={order.id}><OrderLine order={order} products={products} by={orderedBy(order, customer)} /></li>)}</ul> : <p className="ui-customer-quiet">No orders yet.</p>
+        : failure ? <AdminNote kind="blocking-error" text="The orders did not load." action={<AdminButton size="small" onClick={onRetry}>Try again</AdminButton>} />
+          : <p role="status" className="ui-customer-quiet">Loading the orders</p>}
+      <AdminButtonLink kind="quiet" size="small" className="ui-customer-open" href={`/admin/customers/${customer.id}`}>Open profile<ArrowRight aria-hidden="true" /></AdminButtonLink>
+      {children}
+    </section>
+  );
+}
+
+const shortDay = (date: string) => orderDay(date, { names: false });
+function whyDataEnds({ on, because, from }: CustomerDataEnd, over: boolean) {
+  if (because === "HOLD") return `The hold ${over ? "ended" : "ends"} on ${shortDay(on)}.`;
+  const start = from && { ORDER: `Last order on ${shortDay(from)}.`, MESSAGE: `Last message on ${shortDay(from)}.`, ADDED: `Added on ${shortDay(from)}, and never ordered.`, CONTACT: `Contact confirmed on ${shortDay(from)}.` }[because];
+  return `${start ? `${start} ` : ""}The ${because === "CONTACT" ? CONTACT_CONFIRMATION_MONTHS : PROFILE_KEPT_MONTHS} months ${over ? "ended" : "end"} on ${shortDay(on)}.`;
+}
+
+/** Keep the customer or erase them, before their time is over (#1225). */
+export function EndingPreview({ customer, end, profile, failure, onRetry, rule, products, canErase, onChanged, onClose }: {
+  customer: CustomerRow;
+  end: CustomerDataEnd;
+  /** Null while it loads. Erasing waits for it, because the dialog says what goes. */
+  profile: CustomerProfile | null;
+  failure: AdminQueryFailure | null;
+  onRetry: () => void;
+  rule?: CustomerLevelRule;
+  products: ProductLabel[];
+  canErase: boolean;
+  onChanged: () => void;
+  onClose: () => void;
+}) {
+  const { metrics } = customer;
+  const { hold, dialogs, show } = usePersonalData({ data: profile ?? { customer, orders: [], erasableReviewCount: 0 }, onChanged, keptUntil: end.on });
+  const over = end.on < shopToday();
+  return <>
+    <AdminListPreview id={customer.id} title={customer.name} lead={<span className="ui-account-initials" aria-hidden="true">{initials(customer.name)}</span>} badge={metrics?.level && <LevelBadge level={metrics.level} rule={rule} />} onClose={onClose} actions={<>
+      <AdminButton kind="main" onClick={() => show("confirm")}>Keep {CONTACT_CONFIRMATION_MONTHS} months</AdminButton>
+      {canErase && !hold && <AdminButton disabled={!profile} icon={<Shield aria-hidden="true" />} onClick={() => show("erase")}>Erase</AdminButton>}
+    </>}>
+      <AdminNote kind="blocking-warning" title={over ? "The time is over. Keep this customer?" : "Keep this customer?"} text={whyDataEnds(end, over)} />
+      <div className="ui-customer-contact"><p>{contactLine(customer)}</p><ContactButtons customer={customer} /></div>
+      <p className="ui-customer-quiet">Ask the customer first. If they want to stay, press Keep.{canErase && hold && ` To erase before ${shortDay(hold)}, release the hold in the profile.`}</p>
+      <dl className="ui-customer-pair">
+        <div><dt>Orders</dt><dd>{metrics?.totalOrders ?? 0}</dd></div>
+        <div><dt>In total</dt><dd>{orderLitres(metrics?.lifetimeLitres ?? 0)}, {orderMoney(metrics?.totalSpendCents ?? 0)}</dd></div>
+        <div><dt>Offers</dt><dd>{customer.marketingConsent ? "Agreed" : "Not agreed"}</dd></div>
+        {customer.notes && <div><dt>Note</dt><dd>{customer.notes}</dd></div>}
+        {end.because === "HOLD" && customer.retentionHoldReason && <div><dt>Reason for the hold</dt><dd>{customer.retentionHoldReason}</dd></div>}
+      </dl>
+      <LatestOrders customer={customer} orders={profile?.orders ?? null} failure={failure} onRetry={onRetry} products={products}>
+        <AdminButton kind="quiet" size="small" className="ui-customer-hold" onClick={() => show("hold")}>Keep until another day</AdminButton>
+      </LatestOrders>
+    </AdminListPreview>
+    {dialogs}
+  </>;
 }
 
 type DuplicateProps = { customer: CustomerRow; canResolve: boolean; onJoined: (kept: JoinedCustomer) => void; onKept: () => void; onClose: () => void };
