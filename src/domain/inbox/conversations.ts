@@ -13,7 +13,7 @@ import { normalizeMobile } from "../order-input";
 import { shopCountry } from "../shop-location";
 import { shopTimezone } from "../shop-time";
 import { withoutFields } from "../without-fields";
-import { MESSAGE_MAX_LENGTH, MESSAGES_KEPT_MONTHS } from "./inbox-values";
+import { MESSAGE_MAX_LENGTH, MESSAGES_KEPT_MONTHS, VISITOR_KEY_DAYS } from "./inbox-values";
 
 /**
  * The inbox (#1201): one function per event changes a conversation, always in one transaction, so the screen never sets
@@ -79,7 +79,7 @@ async function webChatAccount(tx: Transaction, shopId: string, provider: "OWN" |
   return account;
 }
 
-const visitorHash = (visitorKey: string) => createHash("sha256").update(visitorKey).digest("hex");
+export const visitorHash = (visitorKey: string) => createHash("sha256").update(visitorKey).digest("hex");
 
 /**
  * The customer of a new contact. A number always gives a customer: a new number makes one, a saved number joins that one
@@ -103,8 +103,20 @@ export type CustomerMessage = {
   phone?: string | null;
   body: string;
   idempotencyKey: string;
+  /** `NEW` refuses a key that has a conversation already, `OPEN` one that has none or an old one (#1205). */
+  conversation?: "NEW" | "OPEN";
+  /** What the visitor asked the bot before, with the first message. */
+  asked?: AskedBot[];
   now?: Date;
 };
+/** A question to the bot in the visitor's words, and the topic it reached. Never an answer, so nobody can make up what the bot said. */
+export type AskedBot = { question: string; topic: string | null };
+/** `meta_json` of the first message. */
+export type MessageMeta = { asked?: AskedBot[] };
+
+/** The visitor's key works this long after their last message, as its cookie does (#1205). */
+export const visitorKeyWorks = (lastInboundAt: string | null, now: Date) => lastInboundAt !== null && Date.parse(lastInboundAt) > now.getTime() - VISITOR_KEY_DAYS * 86_400_000;
+export const conversationEnded = () => new DomainError("CONVERSATION_ENDED", "This chat has ended here. Start a new one.", 404);
 
 /** A customer writes in the website chat. The same key twice stores the message once. */
 export async function receiveCustomerMessage(database: Database, input: CustomerMessage) {
@@ -128,6 +140,11 @@ export async function receiveCustomerMessage(database: Database, input: Customer
     }
     const contactWhere = and(eq(channelContacts.shopId, shopId), eq(channelContacts.channelAccountId, account.id), eq(channelContacts.externalId, externalId));
     let contact = await tx.query.channelContacts.findFirst({ where: contactWhere });
+    if (input.conversation === "NEW" && contact) throw keyConflict();
+    if (input.conversation === "OPEN") {
+      const [open] = contact ? await tx.select({ lastInboundAt: conversations.lastInboundAt }).from(conversations).where(and(eq(conversations.shopId, shopId), eq(conversations.contactId, contact.id))) : [];
+      if (!open || !visitorKeyWorks(open.lastInboundAt, new Date(now))) throw conversationEnded();
+    }
     if (!contact) {
       const link = await customerLink(tx, shopId, name ?? "", phone, now);
       await tx.insert(channelContacts).values({ id: randomUUID(), shopId, channelAccountId: account.id, externalId, phone, displayName: name, ...link, createdAt: now, updatedAt: now }).onConflictDoNothing();
@@ -137,7 +154,7 @@ export async function receiveCustomerMessage(database: Database, input: Customer
     await tx.insert(conversations).values({ id: randomUUID(), shopId, contactId: contact.id, lastMessageAt: now, createdAt: now, updatedAt: now }).onConflictDoNothing();
     const conversation = (await tx.query.conversations.findFirst({ where: and(eq(conversations.shopId, shopId), eq(conversations.contactId, contact.id)) }))!;
     const messageId = randomUUID();
-    await tx.insert(messages).values({ id: messageId, shopId, conversationId: conversation.id, channelAccountId: account.id, direction: "IN", type: "TEXT", body, idempotencyKey, status: "RECEIVED", sentAt: now, createdAt: now });
+    await tx.insert(messages).values({ id: messageId, shopId, conversationId: conversation.id, channelAccountId: account.id, direction: "IN", type: "TEXT", body, metaJson: input.asked?.length ? JSON.stringify({ asked: input.asked } satisfies MessageMeta) : null, idempotencyKey, status: "RECEIVED", sentAt: now, createdAt: now });
     await tx.update(conversations).set({
       status: "OPEN", waitingSince: conversation.waitingSince ?? now, snoozedUntil: null, closedAt: null, closedBy: null,
       lastInboundAt: now, lastMessageAt: now, lastMessageId: messageId, version: sql`${conversations.version} + 1`, updatedAt: now,

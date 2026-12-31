@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useState, type ComponentType } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { chatWords } from "../../_shop/chat-words";
-import { loadingChat, openChat, takeHeadingFocus, useChatSetup, useChatState, type ChatSetup } from "../../_shop/chat-place";
+import { loadConversation, useConversation } from "../../_shop/use-conversation";
+import { isChatOpen, loadingChat, openChat, takeHeadingFocus, useChatSetup, useChatState, type ChatSetup } from "../../_shop/chat-place";
 
 type WindowProps = { setup: ChatSetup; open: boolean; focus: boolean };
 /** Loaded with the first press, never with the page (#1200). */
@@ -16,9 +17,10 @@ let ChatWindow: ComponentType<WindowProps> | null = null;
 export function ChatButton({ place }: { place: "menu" | "bar" | "line" }) {
   const setup = useChatSetup();
   const { open, loading, failed } = useChatState();
+  const { conversation: { unseen } } = useConversation();
   if (!setup) return null;
   const t = chatWords[setup.locale];
-  const button = <button type="button" className={`sato-chat-${place}-button`} data-chat-opener aria-haspopup="dialog" aria-expanded={open} aria-controls={open && ChatWindow ? "sato-chat" : undefined} onClick={(event) => openChat(event.currentTarget)}>{open && loading ? t.opening : t.ask}</button>;
+  const button = <button type="button" className={`sato-chat-${place}-button`} data-chat-opener aria-haspopup="dialog" aria-expanded={open} aria-controls={open && ChatWindow ? "sato-chat" : undefined} onClick={(event) => openChat(event.currentTarget)}>{open && loading ? t.opening : t.ask}{!open && unseen > 0 && <em>{t.unseen(unseen)}</em>}</button>;
   const status = <span role="status" className="sato-chat-failed">{failed ? t.couldNotOpen : ""}</span>;
   if (place === "bar") return <div className="sato-chat-bar">{button}{status}</div>;
   if (place === "line") return <p className="sato-chat-line">{button}{status}</p>;
@@ -40,6 +42,10 @@ export function ChatHost() {
       loaded((count) => count + 1);
     }, () => loadingChat(false, true));
   }, [open]);
+
+  // Once on each page, and only for somebody who wrote to staff: is there an answer (#1205)? The open window asks for itself.
+  const wrote = setup?.wrote === true;
+  useEffect(() => { if (wrote && !isChatOpen()) void loadConversation(); }, [wrote]);
 
   if (!setup) return null;
   return <>

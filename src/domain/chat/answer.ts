@@ -2,6 +2,7 @@ import { formatStorefrontDate, type Locale } from "@/lib/format";
 import { paymentText } from "../payment-method-names";
 import type { PaymentMethod } from "../payment-methods";
 import { availabilityStatus, isFull, newDaysOffer, packageSizes, shopDays, type HomeProduct, type ShopDay } from "../storefront-offer";
+import type { PhoneCountry } from "../phone-number";
 import type { Match } from "./match";
 import { TOPICS, type MatchKey, type TopicKey } from "./words";
 
@@ -83,6 +84,8 @@ export type ChatStart = {
   questions: ChatButton[];
   contact: { phone: string | null; email: string | null };
 };
+/** What the window shows first. */
+export type ChatOpening = ChatStart & { /** The country of a number without a code. Null while customers cannot write to staff (#1205). */ writeToStaff: { country: PhoneCountry } | null };
 
 const GREETING = {
   fi: "Hei! Olen automaattinen avustaja, en ihminen. Vastaan kysymyksiin marjoista, hinnoista, vapaista päivistä, noudosta ja maksamisesta.",

@@ -142,7 +142,7 @@ beforeEach(() => {
   phone = false; clock = 0; writes = []; reads = []; instead = {};
   replace.mockReset();
   refresh.mockReset();
-  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, pickersVisible: false, waitingListVisible: false, orderPageVisible: false, visitCountingEnabled: false, chatEnabled: false, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
+  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, pickersVisible: false, waitingListVisible: false, orderPageVisible: false, visitCountingEnabled: false, chatEnabled: false, chatStaffEnabled: false, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
   lists = {
     methods: ["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"].map((method) => ({ method, enabled: method === "CASH", instructionsFi: null, instructionsEn: null, updatedAt: "default" })),
     places: [["market", "Market", "PICKUP", true], ["station", "Station", "PICKUP", false], ["farm", "Farm", "DELIVERY_ORIGIN", true]].map(([id, nameEn, kind, isDefault]) => ({ id, type: kind, nameFi: "Paikka", nameEn, address: "Tie 1, Pori", instructionsFi: "", instructionsEn: "", active: true, isDefault, updatedAt: "loaded" })),
@@ -217,6 +217,11 @@ describe("one save button", () => {
     await press("Save changes");
     expect(writes).toEqual([{ method: "PUT", path: "shop-settings", body: { chatEnabled: true, expected: { chatEnabled: false } } }]);
     expect(text(".ui-toast")).toBe("Chat on the website saved");
+    // Messages to staff have a box of their own, only while the chat is shown (#1205).
+    expect(field("Customers can write to staff").checked).toBe(false);
+    await check("Customers can write to staff");
+    await press("Save changes");
+    expect(writes.at(-1)).toEqual({ method: "PUT", path: "shop-settings", body: { chatStaffEnabled: true, expected: { chatStaffEnabled: false } } });
   });
 });
 

@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { ANSWER_TOPICS, MATCH_KEYS } from "@/domain/chat";
+import { VISITOR_MESSAGE_MAX_LENGTH } from "@/domain/inbox/inbox-values";
+import { VISITOR_KEY } from "@/domain/inbox/visitor";
+import { IDEMPOTENCY_KEY_MAX_LENGTH, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "@/domain/order-input";
 
 /** A question in the body is at most this long; the whole body at most `MAX_BODY_BYTES`. */
 export const MAX_QUESTION_LENGTH = 500;
@@ -19,3 +22,22 @@ export const questionInput = z.union([
 ]);
 
 export const feedbackInput = z.object({ locale, topic: z.enum(ANSWER_TOPICS as [string, ...string[]]), helped: z.boolean() }).strict();
+
+/** One visitor's messages to staff (#1205). The first one can come with ten questions to the bot. */
+export const CONVERSATION_LIMIT = { kind: "chat_conversation", max: 3, windowMinutes: 60 };
+export const MESSAGE_LIMIT = { kind: "chat_message", max: 20, windowMinutes: 10 };
+export const MAX_CONVERSATION_BYTES = 16_384;
+
+const message = z.string().trim().min(1).max(VISITOR_MESSAGE_MAX_LENGTH);
+const idempotencyKey = z.string().trim().min(PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH);
+
+/** `trail`: what the customer asked the bot and the topic it reached. The bot's answers are never taken from the browser. */
+export const firstMessageInput = z.object({
+  visitorKey: z.string().regex(VISITOR_KEY, "INVALID"),
+  idempotencyKey, message,
+  name: z.string().trim().min(2).max(120),
+  phone: z.string().trim().min(1).max(40),
+  trail: z.array(z.object({ question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), topic: z.enum([...new Set([...ANSWER_TOPICS, ...MATCH_KEYS])] as [string, ...string[]]).nullable() }).strict()).max(10),
+}).strict();
+export const nextMessageInput = z.object({ idempotencyKey, message }).strict();
+export const seenInput = z.object({ messageId: z.string().min(1).max(100) }).strict();

@@ -212,13 +212,13 @@ describe("the privacy notice and the Cookies page (#1251)", () => {
   afterAll(() => set({ contactPhone: "+358401234567", businessName: "", businessId: "" }));
 
   it.each([
-    ["fi", FinnishCookiesPage, "Kauppa ei tallenna laitteellesi evästeitä", "/en/cookies", "/fi/tietosuoja"],
-    ["en", EnglishCookiesPage, "The shop stores no cookies on your device", "/fi/evasteet", "/en/privacy"],
+    ["fi", FinnishCookiesPage, "Kauppa ei tallenna evästeitä, kun katselet ja varaat", "/en/cookies", "/fi/tietosuoja"],
+    ["en", EnglishCookiesPage, "The shop stores no cookies when you look around and reserve", "/fi/evasteet", "/en/privacy"],
   ] as const)("Cookies says what is stored in %s, from the list, and links to the other language and the notice", async (locale, Page, title, otherLanguage, notice) => {
     await set({ contactPhone: "+358401234567", storefrontTheme: "midnight-spruce" });
     const html = renderToStaticMarkup(await Page());
     expect(html).toContain('data-theme="midnight-spruce"');
-    for (const part of [title, `href="${otherLanguage}"`, `href="${notice}"`, 'href="tel:+358401234567"', ...BROWSER_STORAGE.flatMap(({ key, purpose, time }) => [key, purpose[locale], time[locale].replaceAll("'", "&#x27;")])]) expect(html).toContain(part);
+    for (const part of [title, `href="${otherLanguage}"`, `href="${notice}"`, 'href="tel:+358401234567"', "metsanilo-chat", ...BROWSER_STORAGE.filter(({ who }) => who === "staff").flatMap(({ key, purpose, time }) => [key, purpose[locale], time[locale].replaceAll("'", "&#x27;")])]) expect(html).toContain(part);
     await set({ contactPhone: "", storefrontTheme: "forest-harvest" });
     expect(renderToStaticMarkup(await Page())).not.toContain("tel:");
   });

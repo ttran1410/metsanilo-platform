@@ -48,6 +48,8 @@ export const shops = sqliteTable("shops", {
   visitCountingEnabled: integer("visit_counting_enabled", { mode: "boolean" }).notNull().default(false),
   /** Whether customers may ask the website chat (#1199). Off until staff turn it on in Settings, Website chat. */
   chatEnabled: integer("chat_enabled", { mode: "boolean" }).notNull().default(false),
+  /** Whether customers may write to staff in the chat (#1205). Only while `chat_enabled` is on; staff can always finish. Off until Settings has its tick. */
+  chatStaffEnabled: integer("chat_staff_enabled", { mode: "boolean" }).notNull().default(false),
   /** Whether the private links of orders work (#1217). Off until Settings has its tick (#1218). */
   orderPageVisible: integer("order_page_visible", { mode: "boolean" }).notNull().default(false),
   /** What the two quality levels mean; pickers read them next to the price (#1188). See `src/domain/picker-prices.ts`. */
