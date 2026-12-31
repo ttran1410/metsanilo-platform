@@ -82,9 +82,14 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     return Response.json({ data: { message: reply } }, { status: 201 });
   }
   if (step === "notes") {
-    const note = message(`mine-${String(body.idempotencyKey)}`, 0, { direction: "INTERNAL", type: body.kind as "NOTE" | "CALL", sender: me.name, body: body.body as string | null, status: "SENT" });
-    if (!found.messages.some((one) => one.id === note.id)) { found.messages.push(note); if (body.kind === "CALL") { detail.version += 1; detail.waitingSince = null; } }
+    const note = message(`mine-${String(body.idempotencyKey)}`, 0, { direction: "INTERNAL", type: body.kind as "NOTE" | "CALL", sender: me.name, body: body.body as string | null, status: "SENT", ...(body.via === "TEXT" && { via: "TEXT" as const }) });
+    if (!found.messages.some((one) => one.id === note.id)) { found.messages.push(note); if (body.kind === "CALL") { detail.version += 1; detail.waitingSince = null; detail.answerNotSeen = false; } }
     return Response.json({ data: { message: note } }, { status: 201 });
+  }
+  if (step === "customer") {
+    if (body.expectedVersion !== detail.contact.version) return refusal("STALE_VERSION");
+    detail.contact.version += 1;
+    return Response.json({ data: { contact: { version: detail.contact.version } } });
   }
   if (body.expectedVersion !== detail.version) return refusal("STALE_VERSION");
   detail.version += 1;
@@ -404,6 +409,153 @@ describe("notes and calls", () => {
     // The writing box is gone, so the keyboard goes on from the choice.
     expect(document.activeElement).toBe(document.querySelector('.ui-inbox-composer input[value="REPLY"]'));
   });
+});
+
+describe("who is writing (#1205)", () => {
+  const ANSWERS = "PUT conversations/pekka/customer";
+  const liisa = { id: "liisa", name: "Liisa Koskinen", version: 4, orders: 3 };
+  const person = { id: "liisa", name: "Liisa Koskinen", phone: "+358405550131", language: "fi" as const, note: null };
+  const pekka = (values: Partial<ConversationDetail>) => { talks = [talk("pekka", "Pekka Niemi", { customer: person, customerLink: { status: "LINKED", checked: false, customerId: "liisa", nameFits: false }, canChangeCustomers: true, madeHere: false, ...values })]; };
+  const answers = () => [...document.querySelectorAll(".ui-entry-answers button")].map((button) => shownText(button));
+  const owner = { kind: "OWNER" as const, customer: liisa, fields: ["mobile" as const], emptied: ["mobile" as const] };
+
+  it("asks when the name fits, and Same person links with the version that was shown", async () => {
+    pekka({ question: { kind: "FITS", customer: liisa } });
+    await open("?open=pekka");
+    expect(text()).toContain("Who is writing? They wrote the name “Pekka Niemi”. The number was typed, and nobody has checked it.");
+    expect(text()).not.toContain("Nobody has checked that this is the customer");
+    expect(answers()).toEqual(["Same person", "Somebody else"]);
+    await press("Same person");
+    expect(sent(ANSWERS)).toEqual([{ expectedVersion: 1, answer: { answer: "CUSTOMER", customerId: "liisa", version: 4 } }]);
+    expect(text()).toContain("Linked to Liisa Koskinen");
+    expect(control("Undo")).toBeUndefined();
+  });
+
+  it("undoes Somebody else with the version that was saved, and says when something changed since", async () => {
+    pekka({ question: { kind: "FITS", customer: liisa } });
+    await open("?open=pekka");
+    await press("Somebody else");
+    await press("Undo");
+    expect(sent(ANSWERS)).toEqual([{ expectedVersion: 1, answer: { answer: "NOT_THEM" } }, { expectedVersion: 2, answer: { answer: "UNDO" } }]);
+    await press("Somebody else");
+    instead[ANSWERS] = () => refusal("NOTHING_TO_UNDO");
+    await press("Undo");
+    expect(text()).toContain("Not undone. Something changed since, so it stays as it is now.");
+  });
+
+  it("asks once more before the number moves to a new owner, and changes nothing before that", async () => {
+    pekka({ question: owner });
+    await open("?open=pekka");
+    expect(answers()).toEqual(["Liisa Koskinen", "Pekka, they share the number", "Pekka, new owner of the number", "Wrong number"]);
+    await press("Pekka, new owner of the number");
+    expect(sent(ANSWERS)).toEqual([]);
+    expect(text()).toContain("The number leaves the profile of Liisa Koskinen. Liisa then has no phone number saved.");
+    await act(async () => document.querySelector<HTMLFormElement>("[role=dialog] form")!.requestSubmit());
+    await wait(10);
+    expect(sent(ANSWERS)).toEqual([{ expectedVersion: 1, answer: { answer: "NEW_OWNER", customerId: "liisa", version: 4 } }]);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    await press("Pekka, they share the number");
+    expect(sent(ANSWERS)[1]).toEqual({ expectedVersion: 2, answer: { answer: "SHARED", customerId: "liisa", version: 4 } });
+  });
+
+  it("offers nothing that changes a saved customer without the right, and names the right", async () => {
+    pekka({ question: owner, canChangeCustomers: false });
+    await open("?open=pekka");
+    expect(answers()).toEqual(["Liisa Koskinen", "Wrong number"]);
+    expect(text()).toMatch(/Another answer needs the permission “.+”/);
+  });
+
+  it("lets staff choose between several customers, and keeps the question when it changed meanwhile", async () => {
+    pekka({ customer: null, customerLink: { status: "SUGGESTED", checked: false }, suggestedCustomers: 2, question: { kind: "CHOOSE", field: "mobile", customers: [liisa, { id: "ville", name: "Ville Koskinen", version: 1, orders: 1 }] } });
+    await open("?open=pekka");
+    expect(answers()).toEqual(["Liisa Koskinen, 3 orders", "Ville Koskinen, 1 order", "Somebody else"]);
+    instead[ANSWERS] = () => refusal("CUSTOMER_QUESTION_OPEN");
+    await press("Ville Koskinen, 1 order");
+    expect(text()).toContain("Not saved. A saved customer changed meanwhile.");
+    expect(answers()).toHaveLength(3);
+  });
+
+  it("asks again after Somebody else, without that answer", async () => {
+    pekka({ customer: null, customerLink: { status: "UNLINKED", checked: true }, question: { kind: "FITS", customer: liisa } });
+    await open("?open=pekka");
+    expect(text()).toContain("The name and number fit Liisa Koskinen, 3 orders.");
+    expect(answers()).toEqual(["Same person"]);
+  });
+
+  it("asks nobody who may only read, and nothing about a customer this message made", async () => {
+    canReply = false;
+    pekka({ question: owner, reply: { allowed: false, reason: "NO_PERMISSION" } });
+    await open("?open=pekka");
+    expect(answers()).toEqual([]);
+    expect(text()).toContain("Nobody has checked that this is the customer");
+    canReply = true;
+    pekka({ madeHere: true, customerLink: { status: "LINKED", checked: false, customerId: "liisa", nameFits: true } });
+    await wait(5_100);
+    expect(answers()).toEqual([]);
+    expect(text()).not.toContain("Nobody has checked");
+  });
+});
+
+describe("an answer the customer has not seen (#1205)", () => {
+  const NOTES = "POST conversations/mikko/notes";
+  const unseen = (values: Partial<ConversationDetail> = {}) => Object.assign(find("mikko").detail, { waitingSince: null, answerNotSeen: true, ...values });
+
+  it("offers to call or text, and writes down which, once for a double press and for another try after a lost answer", async () => {
+    unseen();
+    await open("?open=mikko");
+    expect(text()).toContain("10 minutes have passed. The answer is not seen yet.");
+    expect(control("Call")!.getAttribute("href")).toBe("tel:+358405550131");
+    instead[NOTES] = () => Promise.reject(new TypeError("Failed to fetch"));
+    await act(async () => { control("Sent as text")!.click(); control("Sent as text")!.click(); });
+    await wait(10);
+    expect(text()).toContain("It is not known if this was saved. Pressing again saves it only once.");
+    await press("Sent as text");
+    const [lost, saved, ...more] = sent(NOTES);
+    expect([saved, more]).toEqual([lost, []]);
+    expect(saved).toEqual({ kind: "CALL", via: "TEXT", body: null, idempotencyKey: expect.any(String) });
+    expect(control("I called")).toBeUndefined();
+    expect(shownText(document.querySelector(".ui-inbox-message:last-child")!)).toContain("Sent as text");
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("writes down a call", async () => {
+    unseen();
+    await open("?open=mikko");
+    await press("I called");
+    expect(sent(NOTES)).toEqual([{ kind: "CALL", body: null, idempotencyKey: expect.any(String) }]);
+  });
+
+  it("offers it at once after the customer ended the chat, also while they wait for the first answer, and keeps what was being written", async () => {
+    await open("?open=mikko");
+    expect(control("I called")).toBeUndefined();
+    await write("Luonnos");
+    find("mikko").detail.reply = { allowed: false, reason: "ENDED" };
+    await wait(5_100);
+    expect(text()).toContain("The customer still waits for an answer.");
+    expect(text()).toContain("The customer ended the chat on their device.");
+    expect([box().readOnly, box().value]).toEqual([true, "Luonnos"]);
+    await press("I called");
+    expect(control("I called")).toBeUndefined();
+  });
+
+  it("shows no buttons to somebody who may only read, or for a blocked visitor", async () => {
+    canReply = false;
+    unseen({ reply: { allowed: false, reason: "NO_PERMISSION" } });
+    await open("?open=mikko");
+    expect(control("I called")).toBeUndefined();
+    canReply = true;
+    unseen({ blocked: true, reply: { allowed: false, reason: "BLOCKED" } });
+    await wait(5_100);
+    expect(control("I called")).toBeUndefined();
+  });
+});
+
+it("shows what the customer asked the bot before their first message (#1205)", async () => {
+  find("mikko").messages[0].asked = [{ question: "Entä koira?", topic: "No answer" }];
+  await open("?open=mikko");
+  const log = text();
+  expect(log.indexOf("First the customer asked the bot")).toBeGreaterThan(-1);
+  expect(log.indexOf("Entä koira?")).toBeLessThan(log.lastIndexOf("Hei, Mikko Koski kysyy"));
 });
 
 describe("changing a conversation", () => {

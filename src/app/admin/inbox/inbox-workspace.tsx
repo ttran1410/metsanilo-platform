@@ -171,7 +171,7 @@ export function InboxWorkspace({ me }: { me: Me }) {
                 </>}
                 {steps && detail.status !== "OPEN" && (phone && detail.status === "SNOOZED" ? null : <AdminButton icon={<RotateCcw aria-hidden="true" />} saving={busy === "reopen"} onClick={reopen}>{detail.status === "CLOSED" ? "Open again" : "Bring back now"}</AdminButton>)}
               </>}
-              customer={detail && <CustomerPanel detail={detail} me={me} canReply={canReply && !detail.blocked} phone={phone} covering={covering} busy={busy} onClose={closeCustomer}
+              customer={detail && <CustomerPanel detail={detail} me={me} canReply={canReply && !detail.blocked} phone={phone} covering={covering} busy={busy} onReload={reload} onClose={closeCustomer}
                 onTake={() => void act(detail.id, "assign", "Not taken.", () => changeConversation(detail, { action: "assign", userId: me.id }))}
                 onUnread={() => void markUnread(detail)}
                 onLater={phone && steps && detail.status !== "CLOSED" ? () => setLater(detail) : undefined}

@@ -112,7 +112,7 @@ Indexes: shop + status + waiting since, and shop + status + last message.
 | `direction` | `IN`, `OUT`, `INTERNAL` |  |
 | `type` | `TEXT`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `CONTACT`, `NOTE`, `CALL`, BOT_SUMMARY, `UNSUPPORTED` |  |
 | `body` | text, null | Up to 4,000 characters |
-| `meta_json` | text, null | Location, contact card, reactions. Validated with Zod. **Built:** what the customer asked the bot, on their first message: `{ asked: [{ question, topic }] }` (#1205) |
+| `meta_json` | text, null | Location, contact card, reactions. Validated with Zod. **Built:** what the customer asked the bot, on their first message: `{ asked: [{ question, topic }], madeCustomer }`, with the ID of the customer that the message made, and on a call that was sent as a text message: `{ via: "TEXT" }` (#1205) |
 | `reply_to_message_id` | text, null |  |
 | `provider_message_id` | text, null |  |
 | `idempotency_key` | text, null | From the client, for sending |
@@ -203,7 +203,7 @@ Unread is personal and worked out on reading. It is the number of IN messages th
 - **Mark as unread** moves your own mark to just before the customer’s last message. It shows only while the customer waits for an answer.
 - **A new colleague** has no mark. They see only unanswered messages as new, never the whole history.
 - **waiting_since does not change** when somebody reads. Only an answer, Close or Later clears it.
-- **Answer not seen.** A website chat also counts as Needs reply when it is OPEN, the last OUT message is older than 10 minutes and not READ, and staff have not written down a call or text. This is worked out on reading, so it needs no timer.
+- **Answer not seen.** A website chat also counts as Needs reply when it is OPEN, the last OUT message is older than 10 minutes and not READ, and staff have not written down a call or text. After the customer ended the chat on their device it counts at once (#1205). This is worked out on reading, so it needs no timer.
 - **No audit entry** for reading. The mark says only how far a person has read, and it is not used to follow staff.
 
 ## Receiving
@@ -284,7 +284,7 @@ Everything is under `/api/admin/inbox`, uses `success` and `failure`, and is nev
 | `GET /conversations/{id}/messages?before&limit` | `inbox.read` | 50 at a time, newest first |
 | `GET /updates?view&q&page&pageSize&conversationId&since` | `inbox.read` | The list and the open conversation, with a fingerprint `token`; nothing more while `since` is that token. Catches what does not change `updated_at` and wakes later times |
 | `POST /conversations/{id}/messages` | `inbox.reply` | Send |
-| `POST /conversations/{id}/notes` | `inbox.reply` | Note or phone call |
+| `POST /conversations/{id}/notes` | `inbox.reply` | Note or phone call. A call can have `via: "TEXT"`, an answer sent as a text message |
 | `PATCH /conversations/{id}` | `inbox.reply` | Status, later, assign; needs `expectedVersion` |
 | PUT /conversations/{id}/read | inbox.read | Your own mark: seen up to a message, or unread again |
 | `PUT /conversations/{id}/customer` | `inbox.reply` and `customers.read`; `SHARED` and `NEW_OWNER` also `customers.write` | The answers of website orders, `NOT_THEM` and `UNDO`; `expectedVersion` is the contact's |
@@ -356,7 +356,7 @@ Example of sending:
 | `REPLY_WINDOW_CLOSED` | 409 | Free text after the window |
 | `CONVERSATION_MOVED_ON` | 409 | Somebody replied after `lastSeenMessageId` |
 | `CONTACT_BLOCKED` | 409 | Sending to a blocked contact |
-| `CHANNEL_NOT_AVAILABLE` | 409 | Paused, not connected or in error |
+| `CHANNEL_NOT_AVAILABLE` | 409 | Paused, not connected or in error, or the customer ended the website chat on their device |
 | `ATTACHMENT_NOT_ALLOWED` | 422 | Wrong type or too large |
 
 A provider’s refusal is not an API error: the message is saved, and the answer carries `status: "FAILED"`.

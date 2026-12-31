@@ -49,8 +49,8 @@ A customer writes from the [website chat](../design/inbox-chat-waiting-list/chat
 - **Same answer for everybody.** No key, a wrong one, an old one and one from another shop all get `404 CONVERSATION_ENDED`. The answer to the first message never says whether the number is saved.
 - **One conversation per device.** A browser that has one gets `409 CONVERSATION_OPEN` for a second first message. A key that is in use refuses any other first message. The same message sent again after a lost answer is saved once.
 - **What they see.** Their own messages and staff's answers, the newest 100, as "Our staff". Never notes, calls or who answered. An answer shown on the screen is marked `READ`.
-- **What they asked the bot** comes with the first message: at most ten questions and the topic each reached, in `meta_json`. The bot's answers are not taken from the browser. The inbox shows them in the second part of [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205).
-- **End the chat on this device** empties the contact's `external_id`, so also a copy of the key stops working. Staff keep the conversation, and an answer the customer never saw comes back under Needs reply after 10 minutes.
+- **What they asked the bot** comes with the first message: at most ten questions and the topic each reached, in `meta_json`. The bot's answers are not taken from the browser. The inbox shows the questions above the first message, in the customer's words, with the English name of the topic, or "No answer".
+- **End the chat on this device** empties the contact's `external_id`, so also a copy of the key stops working. Staff keep the conversation. An answer the customer never saw is under Needs reply at once, and staff can no longer reply there (`reply.reason` `ENDED`, and `CHANNEL_NOT_AVAILABLE` for a reply that is sent anyway): they call or text.
 - **Turned off, or blocked.** Customers read what they have and cannot write (`canWrite`); they see the shop's number. Staff can still answer. The switch is `shops.chat_staff_enabled`.
 - **Asking for answers.** Every 5 seconds while the window is open and the page visible, 15 seconds after 2 minutes and 60 seconds after 10. A closed window asks once on each page, only with the cookie.
 
@@ -63,7 +63,7 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 | Customer message (`receiveCustomerMessage`) | Set if empty | Open; a later time is cleared | Kept | – |
 | Reply (`sendReply`) | Cleared | Open | The sender, if nobody | `message.sent` |
 | Note (`writeNote` NOTE) | Kept | Kept | Kept | – |
-| Phone call written down (`writeNote` CALL) | Cleared | Open | The writer, if nobody | – |
+| Phone call, or an answer sent as a text message, written down (`writeNote` CALL) | Cleared | Open | The writer, if nobody | – |
 | Give to a colleague (`assignConversation`) | Kept | Kept | Chosen | `conversation.assigned` |
 | Set for later (`snoozeConversation`) | Cleared | Later | The person, if nobody | – |
 | The later time comes, when the list is read | Set to that time, also kept as `reminded_at` | Open | Kept | – |
@@ -72,7 +72,8 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 | Block the visitor (`blockContact`) | Cleared | Closed | Kept | `contact.blocked` |
 | Unblock (`unblockContact`) | Kept | Kept (closed until they write) | Kept | `contact.unblocked` |
 
-- The same idempotency key stores a message once. The key with other text, or from another visitor or conversation, is `IDEMPOTENCY_CONFLICT`.
+- An answer sent from a phone as a text message is a CALL with `via: "TEXT"` in `meta_json`, so everything that counts calls counts it. `via` with a note is refused (`ONLY_CALL`).
+- The same idempotency key stores a message once. The key with other text, another `via`, or from another visitor or conversation, is `IDEMPOTENCY_CONFLICT`.
 - A reply is refused with `CONVERSATION_MOVED_ON` when a colleague answered or wrote down a call after `lastSeenMessageId`. The answer names those messages. Seeing them, or `sendAnyway` ("Send mine too"), lets it through. Your own earlier answer never stops you.
 - The website chat collects a reply itself, so no provider is called and the reply is `SENT` at once.
 - Changes by staff take `expectedVersion`; a changed conversation is `STALE_VERSION`.
@@ -82,7 +83,7 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 
 - The question and the answers are those of website orders (#1177): `askWhoOrdered` with the typed name and number, and `CUSTOMER`, `SHARED`, `NEW_OWNER` or `NEW_CUSTOMER`, each about the customer's version. The question is asked again in the transaction; an answer to an older one gets `CUSTOMER_QUESTION_OPEN` with the new question. `NEW_CUSTOMER` is refused while somebody else has the number.
 - `NOT_THEM` unlinks: no customer, `UNLINKED`, `linked_by` the person. `UNDO` by the same person right after brings back the earlier link exactly as it was, also a link nobody had checked; the earlier link is kept in the audit entry, so the browser sends nothing. Anything that changed the contact since ends the undo (`NOTHING_TO_UNDO`).
-- The question is shown while nobody has checked the link, and whenever the conversation has no customer, also after "somebody else", so staff can then say who it is (`NEW_OWNER`, `SHARED`). `checked` tells the screen whether to ask by itself or only offer it. A checked link is not asked again, because the question reads every customer of the shop.
+- The question is shown while nobody has checked the link, and whenever the conversation has no customer, also after "somebody else", so staff can then say who it is (`NEW_OWNER`, `SHARED`). A new number made its customer with the first message, so there is nothing to compare and nothing is asked (`madeHere`, from the customer's ID in that message's `meta_json`). `canChangeCustomers` says whether the person may share the number or give it to a new owner. A checked link is not asked again, because the question reads every customer of the shop.
 - A visitor who left no number cannot be linked here (`NO_NUMBER`): the order rules need a number to look up. Linking them comes with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204), where staff make an order from the conversation or choose a customer.
 - The contact has its own `version`; these changes and blocking take it as `expectedVersion`. Audit: `conversation.customer_linked`, `conversation.customer_unlinked`.
 
@@ -107,7 +108,7 @@ Both need `inbox.read`, and like the menu they show nothing while the shop has n
 ## The list (`listConversations`, `views.ts`)
 
 - Views: **Needs reply** (open, and somebody waits), **Mine** (given to me, not closed), **Answered**, **Later**, **Closed**, **All** (without blocked contacts), each with its count.
-- A website answer that is not `READ` 10 minutes after it was sent shows under Needs reply, marked `answerNotSeen`, until it is read or staff write down a call.
+- A website answer that is not `READ` 10 minutes after it was sent shows under Needs reply, marked `answerNotSeen`, until it is read or staff write down a call or a text message. After the customer ended the chat on their device it shows there at once.
 - Needs reply shows the longest wait first; the others the newest first.
 - **New is personal.** `unread` counts the customer messages after your own mark and after the last answer, in a conversation that is not closed. Somebody without a mark sees only what nobody answered. `markSeen` moves the mark forward only, so an old tab cannot bring messages back. `markUnread` moves it to just before the customer's last message, only while the customer waits (`NOTHING_TO_MARK` otherwise). Reading writes no audit entry.
 - Reading never clears Needs reply; only an answer, a call, Close or Later does.
@@ -126,10 +127,12 @@ The routes are listed in [technical.md](../design/inbox-chat-waiting-list/techni
 - **Refreshing.** It asks `/updates` every 5 seconds with a conversation open and every 15 seconds on the list. It asks nothing while the page is hidden or the connection is lost, and at once afterwards. It stops when the session ends, or when the right to read goes; the customers then leave the screen.
 - **Seen.** Opening a conversation marks it, and so does a message that arrives while it is on the screen. A hidden page marks nothing, nor does a phone while the customer covers the messages. A line "New" stands above the first new message. Somebody who reads further up stays there and gets a button "New message". Screen readers hear new messages, and the focus stays where it is.
 - **Answering.** Enter makes a new line, and Ctrl or ⌘ with Enter sends. When a colleague answered meanwhile, Send stops once and offers "Send mine too" or "Delete my text"; the keyboard cannot pass that choice. A lost answer keeps the text, and "Try again" uses the same key, so the customer gets one message.
-- **Note and Call** (#1204) are chosen beside Reply, above the writing box, which is yellow for both. The customer never receives them. A note changes nothing; a call counts as an answer and may be saved without text. The text moves along when the choice changes, but a failed try does not: "Try again" goes away, and each kind has its own key. After saving, the box is back on Reply. A colleague's newer answer stops neither. Both work also while the visitor is blocked or the chat is paused, when Reply only says why it cannot be used.
+- **Note and Call** (#1204) are chosen beside Reply, above the writing box, which is yellow for both. The customer never receives them. A note changes nothing; a call counts as an answer and may be saved without text. The text moves along when the choice changes, but a failed try does not: "Try again" goes away, and each kind has its own key. After saving, the box is back on Reply. A colleague's newer answer stops neither. Both work also while the visitor is blocked, the chat is paused or the customer ended it, when Reply only says why it cannot be used.
 - **Drafts** stay in the tab (`sessionStorage`) for one person: at most 20, only the text, the conversation's ID and whether it is a note or a call, so a note never comes back as a reply. A draft goes when it is sent, saved or emptied and when its conversation is gone. All go at sign-out, at the end of the session and when the sign-in page opens.
 - **Close and Later** put the conversation away and can be undone for 10 seconds. Undo uses the saved version: when somebody changed the conversation meanwhile, it changes nothing and says so. Later offers 3 hours, tomorrow at 8, Monday at 8 or a chosen time, by the shop's clock.
-- **The customer.** While the link is unchecked, "Nobody has checked that this is the customer" stands above the saved details. The panel has the note, the open orders, "Take it" and "Mark as unread", which shows only while the customer waits.
+- **Not seen** (#1205). While an answer is not seen, a yellow note above the writing box offers **Call**, which opens the phone, and **I called** and **Sent as text**, which write it down. After the customer ended the chat it shows at once, also when they still wait for the first answer. Pressing twice, or again after a lost answer, writes it down once.
+- **Who is writing?** (#1205) stands in the customer's part, with the box of the order forms. When the name fits: Same person or Somebody else. When the number belongs to somebody else: that customer, they share the number, new owner of the number, or Wrong number. When several customers have it: one button for each. Nothing changes before an answer. A new owner is asked once more in a dialog, because the number leaves the earlier profile. Somebody else and Wrong number can be undone for 10 seconds.
+- **The customer.** While the link is unchecked and the person cannot answer the question, "Nobody has checked that this is the customer" stands above the saved details. The panel has the note, the open orders, "Take it" and "Mark as unread", which shows only while the customer waits.
 - **View only.** Without `inbox.reply` there is no writing box, no change of the conversation and no "I'm watching today". If the right goes while somebody writes, their text stays to read.
 - Whether a message is "yours" is decided by the shown name, because messages carry only that. Two people with the same name both read "You".
 

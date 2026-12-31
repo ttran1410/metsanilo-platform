@@ -71,8 +71,8 @@ Try each case at 1440 × 900 and 390 × 844. Try the shop in Finnish and English
 | In the prototype | What we agreed | Picture |
 |---|---|---|
 | Customer writes to staff | Message, number and name are required | [PhStaff1](screens/PhStaff1.webp) [PhStaff2](screens/PhStaff2.webp) |
-| Two people, one phone number | Four answers; nothing changes before one is given | [Inbox7](screens/Inbox7.webp) |
-| 10 minutes pass, answer not seen | Back under Needs reply, with Call and Sent as text | [Inbox10](screens/Inbox10.webp) |
+| Two people, one phone number | Four answers in the yellow box of the order forms; nothing changes before one is given | [Inbox7](screens/Inbox7.webp) |
+| 10 minutes pass, answer not seen | Back under Needs reply, with Call, "I called" and Sent as text | [Inbox10](screens/Inbox10.webp) |
 | Customer closes the page | The same, after 10 minutes. At once only after "End the chat on this device" | only in the prototype |
 
 ## Bot answers and settings ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206))
