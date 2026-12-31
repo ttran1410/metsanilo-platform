@@ -1618,6 +1618,14 @@ describe("the guided setup of a new season (#830)", () => {
     expect((writes()[0].body!.products as object[])[0]).toMatchObject({ productId: "blue", startDate: "2029-02-10", endDate: "2029-02-20" });
   });
 
+  it("moves both years of a winter's name (#1290)", async () => {
+    for (const [name, copy] of [["Winter 2026–27", "Winter 2027–28"], ["Winter 2026-27", "Winter 2027-28"], ["Winter 2026/27", "Winter 2027/28"], ["Winter 1998–99", "Winter 1999–00"], ["Winter 2026–2027", "Winter 2027–2028"], ["Field 12, 2026", "Field 12, 2027"], ["Lot 2026-07", "Lot 2027-07"], ["Winter", "Winter"]]) {
+      await openSeason([], { season: { status: "COMPLETED", nameEn: name, nameFi: name } });
+      await press("New season");
+      expect([field("Name in English").value, field("Name in Finnish").value], name).toEqual([copy, copy]);
+    }
+  });
+
   it("gives litres from today on in a season that began, and none to a berry whose days have passed", async () => {
     options = [option("blue"), option("rasp")];
     await open({ today: "2027-06-10" });
