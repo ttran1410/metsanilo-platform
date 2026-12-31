@@ -619,7 +619,7 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
     const review = await tx.query.orderCustomerIdentityReviews.findFirst({
       where: and(eq(orderCustomerIdentityReviews.shopId, SHOP_ID), eq(orderCustomerIdentityReviews.orderId, current.id), eq(orderCustomerIdentityReviews.status, "PENDING")),
     });
-    if (review) throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Resolve the customer identity before confirming this order.", 409);
+    if (review) throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Answer who is ordering before you confirm this order.", 409);
   }
   // Only `recordRefund` sets REFUNDED, together with the ledger row that proves it (#768).
   if (input.status === "REFUNDED") throw new DomainError("INVALID_TRANSITION", "A status change can't mark an order as refunded. Use Record Refund on the order; a full refund sets the status.", 409);

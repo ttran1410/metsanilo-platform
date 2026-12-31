@@ -73,7 +73,7 @@ afterEach(async () => {
 });
 
 const usePhoneScreen = () => vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
-async function open(detail: OrderDetail, capabilities = all, more: { canResolveIdentity?: boolean; canReadCustomers?: boolean } = {}) {
+async function open(detail: OrderDetail, capabilities = all, more: { canChangeCustomers?: boolean; canReadCustomers?: boolean } = {}) {
   server = detail;
   await act(async () => root.render(createElement("div", { key: crypto.randomUUID() }, createElement(OrderDetailView, { initial: detail, capabilities, ...more }), createElement(AdminToastRegion), createElement(CustomerMessageRegion))));
 }
@@ -128,17 +128,6 @@ describe("what the order page offers", () => {
       expect(await menu(), status).not.toEqual(expect.arrayContaining(["Change price"]));
       expect(await menu(), status).not.toEqual(expect.arrayContaining(["Cancel order"]));
     }
-  });
-
-  it("asks who the customer is before a new order can be confirmed (#604 A2)", async () => {
-    const review = makeDetail({ status: "NEW" }, { identityReview: { reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[]" } });
-    await open(review);
-    expect(control("Confirm")).toBeUndefined();
-    expect(control("Choose customer")).toBeUndefined();
-    expect(shown()).toMatch(/must choose the profile/);
-    await open(review, all, { canResolveIdentity: true });
-    expect(control("Confirm")).toBeUndefined();
-    expect(control("Choose customer")).toBeDefined();
   });
 
   it("says how long a new order has waited, from 15 minutes on", async () => {
@@ -647,66 +636,134 @@ describe("changing the price", () => {
   });
 });
 
-describe("choosing the customer (#1114)", () => {
-  const people = [{ id: "c1", name: "Aino Laine", mobile: "+358401234567", email: "aino@example.com", city: "Pori" }, { id: "c2", name: "Aino Koski", mobile: "+358407654321", city: null }, { id: "c3", name: "Anonymized customer", mobile: "ANONYMIZED-1" }];
-  let answer: () => Response;
-  let asked: string[];
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    asked = [];
-    answer = () => Response.json({ data: { items: people } });
-    const other = vi.mocked(fetch).getMockImplementation()!;
-    vi.mocked(fetch).mockImplementation(async (input, init) => {
-      const url = new URL(String(input), "http://localhost");
-      if (url.pathname !== "/api/admin/customers") return other(input, init);
-      asked.push(url.searchParams.get("q")!);
-      return answer();
-    });
+describe("who is ordering (#1177)", () => {
+  const matti = { id: "c1", name: "Matti Virtanen", version: 3, orders: 14 };
+  const OWNER: NonNullable<OrderDetail["whoOrders"]> & { kind: "OWNER" } = { kind: "OWNER", customer: matti, fields: ["mobile"], emptied: ["mobile"] };
+  const waiting = (whoOrders: OrderDetail["whoOrders"] = OWNER, order = {}) => makeDetail({ status: "NEW", customerId: null, customerName: "Sari Virtanen", ...order }, { identityReview: { reason: "ANOTHER_NAME", candidateIdsJson: "[]" }, whoOrders });
+  const question = () => document.querySelector<HTMLElement>(".ui-entry-ask")!;
+  const answers = () => controls(question()).map(nameOf);
+  const mayAll = { canChangeCustomers: true, canReadCustomers: true };
+  const sent = (answer: unknown) => [{ path: "/customer-identity", method: "POST", body: { expectedVersion: 7, answer } }];
+
+  it("asks above the order, and offers no profile yet", async () => {
+    await open(waiting(), all, mayAll);
+    expect(shown(question())).toContain("Who is ordering? This number belongs to Matti Virtanen, 14 orders, but the name on the order is “Sari Virtanen”. If you are not sure, call and ask.");
+    expect(answers()).toEqual(["Matti Virtanen", "Sari, they share the number", "Sari, new owner of the number"]);
+    expect(control("Profile")).toBeUndefined();
   });
-  afterEach(() => { vi.useRealTimers(); });
-  const wait = () => act(async () => { await vi.advanceTimersByTimeAsync(300); });
-  const openDialog = async () => {
-    await open(makeDetail({ status: "NEW" }, { identityReview: { reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[]" } }), all, { canResolveIdentity: true });
-    await click("Choose customer");
-  };
 
-  it("searches while typing, once per pause, and shows who is chosen", async () => {
-    await openDialog();
-    await type("Find a customer", "a");
-    await wait();
-    expect(asked).toEqual([]);
-    await type("Find a customer", "040 1");
-    await type("Find a customer", "040 123");
-    await wait();
-    expect(asked).toEqual(["040 123"]);
-    expect(control("Search customers")).toBeUndefined();
-    expect(shown(dialog())).toContain("+358401234567, aino@example.com, Pori");
-    expect(shown(dialog())).not.toContain("Anonymized");
+  it.each([
+    ["Matti Virtanen", "CUSTOMER", "Saved under Matti Virtanen"],
+    ["Sari, they share the number", "SHARED", "Saved under Matti Virtanen. “Sari Virtanen” is now on the profile too"],
+  ])("“%s” is saved at once, with the versions it was asked for", async (name, answer, toast) => {
+    await open(waiting(), all, mayAll);
+    onWrite = () => { server = makeDetail({ status: "NEW", customerName: "Sari Virtanen", version: 8 }, { savedUnder: "Matti Virtanen", customerHistory: { ordersBefore: 14, usually: "PICKUP" } }); return saved(); };
+    await click(name);
+    expect(writes).toEqual(sent({ answer, customerId: "c1", version: 3 }));
+    expect(shown(document.querySelector(".ui-toast"))).toContain(toast);
+    expect(answers()).toEqual([]);
+    expect(shown(section("Customer"))).toContain("Saved underMatti Virtanen");
+    // Now it can be confirmed.
+    await click("Confirm");
+    expect(dialog()).not.toBeNull();
+  });
 
-    await click("Choose Aino Koski");
-    expect(control("Chosen Aino Koski")).toBeDefined();
-    expect(control("Choose Aino Laine")).toBeDefined();
-    expect(shown(dialog())).toContain("Chosen: Aino Koski, +358407654321");
-    await type("Reason", "Same phone");
+  it("asks once more about a new owner", async () => {
+    await open(waiting(), all, mayAll);
+    await click("Sari, new owner of the number");
+    expect(writes).toEqual([]);
+    expect(shown(dialog())).toContain("Is Sari the new owner of the number?");
+    expect(shown(dialog())).toContain("Sari Virtanen becomes a new customer with this order. The number leaves the profile of Matti Virtanen. Matti then has no phone number saved. The old orders of Matti stay.");
     await submit();
-    expect(writes).toEqual([{ path: "/customer-identity", method: "POST", body: { customerId: "c2", expectedVersion: 7, reason: "Same phone" } }]);
+    expect(writes).toEqual(sent({ answer: "NEW_OWNER", customerId: "c1", version: 3 }));
+    expect(shown(document.querySelector(".ui-toast"))).toContain("Sari Virtanen is a new customer");
   });
 
-  it("says when nothing matches and when the search failed, which can be tried again", async () => {
-    await openDialog();
-    answer = () => Response.json({ data: { items: [] } });
-    await type("Find a customer", "nobody");
-    await wait();
-    expect(shown(dialog())).toContain("No customer matches.");
-    answer = () => Response.json({}, { status: 500 });
-    await type("Find a customer", "aino");
-    await wait();
-    expect(shown(dialog())).toContain("Customers could not be searched.");
-    expect(shown(dialog())).not.toContain("No customer matches.");
-    answer = () => Response.json({ data: { items: people } });
-    await click("Try again");
-    await wait();
-    expect(control("Choose Aino Laine")).toBeDefined();
+  it("does not say that Matti loses a number he does not show", async () => {
+    await open(waiting({ ...OWNER, fields: ["mobile", "email"], emptied: [] }, { email: "sari@example.com" }), all, mayAll);
+    expect(shown(question())).toContain("This number and email belong to Matti Virtanen");
+    await click("Sari, new owner of the number and email");
+    expect(shown(dialog())).toContain("The number and email leave the profile of Matti Virtanen. The old orders");
+  });
+
+  it.each([[false], [true]])("leads Confirm to the question (phone: %s)", async (phone) => {
+    if (phone) usePhoneScreen();
+    await open(waiting(), all, mayAll);
+    await click("Confirm");
+    expect(dialog()).toBeNull();
+    expect(writes).toEqual([]);
+    expect(shown()).toContain("Not confirmed. Answer the question about the customer first.");
+    expect(document.activeElement).toBe(question());
+    if (phone) expect(shown()).toContain("Next: confirm");
+    else expect(await menu()).toContain("Cancel order");
+  });
+
+  it("offers only what the person may do", async () => {
+    await open(waiting(), all, { canReadCustomers: true });
+    expect(answers()).toEqual(["Matti Virtanen"]);
+    expect(shown(question())).toContain("Another answer needs the permission");
+    await open({ ...waiting(), whoOrders: undefined }, none);
+    expect(shown()).toMatch(/Who is ordering\? Somebody with the permission .* must answer/);
+    expect(control("Confirm")).toBeUndefined();
+  });
+
+  it("asks which of two customers, and each other question", async () => {
+    const anna = { id: "c2", name: "Anna Laine", version: 1, orders: 1 };
+    await open(waiting({ kind: "CHOOSE", field: null, customers: [matti, anna] }), all, mayAll);
+    expect(shown(question())).toContain("The contact details belong to Matti Virtanen and Anna Laine. The name on the order is “Sari Virtanen”.");
+    await click("Anna Laine, 1 order");
+    expect(writes).toEqual(sent({ answer: "CUSTOMER", customerId: "c2", version: 1 }));
+    await open(waiting({ kind: "CHOOSE", field: "mobile", customers: [matti, anna] }), all, mayAll);
+    expect(shown(question())).toContain("2 profiles have this number.");
+    writes = [];
+    await open(waiting({ kind: "SAME_NAME", customers: [{ ...matti, saved: null }] }), all, mayAll);
+    await click("No, a new customer");
+    expect(writes).toEqual(sent({ answer: "NEW_CUSTOMER", customerIds: ["c1"] }));
+    writes = [];
+    await open(waiting({ kind: "FITS", customer: matti }), all, mayAll);
+    await click("Save under Matti Virtanen");
+    expect(writes).toEqual(sent({ answer: "CUSTOMER", customerId: "c1", version: 3 }));
+    writes = [];
+    await open(waiting({ kind: "NEW" }), all, mayAll);
+    await click("Save as a new customer");
+    expect(writes).toEqual(sent({ answer: "NEW_CUSTOMER", customerIds: [] }));
+  });
+
+  it("shows the order as it is now when somebody else was faster", async () => {
+    await open(waiting(), all, mayAll);
+    onWrite = () => { server = makeDetail({ status: "NEW", version: 8 }); return Response.json({ code: "IDENTITY_REVIEW_NOT_PENDING", message: "x" }, { status: 409 }); };
+    await click("Sari, new owner of the number");
+    await submit();
+    expect(dialog()).toBeNull();
+    expect(shown()).toContain("Somebody already answered who is ordering. The newest version is shown now.");
+    expect(answers()).toEqual([]);
+  });
+
+  it("asks the new question when the customer changed", async () => {
+    await open(waiting(), all, mayAll);
+    onWrite = () => { server = waiting({ ...OWNER, customer: { ...matti, version: 4 } }); return Response.json({ code: "CUSTOMER_QUESTION_OPEN", message: "x" }, { status: 409 }); };
+    await click("Matti Virtanen");
+    expect(shown()).toContain("Something changed since the question was asked.");
+    writes = [];
+    onWrite = saved;
+    await click("Matti Virtanen");
+    expect(writes).toEqual(sent({ answer: "CUSTOMER", customerId: "c1", version: 4 }));
+  });
+
+  it("says on a phone who the order is saved under", async () => {
+    usePhoneScreen();
+    await open(makeDetail({ customerName: "Sari Virtanen" }, { savedUnder: "Matti Virtanen" }), all, mayAll);
+    expect(shown()).toContain("Saved under Matti Virtanen");
+  });
+
+  it("tells in the activity what was answered, also for older entries", async () => {
+    const entry = (id: string, details: unknown) => ({ id, action: "order.customer_identity_resolved", actor: "a", createdAt: new Date().toISOString(), detailsJson: JSON.stringify(details) });
+    await open(makeDetail({}, { audit: [entry("1", { customerId: "c1", answer: "NEW_OWNER" }), entry("2", { customerId: "c1", reason: "Same phone" })] }));
+    await click("Activity 2");
+    expect(shown()).toContain("Answered who is ordering");
+    expect(shown()).toContain("A new customer, who took over the contact details");
+    expect(shown()).toContain("Chose who the customer is");
+    expect(shown()).toContain("Same phone");
   });
 });
 

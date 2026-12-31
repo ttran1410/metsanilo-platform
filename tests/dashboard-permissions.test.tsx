@@ -53,7 +53,7 @@ describe("dashboard page permission", () => {
 
     const content = (await renderPageContent()) as ReactElement<{ capabilities: DashboardCapabilities }>;
 
-    expect(content.props.capabilities).toEqual({ canReadOrders: false, canReadAvailability: true, canPlanCapacity: false, canReadPaymentsReport: false, canTransitionOrders: true, canUpdateOrders: false, canRecordPayment: false, canResolveIdentity: true });
+    expect(content.props.capabilities).toEqual({ canReadOrders: false, canReadAvailability: true, canPlanCapacity: false, canReadPaymentsReport: false, canTransitionOrders: true, canUpdateOrders: false, canRecordPayment: false });
   });
 
   it("sends a user without the dashboard to the first module they can open (#531)", async () => {

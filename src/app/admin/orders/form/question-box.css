@@ -1,0 +1,12 @@
+/* Who is ordering: the question on the order forms and on the order page. */
+.ui-entry-ask:empty { position: absolute; }
+.ui-entry-ask:focus { outline: none; }
+.ui-entry-ask:focus > .ui-note { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-entry-ask > .ui-note { flex-wrap: wrap; }
+.ui-entry-ask > .ui-note > p { flex: 1 1 300px; }
+.ui-entry-answers { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 639px) {
+  .ui-entry-ask > .ui-note > p { flex-basis: 200px; }
+  .ui-entry-answers { width: 100%; flex-direction: column; }
+  .ui-entry-answers > .ui-button { width: 100%; }
+}

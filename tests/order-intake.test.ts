@@ -790,7 +790,7 @@ it("queues conflicting public identifiers without creating or changing a custome
   expect(JSON.parse(review.candidateIdsJson)).toEqual(["email-owner", "phone-owner"]);
 
   await resolveOrderCustomerIdentity(database, { actor: defaultActor, shop: { id: submitted.shopId } }, {
-    orderId: result.order.id, customerId: "phone-owner", expectedVersion: result.order.version, reason: "Confirmed with customer",
+    orderId: result.order.id, expectedVersion: result.order.version, answer: { answer: "CUSTOMER", customerId: "phone-owner", version: 1 },
   });
   const [linked] = await database.select().from(orders);
   expect(linked).toMatchObject({ customerId: "phone-owner", customerName: submitted.customerName, email: submitted.email });
@@ -844,7 +844,7 @@ it("keeps an unclear website order pending, and asks staff before their new or p
     list: { pageSize: 10, page: 1, offset: 0, q: "" }, filters: { identityReview: true, archived: false },
   })).toMatchObject({ items: [{ id: pending.id, pendingIdentityReview: true }] });
   await expect(resolveOrderCustomerIdentity(database, context, {
-    orderId: pending.id, customerId: "phone-owner", expectedVersion: pending.version + 1, reason: "Verified contact",
+    orderId: pending.id, expectedVersion: pending.version + 1, answer: { answer: "CUSTOMER", customerId: "phone-owner", version: 1 },
   })).rejects.toMatchObject({ code: "STALE_VERSION" });
   await transitionOrder(database, { actor: "test-actor", orderId: pending.id, expectedVersion: pending.version, status: "CANCELLED", reason: "Unresolved customer identity" });
   expect((await database.query.availability.findFirst({ where: eq(availability.id, "avail-1") }))?.reservedMl).toBe(0);
@@ -884,7 +884,7 @@ it("links simultaneous public submissions with different idempotency keys to one
 });
 
 it("does not grant consent or fill defaults for a matched anonymous checkout", async () => {
-  const submitted = defaultPickupInput("matched-public-checkout");
+  const submitted = { ...defaultPickupInput("matched-public-checkout"), customerName: "Saved customer" };
   const now = new Date().toISOString();
   await database.insert(customers).values({
     id: "public-match", shopId: submitted.shopId, name: "Saved customer", mobile: submitted.mobile,
@@ -962,7 +962,7 @@ it("keeps a shared weak Facebook name out of unique claims and strong identity m
   const first = await createCustomer(database, { name: "First customer", mobile: "+358401234567", facebookProfile: sharedName });
   const second = await createCustomer(database, { name: "Second customer", mobile: "+358401234568", facebookProfile: sharedName });
   const result = await intakeOrderCore(database, {
-    ...defaultPickupInput("shared-facebook-name"), channel: "PUBLIC", mobile: second.mobile!, facebookProfile: sharedName,
+    ...defaultPickupInput("shared-facebook-name"), channel: "PUBLIC", customerName: "Second customer", mobile: second.mobile!, facebookProfile: sharedName,
   });
   expect(result.order.customerId).toBe(second.id);
   expect(first.id).not.toBe(second.id);
@@ -1018,7 +1018,7 @@ it("allows only one operator to resolve a pending identity review at the same or
   const results = await Promise.allSettled(["phone-owner", "email-owner"].map((customerId, index) =>
     resolveOrderCustomerIdentity(database, {
       actor: { ...defaultActor, id: `operator-${index}` }, shop: { id: submitted.shopId },
-    }, { orderId: order.id, customerId, expectedVersion: order.version, reason: "Verified customer" }),
+    }, { orderId: order.id, expectedVersion: order.version, answer: { answer: "CUSTOMER", customerId, version: 1 } }),
   ));
   expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
   const rejected = results.find((result) => result.status === "rejected");

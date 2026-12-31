@@ -3,6 +3,7 @@ import { hasUserPermission } from "./access";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { DomainError } from "./errors";
 import { settleOrderCustomer, type OrderCustomerInput } from "./order-customer";
+import { resolveOrderCustomerIdentity } from "./order-customer-identity-review";
 import { normalizeEmail, normalizeMobile } from "./order-input";
 import { shopCountry } from "./shop-location";
 import { createExternalOrder, createHistoricalOrder } from "./operations";
@@ -51,6 +52,13 @@ export function checkAdminOrderDay(database: Database, context: AdminActionConte
 export function listAdminOrderDays(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof listOrderDays>[1], "shopId">) {
   assertAdminActionContext(context);
   return listOrderDays(database, { ...input, shopId: context.shop.id });
+}
+
+/** Staff answer who a website order is for (#1177). */
+export async function answerAdminOrderCustomer(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof resolveOrderCustomerIdentity>[2], "canWriteCustomers" | "canReadCustomers">) {
+  assertAdminActionContext(context);
+  const [canWriteCustomers, canReadCustomers] = await Promise.all([hasUserPermission(database, context.actor, "customers.write"), hasUserPermission(database, context.actor, "customers.read")]);
+  return resolveOrderCustomerIdentity(database, context, { ...input, canWriteCustomers, canReadCustomers });
 }
 
 /** The question that saving this order would ask (#1176), before anybody saves it. */

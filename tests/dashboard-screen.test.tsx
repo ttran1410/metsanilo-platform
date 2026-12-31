@@ -25,7 +25,7 @@ function dashboard(more: Partial<Dashboard> = {}, items: NeedsActionItem[] = [ne
     ...more,
   };
 }
-const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true, canResolveIdentity: true };
+const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true };
 const none = Object.fromEntries(Object.keys(all).map((name) => [name, false])) as DashboardCapabilities;
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
 const ok = (data: unknown) => new Response(JSON.stringify({ data }));
