@@ -12,6 +12,7 @@ code:
   - src/domain/availability-resolver.ts
   - src/domain/request-limits.ts
   - src/domain/chat
+  - src/domain/inbox
   - src/app/api/request.ts
   - src/db/client.ts
   - src/db/schema.ts
@@ -72,6 +73,10 @@ Availability for a date is resolved by `src/domain/availability-resolver.ts`: wh
 ## Website chat answers
 
 `answerQuestion` (`src/domain/chat`, #1198) answers a question in Finnish or English without AI: word lists find the topic (`match.ts`, `words.ts`), and `answer.ts` builds the answer from `getPublicCatalog`, `pickupDetails`, the shop's contact details and `paymentText` at that moment. The berries, days and litres come from `src/domain/storefront-offer.ts`, the same functions as the reservation page. It saves nothing and never starts an order. **No route or screen uses it yet**: the API is #1199, the chat window #1200. The plan: [chatbot.md](../design/inbox-chat-waiting-list/chatbot.md).
+
+## Inbox
+
+`src/domain/inbox` (#1201) holds the conversations: one function per event in `conversations.ts`, each in one transaction, and storage, erasing and joining in `retention.ts`, which `CUSTOMER_RECORDS` and `cleanUpOldData` call. `waiting-link.ts` is the only file that knows both the inbox and the waiting list; `src/domain/waiting-list.ts` never imports the inbox. Only the website chat exists, and no route uses it yet: the staff API is #1202. What it does: [inbox](../product/inbox.md).
 
 ## Shared season storage
 

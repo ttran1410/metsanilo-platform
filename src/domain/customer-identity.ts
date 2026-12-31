@@ -49,6 +49,8 @@ export type CustomerIdentityInput = {
   profile?: Partial<CustomerProfileFields>;
   consentChangeIntent?: CustomerConsentChangeIntent;
   consentSource?: "ORDER_FORM" | "ADMIN" | "MANUAL";
+  /** Where a new customer came from, for its audit entry, when it is not where consent was given. */
+  source?: "WEB_CHAT";
   actor?: string;
   notes?: string | null;
   createOnly?: boolean;
@@ -364,7 +366,7 @@ export async function resolveCustomerIdentity(
       if (concurrent.kind === "CONFLICT") return { kind: "CONFLICT", candidateIds: concurrent.candidateIds };
       return { kind: "CONFLICT", candidateIds: identityConflicts };
     }
-    await writeCustomerAudit(database, input.shopId, id, actor, "customer.created", { source: input.consentSource ?? "MANUAL" }, now);
+    await writeCustomerAudit(database, input.shopId, id, actor, "customer.created", { source: input.source ?? input.consentSource ?? "MANUAL" }, now);
     if (consentGranted) {
       await writeCustomerAudit(database, input.shopId, id, actor, "customer.marketing_consent_updated", {
         from: "NOT_CONSENTED",

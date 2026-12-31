@@ -9,21 +9,31 @@ export const CONTACT_CONFIRMATION_MONTHS = 12;
 export type CustomerDataEnd = {
   /** The last day the data is kept, by the shop's date. */
   on: string;
-  because: "ORDER" | "ADDED" | "CONTACT" | "HOLD";
+  because: "ORDER" | "MESSAGE" | "ADDED" | "CONTACT" | "HOLD";
   /** The day `on` is counted from. A hold has none. */
   from: string | null;
 };
 type KeptCustomer = Pick<typeof customers.$inferSelect, "createdAt" | "contactConfirmedAt" | "contactConfirmationExpiresAt" | "retentionHoldUntil">;
+/** What the customer did outside orders (#1201). */
+export type CustomerActivity = {
+  /** The last customer message, reply or written-down call in a conversation linked to the customer. */
+  lastMessageAt: string | null;
+  /** Whether one of the customer's numbers has an active place in line. */
+  waiting: boolean;
+};
 
 /**
- * Until when a customer's personal data is kept, and why: the latest day counts (#1224). Null while an order is open.
- * An order counts by its planned day, however it ended, so nothing that is done to it later moves the end.
+ * Until when a customer's personal data is kept, and why: the latest day counts (#1224). Null while an order is open or a
+ * place in line is active. An order counts by its planned day, however it ended, so nothing that is done to it later
+ * moves the end. The last message counts like an order (#1201).
  */
-export function customerDataEnd(customer: KeptCustomer, orders: Array<{ status: string; fulfillmentDate: string }>, timezone: string): CustomerDataEnd | null {
-  if (orders.some(({ status }) => !isClosedOrderStatus(status))) return null;
+export function customerDataEnd(customer: KeptCustomer, orders: Array<{ status: string; fulfillmentDate: string }>, timezone: string, activity: CustomerActivity): CustomerDataEnd | null {
+  if (activity.waiting || orders.some(({ status }) => !isClosedOrderStatus(status))) return null;
   const lastOrder = orders.map(({ fulfillmentDate }) => fulfillmentDate).sort().at(-1);
-  const from = lastOrder ?? dateKeyInTimezone(timezone, customer.createdAt);
-  const ends: CustomerDataEnd[] = [{ on: addCalendarMonths(from, PROFILE_KEPT_MONTHS), because: lastOrder ? "ORDER" : "ADDED", from }];
+  const lastMessage = activity.lastMessageAt && dateKeyInTimezone(timezone, activity.lastMessageAt);
+  const [from, because] = lastMessage && lastMessage > (lastOrder ?? "") ? [lastMessage, "MESSAGE" as const]
+    : lastOrder ? [lastOrder, "ORDER" as const] : [dateKeyInTimezone(timezone, customer.createdAt), "ADDED" as const];
+  const ends: CustomerDataEnd[] = [{ on: addCalendarMonths(from, PROFILE_KEPT_MONTHS), because, from }];
   const { contactConfirmedAt, contactConfirmationExpiresAt, retentionHoldUntil } = customer;
   if (contactConfirmationExpiresAt) ends.push({ on: dateKeyInTimezone(timezone, contactConfirmationExpiresAt), because: "CONTACT", from: contactConfirmedAt && dateKeyInTimezone(timezone, contactConfirmedAt) });
   // Staff chose a day. The time saved with it does not count (#1157).

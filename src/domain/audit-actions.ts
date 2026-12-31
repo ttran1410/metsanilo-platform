@@ -100,6 +100,11 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "waiting_list.ordered": "Made the order from the waiting list",
   "waiting_list.deleted": "Deleted a place in line for good",
 
+  "message.sent": "Answered in a conversation",
+  "conversation.assigned": "Gave the conversation to somebody",
+  "conversation.closed": "Closed the conversation",
+  "conversation.reopened": "Opened the conversation again",
+
   "review.manual_created": "Added a review",
   "review.updated": "Edited the review",
   "review.pending": "Moved the review back to waiting",
@@ -217,7 +222,7 @@ export const AUDIT_VIEW_ACTIONS: Readonly<Record<Exclude<AuditView, "all">, read
     "user.assign_permission", "user.grant_permission", "user.change_role", "user.permissions_reset", "user.password_reset",
   ],
   personal: [
-    ...Object.keys(AUDIT_ACTION_TITLES).filter((action) => action.startsWith("customer.") || action.startsWith("picker.") || action.startsWith("waiting_list.")),
+    ...Object.keys(AUDIT_ACTION_TITLES).filter((action) => action.startsWith("customer.") || action.startsWith("picker.") || action.startsWith("waiting_list.") || action.startsWith("conversation.") || action.startsWith("message.")),
     "order.customer_identity_resolved", "order.customer_changed", "order.permanently_deleted", "order.deleted", "orders.export",
     "review.identity_linked", "review.publication_identity_changed", "review.deleted", "user.profile_updated",
     // Places in line and messages will be personal data (#1195, #1201).

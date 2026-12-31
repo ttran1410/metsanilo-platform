@@ -10,6 +10,7 @@ export const PERMISSIONS = [
   "media.read", "media.write",
   "customers.read", "customers.write", "customers.anonymize", "customers.retention.manage", "customers.identity.resolve", "customers.consent.write",
   "pickers.read", "pickers.manage",
+  "inbox.read", "inbox.reply",
   "reviews.read", "reviews.create", "reviews.moderate", "reviews.feature", "reviews.visibility",
   "shop_users.read", "shop_users.manage", "shop_users.password_reset", "shop_permissions.read", "shop_permissions.assign",
   "settings.read", "settings.operational", "settings.sources.read", "settings.sources.manage", "settings.fulfillment.read", "settings.fulfillment.manage", "audit.read", "audit.export",
@@ -61,6 +62,7 @@ export function defaultPermissionsForRole(role: Role): Permission[] {
     // #603: sold-out locks are floor work, capacity planning (availability.write) is the manager's, and review moderation is content work.
     "catalog.product.read", "availability.read", "availability.sold_out",
     "customers.read", "customers.write",
+    "inbox.read", "inbox.reply",
     "reviews.read", "reviews.create", "media.read", "media.write",
   ];
   // #603: content creators read the catalog, edit product copy (names and descriptions, not sales dates), and manage the storefront theme.
@@ -131,6 +133,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "customers.consent.write": "Change who gets offers",
   "pickers.read": "See pickers and their phone numbers",
   "pickers.manage": "Add and change pickers",
+  "inbox.read": "See conversations with customers",
+  "inbox.reply": "Answer, assign, close and set conversations for later",
   "reviews.read": "See reviews",
   "reviews.create": "Add reviews",
   "reviews.moderate": "Publish and reject reviews",
@@ -165,7 +169,7 @@ export function permissionLabel(key: string) {
   return PERMISSION_LABELS[key as Permission] ?? key.replaceAll(".", " ");
 }
 
-export type PermissionGroup = "orders" | "availability" | "products" | "customers" | "pickers" | "storefront" | "reports" | "administration";
+export type PermissionGroup = "orders" | "availability" | "products" | "customers" | "inbox" | "pickers" | "storefront" | "reports" | "administration";
 
 /** Where each permission appears in the list of a user's permissions; typed so a new permission can't be left out (#604 B2). */
 export const PERMISSION_GROUP: Record<Permission, PermissionGroup> = {
@@ -180,6 +184,7 @@ export const PERMISSION_GROUP: Record<Permission, PermissionGroup> = {
   "customers.read": "customers", "customers.write": "customers", "customers.identity.resolve": "customers", "customers.anonymize": "customers",
   "customers.retention.manage": "customers", "customers.consent.write": "customers",
   "pickers.read": "pickers", "pickers.manage": "pickers",
+  "inbox.read": "inbox", "inbox.reply": "inbox",
   "catalog.product.read": "products", "catalog.product.copy": "products", "catalog.product.write": "products", "catalog.product.delete": "products", "catalog.package.write": "products",
   "reviews.read": "storefront", "reviews.create": "storefront", "reviews.moderate": "storefront",
   "reviews.feature": "storefront", "reviews.visibility": "storefront", "theme.manage": "storefront", "media.read": "products", "media.write": "products",
