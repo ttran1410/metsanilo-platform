@@ -9,6 +9,7 @@ code:
   - src/app/country-list.tsx
   - src/domain/order-intake.ts
   - src/domain/order-customer.ts
+  - src/domain/order-customer-change.ts
   - src/domain/pickup-details.ts
   - src/domain/orders.ts
   - src/domain/order-deletion.ts
@@ -210,7 +211,8 @@ An order keeps its reservation context for life ([ADR-0021](../decisions/0021-sh
 - When a save is refused, by the form or by the server, the edit form shows the reason at its top, brings it into view and moves the focus to the first wrong field, or to the reason when no field is wrong, and keeps the entered values (#884).
 - The edit form locks the berry of an order from a harvest season and says between which days it can move (`moveScope` in the edit data). The other berries still show their litres left on the chosen day.
 - On a closed or sold-out day, staff may lower an order or keep its litres; the difference is released and the day stays closed. More litres, or a move to a closed day, is refused (#787). On a day closed at the [season cutover](../engineering/operations.md#season-cutover) package and quantity cannot change at all (`DATE_CLOSED`, `reason: "CLOSED_AT_CUTOVER"`): cancel the order and create a new one on a harvest day. With the switch on, every sold-out season-less day counts as closed at the cutover. Past days stay locked.
-- Closed orders lock items, quantity, date, method, and pricing (`ORDER_LOCKED`, no version or audit change). Source, Facebook profile, and contact details stay editable; the UI labels the link "Edit details".
+- Closed orders lock items, quantity, date, method, and pricing (`ORDER_LOCKED`, no version or audit change). Source, Facebook profile, contact details and [the customer](#the-customer-of-a-saved-order-srcdomainorder-customer-changets-1178) stay editable; the UI labels the link "Edit details".
+- An edit cannot remove the last of phone, email and Facebook name (`422`, `fieldErrors` `REQUIRED` on the removed field), and refuses an invalid email (`INVALID_EMAIL`; #805). An old order without any of the three stays editable.
 - Notes (1–2000 chars) and delivery exceptions are separate audited operations that record the signed-in user.
 
 ## Delete, archive, batches
@@ -261,7 +263,7 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 
 ## Who is ordering (`src/domain/order-customer.ts`, #1176)
 
-New order and Record a past order ask one question at a time when the details point to somebody else: first who owns the detail, then the name, then what differs from the profile. A detail is a phone number, email or Facebook name. A Facebook name that is not a numeric ID counts only when the order has no phone or email.
+New order, Record a past order and [Edit order](#the-customer-of-a-saved-order-srcdomainorder-customer-changets-1178) ask one question at a time when the details point to somebody else: first who owns the detail, then the name, then what differs from the profile. A detail is a phone number, email or Facebook name. A Facebook name that is not a numeric ID counts only when the order has no phone or email.
 
 | Situation | Answers |
 | --- | --- |
@@ -278,7 +280,7 @@ New order and Record a past order ask one question at a time when the details po
 - `POST /api/admin/orders/external` and `/orders/historical` take `customerAnswers`. Without the answer that is needed, or when that customer changed since, they save nothing and return `409 CUSTOMER_QUESTION_OPEN` with `detail.question`.
 - `POST /api/admin/orders/external/customer` (`orders.create`) returns that question, or an offer to fill in the customer the order would go to, and saves nothing.
 - `SHARED`, `NEW_OWNER` and `SAVE` need `customers.write` (`403`). Without it the form offers only the other answers.
-- A question names the customers it is about, with how many orders they have, to everybody who may create orders. Without `customers.read` it shows no saved detail, and there is no offer.
+- A question names the customers it is about, with how many orders they have, to everybody who may create or edit orders. Without `customers.read` it shows no saved detail, and there is no offer.
 - Choosing between two customers needs no `customers.identity.resolve`.
 - Choosing another customer, or none, forgets the answers given before.
 - The order's audit entry keeps the answers in `customerAnswers`, with IDs and field names only.
@@ -294,7 +296,7 @@ The customer on the website is never asked, and neither the receipt nor the staf
 | One customer has them and the name fits | Linked at once. A phone number or email that the customer does not have stays on the order only |
 | Anything else | It waits for staff |
 
-A waiting order keeps its snapshot and reservation, has `customerId = null`, and gets a `PENDING` row in `order_customer_identity_reviews` with candidate IDs and the reason `ANOTHER_NAME` (one customer, another name) or `AMBIGUOUS_IDENTIFIERS`. A marketing opt-in on it is not saved. It can be edited, declined and cancelled, but not confirmed. Staff orders never wait here.
+A waiting order keeps its snapshot and reservation, has `customerId = null`, and gets a `PENDING` row in `order_customer_identity_reviews` with candidate IDs and the reason `ANOTHER_NAME` (one customer, another name) or `AMBIGUOUS_IDENTIFIERS`. A marketing opt-in on it is not saved. It can be edited, declined and cancelled, but not confirmed. Choosing a saved customer for it, with [Change customer or in Edit order](#the-customer-of-a-saved-order-srcdomainorder-customer-changets-1178), also answers the question. Staff orders never wait here.
 
 The question is worked out from the order and the customers as they are now, also for an older waiting order:
 
@@ -314,6 +316,25 @@ The question is worked out from the order and the customers as they are now, als
 - It refuses with `409`: `IDENTITY_REVIEW_NOT_PENDING` (already answered), `STALE_VERSION` (the order changed or is no longer new), or `CUSTOMER_QUESTION_OPEN` with `detail.question` (the answer is not to the current question, or that customer changed).
 - The order page shows **Who is ordering?** at the top. `GET /orders/{id}` returns the question as `whoOrders` only for a new order and somebody with `orders.transition`; others read which permission is needed. Without `customers.write`, only answers that change no saved customer are offered. Without `customers.read`, no saved detail is shown.
 
+## The customer of a saved order (`src/domain/order-customer-change.ts`, #1178)
+
+Any saved order can move to another customer, also a finished one. The order's review moves with it. Payment, price, status, litres and address stay. A move is audited as `order.customer_changed` with the two customer IDs.
+
+**Change customer** (customer card on a computer, More on a phone; `orders.update` and `customers.read`):
+
+- Staff search saved customers and choose one. No reason is asked, and neither profile changes.
+- The tick, on at the start, also writes the customer's name, phone, email and Facebook name on the order. A customer without a number leaves the order's own number, and one without any contact detail leaves all of them.
+- `PUT /api/admin/orders/{id}/customer` takes `expectedVersion`, `customerId` and `writeDetails`. The same customer is `422`, an erased or unknown one `404`.
+
+**Edit order:**
+
+- Phone, Name, Email and Facebook name [suggest saved customers](customers.md#suggestions-in-the-order-forms-srcdomaincustomer-searchts-1174). Choosing one moves the order and fills in only the name and contact details, with the same two exceptions as the tick.
+- A changed name or contact detail that does not fit asks [who is ordering](#who-is-ordering-srcdomainorder-customerts-1176) before saving. After a choice of another customer, everything on the order is checked against them; otherwise only what changed. A past order counts as a past order there too.
+- Changing the day, berries or address asks nothing. So does the order of an erased customer, unless staff choose another one. A waiting website order is [asked on its own page](#customer-identity-review).
+- `PATCH /orders/{id}` takes `customerId` (`null` means somebody else; left out, the customer stays) and `customerAnswers`. Without the answer that is needed it saves nothing and returns `409 CUSTOMER_QUESTION_OPEN` with `detail.question`. `POST /api/admin/orders/{id}/customer/check` (`orders.update`) returns that question and saves nothing.
+- Without `customers.read`, `customerId` can only be a customer who has a contact detail or the full name on the order, as in the questions. Another one is `403`.
+- A saved customer gets a phone, email or Facebook name from the edit only when they have none, the editor has `customers.write` and the order is not a past one.
+
 ## Order page
 
 `/admin/orders/{id}` (`orders.read`, #946) answers where the order is, what is next and what is owed.
@@ -327,8 +348,8 @@ The question is worked out from the order and the customers as they are now, als
 - **Nobody home** stands beside **Mark delivered** on a delivery on its way (`orders.transition`, #1114). One click records the same exception as in [Deliveries](#packing-pickup-desk-and-deliveries), and the order stays on its way. After a lost answer the page says to check the order first, because a repeat would be recorded twice. Other problems are under More → **Delivery problem**.
 - This page and Edit order show grey shapes while they load. After a failed load they offer **Try again**, except when the order does not exist.
 - Payment and refund offer only the enabled methods. `GET /orders/{id}` returns them as `paymentMethods` to everybody who reads the order (#926).
-- `customerHistory` (`customers.read`, only with a profile) counts the customer's earlier orders without those that ended without a handover, and says whether most were pickup or delivery. When the name on the order does not fit the customer's own name, the card also says **Saved under** and the customer (`savedUnder`, `customers.read`).
-- Activity lists every entry with the person, day and time, and each old and new value in words (`detail/order-activity.ts`, #936). Without payment access it shows no amounts.
+- `customerHistory` (`customers.read`, only with a profile) counts the customer's earlier orders without those that ended without a handover, and says whether most were pickup or delivery. When the name on the order does not fit the customer's own name, the card also says **Saved under** and the customer (`savedUnder`, `customers.read`). [Change customer](#the-customer-of-a-saved-order-srcdomainorder-customer-changets-1178) moves the order.
+- Activity lists every entry with the person, day and time, and each old and new value in words (`detail/order-activity.ts`, #936). Without payment access it shows no amounts. A change of customer names both only with `customers.read`.
 - When somebody else changed the order, the page loads the newest version and says so. The edit form keeps what was typed, lists those changes and offers **Load newest version**, which loses them; until that version has loaded they stay (#936).
 
 ## Contacting the customer (#925)
@@ -382,8 +403,8 @@ One rule for the forms and the server, on every way in: the web shop, staff orde
 New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and Record a past order (`/admin/manual-orders/past`) share the parts in `src/app/admin/orders/form` (#947). On a computer everything stands beside a summary with the total and the button, which stay in view. A phone asks in three steps.
 
 - While the web shop is paused, the new order form says so at the top and still saves (#928). Somebody who closes this note sees it again the next day, or at once after a new pause.
-- The customer comes first (#937). With `customers.read`, Phone, Name, Email and Facebook name [suggest saved customers](customers.md#suggestions-in-the-order-forms-srcdomaincustomer-searchts-1174), in a new order and a past one (#1174). In a new order the customer fills in the contact details, language, method and address, and what somebody already wrote stays. In a past order only empty fields and the one somebody searched from are filled in. `?customer=ID` opens the form with that customer filled in (#951).
-- [The question about the customer](#who-is-ordering-srcdomainorder-customerts-1176) stands below the name while staff type, and is announced to a screen reader. **Create order**, **Create and confirm**, **Record order** and a phone's **Next** move the focus to it until it is answered. Another name or detail asks again, and **Undo** takes back "new owner".
+- The customer comes first (#937). With `customers.read`, Phone, Name, Email and Facebook name [suggest saved customers](customers.md#suggestions-in-the-order-forms-srcdomaincustomer-searchts-1174), in a new order, a past one (#1174) and Edit order (#1178). In a new order the customer fills in the contact details, language, method and address, and what somebody already wrote stays. In a past order only empty fields and the one somebody searched from are filled in. `?customer=ID` opens the form with that customer filled in (#951).
+- [The question about the customer](#who-is-ordering-srcdomainorder-customerts-1176) stands below the name while staff type, and is announced to a screen reader. **Create order**, **Create and confirm**, **Record order**, **Save changes** and a phone's **Next** move the focus to it until it is answered. Another name or detail asks again, and **Undo** takes back "new owner".
 - A chosen customer with second names has **Who is ordering?** (**Who got them?** in a past order), which sets the name on the order. On a phone, the check step of a new order shows **Saved under** when the name does not fit the customer's first name.
 - New order starts on the first berry, in the shop's order, that can be ordered today, with its default package or else one that fits what is left (#1151). When none can, it starts on the first berry. The berry is set once, when the litres arrive, and never after somebody chose berries, a package, an amount, a day or a price, took an exception, tried to save, or went past that step on a phone.
 - Every berry and each of seven days shows its litres left, or why the day takes no order (`external/days`). The summary answers for exactly the chosen berries and day (`external/check`). It asks again after each change and when somebody comes back to the page, and is green only after the server's answer to that question (#825, #920). A refusal disables saving; a slow or failed check says so and does not, because saving decides again.

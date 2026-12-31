@@ -7,6 +7,7 @@ import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
 const { push, address } = vi.hoisted(() => ({ push: vi.fn(), address: { path: "/admin/orders/order-1" } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => address.path }));
 
+import { describeActivity } from "@/app/admin/orders/detail/order-activity";
 import { OrderDetailView } from "@/app/admin/orders/[id]/order-detail-view";
 import type { OrderDetailCapabilities } from "@/app/admin/orders/detail/order-detail-capabilities";
 import type { OrderDetail } from "@/app/admin/orders/detail/order-detail-query";
@@ -47,6 +48,7 @@ let root: Root;
 let server: OrderDetail;
 let writes: Array<{ path: string; method: string; body: Record<string, unknown> }>;
 let onWrite: () => Response;
+let onSearch: (path: string) => Response;
 const saved = () => Response.json({ data: {} });
 const lost = (after: OrderDetail) => () => { server = after; throw new TypeError("Failed to fetch"); };
 
@@ -56,6 +58,7 @@ beforeEach(() => {
   root = createRoot(document.getElementById("page")!);
   writes = [];
   onWrite = saved;
+  onSearch = () => Response.json({ data: { items: [], total: 0 } });
   push.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const path = String(input);
@@ -63,6 +66,7 @@ beforeEach(() => {
       writes.push({ path: path.replace("/api/admin/orders/order-1", ""), method: init.method, body: init.body ? JSON.parse(String(init.body)) : {} });
       return onWrite();
     }
+    if (path.startsWith("/api/admin/customers?")) return onSearch(path);
     if (path.endsWith("/order-sources")) return Response.json({ data: [{ key: "WEBSITE", labelEn: "Website" }] });
     return Response.json({ data: server });
   });
@@ -868,7 +872,7 @@ describe("on a phone", () => {
     expect(control("Start picking", document.querySelector(".ui-order-bar")!)).toBeDefined();
     expect(document.querySelector('[role="img"]')!.getAttribute("aria-label")).toBe("Step 2 of 5");
     await click("More actions");
-    expect(controls(dialog()!).map(nameOf)).toEqual(["Take payment", "Change price", "Print slip", "Copy order number", "Open customer", "Cancel order", "Delete for good", "Close"]);
+    expect(controls(dialog()!).map(nameOf)).toEqual(["Take payment", "Change price", "Print slip", "Copy order number", "Open customer", "Change customer", "Cancel order", "Delete for good", "Close"]);
     await click("Take payment");
     expect(shown(dialog())).toContain("Left to pay40 €");
   });
@@ -893,5 +897,97 @@ describe("on a phone", () => {
       await submit();
       expect(push.mock.calls[0]).toEqual(target);
     }
+  });
+});
+
+describe("Change customer (#1178)", () => {
+  const salo = { id: "salo", name: "Hanna Salo", mobile: "+358445550113", email: null, metrics: { totalOrders: 1, lastFulfillmentDate: "2026-08-09" }, secondNames: ["Otto Salo"] };
+  const niemi = { id: "niemi", name: "Johanna Niemi", mobile: null, email: "niemi@example.com" };
+  const koski = { id: "koski", name: "Hanna Koski", mobile: "+358405550112" };
+  const order = { customerId: "koski", customerName: "Hanna Koski", mobile: "+358405550112", status: "CONFIRMED" } as const;
+  const canRead = { canReadCustomers: true };
+  const find = async (query: string) => { await type("Find the right customer", query); await act(async () => { await new Promise((done) => setTimeout(done, 300)); }); };
+  const rows = () => [...dialog()!.querySelectorAll("li")].map(shown);
+  const box = () => dialog()!.querySelector<HTMLInputElement>('input[type="checkbox"]');
+  const start = async (change: object = {}, more: object = {}) => {
+    onSearch = () => Response.json({ data: { items: [koski, salo, niemi], total: 3 } });
+    await open(makeDetail({ ...order, ...change }, more), all, canRead);
+    await click("Change customer");
+  };
+
+  it("finds the others, and says what will happen before it does", async () => {
+    await start();
+    expect(shown(dialog())).toContain("Hanna Koski, +358 40 555 0112");
+    await find("h");
+    expect(shown(dialog())).toContain("Write at least 2 letters or 3 numbers.");
+    await find("hanna");
+    expect(rows()).toEqual([expect.stringContaining("Hanna Salo"), expect.stringContaining("Johanna Niemi")]);
+    expect(rows()[0]).toMatch(/\+358 44 555 0113, 1 order\. Last order .*Also orders: Otto Salo/);
+    expect(box()).toBeNull();
+    await click("Choose: Hanna Salo");
+    expect(shown(dialog())).toContain("The order moves from Hanna Koski to Hanna Salo.");
+    expect(box()!.checked).toBe(true);
+    expect(shown(box()!.closest("label"))).toBe("Write Hanna Salo’s name and contact details on the order too");
+    onWrite = () => { server = makeDetail({ ...order, customerId: "salo", customerName: "Hanna Salo", version: 8 }); return saved(); };
+    await submit();
+    expect(writes).toEqual([{ path: "/customer", method: "PUT", body: { expectedVersion: 7, customerId: "salo", writeDetails: true } }]);
+    expect(dialog()).toBeNull();
+    expect(shown(document.querySelector(".ui-toast"))).toContain("The order is now Hanna Salo's");
+    expect(shown(section("Customer"))).toContain("Hanna Salo");
+  });
+
+  it("can leave the name and number on the order as they are", async () => {
+    await start({}, { savedUnder: "Hanna Koskinen" });
+    await find("hanna");
+    await click("Choose: Hanna Salo");
+    expect(shown(dialog())).toContain("The order moves from Hanna Koskinen to Hanna Salo.");
+    await act(async () => box()!.click());
+    await submit();
+    expect(writes[0].body).toMatchObject({ writeDetails: false });
+  });
+
+  it("asks for a customer first, and says where a new one is made", async () => {
+    await start();
+    await submit();
+    expect(shown(dialog())).toContain("Find a customer and choose one.");
+    expect(writes).toEqual([]);
+    onSearch = () => Response.json({ data: { items: [], total: 0 } });
+    await find("nobody");
+    expect(shown(dialog())).toContain("No saved customer matches. For a new customer, correct the name and number under Edit.");
+    onSearch = () => new Response(null, { status: 500 });
+    await find("hanna");
+    expect(shown(dialog())).toContain("The customers did not load.");
+    expect(control("Try again", dialog()!)).toBeDefined();
+  });
+
+  it("answers a website order that waits", async () => {
+    await start({ customerId: null, status: "NEW" }, { identityReview: { reason: "ANOTHER_NAME", candidateIdsJson: "[]" } });
+    await find("hanna");
+    await click("Choose: Hanna Salo");
+    expect(shown(dialog())).toContain("The order is saved under Hanna Salo.");
+  });
+
+  it("shows the newest version when somebody else was first, and stays open", async () => {
+    await start();
+    await find("hanna");
+    await click("Choose: Hanna Salo");
+    onWrite = () => { server = makeDetail({ ...order, version: 8 }); return Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }); };
+    await submit();
+    expect(shown(dialog())).toContain("Someone else changed this order.");
+    onWrite = saved;
+    await submit();
+    expect(writes[1].body).toMatchObject({ expectedVersion: 8 });
+  });
+
+  it.each([["orders.update", { ...all, canUpdate: false }, canRead], ["customers.read", all, {}]])("needs %s", async (_name, capabilities, more) => {
+    await open(makeDetail(order), capabilities, more);
+    expect(control("Change customer")).toBeUndefined();
+  });
+
+  it("says in the activity from whom to whom", () => {
+    const entry = { action: "order.customer_changed", actor: "a", detailsJson: JSON.stringify({ previousCustomerId: "koski", customerId: "salo" }) };
+    expect(describeActivity(entry, { koski: "Hanna Koski", salo: "Hanna Salo" })).toEqual({ title: "Changed the customer", lines: ["From Hanna Koski to Hanna Salo"] });
+    expect(describeActivity({ ...entry, detailsJson: JSON.stringify({ previousCustomerId: null, customerId: "salo" }) }, { salo: "Hanna Salo" }).lines).toEqual(["To Hanna Salo"]);
+    expect(describeActivity(entry).lines).toEqual([]);
   });
 });

@@ -407,7 +407,7 @@ describe("public order transaction and API", () => {
       let version = created.version;
       if (operation === "edit then cancel") {
         const updated = await updateManagerOrder(database, { actor: "test-actor",
-          orderId: created.id, expectedVersion: version, customerName: "Updated Customer",
+          orderId: created.id, expectedVersion: version, customerName: "Test C.",
         });
         expect(updated.seasonId).toBeNull();
         version = updated.version;
@@ -474,8 +474,8 @@ describe("public order transaction and API", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2099-08-14T09:00:00Z"));
 
-    const updated = await updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, customerName: "Corrected Name" });
-    expect(updated).toMatchObject({ customerName: "Corrected Name", fulfillmentDate: "2099-08-13" });
+    const updated = await updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, customerName: "Test C." });
+    expect(updated).toMatchObject({ customerName: "Test C.", fulfillmentDate: "2099-08-13" });
     // A real reservation change is still checked: the past and the closed product window stay refused.
     await expect(updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: updated.version, packageId: "package-10l" })).rejects.toMatchObject({ code: "DATE_CLOSED" });
     await expect(updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: updated.version, fulfillmentDate: "2099-08-12" })).rejects.toMatchObject({ code: "DATE_CLOSED" });
@@ -551,7 +551,7 @@ describe("public order transaction and API", () => {
       for (const id of placed) {
         const before = (await database.query.orders.findFirst({ where: eq(orders.id, id) }))!;
         // The form always sends the unchanged product, package, quantity, date and price with the details.
-        const details = await edit(before, { productId: before.productId, packageId: before.packageId, quantity: before.quantity, fulfillmentDate: before.fulfillmentDate, agreedItemSubtotalCents: before.itemSubtotalCents, mobile: "+358409998877" });
+        const details = await edit(before, { productId: before.productId, packageId: before.packageId, quantity: before.quantity, fulfillmentDate: before.fulfillmentDate, agreedItemSubtotalCents: before.itemSubtotalCents, mobile: "+358409998877", customerAnswers: [{ answer: "ONCE", field: "mobile", customerId: before.customerId!, version: 1 }] });
         await edit(details, { orderSource: "PHONE" });
         const after = (await database.query.orders.findFirst({ where: eq(orders.id, id) }))!;
         expect({ ...after, updatedAt: null }).toEqual({ ...before, mobile: "+358409998877", orderSource: "PHONE", version: before.version + 2, updatedAt: null });
@@ -563,8 +563,8 @@ describe("public order transaction and API", () => {
       await database.update(availability).set({ capacityMl: 40000 }).where(eq(availability.id, "availability-main"));
       const order = await place("old-multiple", { packageId: "package-10l", quantity: 2 as 1 });
       await database.update(packages).set({ volumeMl: 8000 }).where(eq(packages.id, "package-10l"));
-      const renamed = await edit(order, { customerName: "Renamed" });
-      expect(renamed).toMatchObject({ customerName: "Renamed", quantity: 2, volumeMl: 20000 });
+      const renamed = await edit(order, { customerName: "Test C." });
+      expect(renamed).toMatchObject({ customerName: "Test C.", quantity: 2, volumeMl: 20000 });
       // A real change uses today's package and its rules.
       await expect(edit(renamed, { quantity: 3 })).rejects.toMatchObject({ code: "INVALID_QUANTITY" });
       expect(await edit(renamed, { quantity: 1 })).toMatchObject({ volumeMl: 8000 });
@@ -648,7 +648,7 @@ describe("public order transaction and API", () => {
       const order = await place("cutover-day", { packageId: "package-10l", quantity: 2 as 1 });
       await database.update(availability).set({ acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Season cutover" }).where(eq(availability.id, "availability-main"));
       for (const quantity of [1, 3]) await expect(edit(order, { quantity })).rejects.toMatchObject({ code: "DATE_CLOSED", detail: { reason: "CLOSED_AT_CUTOVER" }, message: expect.stringContaining("create a new one") });
-      expect(await edit(order, { customerName: "Still editable" })).toMatchObject({ customerName: "Still editable", volumeMl: 20000 });
+      expect(await edit(order, { customerName: "Test C." })).toMatchObject({ customerName: "Test C.", volumeMl: 20000 });
       expect(await day()).toMatchObject({ reservedMl: 20000 });
 
       await database.update(availability).set({ manualSoldOutReason: "Rain" }).where(eq(availability.id, "availability-main"));
@@ -717,7 +717,7 @@ describe("public order transaction and API", () => {
       // Only a changed method takes today's details.
       await database.update(shops).set({ pickupTime: "18:00" }).where(eq(shops.id, "shop-main"));
       await database.update(fulfillmentLocations).set({ address: "Moved again" }).where(eq(fulfillmentLocations.id, "market"));
-      await edit({ fulfillmentMethod: "PICKUP", mobile: "+358409998877" });
+      await edit({ fulfillmentMethod: "PICKUP", mobile: "+358409998877", customerAnswers: [{ answer: "ONCE", field: "mobile", customerId: order.customerId!, version: 1 }] });
       expect(stored(order)).toEqual(atMarket[locale]);
 
       await edit({ fulfillmentMethod: "DELIVERY" });
@@ -1263,14 +1263,14 @@ describe("fulfillment method and fee after dispatch or payment (#767, #794)", ()
     await expect(toPickup(order, override)).rejects.toMatchObject({ code: "INVALID_ORDER", status: 409, message: expect.stringMatching(/out for delivery/i) });
     expect(await state(order.id)).toEqual(before);
     // The rest of the order stays editable, and it can still be delivered.
-    const edited = await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "DELIVERY", customerName: "New Name" });
+    const edited = await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "DELIVERY", customerName: "Test C." });
     expect(await transitionOrder(database, { ...actor, orderId: order.id, status: "DELIVERED", expectedVersion: edited.version })).toMatchObject({ status: "DELIVERED", finalTotalCents: 3000 });
   });
 
   it("still saves an order that was already a pickup when it was marked out for delivery", async () => {
     const order = await delivery("OUT_FOR_DELIVERY", false);
     await database.update(orders).set({ fulfillmentMethod: "PICKUP", deliveryFeeCents: 0, finalTotalCents: 2500 }).where(eq(orders.id, order.id));
-    expect(await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "PICKUP", customerName: "New Name" })).toMatchObject({ customerName: "New Name", fulfillmentMethod: "PICKUP", status: "OUT_FOR_DELIVERY" });
+    expect(await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "PICKUP", customerName: "Test C." })).toMatchObject({ customerName: "Test C.", fulfillmentMethod: "PICKUP", status: "OUT_FOR_DELIVERY" });
   });
 
   it("refuses to clear a set fee after dispatch, also with the override, but still changes it", async () => {
@@ -1431,7 +1431,7 @@ describe("the order form's price, language and profile (#947)", () => {
     const { data: order } = (await create({})).body;
     await create({ customerName: "Somebody Else", mobile: "+358409999999", email: "else@example.com" });
     const { version } = (await database.query.customers.findFirst({ where: eq(customers.id, order.customerId) }))!;
-    expect(await edit(order, { mobile: "+358409999999", profileSaveIntent: "SAVE", expectedCustomerVersion: version })).toMatchObject({ status: 409, body: { code: "CUSTOMER_IDENTITY_AMBIGUOUS" } });
+    expect(await edit(order, { mobile: "+358409999999", profileSaveIntent: "SAVE", expectedCustomerVersion: version })).toMatchObject({ status: 409, body: { code: "CUSTOMER_QUESTION_OPEN" } });
     await database.update(orders).set({ customerId: null }).where(eq(orders.id, order.id));
     expect(await edit(order, { locale: "en", profileSaveIntent: "SAVE", expectedCustomerVersion: version })).toMatchObject({ status: 409, body: { code: "CUSTOMER_IDENTITY_AMBIGUOUS" } });
     expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toMatchObject({ mobile: "+358401234567", locale: "fi", version: 1 });
@@ -2270,7 +2270,7 @@ describe("order operations", () => {
     const renamed = await updateManagerOrder(database, { actor: "test-actor",
       orderId: order.id,
       expectedVersion: discounted.version,
-      customerName: "Updated Customer Name",
+      customerName: "Test C.",
       agreedItemSubtotalCents: discounted.itemSubtotalCents,
     });
     const metadataOnly = await updateManagerOrder(database, { actor: "test-actor",
@@ -2279,7 +2279,7 @@ describe("order operations", () => {
       orderSource: "PHONE",
     });
 
-    expect(renamed.customerName).toBe("Updated Customer Name");
+    expect(renamed.customerName).toBe("Test C.");
     expect(renamed.itemSubtotalCents).toBe(2000);
     expect(metadataOnly.itemSubtotalCents).toBe(2000);
   });
@@ -2334,7 +2334,7 @@ describe("order operations", () => {
       orderId: order.id, expectedVersion: order.version, agreedItemSubtotalCents: 2000, adjustmentReason: "Loyalty discount",
     })).rejects.toMatchObject({ code: "FORBIDDEN", message: "Permission required: orders.pricing" });
     // Keeping the current price is not a price change.
-    const renamed = await updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, customerName: "Renamed", agreedItemSubtotalCents: order.itemSubtotalCents });
+    const renamed = await updateManagerOrder(database, { actor: "test-actor", orderId: order.id, expectedVersion: order.version, customerName: "Test C.", agreedItemSubtotalCents: order.itemSubtotalCents });
     expect(renamed.itemSubtotalCents).toBe(order.itemSubtotalCents);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CONTACT_FIELDS, type ContactField } from "@/domain/customer-search";
 import type { CustomerAnswer, CustomerOffer, CustomerQuestion } from "@/domain/order-customer";
 import { loadCustomer } from "../../customers/customer-requests";
@@ -16,27 +16,43 @@ const isActive = ({ values }: Given, draft: OrderDraft) => (Object.keys(values) 
 const sameSubject = (one: CustomerAnswer, other: CustomerAnswer) => one.answer === "NEW_CUSTOMER" || other.answer === "NEW_CUSTOMER" ? one.answer === other.answer
   : one.customerId === other.customerId && ("field" in one ? one.field : null) === ("field" in other ? other.field : null);
 
+/** A saved order that is edited (#1178): its customer, once loaded, and the form as it was opened. */
+type SavedOrder = { id: string; customerId: string | null; customer: CustomerRow | null; draft: OrderDraft };
+
 /**
  * Who a new or past order is for (#1176): the chosen customer, the question the server would ask when this is saved, and
  * what somebody answered. The server decides again when the order is saved; `show` then brings its question here.
  */
-export function useOrderCustomer(draft: OrderDraft, set: SetDraft, { start, past = false, canRead }: { /** The form was opened for this customer. */ start?: CustomerRow; past?: boolean; /** Without it a chosen customer fills in only the name. */ canRead: boolean }) {
-  const { customer, choose: chooseSaved } = useSavedCustomer(draft, set, { start, onlyEmpty: past });
+export function useOrderCustomer(draft: OrderDraft, set: SetDraft, { start, past = false, canRead, order }: { /** The form was opened for this customer. */ start?: CustomerRow; past?: boolean; /** Without it a chosen customer fills in only the name. */ canRead: boolean; order?: SavedOrder }) {
+  const { customer: chosen, choose: chooseSaved } = useSavedCustomer(draft, set, { start, onlyEmpty: past && !order, order: order?.draft });
+  /** Somebody chose another customer for the saved order, or said that it is for somebody else. */
+  const [touched, setTouched] = useState(false);
+  const customer = order && !touched ? order.customer : chosen;
+  const movesTo = order && touched && (chosen?.id ?? null) !== order.customerId ? chosen?.id ?? null : undefined;
   const [given, setGiven] = useState<Given[]>([]);
   const active = given.filter((item) => isActive(item, draft));
   const answers = active.map(({ answer }) => answer);
   /** Another customer, or none, starts again: an earlier answer could still give the order to somebody who was taken off. */
-  const choose: typeof chooseSaved = (...chosen) => { setGiven([]); chooseSaved(...chosen); };
+  const choose: typeof chooseSaved = (...chosen) => { setGiven([]); setTouched(true); chooseSaved(...chosen); };
   const written = CONTACT_FIELDS.filter((field) => field === "facebookProfile" ? draft[field].trim() : isWhole(field, draft[field]));
   const name = draft.customerName.trim();
   // Half a number asks nothing: it finds customers in the list below the field.
-  const request = written.length === 0 ? null : JSON.stringify({
+  const requestNew = () => written.length === 0 ? null : JSON.stringify({
     name: name.length < 2 ? "" : name, ...Object.fromEntries(written.map((field) => [field, field === "mobile" ? savedMobile(draft.mobile) : draft[field].trim()])), customerId: customer?.id, answers, past,
   });
+  /** Only what somebody changed on the saved order. The order page asks about a website order that waits. */
+  function requestEdit({ draft: before, customerId }: SavedOrder) {
+    const isEdited = (field: "customerName" | ContactField) => draft[field].trim() !== before[field].trim();
+    const details = Object.fromEntries(CONTACT_FIELDS.filter((field) => isEdited(field) && (written.includes(field) || !draft[field].trim())).map((field) => [field, field === "mobile" ? savedMobile(draft.mobile) ?? null : draft[field].trim() || null]));
+    const edited = { ...(isEdited("customerName") && name.length > 1 && { customerName: name }), ...details, customerId: movesTo };
+    return movesTo === undefined && (!customerId || Object.keys(edited).length === 1) ? null : JSON.stringify({ ...edited, answers });
+  }
+  const request = order ? requestEdit(order) : requestNew();
   const [settled, setSettled] = useState<(Settled & { request: string }) | null>(null);
   const known = request !== null && settled?.request === request ? settled : null;
   const isKnown = known !== null;
-  const ask = (body: string, signal?: AbortSignal) => adminRequest<Settled>("/api/admin/orders/external/customer", { method: "POST", headers: { "content-type": "application/json" }, body, signal });
+  const url = order ? `/api/admin/orders/${order.id}/customer/check` : "/api/admin/orders/external/customer";
+  const ask = useCallback((body: string, signal?: AbortSignal) => adminRequest<Settled>(url, { method: "POST", headers: { "content-type": "application/json" }, body, signal }), [url]);
   useEffect(() => {
     if (request === null || isKnown) return;
     const controller = new AbortController();
@@ -45,7 +61,7 @@ export function useOrderCustomer(draft: OrderDraft, set: SetDraft, { start, past
       void ask(request, controller.signal).then((data) => { if (!controller.signal.aborted && data) setSettled({ ...data, request }); }, () => undefined);
     }, 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [request, isKnown]);
+  }, [request, isKnown, ask]);
 
   // An answer can load the customer first. By then the form may hold something else.
   const latest = useRef({ request, choose });
@@ -80,6 +96,10 @@ export function useOrderCustomer(draft: OrderDraft, set: SetDraft, { start, past
 
   return {
     customer, choose, past, answers, loading, pick,
+    /** Another customer than the saved order has, null for somebody else, and undefined when it keeps its own. */
+    movesTo,
+    /** The order is saved under this customer already. */
+    isSaved: order !== undefined && movesTo === undefined,
     /** The customer that an answer chose could not be loaded. */
     failed: failed !== null && failed === request,
     question: known?.question ?? null,

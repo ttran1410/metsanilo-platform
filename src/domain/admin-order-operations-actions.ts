@@ -1,12 +1,16 @@
+import { and, eq } from "drizzle-orm";
 import type { Database } from "@/db/client";
+import { orders } from "@/db/schema";
 import { hasUserPermission } from "./access";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { DomainError } from "./errors";
 import { settleOrderCustomer, type OrderCustomerInput } from "./order-customer";
+import { askAboutEdit, type EditedCustomer } from "./order-customer-change";
 import { resolveOrderCustomerIdentity } from "./order-customer-identity-review";
 import { normalizeEmail, normalizeMobile } from "./order-input";
 import { shopCountry } from "./shop-location";
 import { createExternalOrder, createHistoricalOrder } from "./operations";
+import { editedContacts } from "./orders";
 import { checkOrderDay, listOrderDays } from "./order-day-check";
 
 export async function createAdminHistoricalOrder(database: Database, context: AdminActionContext, input: Omit<Parameters<typeof createHistoricalOrder>[1], "canWriteCustomers" | "canReadCustomers">) {
@@ -69,4 +73,13 @@ export async function checkAdminOrderCustomer(database: Database, context: Admin
     canReadCustomers: await hasUserPermission(database, context.actor, "customers.read"),
   });
   return "question" in settled ? { question: settled.question, offer: null } : { question: null, offer: settled.offer };
+}
+
+/** The question that saving this edited order would ask (#1178), before anybody saves it. A detail that is left out stays. */
+export async function checkEditedOrderCustomer(database: Database, context: AdminActionContext, { orderId, customerId, answers, ...contacts }: { orderId: string } & Partial<EditedCustomer>) {
+  assertAdminActionContext(context);
+  const order = await database.query.orders.findFirst({ where: and(eq(orders.shopId, context.shop.id), eq(orders.id, orderId)) });
+  if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
+  const edited = editedContacts(order, contacts, await shopCountry(database, context.shop.id));
+  return askAboutEdit(database, order, { ...edited, customerId, answers }, await hasUserPermission(database, context.actor, "customers.read"));
 }

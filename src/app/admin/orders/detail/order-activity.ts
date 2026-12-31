@@ -38,7 +38,7 @@ function changed(label: string, before: string | undefined, after: string | unde
 }
 const reasonLine = (details: Values) => text(details.reason) ? [`Reason: ${text(details.reason)}`] : [];
 
-export function describeActivity({ action, actor, detailsJson }: OrderActivityEntry): OrderActivity {
+export function describeActivity({ action, actor, detailsJson }: OrderActivityEntry, customerNames: Record<string, string> = {}): OrderActivity {
   let details: Values = {};
   try { details = record(JSON.parse(detailsJson)); } catch { /* The title still says what happened. */ }
   switch (action) {
@@ -82,6 +82,10 @@ export function describeActivity({ action, actor, detailsJson }: OrderActivityEn
     case "order.archived": return { title: "Archived the order", lines: [] };
     case "order.unarchived": return { title: "Took the order out of the archive", lines: [] };
     case "order.customer_identity_resolved": return ANSWERS[details.answer as keyof typeof ANSWERS] ? { title: "Answered who is ordering", lines: [ANSWERS[details.answer as keyof typeof ANSWERS]] } : { title: "Chose who the customer is", lines: reasonLine(details) };
+    case "order.customer_changed": {
+      const [from, to] = [customerNames[String(details.previousCustomerId)], customerNames[String(details.customerId)]];
+      return { title: "Changed the customer", lines: to ? [from ? `From ${from} to ${to}` : `To ${to}`] : [] };
+    }
     case "order.season_link_changed": return { title: "Changed the season in reports", lines: reasonLine(details) };
     case "capacity.released": return { title: `${litres(details.volumeMl) ?? "The litres"} went back on sale`, lines: [] };
   }

@@ -69,7 +69,7 @@ beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(String(input), "http://localhost");
     const query = Object.fromEntries(url.searchParams);
-    if (url.pathname.endsWith("/external/customer")) { const body = JSON.parse(String(init!.body)); asked.push(body); return Response.json({ data: onAsk(body) }); }
+    if (/\/(external\/customer|customer\/check)$/.test(url.pathname)) { const body = JSON.parse(String(init!.body)); asked.push(body); return Response.json({ data: onAsk(body) }); }
     if (init?.method && init.method !== "GET") { sent.push({ url: url.pathname, method: init.method, body: JSON.parse(String(init.body)) }); return onSave(); }
     const given = onGet(url.pathname + url.search);
     if (given) return given;
