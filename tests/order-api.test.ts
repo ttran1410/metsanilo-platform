@@ -1267,6 +1267,16 @@ describe("fulfillment method and fee after dispatch or payment (#767, #794)", ()
     expect(await saved(order.id)).toEqual({ fulfillmentMethod: "PICKUP", ...noAddress });
   });
 
+  it("keeps the address on the customer's profile, also when the profile is saved with the order (#1282)", async () => {
+    const order = await delivery("READY", false);
+    const address = { streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" };
+    await database.update(customers).set(address).where(eq(customers.id, order.customerId!));
+    const { version } = (await database.query.customers.findFirst({ where: eq(customers.id, order.customerId!) }))!;
+    await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "PICKUP", profileSaveIntent: "SAVE", expectedCustomerVersion: version, canWriteCustomers: true });
+    expect(await saved(order.id)).toEqual({ fulfillmentMethod: "PICKUP", ...noAddress });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, order.customerId!) })).toMatchObject({ ...address, preferredFulfillmentMethod: "PICKUP" });
+  });
+
   it("removes an old address from a pickup order the next time it is edited (#1282)", async () => {
     const order = await delivery("READY", false);
     await database.update(orders).set({ fulfillmentMethod: "PICKUP", deliveryFeeCents: 0, finalTotalCents: 2500 }).where(eq(orders.id, order.id));

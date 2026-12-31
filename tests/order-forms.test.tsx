@@ -955,6 +955,19 @@ describe("changing an order", () => {
     }
   });
 
+  it("says that the address goes when a delivery becomes a pickup, and only then (#1282)", async () => {
+    const listed = () => shown(document.querySelector("aside")!);
+    await openEdit(DELIVERY);
+    await choose("Handover", "Pickup");
+    expect(listed()).toMatch(/Address.*Testikatu 4, 28100 Pori.*None/);
+    await choose("Handover", "Delivery");
+    expect(listed()).toContain("Nothing changed yet");
+    await openEdit({ ...DELIVERY, streetAddress: null, postalCode: null, city: null });
+    await choose("Handover", "Pickup");
+    expect(listed()).toContain("Handover");
+    expect(listed()).not.toContain("Address");
+  });
+
   it("offers only the contact details of an order that has ended", async () => {
     await openEdit({ ...DELIVERY, status: "DELIVERED" });
     expect([document.querySelector('[aria-label="Berries"]'), document.querySelector('[aria-label="Day"]'), control("Change price"), field("Fee")]).toEqual([null, null, undefined, null]);
