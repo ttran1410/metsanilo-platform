@@ -37,7 +37,7 @@ let phone: boolean;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: new Date("2026-12-20T10:00:00Z") });
   phone = false;
   sent = [];
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
@@ -234,6 +234,31 @@ describe("editing a review", () => {
     expect(text()).toContain("Without a choice, the order found by the phone number stays.");
     await submit();
     expect(sent).toEqual([saved]);
+  });
+
+  it("keeps the keyboard in the field, and asks before a choice is lost", async () => {
+    server = (url) => url.pathname.endsWith("/buyers") ? answer({ orders: { items: [{ ...order, id: "order-2", publicReference: "R-2", customerName: "Ville", state: "FREE" }], more: false }, customers: { items: [], more: false } }) : answer([]);
+    const onClose = vi.fn();
+    await render(createElement(EditReviewDialog, { review: { ...base, verifiedBuyer: true, orderId: order.id, order }, sources, canChooseBuyer: true, onClose, onSaved: () => {} }));
+    expect(document.activeElement).toBe(field("Reviewer"));
+    await click(button("Change"));
+    const search = container.querySelector<HTMLInputElement>("input[type=search]")!;
+    expect(document.activeElement).toBe(search);
+    await type(search, "Ville");
+    await settle(300);
+    await click(button("Choose Blueberry 5 L, 14 Dec, Ville"));
+    expect(document.activeElement).toBe(button("Change"));
+    expect(document.getElementById(button("Change")!.getAttribute("aria-describedby")!)?.textContent).toContain("Ville");
+    await click(button("Cancel"));
+    expect(text()).toContain("Leave without saving?");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes without a question when nobody changed the buyer", async () => {
+    const onClose = vi.fn();
+    await render(createElement(EditReviewDialog, { review: { ...base, verifiedBuyer: true, orderId: order.id, order }, sources, canChooseBuyer: true, onClose, onSaved: () => {} }));
+    await click(button("Cancel"));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("saves another choice", async () => {

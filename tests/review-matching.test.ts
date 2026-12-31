@@ -13,7 +13,7 @@ import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { searchReviewBuyers } from "@/domain/review-buyers";
 import { facebookUsername } from "@/domain/review-contact";
 import { matchReviews } from "@/domain/review-matching";
-import { bulkModerateReviews, createManualReview, createPublicReview, getManagerReviewDetail, linkReviewToCustomerOrOrder, moderateReview } from "@/domain/reviews";
+import { bulkModerateReviews, createManualReview, createPublicReview, getManagerReviewDetail, linkReviewToCustomerOrOrder, moderateReview, updateFullReview, updateReviewPublicationIdentity } from "@/domain/reviews";
 import { resetEnvForTests } from "@/lib/env";
 import { shortName } from "@/lib/short-name";
 
@@ -97,6 +97,19 @@ describe("which order counts", () => {
     expect(await kindOf("#r-one", "2027-11-20T22:01:00.000Z")).toEqual(["FOUND", "one"]);
   });
 
+  it.each([PHONE, "aino@example.fi", "aino.esimerkki"])("has the same last day for %s", async (contact) => {
+    await database.update(customers).set({ email: "aino@example.fi", facebookProfile: "facebook.com/aino.esimerkki" });
+    await order("one");
+    expect(await kindOf(contact, "2026-11-20T21:59:00.000Z")).toEqual(["FOUND", "one"]);
+    expect(await kindOf(contact, "2026-11-20T22:01:00.000Z")).toEqual(["OLDER", "one"]);
+  });
+
+  it("takes the day of the handover from the shop's clock", async () => {
+    // 20 August in UTC, but half past one on 21 August in Helsinki.
+    await order("one", { completedAt: "2026-08-20T22:30:00.000Z" });
+    expect(await kindOf(PHONE, "2026-11-21T12:00:00.000Z")).toEqual(["FOUND", "one"]);
+  });
+
   it("counts a past order that staff typed in later from its own day", async () => {
     await order("typed", { historicalEntry: true, fulfillmentDate: "2025-08-20", completedAt: SENT });
     expect(await kindOf(PHONE)).toEqual(["OLDER", "typed"]);
@@ -149,6 +162,16 @@ describe("what the contact can be", () => {
 
   it("never reads a saved name as a username", () => {
     expect([facebookUsername("Aino Esimerkki"), facebookUsername("Aino"), facebookUsername(null), facebookUsername("https://facebook.com/shareholder.aino")]).toEqual([null, null, null, "shareholder.aino"]);
+  });
+
+  it.each(["https://www.facebook.com/marketplace/profile/111/", "facebook.com/marketplace", "facebook.com/p/Aino-Laine-10006/", "facebook.com/messages/t/100002", "facebook.com/stories/123", "facebook.com/home.php", "facebook.com/me", "facebook.com/aino.esimerkki/photos"])("reads no username from %s, which is not somebody's own page", (address) => {
+    expect(facebookUsername(address)).toBeNull();
+  });
+
+  it("does not join two people whose addresses only begin the same", async () => {
+    await customer("aino", { facebookProfile: "https://www.facebook.com/marketplace/profile/111/" });
+    await order("one");
+    expect(await matchOf("https://www.facebook.com/marketplace/profile/222/")).toMatchObject({ customerId: null, match: { kind: "NONE" } });
   });
 
   it("chooses nobody when two customers have the same contact, also with an order number of one of them", async () => {
@@ -252,6 +275,47 @@ describe("from sending to publishing", () => {
     await expect(moderateReview(database, { id: "first", status, actor })).rejects.toMatchObject({ code: "ORDER_ALREADY_REVIEWED", status: 409 });
   });
 
+  describe("a new name on a rejected review, which brings it back to waiting", () => {
+    const named = { isAnonymous: false, reviewerName: "Aino K.", consentSource: "PHONE_CALL", consentNote: "Said yes" };
+    beforeEach(async () => {
+      await order("one");
+      await order("two");
+      await review("first", { status: "REJECTED", isAnonymous: true, orderId: "one", customerId: "aino", verifiedBuyer: true, verificationType: "DIGITAL_ORDER" });
+    });
+    const takeOne = () => review("second", { status: "APPROVED", orderId: "one", customerId: "aino" });
+
+    it("is refused while another review has its order", async () => {
+      await takeOne();
+      for (const change of [
+        () => updateReviewPublicationIdentity(database, { id: "first", actor, ...named }),
+        () => updateFullReview(database, { id: "first", actor, publicationIdentity: named }),
+        () => updateFullReview(database, { id: "first", actor, publicationIdentity: named, orderId: "R-ONE", verifiedBuyer: true }),
+      ]) await expect(change()).rejects.toMatchObject({ code: "ORDER_ALREADY_REVIEWED", status: 409 });
+      expect(await stored("first")).toMatchObject({ status: "REJECTED", isAnonymous: true });
+    });
+
+    it.each([["another order", { orderId: "two", verifiedBuyer: true }, "two"], ["no buyer", { orderId: "", verifiedBuyer: false }, null]])("is saved together with %s", async (_name, buyer, orderId) => {
+      await takeOne();
+      await updateFullReview(database, { id: "first", actor, publicationIdentity: named, ...buyer });
+      expect(await stored("first")).toMatchObject({ status: "PENDING_CONFIRMATION", reviewerName: "Aino K.", orderId });
+    });
+
+    it("is saved while the order is still free", async () => {
+      await updateReviewPublicationIdentity(database, { id: "first", actor, ...named });
+      expect(await stored("first")).toMatchObject({ status: "PENDING_CONFIRMATION", orderId: "one", verifiedBuyer: true });
+    });
+  });
+
+  it("gives the order to the review that staff add, also when a waiting one finds it", async () => {
+    await order("one");
+    await review("waiting");
+    const added = await createManualReview(database, { displayName: "Aino", rating: 5, originalText: "Good berries", orderId: "one", actor });
+    expect(added).toMatchObject({ orderId: "one", verifiedBuyer: true });
+    expect((await matchOf(PHONE)).match).toMatchObject({ kind: "TAKEN", reviewId: added.id });
+    await publish("waiting");
+    expect(await stored("waiting")).toMatchObject({ status: "APPROVED", orderId: null, verifiedBuyer: false });
+  });
+
   it("holds the choice of staff to the same rules", async () => {
     await order("open", { status: "CONFIRMED", completedAt: null });
     await order("cancelled", { status: "CANCELLED", completedAt: null });
@@ -306,6 +370,15 @@ describe("the list", () => {
     const found = (await list(undefined, canRead)).find(({ id }) => id === "found")!;
     expect(found.match).toEqual({ kind: "FOUND", by: "PHONE", orderId: "one", order: null, choices: 1, reviewId: null, customers: [] });
     expect(JSON.stringify(found.match)).not.toMatch(/Aino|R-ONE/);
+  });
+
+  it.each([{ orders: false, customers: false }, { orders: true, customers: false }, { orders: false, customers: true }])("does not name two customers with %o", async (canRead) => {
+    await customer("ville");
+    const rows = await list(undefined, canRead);
+    expect(rows.find(({ id }) => id === "found")!.match).toMatchObject({ kind: "SEVERAL_CUSTOMERS", customers: [] });
+    expect((await list()).find(({ id }) => id === "found")!.match!.customers).toEqual(["Name of aino", "Name of ville"]);
+    expect(rows.find(({ id }) => id === "saved")!.customer).toEqual(canRead.customers ? { id: "aino", name: "Name of aino" } : null);
+    if (!canRead.customers) expect(JSON.stringify(rows)).not.toContain("Name of");
   });
 });
 

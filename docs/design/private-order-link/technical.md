@@ -117,7 +117,7 @@ export function takeReviewRight(tx, token: string, now: Date): Promise<{ order: 
 | `POST /api/public/orders` | Makes the link with the order and adds `linkPath` to the answer | None |
 | `POST /api/public/reviews` | Takes an optional `linkToken` | None; the token |
 | `POST /api/admin/orders/{id}/status` | To confirm, staff must send `contactChannel`: PHONE, SMS, WHATSAPP or FACEBOOK | orders.transition, as today |
-| `POST /api/admin/reviews` | No change. “Add their answer” uses it as it is | reviews.create, as today |
+| `POST /api/admin/reviews` | Changed in #1216: `orderId` is the ID or number of a handed over order without a review, and `customerId` a saved customer. “Add their answer” sends `orderId` | `reviews.create`; with `orderId` or `customerId` also `orders.read` and `customers.read` |
 | `PUT /api/admin/shop-settings` | Takes the new tick | As today |
 
 Admin, Manager and Staff have these permissions by default. No new permission is needed. The customer's page reads the order on the server, so there is no public call that returns a reservation.

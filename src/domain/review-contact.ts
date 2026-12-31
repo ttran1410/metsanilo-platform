@@ -6,8 +6,8 @@ const ORDER_NUMBER = /^#?[HR]-[\w-]+$/i;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const PHONE = /^[+\d\s().\/\p{Pd}\p{Cf}]+$/u;
 const FACEBOOK_ADDRESS = /\b(?:facebook|fb)\.com\b/i;
-/** Pages of Facebook that name no person come after the address in the place of a username. */
-const FACEBOOK_NAME = /\.com\/(?:profile\.php\?id=)?(?!(?:share|groups|pages|people|events|watch|photo|story|permalink|profile)(?:\.php)?(?:[/?]|$))([\w.]+)/i;
+/** Only an address that leads straight to somebody's page: two addresses that begin the same can be two people. Facebook's own pages stand in the same place as a username. */
+const FACEBOOK_NAME = /\.com\/(?:profile\.php\?id=)?(?!(?:share|groups|pages|people|events|watch|photo|story|stories|permalink|profile|home|marketplace|messages|reel|me)(?:\.php)?(?:[/?#]|$))([\w.]+)\/?(?=[?#&]|$)/i;
 const USERNAME = /^@?([\w.]{5,50})$/;
 
 export type ReviewContactKind = "PHONE" | "EMAIL" | "FACEBOOK" | "ORDER_NUMBER";

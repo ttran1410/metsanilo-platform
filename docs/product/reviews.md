@@ -61,10 +61,10 @@ For a review that waits or was rejected, has a contact, and has no order or veri
 | --- | --- | --- |
 | Phone number, email, Facebook username or numeric ID | The customer who has it, in the profile, in an order, or from a joined profile; then the newest finished order without a review | To the end of the day 3 months after the handover, in the shop's time zone, counted to the day the review was sent |
 | Order number | That order | None |
-| A person's name, or an address without a username | Nothing | |
+| A person's name, or a Facebook address that does not lead straight to somebody's page | Nothing | |
 
 - **Finished** is `PICKED_UP`, `DELIVERED` or `REFUNDED`: money returned later does not undo the handover (ADR-0022). A past order that staff typed in counts from its own day.
-- **One order verifies one review.** An order is taken by a review in any status but `REJECTED`. A rejected review gives its order back; it cannot leave `REJECTED` with an order that another review has now (`ORDER_ALREADY_REVIEWED`).
+- **One order verifies one review.** An order is taken by a review in any status but `REJECTED`. A rejected review gives its order back; it cannot leave `REJECTED` with an order that another review has now (`ORDER_ALREADY_REVIEWED`), also not through a new public name, unless the same save gives it another buyer.
 - Never found: an erased customer and their orders, and an order that waits for the answer to [who is ordering](orders.md#customer-identity-review).
 - A username finds only the order of a review. It never joins customers or connects an order to one.
 

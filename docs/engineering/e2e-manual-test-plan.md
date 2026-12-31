@@ -220,7 +220,7 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | CI-07 | Historical with a number two profiles have | Staff choose one; audit records the choice; no contact detail changes |
 | CI-08 | Merge with conflicting defaults | Requires confirmation and both versions |
 | CI-09 | Anonymized profile | Hidden from picker; cannot be linked |
-| CI-10 | Review linked to pending order | `CUSTOMER_IDENTITY_PENDING` |
+| CI-10 | Review linked to an order that waits for who is ordering | `ORDER_NOT_HANDED_OVER`; the search shows the order as not handed over |
 | CI-11 | Add a review; search a phone used on several orders | The orders, newest first. One with a review or not handed over cannot be chosen; the chosen one fills in the short name and links |
 | CI-12 | Public review with an anonymized customer's old phone | Not linked to the old order or profile; no new profile |
 | CI-13 | Merge a duplicate that has a retention hold or contact confirmation | The later one stays on the merged profile; refused when the confirmed contact would be dropped |

@@ -394,10 +394,7 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
     throw new DomainError("VALIDATION_ERROR", "Only approved reviews can be featured on homepage", 422);
   }
 
-  // A rejected review gave its order back, and another one may have it now.
-  if (current.status === "REJECTED" && targetStatus !== "REJECTED" && current.orderId && (await reviewsOfOrders(database, SHOP_ID, [current.orderId])).size) {
-    throw new DomainError("ORDER_ALREADY_REVIEWED", "Another review has this order now, and one order verifies one review. Choose another buyer under Edit review first.", 409);
-  }
+  await assertOrderStillFree(database, current.status, { status: targetStatus, orderId: current.orderId });
   const found = targetStatus === "APPROVED" ? await takeFoundOrder(database, current, input) : null;
   const { orderId, customerId, fulfillmentDate } = found ?? current;
   const verified = found ? true : input.verifiedBuyer;
@@ -636,6 +633,13 @@ async function assertOrderCanVerify(database: ReviewDatabase, order: Pick<typeof
   if ((await reviewsOfOrders(database, env().SHOP_ID, [order.id])).size) throw new DomainError("ORDER_ALREADY_REVIEWED", "This order already has a review. One order verifies one review.", 409, { orderId: "ALREADY_REVIEWED" });
 }
 
+/** A rejected review gave its order back, and another one may have it now. Every way out of `REJECTED` asks this before it saves. */
+async function assertOrderStillFree(database: ReviewDatabase, before: ReviewRow["status"], after: Pick<ReviewRow, "status" | "orderId">) {
+  if (before === "REJECTED" && after.status !== "REJECTED" && after.orderId && (await reviewsOfOrders(database, env().SHOP_ID, [after.orderId])).size) {
+    throw new DomainError("ORDER_ALREADY_REVIEWED", "Another review has this order now, and one order verifies one review. Choose another buyer under Edit review first.", 409);
+  }
+}
+
 type ReviewVerificationType = (typeof reviews.$inferSelect)["verificationType"];
 
 /**
@@ -730,8 +734,13 @@ export async function updateFullReview(
   const { SHOP_ID } = env();
   return database.transaction(async (tx) => {
     const { publicationIdentity, actor, id, expectedUpdatedAt, ...fields } = input;
+    const { current: opened } = await readReviewToChange(tx, id, expectedUpdatedAt);
+    // Before the name: a rejected review can leave `REJECTED` with the buyer of this same save.
+    const association: ReviewAssociation = input.orderId !== undefined || input.customerId !== undefined
+      ? await resolveReviewAssociation(tx, opened, input)
+      : { orderId: opened.orderId, customerId: opened.customerId, fulfillmentDate: opened.fulfillmentDate };
     if (publicationIdentity) {
-      const identityResult = await applyReviewPublicationIdentity(tx, { id, actor, expectedUpdatedAt, ...publicationIdentity });
+      const identityResult = await applyReviewPublicationIdentity(tx, { id, actor, expectedUpdatedAt, ...publicationIdentity }, association.orderId);
       if (Object.values(fields).every((value) => value === undefined)) return identityResult;
     }
 
@@ -749,9 +758,6 @@ export async function updateFullReview(
     if (input.acknowledgementSource !== undefined) payload.acknowledgementSource = input.acknowledgementSource?.trim() || null;
     if (input.displayText !== undefined) payload.displayText = input.displayText ? input.displayText.trim() : null;
 
-    const association = input.orderId !== undefined || input.customerId !== undefined
-      ? await resolveReviewAssociation(tx, current, input)
-      : { orderId: current.orderId, customerId: current.customerId, fulfillmentDate: current.fulfillmentDate };
     const verification = reviewVerification(current, {
       verified: input.verifiedBuyer ?? current.verifiedBuyer, orderId: association.orderId, customerId: association.customerId,
     });
@@ -818,6 +824,8 @@ export async function updateReviewPublicationIdentity(
 async function applyReviewPublicationIdentity(
   database: ReviewDatabase,
   input: ReviewPublicationIdentityInput & ReadReview & { id: string; actor: string },
+  /** The order that the same save gives the review. Without it the review keeps its own. */
+  orderId?: string | null,
 ) {
   const { SHOP_ID } = env();
   const { current, timestamp } = await readReviewToChange(database, input.id, input.expectedUpdatedAt);
@@ -834,6 +842,7 @@ async function applyReviewPublicationIdentity(
   const publicNameChanged = !input.isAnonymous && reviewerName !== currentReviewerName;
   const requiresRemoderation = (current.isAnonymous && !input.isAnonymous) || publicNameChanged;
   const nextStatus = requiresRemoderation ? "PENDING_CONFIRMATION" : current.status;
+  await assertOrderStillFree(database, current.status, { status: nextStatus, orderId: orderId === undefined ? current.orderId : orderId });
   const changes = {
     isAnonymous: input.isAnonymous,
     reviewerName: reviewerName || current.reviewerName || current.displayName,

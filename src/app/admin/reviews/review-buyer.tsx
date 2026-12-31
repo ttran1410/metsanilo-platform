@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { CircleCheck, Clock, Info, Link2, Search, Users } from "lucide-react";
 import { isEnoughToSearch } from "@/domain/customer-search";
 import { formatPhone } from "@/domain/phone-number";
@@ -112,9 +113,18 @@ export function BuyerPicker({ start = "", saving, refresh = 0, onChoose }: { /**
 export function BuyerField({ buyer, foundBy, hint, onChange }: { /** `LEGACY` is verified from before the rule, without an order or a customer. */ buyer: Buyer | "LEGACY" | null; /** The contact that found it, when nobody chose it. */ foundBy?: string; /** What happens without a choice. */ hint: string; onChange: (buyer: Buyer | null) => void }) {
   const [name, about] = !buyer ? [] : buyer === "LEGACY" ? ["A buyer from before the website", "No order or customer is linked"]
     : buyer.order ? [boughtText(buyer.order), [buyer.order.customerName, buyer.order.publicReference].filter(Boolean).join(", ")] : [buyer.customer.name, "Saved customer without an order"];
-  return <section className="ui-review-buyer" aria-label="Who bought the berries?">
+  const aboutId = useId();
+  const section = useRef<HTMLElement>(null);
+  // The pressed button leaves with its half of the field, so the keyboard goes on in the other half.
+  function change(next: Buyer | null) {
+    flushSync(() => onChange(next));
+    section.current?.querySelector<HTMLElement>(next ? "button" : "input[type=search]")?.focus();
+  }
+  return <section ref={section} className="ui-review-buyer" aria-label="Who bought the berries?">
+    {/* The dialog compares its fields to ask before a change is lost, and the choice is in none of them. */}
+    <input type="hidden" value={!buyer ? "" : buyer === "LEGACY" ? buyer : buyer.order?.id ?? buyer.customer!.id} readOnly />
     <p className="ui-field-label"><span>Who bought the berries?</span><small>optional</small></p>
-    {buyer ? <div className="ui-review-chosen" role="status"><p><strong>{name}</strong><small>{about}</small>{foundBy && <small>Found by the {foundBy}</small>}</p><AdminBadge icon={<CircleCheck aria-hidden="true" />}>Verified buyer</AdminBadge><AdminButton size="small" onClick={() => onChange(null)}>Change</AdminButton></div>
-      : <><BuyerPicker onChoose={onChange} /><p className="ui-field-hint">{hint}</p></>}
+    {buyer ? <div className="ui-review-chosen" role="status"><p id={aboutId}><strong>{name}</strong><small>{about}</small>{foundBy && <small>Found by the {foundBy}</small>}</p><AdminBadge icon={<CircleCheck aria-hidden="true" />}>Verified buyer</AdminBadge><AdminButton size="small" aria-describedby={aboutId} onClick={() => change(null)}>Change</AdminButton></div>
+      : <><BuyerPicker onChoose={change} /><p className="ui-field-hint">{hint}</p></>}
   </section>;
 }

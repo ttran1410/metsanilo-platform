@@ -178,8 +178,22 @@ describe("choosing the buyer", () => {
     const { data } = await (await read("waiting", cookie)).json();
     expect(data).toMatchObject({ customer: null, order: null, match: { kind: "FOUND", by: "PHONE", orderId: "second", order: null, customers: [] } });
     expect(JSON.stringify(data)).not.toMatch(/Snapshot|Profile Name|REF-2/);
+    // The screen showed another order, or none: nothing is published.
+    for (const foundOrderId of ["order", null]) {
+      const refused = await change("PATCH", { id: "waiting", status: "APPROVED", foundOrderId, expectedUpdatedAt: now }, cookie);
+      expect([refused.status, (await refused.json()).code]).toEqual([409, "REVIEW_BUYER_CHANGED"]);
+      expect((await stored()).find(({ id }) => id === "waiting")).toMatchObject({ status: "PENDING", orderId: null });
+    }
     const response = await change("PATCH", { id: "waiting", status: "APPROVED", foundOrderId: "second", expectedUpdatedAt: now }, cookie);
     expect(response.status).toBe(200);
     expect((await stored()).find(({ id }) => id === "waiting")).toMatchObject({ orderId: "second", customerId: "customer", verifiedBuyer: true, moderatedBy: "reader" });
+  });
+
+  it("does not tell a content creator which two customers share a contact", async () => {
+    await database.insert(customers).values({ id: "same-phone", shopId: SHOP, name: "Second Name", mobile: "+358401234567", createdAt: now, updatedAt: now });
+    await database.insert(reviews).values({ id: "waiting", shopId: SHOP, displayName: "Aino", rating: 5, originalText: "Good berries", contact: "+358401234567", publicationAcknowledgement: true, createdAt: "2027-07-12T09:00:00.000Z", updatedAt: now });
+    const { data } = await (await read("waiting", await signIn("CONTENT_CREATOR"))).json();
+    expect(data.match).toMatchObject({ kind: "SEVERAL_CUSTOMERS", customers: [] });
+    expect(JSON.stringify(data)).not.toMatch(/Profile Name|Second Name/);
   });
 });
