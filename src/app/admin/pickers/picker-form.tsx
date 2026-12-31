@@ -18,7 +18,6 @@ import { CAN_COME_OPTIONS } from "./url-state";
 
 type Draft = { name: string; mobile: string; town: string; weekdays: boolean; evenings: boolean; weekends: boolean; car: "" | "yes" | "no"; experience: "" | PickerDetails["experience"]; adult: boolean };
 type Errors = Partial<Record<"name" | "mobile" | "town" | "car" | "experience" | "times" | "adult", string>>;
-const TIMES = ["weekdays", "evenings", "weekends"] as const;
 
 const draftOf = (picker?: Picker): Draft => ({
   name: picker?.name ?? "", mobile: picker?.mobile ?? "", town: picker?.town ?? "",
@@ -103,13 +102,10 @@ export function PickerForm({ picker, onClose, onSaved, onOpen }: { picker?: Pick
         <AdminField label="Has picked before" error={errors.experience}>{(control) => <AdminSelect {...control} value={draft.experience} onChange={(event) => set({ experience: event.target.value as Draft["experience"] })}><option value="">Not chosen</option>{PICKER_EXPERIENCES.map((experience) => <option key={experience} value={experience}>{EXPERIENCE[experience]}</option>)}</AdminSelect>}</AdminField>
         <fieldset className="ui-picker-times" aria-describedby={errors.times ? "picker-times-error" : undefined}>
           <legend className="ui-field-label">Can come</legend>
-          <div>{TIMES.map((time) => <label key={time} className="ui-customer-check"><input type="checkbox" aria-invalid={errors.times ? true : undefined} checked={draft[time]} onChange={(event) => set({ [time]: event.target.checked })} /><span>{CAN_COME_OPTIONS.find(({ value }) => value === time)!.label}</span></label>)}</div>
+          <div>{CAN_COME_OPTIONS.map(({ value, label }) => <label key={value} className="ui-customer-check"><input type="checkbox" aria-invalid={errors.times ? true : undefined} checked={draft[value]} onChange={(event) => set({ [value]: event.target.checked })} /><span>{label}</span></label>)}</div>
           {errors.times && <p className="ui-field-error" id="picker-times-error" role="alert"><CircleAlert aria-hidden="true" />{errors.times}</p>}
         </fieldset>
-        {!picker && <div className="ui-picker-adult">
-          <label className="ui-customer-check"><input type="checkbox" aria-invalid={errors.adult ? true : undefined} aria-describedby={errors.adult ? "picker-adult-error" : undefined} checked={draft.adult} onChange={(event) => set({ adult: event.target.checked })} /><span>The person is 18 or over and lives in Finland</span></label>
-          {errors.adult && <p className="ui-field-error" id="picker-adult-error" role="alert"><CircleAlert aria-hidden="true" />{errors.adult}</p>}
-        </div>}
+        {!picker && <label className="ui-customer-check"><input type="checkbox" aria-invalid={errors.adult ? true : undefined} checked={draft.adult} onChange={(event) => set({ adult: event.target.checked })} /><span>The person is 18 or over and lives in Finland{errors.adult && <strong className="ui-customer-missing" role="alert"> {errors.adult}</strong>}</span></label>}
       </div>
     </AdminDialog>
   );

@@ -37,7 +37,7 @@ async function countPendingReviews(database: Database, context: AdminActionConte
  * Counts for the menu and the header. The triage count follows `orders.read` and the unread count `notifications.read` (#604 B5).
  * The menu's counts are left out when the person may not read them.
  */
-export async function getAdminNavigationSummary(database: Database, context: AdminActionContext, permissions: { orders: boolean; notifications: boolean; reviews: boolean; duplicates: boolean; products: boolean; pickers?: boolean }) {
+export async function getAdminNavigationSummary(database: Database, context: AdminActionContext, permissions: { orders: boolean; notifications: boolean; reviews: boolean; duplicates: boolean; products: boolean; pickers: boolean }) {
   assertAdminActionContext(context);
   const [triageCount, unreadCount, waitingOrders, pendingReviews, duplicates, products, pickersToDecideCount] = await Promise.all([
     permissions.orders ? countAdminTriageOrders(database, context) : 0,

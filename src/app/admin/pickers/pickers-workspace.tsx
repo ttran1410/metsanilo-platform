@@ -80,10 +80,11 @@ export function PickersWorkspace({ permissions: { canManage } }: { permissions: 
     ...(inPreview ? [] : [{ id: "open", label: "Open", onClick: () => open(item.id) }]),
     ...(canManage ? [
       ...(item.status === "NEW" && !inPreview ? [{ id: "called", label: "Mark as called", onClick: () => void move(item, "CALLED") }] : []),
-      ...(item.status !== "TEAM" ? [{ id: "team", label: "Add to the team", onClick: () => void move(item, "TEAM") }] : []),
+      // The preview has it as its own button.
+      ...(item.status !== "TEAM" && !inPreview ? [{ id: "team", label: "Add to the team", onClick: () => void move(item, "TEAM") }] : []),
       { id: "edit", label: "Edit details", onClick: () => setForm({ picker: item }) },
     ] : []),
-    { id: "copy", label: "Copy phone number", onClick: () => copyToClipboard(formatPhone(item.mobile)) },
+    { id: "copy", label: "Copy phone number", onClick: () => copyToClipboard(item.mobile) },
     ...(canManage ? [
       ...(item.status === "NEW" || item.status === "CALLED" ? [{ id: "declined", label: "Not now", onClick: () => void move(item, "DECLINED") }] : []),
       ...(item.status === "TEAM" ? [{ id: "out", label: "Take out of the team", danger: true, onClick: () => setQuestion({ kind: "out", picker: item }) }] : []),
@@ -115,7 +116,7 @@ export function PickersWorkspace({ permissions: { canManage } }: { permissions: 
         view={address.view}
         search={{ label: "Name, phone or town", value: latest.q }}
         filters={[
-          { name: "canCome", label: "Can come", value: address.filters.canCome, options: CAN_COME_OPTIONS },
+          { name: "canCome", label: "Can come", value: address.filters.canCome, options: [...CAN_COME_OPTIONS] },
           { name: "car", label: "Car", value: address.filters.car, options: CAR_OPTIONS },
         ]}
         rows={list.data?.items ?? null}

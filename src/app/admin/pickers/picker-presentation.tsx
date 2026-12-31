@@ -19,8 +19,6 @@ const STATUS = {
   DECLINED: { label: "Not now", tone: "neutral", Icon: Ban },
 } as const;
 
-export const statusLabel = (status: PickerStatus) => STATUS[status].label;
-
 export function PickerStatusBadge({ status }: { status: PickerStatus }) {
   const { label, tone, Icon } = STATUS[status];
   return <AdminBadge tone={tone} icon={<Icon aria-hidden="true" />}>{label}</AdminBadge>;

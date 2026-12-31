@@ -15,8 +15,6 @@ import { withoutFields } from "./without-fields";
 
 /** People who want to pick berries with the shop (#1185). Kept apart from customers, even when it is the same person. */
 
-export { PICKER_EXPERIENCES, PICKER_STATUSES, PICKER_TIMES, PICKER_VIEWS, type PickerExperience, type PickerStatus, type PickerTime, type PickerView } from "./picker-values";
-
 type PickerRow = typeof pickers.$inferSelect;
 export type Picker = Omit<PickerRow, "shopId">;
 /** What a person in the admin writes about a picker. The mobile is as typed; the server reads it with the shop's country. */

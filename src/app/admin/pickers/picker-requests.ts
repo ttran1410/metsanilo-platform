@@ -1,4 +1,5 @@
-import type { Picker, PickerDetails, PickerStatus } from "@/domain/pickers";
+import type { PickerStatus } from "@/domain/picker-values";
+import type { Picker, PickerDetails } from "@/domain/pickers";
 import { AdminRequestError, adminRequest } from "../shared/admin-response";
 import { conflictOf, conflictText } from "../shared/conflict-text";
 import type { NoteFailure } from "../shared/record-note";
@@ -15,7 +16,7 @@ export const movePicker = (picker: Picker, status: PickerStatus) => send<Picker>
 export const deletePicker = (picker: Picker) => send<{ deleted: true }>(`${pickerPath(picker.id)}?${new URLSearchParams({ expectedVersion: String(picker.version), expectedUpdatedAt: picker.updatedAt })}`, "DELETE");
 
 /** How the conflict message names the fields. */
-export const PICKER_FIELD_NAMES: Record<string, string> = { name: "name", mobile: "phone", town: "town", weekdays: "when they can come", evenings: "when they can come", weekends: "when they can come", hasCar: "car", experience: "picking before", note: "note", status: "status" };
+const PICKER_FIELD_NAMES: Record<string, string> = { name: "name", mobile: "phone", town: "town", weekdays: "when they can come", evenings: "when they can come", weekends: "when they can come", hasCar: "car", experience: "picking before", note: "note", status: "status" };
 
 export type PickerFailure = NoteFailure & { /** The picker who has this number already. */ pickerId?: string };
 /** `title` says what did not happen, such as "Not saved.". */

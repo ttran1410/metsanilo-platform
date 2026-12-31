@@ -39,7 +39,7 @@ Being 18 or over and living in Finland is a rule, not a field: New picker asks f
 
 ### Kept apart from customers
 
-A picker who is also a customer is two records with nothing between them. Changing, deleting or erasing one never touches the other, so when somebody asks the shop to delete everything, look in both.
+A picker who is also a customer is two records with nothing between them. Changing, deleting or erasing one never touches the other, so when somebody asks the shop to delete everything, look in both. `CUSTOMER_RECORDS` therefore has no step for `pickers`, and `tests/customer-records.test.ts` lists the table as kept apart.
 
 ## Statuses
 

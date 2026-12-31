@@ -1,6 +1,7 @@
 import { changePickerStatus, deletePicker, getPicker, savePickerNote, updatePicker } from "@/domain/pickers";
 import { executeAdminRoute, parseJson } from "../../module";
-import { changePickerSchema, expectedSchema, parseWith } from "../schema";
+import { loadedFromQuery } from "../../seasons/schema";
+import { changePickerSchema, parseWith } from "../schema";
 
 export const runtime = "nodejs";
 
@@ -28,14 +29,10 @@ export async function PATCH(request: Request, { params }: Params) {
   });
 }
 
-/** Carries the version as ?expectedVersion=N and, to name who changed it since, ?expectedUpdatedAt=. */
 export async function DELETE(request: Request, { params }: Params) {
   return executeAdminRoute(request, {
     permission: "pickers.manage",
-    parse: async (incoming) => {
-      const query = new URL(incoming.url).searchParams;
-      return { id: (await params).id, expected: parseWith(expectedSchema, { expectedVersion: Number(query.get("expectedVersion") ?? Number.NaN), expectedUpdatedAt: query.get("expectedUpdatedAt") ?? undefined }) };
-    },
+    parse: async (incoming) => ({ id: (await params).id, expected: loadedFromQuery(incoming) }),
     run: async ({ id, expected }, { database, context: { actor, shop } }) => deletePicker(database, { actor, shop: { id: shop.shopId } }, id, expected),
   });
 }

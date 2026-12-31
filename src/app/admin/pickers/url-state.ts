@@ -1,9 +1,9 @@
-import { PICKER_TIMES, PICKER_VIEWS, type PickerView } from "@/domain/picker-values";
+import { PICKER_TIMES, PICKER_VIEWS, type PickerTime, type PickerView } from "@/domain/picker-values";
 import type { AdminListAddress } from "../shared/use-admin-list";
 
 export type PickersAddress = AdminListAddress<PickerView, "canCome" | "car">;
 
-export const CAN_COME_OPTIONS = [{ value: "weekdays", label: "Weekdays" }, { value: "evenings", label: "Evenings" }, { value: "weekends", label: "Weekends" }];
+export const CAN_COME_OPTIONS = [{ value: "weekdays", label: "Weekdays" }, { value: "evenings", label: "Evenings" }, { value: "weekends", label: "Weekends" }] as const satisfies ReadonlyArray<{ value: PickerTime; label: string }>;
 export const CAR_OPTIONS = [{ value: "yes", label: "Has a car" }, { value: "no", label: "No car" }];
 
 export const PICKERS_ADDRESS = { views: PICKER_VIEWS, filters: { canCome: PICKER_TIMES, car: ["yes", "no"] } };

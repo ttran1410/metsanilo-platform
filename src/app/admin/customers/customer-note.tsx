@@ -11,5 +11,5 @@ export function CustomerNote({ customer, canEdit, draft, onDraft, onSaved }: { c
   return <RecordNote note={customer.notes} record={customer} canEdit={canEdit} draft={draft} onDraft={onDraft} onSaved={onSaved}
     save={(text, read) => saveCustomerNote(customer.id, text, read)}
     load={async () => { const { customer: latest } = await loadCustomer(customer.id); return { note: latest.notes, version: latest.version, updatedAt: latest.updatedAt }; }}
-    failure={(error, title) => customerFailure(error, title)} />;
+    failure={customerFailure} />;
 }
