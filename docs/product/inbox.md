@@ -28,7 +28,7 @@ Conversations between customers and staff (#1201). The base, the staff API ([#12
 |---|---|---|
 | `inbox.read` | Conversations, and the details of their audit entries | Admin, Manager, Staff |
 | `inbox.reply` | Answer, write a note or a call, give to a colleague, set for later, close and open again, say who is writing | Admin, Manager, Staff |
-| `inbox.manage` | Block and unblock a visitor, delete a conversation for good | Admin, Manager |
+| `inbox.manage` | Block and unblock a visitor, delete a conversation for good, change the [bot's answers](../design/inbox-chat-waiting-list/chatbot.md#how-staff-improve-it) (#1206) | Admin, Manager |
 
 Content creators get none. Only somebody with `inbox.reply` can be given a conversation. Saying who is writing also needs `customers.read`, and sharing a number or giving it to a new owner `customers.write`, as for website orders.
 
@@ -50,7 +50,7 @@ A customer writes from the [website chat](../design/inbox-chat-waiting-list/chat
 - **Same answer for everybody.** No key, a wrong one, an old one and one from another shop all get `404 CONVERSATION_ENDED`. The answer to the first message never says whether the number is saved.
 - **One conversation per device.** A browser that has one gets `409 CONVERSATION_OPEN` for a second first message. A key that is in use refuses any other first message. The same message sent again after a lost answer is saved once.
 - **What they see.** Their own messages and staff's answers, the newest 100, as "Our staff". Never notes, calls or who answered. An answer shown on the screen is marked `READ`.
-- **What they asked the bot** comes with the first message: at most ten questions and the topic each reached, in `meta_json`. The bot's answers are not taken from the browser. The inbox shows the questions above the first message, in the customer's words, with the English name of the topic, or "No answer".
+- **What they asked the bot** comes with the first message: at most ten questions and the topic each reached, in `meta_json`. The bot's answers are not taken from the browser. The inbox shows the questions above the first message, in the customer's words, with the English name of the topic, or "No answer". An answer of the shop's own shows its question, or "A deleted answer" (#1206).
 - **End the chat on this device** empties the contact's `external_id`, so also a copy of the key stops working. Staff keep the conversation. An answer the customer never saw is under Needs reply at once, and staff can no longer reply there (`reply.reason` `ENDED`, and `CHANNEL_NOT_AVAILABLE` for a reply that is sent anyway): they call or text.
 - **Turned off, or blocked.** Customers read what they have and cannot write (`canWrite`); they see the shop's number. Staff can still answer. The switch is `shops.chat_staff_enabled`.
 - **Asking for answers.** Every 5 seconds while the window is open and the page visible, 15 seconds after 2 minutes and 60 seconds after 10. A closed window asks once on each page, only with the cookie.

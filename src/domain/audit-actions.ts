@@ -128,6 +128,11 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "contact.blocked": "Blocked messages from this visitor",
   "contact.unblocked": "Allowed messages from this visitor again",
 
+  "chat_answer.created": "Added an answer to the website chat",
+  "chat_answer.changed": "Changed an answer of the website chat",
+  "chat_answer.deleted": "Deleted an answer of the website chat",
+  "chat_question.ignored": "Ignored a question the chat did not understand",
+
   "review.manual_created": "Added a review",
   "review.updated": "Edited the review",
   "review.pending": "Moved the review back to waiting",

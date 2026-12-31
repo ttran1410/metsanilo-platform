@@ -25,7 +25,7 @@ function Problem({ kind, setup: { locale, phone, email } }: { kind: Conversation
 }
 
 /** The first message to staff (#1205): all three are needed, so somebody can answer also after the page is closed. */
-export function StaffForm({ setup, country, asked }: { setup: ChatSetup; country: PhoneCountry; /** What the customer asked the bot, newest last. */ asked: Asked }) {
+export function StaffForm({ setup, country, promise, asked }: { setup: ChatSetup; country: PhoneCountry; /** When staff usually answer, from Settings. */ promise: string; /** What the customer asked the bot, newest last. */ asked: Asked }) {
   const { locale, preview } = setup;
   const t = chatWords[locale];
   const { typed, fieldErrors, sending, problem, focus } = useConversation();
@@ -69,7 +69,7 @@ export function StaffForm({ setup, country, asked }: { setup: ChatSetup; country
 
   return <form ref={form} className="sato-chat-staff" onSubmit={send} noValidate>
     <h3 ref={heading} tabIndex={-1}>{t.write}</h3>
-    <p>{t.promise}</p>
+    <p>{promise}</p>
     <div role="alert" className="sato-chat-said">{problem && <Problem kind={problem} setup={setup} />}</div>
     <Field name="sato-chat-message" label={t.yourMessage} error={error("message")}>
       <textarea {...described("message")} rows={4} maxLength={VISITOR_MESSAGE_MAX_LENGTH} value={typed.message} readOnly={sending} onChange={(event) => typeFirst({ message: event.target.value })} required />
@@ -89,7 +89,7 @@ export function StaffForm({ setup, country, asked }: { setup: ChatSetup; country
 }
 
 /** What the customer and staff wrote. An answer never says who of the staff wrote it. */
-export function StaffMessages({ setup }: { setup: ChatSetup }) {
+export function StaffMessages({ setup, promise }: { setup: ChatSetup; promise: string }) {
   const t = chatWords[setup.locale];
   const { conversation: { messages, canWrite }, sentTo, draft, sending, problem, focus } = useConversation();
   const [ending, setEnding] = useState(false);
@@ -109,7 +109,7 @@ export function StaffMessages({ setup }: { setup: ChatSetup }) {
         ? <p key={id} className="sato-chat-me sato-chat-words"><span className="sr-only">{t.you}: </span>{text}</p>
         : <div key={id} className="sato-chat-answer"><p className="sato-chat-who">{t.staff}</p><p className="sato-chat-words">{text}</p></div>)}
       {/* Until the first answer, for the customer who wrote it now. */}
-      {sentTo && !messages.some(({ from }) => from === "STAFF") && <div className="sato-note"><strong>{t.sent}</strong><p>{t.promise} {t.sentNext(formatPhone(sentTo))}</p></div>}
+      {sentTo && !messages.some(({ from }) => from === "STAFF") && <div className="sato-note"><strong>{t.sent}</strong><p>{promise} {t.sentNext(formatPhone(sentTo))}</p></div>}
     </div>
     <div role="alert" className="sato-chat-problem">{(problem || !canWrite) && <Problem kind={canWrite ? problem! : "closed"} setup={setup} />}</div>
     {(canWrite || draft) && <form className="sato-chat-form" onSubmit={send}>

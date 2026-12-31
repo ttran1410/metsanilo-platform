@@ -33,7 +33,9 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
   const staff = useConversation();
   useAnswers({ open, known: setup.wrote });
   const hasConversation = staff.status === "open";
-  const country = chat.entries.findLast((entry) => entry.kind === "start")?.start.writeToStaff?.country;
+  const toStaff = chat.entries.findLast((entry) => entry.kind === "start")?.start.writeToStaff;
+  const country = toStaff?.country;
+  const promise = toStaff?.promise[locale] ?? "";
   /** Writing to staff is offered while it works: in the conversation, or in the form when there is none. */
   const write = (hasConversation ? staff.conversation.canWrite : country) ? () => showView(hasConversation ? "messages" : "form") : undefined;
   const view = staff.view === "messages" && hasConversation ? "messages" : staff.view === "form" && country ? "form" : "assistant";
@@ -109,8 +111,8 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
       <button type="button" aria-current={view === "assistant" ? "true" : undefined} onClick={() => showView("assistant")}>{t.tabAssistant}</button>
       <button type="button" aria-current={view === "messages" ? "true" : undefined} onClick={() => showView("messages")}>{t.tabMessages}{staff.conversation.unseen > 0 && view !== "messages" && <em>{t.unseen(staff.conversation.unseen)}</em>}</button>
     </nav>}
-    {view === "messages" && <StaffMessages setup={setup} />}
-    {view === "form" && country && <StaffForm setup={setup} country={country} asked={askedBot(chat.entries)} />}
+    {view === "messages" && <StaffMessages setup={setup} promise={promise} />}
+    {view === "form" && country && <StaffForm setup={setup} country={country} promise={promise} asked={askedBot(chat.entries)} />}
     {view === "assistant" && <>
       <div ref={log} className="sato-chat-log" role="log" aria-live="polite" aria-relevant="additions">
         {chat.entries.map((entry, index) => <Entry key={entry.id} entry={entry} first={chat.entries.findIndex((item) => item.kind === "start") === index}

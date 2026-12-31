@@ -10,6 +10,7 @@ code:
   - src/domain/chat
   - src/app/api/public/chat
   - src/app/[locale]/_shop/use-chat.ts
+  - src/app/api/admin/chat
   - src/domain/inbox/visitor.ts
   - src/app/[locale]/_shop/use-conversation.ts
   - src/domain/visits-report.ts
@@ -18,7 +19,7 @@ last_verified: 2026-12-31
 
 # Website chatbot
 
-Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Both switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
+Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Staff's own version of the answers and the promised reply time ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206)), without its page yet. Both switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -179,7 +180,15 @@ A page called **Bot answers**, a view inside the Inbox, lets a manager:
 - add a new question and answer in both languages;
 - type a question and see what the bot would say and which words it used;
 - see the questions it did not know, and choose which words should lead to which answer;
-- turn off the whole chat, or only the messages to staff or the orders, in Settings under Website chat.
+- turn off the whole chat, or only the messages to staff, in Settings under Website chat. The switch for orders comes with #1210.
+
+**What staff can never change (built in #1206).** A live answer always comes from the shop's data at that moment. Staff's sentence is one more line after the facts. It is left out while the shop is paused, after the season, and when the bot asks which berry.
+
+- A sum of money is refused in the sentence of a live answer, and in any text that names a berry of the shop. The program cannot understand a sentence, so “Friday is full” could still be written; the real days stand first.
+- A word is refused when it leads to another answer, names a berry, is an everyday word, or always goes to a person.
+- `matchQuestion` first finds the topic without staff's words. Complaints and asking for a person stay as they are. When the question fits another answer too, the bot asks “Do you mean one of these?”, and the berry stays with the choice. A berry that is only named is not a question about it: “Säilyykö mustikka jääkaapissa?” gets the answer that staff taught.
+- Words that are not about the shop count only when the bot would not know the question otherwise.
+- A turned-off answer is still recognised. The bot says “I cannot answer that” and offers a person, its buttons go, and the question is counted but not kept as missed.
 
 ## How it looks and behaves
 
@@ -237,13 +246,14 @@ The chat is a new channel, `WEB_CHAT`, in the tables of the Technical design tab
 
 | Table | Holds | Kept |
 | --- | --- | --- |
-| `chat_settings` | Orders in the chat on or off, the promised reply time in both languages, version. Two switches are not here: chat on or off is `shops.chat_enabled` (#1199) and messages to staff `shops.chat_staff_enabled` (#1205), saved with the shop's other settings | Always |
-| `chat_topics` | Only the answers staff changed or added: texts in both languages, extra words, on or off, version | Always |
+| `chat_topics` | Only what staff changed or added (#1206): the two texts, of an own answer also its question, added words, on or off, version. `off` holds words that are not about the shop, `custom:<id>` an own answer | Always. An own answer until staff delete it |
 | `chat_daily_counts` | Number of questions per day and topic, and how many said it helped | 15 months |
 | `chat_unknown_questions` | The question without numbers, email and web addresses and words that look like names, language, how many times, the day it was first asked | 30 days from the first time |
 | `request_limits` | A hash of the visitor’s network address, made with a random value that is new each day and deleted with the row, and a count. The waiting list uses the same table | 1 day |
 
-The first texts live in the code. “Use the original text” only removes the staff version.
+The first texts live in the code. “Use the original text” only removes the staff version; added words and on or off stay, and so does the row with its version, so an old open form is always noticed.
+
+There is no table for settings. Chat on or off (`chat_enabled`, #1199), messages to staff (`chat_staff_enabled`, #1205) and the promised reply time (`chat_promise_fi`, `chat_promise_en`, #1206) are columns of `shops`, saved with the shop's other settings. The switch for orders in the chat comes with [#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210), so that no switch promises something that does not work yet.
 
 ### The answer
 
@@ -308,20 +318,22 @@ No address holds a conversation ID. The server finds the conversation from the v
 
 | Method and path | Permission | Purpose |
 | --- | --- | --- |
-| `GET /settings` | `inbox.read` | Read the switch for orders and the promised reply time |
-| `PATCH /settings` | `inbox.manage` | Change them; needs `expectedVersion` |
+| `GET /topics` | `inbox.read` | All answers with staff's changes, the original texts, and how often each was asked and helped in the last 30 days |
+| `GET /topics/{key}` | `inbox.read` | One answer, and what customers read now in both languages |
+| `POST /topics` | `inbox.manage` | Add an own answer. `idempotencyKey` is a UUID; `unknownQuestionId` deletes the missed question with the same save |
+| `PATCH /topics/{key}` | `inbox.manage` | Change it, turn it on or off, or `original: true`. `expectedVersion` is 0 while nobody has changed it |
+| `DELETE /topics/{key}` | `inbox.manage` | Delete an own answer; needs `expectedVersion` |
+| `POST /try` | `inbox.read` | Try a question; counts and keeps nothing |
+| `GET /unknown-questions` | `inbox.read` | The missed questions of the last 30 days |
+| `POST /unknown-questions/{id}` | `inbox.manage` | `TEACH` words to an answer, or `IGNORE`. Both delete the question. Teaching says where the question leads now |
 
-Chat on or off and messages to staff are not here. They are `chatEnabled` and `chatStaffEnabled` in `GET`/`PUT /api/admin/shop-settings` ([settings](../../product/settings-and-themes.md#shop-settings-getput-apiadminshop-settings)), read with `settings.read` and changed with `settings.operational` (#1199, #1205).
-| `GET /topics` | `inbox.read` | All answers, also the original texts |
-| `POST, PATCH, DELETE /topics` | `inbox.manage` | Add, edit, or return to the original |
-| `POST /try` | `inbox.read` | Try a question; counts nothing |
-| `GET, PATCH /unknown-questions` | `inbox.manage` | See them, and teach or dismiss |
-| `GET /counts` | `inbox.read` | Questions per topic |
+Built in #1206, in `src/domain/chat/staff-answers.ts`. The page for it comes in the second pull request of #1206. The chat's switches and the promised reply time are in `GET`/`PUT /api/admin/shop-settings` ([settings](../../product/settings-and-themes.md#shop-settings-getput-apiadminshop-settings)), read with `settings.read` and changed with `settings.operational`.
 
 Staff answer customers through the inbox API that is already planned.
 
 | New error code | Status | When |
 | --- | --- | --- |
+| `TOO_MANY_ANSWERS` | 409 | The shop has 50 answers of its own already |
 | `CHAT_OFF` | 409 | The chat, messages to staff or orders in the chat were turned off while the page was open |
 | `TOO_MANY_REQUESTS` | 429 | A limit below was reached; the customer sees the phone number |
 | `CONVERSATION_ENDED` | 404 | No key, or one that is wrong, older than 30 days, ended or from another shop. The same answer for all |
@@ -354,6 +366,7 @@ The shared limit is built ([request limits](../../architecture/system.md#request
 - **Cookie.** One cookie with a random key, set only when the customer writes to staff. It lasts 30 days and page scripts cannot read it. We believe it needs no consent banner, because the chat cannot work without it. The Cookies page lists it (#1205).
 - **Privacy notice.** It must say what the chat stores, why and for how long. Written in #1205; the owner accepted the words on 31 December 2026.
 - **Bot questions.** They are not linked to a person, and only those the bot did not understand are kept. Before one is kept, `cleanQuestion` takes out numbers and words with digits, email and web addresses, @names, capitalised words the bot does not know, and up to two unknown words after “olen”, “nimeni on”, “terveisin”, “I am”, “my name is” and similar, or before “täällä”, “tässä” or “here”. When nothing is left, nothing is kept, but the question is still counted.
+- **Taught words.** A single word that staff teach from a missed question stays in the word list, without the question or who asked. The privacy notice says so; the owner accepted the words on 31 December 2026 (#1206). A new answer is never filled in with the customer's own sentence.
 - **Known limit.** A name typed in lowercase away from those words, as in “voiko maija hakea”, stays. No rule finds every name without a list of all names. That is why missed questions are removed 30 days after they were first asked, however often they come again.
 - **Automatic assistant.** The chat says at the start that it is not a person. It is clear for everybody, and EU rules ask for it from AI systems.
 

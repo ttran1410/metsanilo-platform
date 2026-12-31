@@ -77,14 +77,14 @@ Availability for a date is resolved by `src/domain/availability-resolver.ts`: wh
 
 ## Website chat answers
 
-`answerQuestion` (`src/domain/chat`, #1198) answers a question in Finnish or English without AI: word lists find the topic (`match.ts`, `words.ts`), and `answer.ts` builds the answer from `getPublicCatalog`, `pickupDetails`, the shop's contact details and `paymentText` at that moment. The berries, days and litres come from `src/domain/storefront-offer.ts`, the same functions as the reservation page. It saves nothing and never starts an order. The plan: [chatbot.md](../design/inbox-chat-waiting-list/chatbot.md).
+`answerQuestion` (`src/domain/chat`, #1198) answers a question in Finnish or English without AI: word lists find the topic (`match.ts`, `words.ts`), and `answer.ts` builds the answer from `getPublicCatalog`, `pickupDetails`, the shop's contact details and `paymentText` at that moment. The berries, days and litres come from `src/domain/storefront-offer.ts`, the same functions as the reservation page. It saves nothing and never starts an order. `shop.ts` reads the shop and staff's changes in `chat_topics` for each question (#1206); staff change them through `/api/admin/chat` (`staff-answers.ts`). The plan: [chatbot.md](../design/inbox-chat-waiting-list/chatbot.md).
 
 The public API (`src/app/api/public/chat`, #1199) wraps it, and the window of the new looks asks it ([rules](../design/storefront/rules.md#the-website-chat), #1200).
 
 | Route | Does |
 | --- | --- |
 | `GET /api/public/chat/start?locale=` | The greeting, a notice when the shop is paused or the season is over, six topics and the shop's contact (`chatStart`). Refuses `Sec-Fetch-Site: cross-site` |
-| `POST /api/public/chat/questions` | `{ locale, question }` (at most 500 letters) or `{ locale, topic, productId? }`. Answers with `askChat`, which counts the question for the shop's day and topic in `chat_daily_counts`. A typed question it did not understand is kept in `chat_unknown_questions` after `cleanQuestion` takes out numbers, addresses and words that look like names, unless nothing is left |
+| `POST /api/public/chat/questions` | `{ locale, question }` (at most 500 letters) or `{ locale, topic, productId? }`, where the topic can also be an own answer of the shop (`custom:<id>`). Answers with `askChat`, which counts the question for the shop's day and topic in `chat_daily_counts`. A typed question it did not understand is kept in `chat_unknown_questions` after `cleanQuestion` takes out numbers, addresses and words that look like names, unless nothing is left |
 | `POST /api/public/chat/feedback` | `{ locale, topic, helped }` for a topic that has an answer. Only counted |
 
 - Writing to staff (#1205) has five more routes, through `visitorRoute`: `POST /conversations`, `GET` and `DELETE /conversation`, `POST /conversation/messages` and `/conversation/seen`. The visitor's key comes from the cookie `metsanilo-chat`, never from the address, and no route takes a conversation's ID. They need `shops.chat_staff_enabled` to write; reading and ending work without it. What they do: [inbox](../product/inbox.md#the-customers-side-1205).
