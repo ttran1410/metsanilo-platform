@@ -212,7 +212,7 @@ Settings → Customer data tells staff these periods as text (#1120). Customers 
 | Website chat counts (`chat_daily_counts`): how often each topic was asked on a day, and how often the answer helped | 15 months after their day | #1199 |
 | Questions the website chat did not understand (`chat_unknown_questions`), without numbers, addresses and words that look like names | 30 days after the day they were first asked, however often they are asked again. A name typed in lowercase can stay, which is why they go so soon ([chatbot](../design/inbox-chat-waiting-list/chatbot.md)) | #1199 |
 
-- The deletion and one audit entry are one transaction, so a run that stops in the middle changes nothing and can be started again. The entry `data.cleaned_up` is by `system` and holds what started the run (`DASHBOARD` or `SCRIPT`) and the counts. A run that deletes nothing writes no entry.
+- The deletion and one audit entry are one transaction, so a run that stops in the middle changes nothing and can be started again. The entry `data.cleaned_up` is by `system` and holds what started the run (`DASHBOARD`, `WAITING_LIST` or `SCRIPT`) and the counts. A run that deletes nothing writes no entry.
 - A trial run (`dryRun`, or `--dry-run` in the script) only counts.
 - A new kind of old data is one step in `STEPS`. The type check then asks for its words in the audit log (`audit-words.ts`) and in Settings (`customer-data.tsx`).
 

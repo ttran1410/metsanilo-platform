@@ -87,6 +87,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     window.addEventListener("metsanilo:reviews-updated", refreshBadges);
     window.addEventListener("metsanilo:customers-updated", refreshBadges);
     window.addEventListener("metsanilo:pickers-updated", refreshBadges);
+    window.addEventListener("metsanilo:waiting-list-updated", refreshBadges);
     window.addEventListener("metsanilo:products-updated", refreshBadges);
     const interval = window.setInterval(() => { if (!document.hidden) void refreshBadges(); }, 30_000);
     return () => {
@@ -99,6 +100,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
       window.removeEventListener("metsanilo:reviews-updated", refreshBadges);
       window.removeEventListener("metsanilo:customers-updated", refreshBadges);
       window.removeEventListener("metsanilo:pickers-updated", refreshBadges);
+      window.removeEventListener("metsanilo:waiting-list-updated", refreshBadges);
       window.removeEventListener("metsanilo:products-updated", refreshBadges);
     };
   }, [pathname, refreshBadges]);

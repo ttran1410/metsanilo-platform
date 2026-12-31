@@ -81,6 +81,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-18 | Double submit | Double-click submit | Exactly one order |
 | SF-19 | Finnish receipt | Complete an order on `/fi/reserve` | Finnish receipt; no identity or internal data shown |
 | SF-20 | Front page only | Turn off "Show on the reservation page" for a product with litres; open `/en` and `/fi`, click a package | "Ask us" on the card; the click shows the phone and email at the bottom of the page |
+| SF-21 | Visit counts | Turn on Count visits (ST-13). In a headed browser with no staff sign-in, open `/?from=facebook`, `/?from=instagram`, `/?from=whatsapp` and `/?from=sms`; follow a link to reserve a berry, then change the berry and the step; open the privacy notice, Cookies and an unknown address. Sign in as staff and open the home page. Read `page_visit_counts` in the local database | Each `?from=` address redirects to `/fi` with it and adds one `HOME` of that source; the reserve link adds one `RESERVE` / `INSIDE` with the berry's id; nothing else adds anything. A headless browser counts as a robot |
 
 ## 2. Public order intake API (OI)
 
@@ -332,6 +333,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | ST-10 | One save button | Admin | Change hours and a payment note, follow a menu link; Stay here; Save changes | The header counts 2 changes; leaving asks first; both are saved |
 | ST-11 | Location | Admin | Choose Sweden, read the note, write a city and save; open New order from the menu and use the postcode `0155`; change back; edit that order without touching the postcode | The note names Stockholm and the postcodes; New order starts with +46 and the new city without a reload; the audit log names the country, city and time zone; saved numbers and order days did not change; the edit is saved |
 | ST-12 | Country and city search | Admin, also on a phone | Type a new usual city, open the country list and press Enter; open it again and search. In Usual city type `po`, then `aane`, then a name in no list, and save. Choose Sweden and type again. On a phone, also open a phone field's list | The list shows flags, has the chosen country marked and is fully visible; Enter alone changes nothing and the typed city stays. Up to six towns, municipalities first; `aane` finds Äänekoski; the unknown name is saved as typed; no suggestions for Sweden |
+| ST-13 | Visit counting switch | Admin | Open Settings, Storefront; open Cookies and the privacy notice in fi and en; turn on Count visits, save and open them again; then turn it off | Off at first; the two texts mention counting only while it is on; each change writes `shop.settings_updated` |
 
 ## 15. Dashboard, notifications, reports, audit, health (OPS)
 

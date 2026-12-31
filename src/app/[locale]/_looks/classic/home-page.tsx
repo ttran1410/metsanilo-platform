@@ -12,6 +12,7 @@ import { HighlightReviews } from "./highlight-reviews";
 import { MobileNav } from "./mobile-nav";
 import { PausedNotice } from "./paused-notice";
 import { ProductGallery } from "./product-gallery";
+import { PickerLink } from "./picker-page";
 
 const availabilityLabels: Record<Locale, Record<AvailabilityStatus, (fromDateFormatted?: string) => string>> = {
   fi: {
@@ -190,6 +191,7 @@ export const HomePage: Look["HomePage"] = ({ locale, theme, shop, shopName, toda
               {shop.howItWorksVisible && <Link href={`/${locale}/how-it-works`}>{locale === "fi" ? "Miten toimii" : "How it works"}</Link>}
               {shop.reviewsVisible && <Link href={`/${locale}/reviews`}>{locale === "fi" ? "Arvostelut" : "Reviews"}</Link>}
               {shop.aboutUsVisible && <Link href={`/${locale}/about`}>{locale === "fi" ? "Meistä" : "About us"}</Link>}
+              <PickerLink shop={shop} locale={locale} />
               <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"}>{locale === "fi" ? "Tietosuojaseloste" : "Privacy notice"}</Link>
               <Link href={locale === "fi" ? "/fi/evasteet" : "/en/cookies"}>{locale === "fi" ? "Evästeet" : "Cookies"}</Link>
             </nav>

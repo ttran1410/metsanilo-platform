@@ -18,7 +18,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 
 ## 1. Storefront
 
-**UI** `/fi`, `/en`, `/{locale}/reserve`, `/{locale}/reviews`, `/{locale}/reviews/write`, `/{locale}/about`, `/{locale}/how-it-works`, `/fi/tietosuoja`, `/en/privacy`, `/fi/evasteet`, `/en/cookies` · **Rules** [overview](../product/overview.md), [availability](../product/availability.md) · **Tests** `reservation-date-picker`, `reserve-selection`, `order-form-validation`, `order-form-packages`, `storefront-*`
+**UI** `/fi`, `/en`, `/{locale}/reserve`, `/{locale}/reviews`, `/{locale}/reviews/write`, `/{locale}/about`, `/{locale}/how-it-works`, `/fi/tietosuoja`, `/en/privacy`, `/fi/evasteet`, `/en/cookies` · **Rules** [overview](../product/overview.md), [availability](../product/availability.md) · **Tests** `reservation-date-picker`, `reserve-selection`, `order-form-validation`, `order-form-packages`, `storefront-*`, `page-visits`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -33,6 +33,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 | Required fields | Empty name, empty phone, delivery without street | Message at the field; focus moves to the first one | SF-12, SF-13 |
 | Send twice | Double-click | One order | SF-18 |
 | Receipt | Pickup and delivery, fi and en | `R-` reference, "Pending confirmation", delivery fee pending | SF-15, SF-16, SF-19 |
+| Visit counts | Counting on, signed out: `/?from=facebook`, `instagram`, `whatsapp`, `sms`; then a link inside the shop; then signed in as staff | One total for each shared source; `INSIDE` for the inside link; nothing for staff | SF-21 |
 
 The rows above are for `classic`. Sato: Admin, Look and theme, Sato, Try in the shop (tests: `storefront-reservation-*`, `storefront-sato-*`, `storefront-review-form`, `review-form-validation`).
 
@@ -379,6 +380,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Cutoff time | `00:00`, `23:59`, `25:00` | Saved, saved, `422` | ST-01 |
+| Count visits | Off (default), then on; open Cookies and the privacy notice in both languages | Off: nothing counted, neither text mentions counting. On: both do | ST-13 |
 | Usual city | `po`, `aane`, a name in no list; `po` with another country | Up to six towns; Äänekoski; saved as typed; no suggestions | ST-12 |
 | Old value | Send an `expected` value, or an `expectedUpdatedAt`, that changed | `409 STALE_VERSION` with the fields, the person and the time | ST-09 |
 | Business ID | `1234567-1`, `1234567-8`, `12345-6`, empty | `422` with a field error for a wrong form or check digit; empty is saved | ST-01 |

@@ -10,6 +10,8 @@ code:
   - src/domain/shop-time.ts
   - src/domain/shop-location.ts
   - src/db/schema.ts
+  - src/app/page.tsx
+  - src/domain/page-visits.ts
 last_verified: 2026-12-31
 ---
 
@@ -47,6 +49,7 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 | `/{locale}/how-it-works`, `/{locale}/about` | Info pages; can be hidden in settings |
 | `/{locale}/reviews` | Published reviews; can be hidden. `classic` has the review form here, in a popup |
 | `/{locale}/reviews/write` | The review form of a new look; hidden with Reviews. `classic` redirects to Reviews |
+| `/{locale}/become-a-picker` | Become a picker: the page and its form ([pickers](pickers.md)); off until Settings turns it on, in every look |
 | `/fi/tietosuoja`, `/en/privacy` | Privacy notice; always on |
 | `/fi/evasteet`, `/en/cookies` | Cookies: what the shop stores in a browser; always on |
 
@@ -57,9 +60,24 @@ This section describes the look `classic`, which customers see until the owner p
 - The shop stores nothing in a customer's browser. `BROWSER_STORAGE` in `src/lib/browser-storage.ts` lists everything that is stored for staff, with its purpose and time; Cookies and Settings show it. `tests/browser-storage.test.ts` fails when the code stores anything else, when a sign-in sets another cookie, or when a page loads something from another company. Before customers get any storage, change the list and the texts that say "nothing".
 - The privacy notice (`src/app/privacy-notice.tsx`) has one part for each subject, with what, why, how long and the day its words last changed; the page shows the newest day. A new feature adds its own part when it goes live, not before. The owner approves the words in both languages (#730).
 
-An address that does not exist answers 404 in the shop's theme (#1139). In Sato that page also has the menu and the shop's contact. A page hidden in settings answers 404 too, and no menu or footer links to it. How it works, About us and Reviews read these settings and the shop's phone and email through `getStorefrontShop` (`src/domain/availability.ts`), so they behave the same while the web shop is paused (#1158).
+An address that does not exist answers 404 in the shop's theme (#1139). In Sato that page also has the menu and the shop's contact. A page hidden in settings answers 404 too, and no menu or footer links to it. How it works, About us, Reviews and Become a picker read these settings and the shop's phone and email through `getStorefrontShop` (`src/domain/availability.ts`), so they behave the same while the web shop is paused (#1158).
 
 While the web shop is paused, the home and reserve pages keep their menu, reviews and contact details, and show at the top that online reservations are paused, with buttons to call and to send a text message, or to write an email when the shop has no phone number (`src/app/[locale]/_looks/classic/paused-notice.tsx`). The home page keeps the products with photos, all their sizes (otherwise at most three and a link to the rest) and prices, because staff still take orders by phone, but marks each one as paused and links none of them; it hides the next pickup, the litres left and the reserve button. On the reserve page the message replaces the form (#917, [design](../design/paused-shop/README.md)). "Shop is not configured" means that the shop does not exist.
+
+#### Visit counts (#1252)
+
+While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-getput-apiadminshop-settings) (off by default), each opening of a shop page adds one to a total in `page_visit_counts`. No screen shows the totals yet (#1253). Why: [ADR-0027](../decisions/0027-count-visits-as-daily-totals.md).
+
+| Rule | Behavior |
+| --- | --- |
+| A total | Day in the shop's time zone, page, source, berry, number. Nothing else is saved |
+| Counted pages | Home, reserve, how it works, reviews, write a review, about, become a picker |
+| Source | `INSIDE` when the visitor comes from a page of the shop. Else `?from=facebook`, `instagram`, `whatsapp` or `sms` in the link, else the referring site (`FACEBOOK`, `INSTAGRAM`, `WHATSAPP`, `GOOGLE`, `OTHER_SITE`), else `UNKNOWN` |
+| Front door | `/` redirects to `/fi` and keeps `?from=` |
+| Berry | `?product=` of the reserve page when it is a berry of this shop, else empty. Changing the berry or step on that page is not a new opening |
+| Not counted | Known robots and link previews, browser prefetches, a browser that holds a staff sign-in cookie (so no try-out either), pages that do not exist or are off, the privacy notice, Cookies |
+| Timing | Counted after the page is sent. A failed count is logged and the page is unaffected |
+| Texts | While on, Cookies and the privacy notice say that openings are counted |
 
 ### Admin portal (`src/app/admin`)
 
@@ -89,6 +107,7 @@ While the web shop is paused, the home and reserve pages keep their menu, review
 | Group | Notes |
 | --- | --- |
 | `/api/public/orders`, `/api/public/reviews` | Unauthenticated submission |
+| `/api/public/waiting-list`, `/api/public/picker-applications` | Unauthenticated submission from the shop's own pages only, with a request limit ([waiting list](waiting-list.md), [pickers](pickers.md)) |
 | `/api/public/catalog` | Unauthenticated, read-only: what the reserve page shows ([public catalog](catalog-and-media.md)) |
 | `/api/auth/better/*`, `/api/auth/session`, `/api/auth/change-password` | Better Auth sign-in and session |
 | `/api/admin/*` | One folder per area above; every route runs through `executeAdminRoute` (`src/app/api/admin/module.ts`) with a server-side permission check |

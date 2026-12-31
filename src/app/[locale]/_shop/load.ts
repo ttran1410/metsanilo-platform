@@ -17,10 +17,14 @@ import type { ReservationSetup } from "./use-reservation";
 export const storefrontShop = cache(async () => getStorefrontShop(db()));
 
 type StorefrontShop = NonNullable<Awaited<ReturnType<typeof storefrontShop>>>;
-export type ShopInfo = Pick<StorefrontShop, "contactPhone" | "contactEmail" | "logoUrl" | "storefrontLook" | "storefrontTheme" | "reviewsVisible" | "howItWorksVisible" | "aboutUsVisible">;
+export type ShopInfo = Pick<StorefrontShop, "contactPhone" | "contactEmail" | "logoUrl" | "storefrontLook" | "storefrontTheme" | "reviewsVisible" | "howItWorksVisible" | "aboutUsVisible" | "pickersVisible">;
 
 /** Only what a look may show, so the rest of the shop's settings cannot reach a browser. */
-const shopInfo = ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible }: ShopInfo): ShopInfo => ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible });
+const shopInfo = ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible, pickersVisible }: ShopInfo): ShopInfo => ({
+  contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible,
+  // Only `true` shows the page and its links: a value that cannot be read counts as off (#1186).
+  pickersVisible: pickersVisible === true,
+});
 
 /** The payment methods that are on in Settings. */
 const paymentMethodsOn = async () => (await listPaymentMethods(db())).filter(({ enabled }) => enabled).map(({ method }) => method);
@@ -31,10 +35,27 @@ export async function loadInfo(locale: Locale) {
   return shop ? { locale, shop: shopInfo(shop), today: todayInTimezone(shop.timezone), paymentMethods: await paymentMethodsOn() } : { locale, paymentMethods: [] };
 }
 
+/** Become a picker (#1186). Nothing while the page is off. Read also while the web shop is paused, like About us. */
+export async function loadPickerPage(locale: Locale) {
+  const shop = await storefrontShop();
+  if (shop?.pickersVisible !== true) return undefined;
+  const fi = locale === "fi";
+  return {
+    locale,
+    shop: shopInfo(shop),
+    today: todayInTimezone(shop.timezone),
+    country: countryOf(shop),
+    /** Sending again with the same key never signs up twice. */
+    idempotencyKey: randomUUID(),
+    /** What the two quality levels mean, from Settings (#1188). */
+    levels: { clean: fi ? shop.pickerCleanFi : shop.pickerCleanEn, needsCleaning: fi ? shop.pickerNeedsCleaningFi : shop.pickerNeedsCleaningEn },
+  };
+}
+
 /** The privacy notice and the Cookies page. Nothing when the shop is not configured. */
 export async function loadLegal() {
   const shop = await storefrontShop();
-  return shop && { shop: shopInfo(shop), today: todayInTimezone(shop.timezone), businessName: shop.businessName, businessId: shop.businessId };
+  return shop && { shop: shopInfo(shop), today: todayInTimezone(shop.timezone), businessName: shop.businessName, businessId: shop.businessId, /** So the two texts say so only while it is true. */ countsVisits: shop.visitCountingEnabled };
 }
 
 /** Next.js draws the not-found pages with every page, so a failed read must not break the page itself: they show the first colours then. */
@@ -148,5 +169,6 @@ export async function loadWriteReview(locale: Locale) {
 export type HomeData = NonNullable<Awaited<ReturnType<typeof loadHome>>>;
 export type ReserveData = NonNullable<Awaited<ReturnType<typeof loadReserve>>>;
 export type InfoData = Awaited<ReturnType<typeof loadInfo>>;
+export type PickerData = NonNullable<Awaited<ReturnType<typeof loadPickerPage>>>;
 export type WriteReviewData = NonNullable<Awaited<ReturnType<typeof loadWriteReview>>>;
 export type ReviewsData = NonNullable<Awaited<ReturnType<typeof loadReviews>>>;

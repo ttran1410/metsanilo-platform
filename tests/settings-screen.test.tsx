@@ -138,11 +138,11 @@ const section = () => new URLSearchParams(window.location.search).get("section")
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date("2026-12-20T10:00:00Z") });
   phone = false; clock = 0; writes = []; reads = []; instead = {};
   replace.mockReset();
   refresh.mockReset();
-  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, chatEnabled: false, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
+  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, pickersVisible: false, visitCountingEnabled: false, chatEnabled: false, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
   lists = {
     methods: ["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"].map((method) => ({ method, enabled: method === "CASH", instructionsFi: null, instructionsEn: null, updatedAt: "default" })),
     places: [["market", "Market", "PICKUP", true], ["station", "Station", "PICKUP", false], ["farm", "Farm", "DELIVERY_ORIGIN", true]].map(([id, nameEn, kind, isDefault]) => ({ id, type: kind, nameFi: "Paikka", nameEn, address: "Tie 1, Pori", instructionsFi: "", instructionsEn: "", active: true, isDefault, updatedAt: "loaded" })),
@@ -985,6 +985,15 @@ describe("sections", () => {
     expect(control("Look and theme")!.getAttribute("href")).toBe("/admin/theme");
     await press("Payment methods");
     expect(section()).toBe("payments");
+  });
+
+  it("turns the counting of visits on (#1252)", async () => {
+    await open("storefront");
+    const box = [...container.querySelectorAll("label")].find((label) => label.textContent === "Count visits")!.querySelector("input")!;
+    expect(box.checked).toBe(false);
+    await act(async () => box.click());
+    await press("Save changes");
+    expect(shop).toMatchObject({ visitCountingEnabled: true, reviewsVisible: shop.reviewsVisible });
   });
 
   it("opens one section at a time on a phone, with the switch and the save bar", async () => {

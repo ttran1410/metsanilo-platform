@@ -156,6 +156,23 @@ describe("shop settings saves", () => {
     expect((await save({ refundWindowDays: 0, expected: { refundWindowDays: 3 } })).status).toBe(200);
     expect(await stored()).toMatchObject({ refundWindowDays: 0 });
   });
+
+  it("counts visits only after somebody turns it on, audited (#1252)", async () => {
+    const loaded = await (await getShopSettings(new Request("http://localhost/api/admin/shop-settings", { headers: { cookie } }))).json();
+    expect(loaded.data.visitCountingEnabled).toBe(false);
+
+    const response = await save({ visitCountingEnabled: true, expected: { visitCountingEnabled: false } });
+    expect(await response.json()).toMatchObject({ data: { visitCountingEnabled: true } });
+    expect(await stored()).toMatchObject({ visitCountingEnabled: true });
+    expect((await database.query.shops.findFirst({ where: eq(shops.id, "shop-other") }))!.visitCountingEnabled).toBe(false);
+    const [entry] = await audits();
+    expect(entry.actor).toBe("admin");
+    expect(JSON.parse(entry.detailsJson)).toMatchObject({ before: { visitCountingEnabled: false }, after: { visitCountingEnabled: true } });
+
+    expect((await save({ visitCountingEnabled: false, expected: { visitCountingEnabled: false } })).status).toBe(409);
+    expect((await save({ visitCountingEnabled: "yes" })).status).toBe(422);
+    expect(await stored()).toMatchObject({ visitCountingEnabled: true });
+  });
 });
 
 describe("where the shop is (#1157)", () => {

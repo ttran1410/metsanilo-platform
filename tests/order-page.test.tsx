@@ -54,6 +54,7 @@ const lost = (after: OrderDetail) => () => { server = after; throw new TypeError
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-20T10:00:00Z") });
   document.body.innerHTML = '<h1 id="ui-header-heading"></h1><div id="ui-header-actions"></div><div id="page"></div>';
   root = createRoot(document.getElementById("page")!);
   writes = [];
@@ -73,6 +74,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -445,7 +447,7 @@ describe("taking a payment", () => {
 });
 
 describe("handing over (#924)", () => {
-  const tomorrow = subtractCalendarDays(shopToday(), -1);
+  const tomorrow = () => subtractCalendarDays(shopToday(), -1);
 
   it("takes one click for a paid order for today", async () => {
     for (const [order, button, status] of [[{}, "Hand over", "PICKED_UP"], [{ ...DELIVERY, status: "OUT_FOR_DELIVERY" }, "Mark delivered", "DELIVERED"]] as const) {
@@ -504,14 +506,14 @@ describe("handing over (#924)", () => {
   });
 
   it("asks before the planned day and names it, without an amount when payments are hidden", async () => {
-    await open(withoutPayments(makeDetail({ fulfillmentDate: tomorrow })), { ...none, canTransition: true });
+    await open(withoutPayments(makeDetail({ fulfillmentDate: tomorrow() })), { ...none, canTransition: true });
     await click("Hand over");
     expect(shown(dialog())).toContain("This order is for tomorrow.");
     expect(shown(dialog())).not.toContain("€");
     await submit();
     expect(writes[0].path).toBe("/handover");
 
-    await open(makeDetail({ ...DELIVERY, fulfillmentDate: tomorrow }, { paid: 4500 }));
+    await open(makeDetail({ ...DELIVERY, fulfillmentDate: tomorrow() }, { paid: 4500 }));
     await click("Send out");
     await submit();
     expect(writes[1]).toEqual({ path: "/status", method: "POST", body: { status: "OUT_FOR_DELIVERY", expectedVersion: 7 } });

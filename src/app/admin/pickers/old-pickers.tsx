@@ -8,7 +8,7 @@ import { AdminButton } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { deleteOldPickers, pickerFailure, type PickerFailure } from "./picker-requests";
 
-const SINCE: Record<OldPicker["reason"], string> = { ADDED: "added", ANSWERED: "last answered", LEFT_TEAM: "left the team" };
+const SINCE: Record<OldPicker["reason"], string> = { ADDED: "added", ANSWERED: "last answered", SIGNED_UP_AGAIN: "signed up again", LEFT_TEAM: "left the team" };
 
 /** "2 applications", or "3 pickers" when some of them were in the team. */
 function oldWords(old: OldPicker[]) {

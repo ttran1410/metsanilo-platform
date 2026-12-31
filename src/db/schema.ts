@@ -42,6 +42,10 @@ export const shops = sqliteTable("shops", {
   aboutUsVisible: integer("about_us_visible", { mode: "boolean" }).notNull().default(true),
   /** Whether customers may join the waiting list (#1195). Off until Settings has its tick (#1196); staff use the list either way. */
   waitingListVisible: integer("waiting_list_visible", { mode: "boolean" }).notNull().default(false),
+  /** Whether the page "Become a picker" and its form are open (#1186). Off until the owner turns it on; a value that cannot be read counts as off. */
+  pickersVisible: integer("pickers_visible", { mode: "boolean" }).notNull().default(false),
+  /** Whether openings of the shop's pages are counted (#1252). Off until the owner turns it on. */
+  visitCountingEnabled: integer("visit_counting_enabled", { mode: "boolean" }).notNull().default(false),
   /** Whether customers may ask the website chat (#1199). Off until staff turn it on in Settings, Website chat. */
   chatEnabled: integer("chat_enabled", { mode: "boolean" }).notNull().default(false),
   /** What the two quality levels mean; pickers read them next to the price (#1188). See `src/domain/picker-prices.ts`. */
@@ -186,6 +190,14 @@ export const pickers = sqliteTable(
     message: text("message"),
     /** Only for the admin. The picker never sees it. */
     note: text("note"),
+    /** The language of the shop's form, `fi` or `en`. Empty for a person added in the admin (#1186). */
+    language: text("language", { enum: ["fi", "en"] }),
+    /** The answers of a later sign-up from the same number, waiting until staff use or keep the old ones (#1186). */
+    pendingAnswersJson: text("pending_answers_json"),
+    /** When the last sign-up from the same number came. The 12 months of the privacy notice start again from it. */
+    pendingAt: text("pending_at"),
+    /** The request key of the last sign-up from the shop's form, so sending again never signs up twice. */
+    applicationKey: text("application_key"),
     status: text("status", { enum: ["NEW", "CALLED", "TEAM", "DECLINED"] }).notNull().default("NEW"),
     version: integer("version").notNull().default(1),
     createdAt: text("created_at").notNull(),
@@ -193,6 +205,7 @@ export const pickers = sqliteTable(
   },
   (table) => [
     uniqueIndex("pickers_shop_mobile_unique").on(table.shopId, table.mobile),
+    uniqueIndex("pickers_shop_application_key_unique").on(table.shopId, table.applicationKey),
     index("pickers_shop_status_idx").on(table.shopId, table.status),
     check("pickers_valid_status", sql`${table.status} IN ('NEW', 'CALLED', 'TEAM', 'DECLINED')`),
     check("pickers_valid_experience", sql`${table.experience} IN ('OFTEN', 'SOMETIMES', 'NEVER')`),
@@ -725,6 +738,8 @@ export const notifications = sqliteTable(
     title: text("title").notNull(),
     body: text("body").notNull(),
     orderId: text("order_id"),
+    /** The picker a `NEW_PICKER` notification opens (#1186). No foreign key: the notification is kept after the picker is deleted. */
+    pickerId: text("picker_id"),
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("notifications_shop_event_unique").on(table.shopId, table.eventKey)],
@@ -834,6 +849,19 @@ export const requestLimitKeys = sqliteTable("request_limit_keys", {
   day: text("day").notNull(),
   key: text("key").notNull(),
 }, (table) => [primaryKey({ columns: [table.shopId, table.day] })]);
+
+/** How many times a page of the shop was opened on one day (#1252). Only these totals are kept, nothing about a visitor. See `src/domain/page-visits.ts`. */
+export const pageVisitCounts = sqliteTable("page_visit_counts", {
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  /** The shop's date. */
+  day: text("day").notNull(),
+  page: text("page", { enum: ["HOME", "RESERVE", "HOW_IT_WORKS", "REVIEWS", "WRITE_REVIEW", "ABOUT", "BECOME_A_PICKER"] }).notNull(),
+  /** Where somebody came from. `INSIDE` is another page of the shop. */
+  source: text("source", { enum: ["FACEBOOK", "INSTAGRAM", "WHATSAPP", "SMS", "GOOGLE", "OTHER_SITE", "UNKNOWN", "INSIDE"] }).notNull(),
+  /** The berry in the link to the reservation; empty for none. No reference, so a berry can be deleted and its totals stay. */
+  productId: text("product_id").notNull().default(""),
+  visits: integer("visits").notNull(),
+}, (table) => [primaryKey({ columns: [table.shopId, table.day, table.page, table.source, table.productId] })]);
 
 /**
  * Where conversations come from (#1201). The website chat has one account per shop, made when its first message comes.

@@ -7,6 +7,7 @@ import { HighlightReviews } from "./highlight-reviews";
 import { MobileNav } from "./mobile-nav";
 import { OrderForm } from "./order-form";
 import { PausedNotice } from "./paused-notice";
+import { PickerLink } from "./picker-page";
 
 export const ReservePage: Look["ReservePage"] = ({ locale, theme, shop, today, reservation, noticeText, highlights }) => {
   const t = copy[locale];
@@ -151,6 +152,7 @@ export const ReservePage: Look["ReservePage"] = ({ locale, theme, shop, today, r
                   {locale === "fi" ? "Meistä" : "About us"}
                 </a>
               )}
+              <PickerLink shop={shop} locale={locale} />
               <a href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"}>
                 {locale === "fi" ? "Tietosuojaseloste" : "Privacy notice"}
               </a>

@@ -12,6 +12,8 @@ const PRIVACY_EMAIL = "tranthanhtuan1410@gmail.com";
 type Part = {
   /** The day the words of this part last changed. The page shows the newest one. */
   updated: string;
+  /** One more paragraph while the shop counts visits (#1252). */
+  whileCounting?: Record<Locale, string>;
   text: Record<Locale, { heading: string; /** What we handle, why and how long, for a part about one use of data. */ facts?: { what: string; why: string; time: string }; paragraphs?: string[] }>;
 };
 
@@ -84,15 +86,15 @@ const parts: Part[] = [
     },
   },
   {
-    // Pickers (#1187). The times are the rules of `findOldPickers` in src/domain/pickers.ts. Shown also when the page about pickers is off.
+    // Pickers (#1187, #1186). The times are the rules of `findOldPickers` in src/domain/pickers.ts. The three sentences about the form were accepted by the owner on 31 December 2026. Shown also when the page about pickers is off.
     updated: "2026-12-31",
     text: {
       fi: {
         heading: "Poimijat",
         facts: {
-          what: "Nimi, puhelinnumero, paikkakunta, milloin voit poimia, onko sinulla auto ja oletko poiminut ennen. Lisäksi tieto siitä, olemmeko soittaneet sinulle ja oletko poimijatiimissä, sekä henkilökunnan muistiinpanot. Kysymme, että olet 18-vuotias tai vanhempi ja asut Suomessa, mutta emme tallenna ikääsi. Emme kysy henkilötunnusta, tilinumeroa emmekä terveystietoja.",
+          what: "Nimi, puhelinnumero, paikkakunta, milloin voit poimia, onko sinulla auto ja oletko poiminut ennen. Lomakkeelta tallennamme myös kielen ja viestin, jos kirjoitat sellaisen. Jos ilmoittaudut uudelleen samalla numerolla, säilytämme uudet vastauksesi, kunnes päätämme, otammeko ne käyttöön. Lisäksi tieto siitä, olemmeko soittaneet sinulle ja oletko poimijatiimissä, sekä henkilökunnan muistiinpanot. Kysymme, että olet 18-vuotias tai vanhempi ja asut Suomessa, mutta emme tallenna ikääsi. Emme kysy henkilötunnusta, tilinumeroa emmekä terveystietoja.",
           why: "Otamme sinuun yhteyttä, päätämme, pääsetkö poimijatiimiimme, ja sovimme poimimisesta. Peruste on pyyntösi päästä poimijaksi ja sopimuksemme. Tallennamme myös, kuka henkilökunnasta muutti tietojasi ja milloin, ilman nimeäsi ja puhelinnumeroasi. Sen peruste on oikeutettu etumme pitää tiedot luotettavina.",
-          time: `Jos et tule tiimiimme, poistamme tietosi, kun hakemuksestasi tai viimeisestä vastauksestamme on kulunut ${APPLICATION_KEPT_MONTHS} kuukautta. Jos olet ollut tiimissä, säilytämme tiedot niin kauan kuin olet tiimissä ja ${FORMER_TEAM_KEPT_MONTHS} kuukautta sen jälkeen. Järjestelmä muistuttaa meitä vanhoista tiedoista, ja henkilökunta poistaa ne. Varmuuskopiossa poistetut tiedot voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.`,
+          time: `Jos et tule tiimiimme, poistamme tietosi, kun hakemuksestasi tai viimeisestä vastauksestamme on kulunut ${APPLICATION_KEPT_MONTHS} kuukautta. Jos ilmoittaudut uudelleen, ${APPLICATION_KEPT_MONTHS} kuukautta alkaa alusta. Jos olet ollut tiimissä, säilytämme tiedot niin kauan kuin olet tiimissä ja ${FORMER_TEAM_KEPT_MONTHS} kuukautta sen jälkeen. Järjestelmä muistuttaa meitä vanhoista tiedoista, ja henkilökunta poistaa ne. Varmuuskopiossa poistetut tiedot voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.`,
         },
         paragraphs: [
           "Tietosi näkevät vain ne henkilökunnan jäsenet, joilla on oikeus poimijoihin, yleensä omistaja ja esihenkilöt. Muut poimijat ja asiakkaat eivät näe niitä.",
@@ -102,9 +104,9 @@ const parts: Part[] = [
       en: {
         heading: "Pickers",
         facts: {
-          what: "Your name, phone number, town, when you can pick, whether you have a car and whether you have picked before. Also whether we have called you and whether you are in the picking team, and notes by staff. We ask that you are 18 or over and live in Finland, but we do not store your age. We do not ask for your personal identity code, bank account or health information.",
+          what: "Your name, phone number, town, when you can pick, whether you have a car and whether you have picked before. From the form we also store the language and your message, if you write one. If you sign up again with the same number, we keep your new answers until we decide whether to use them. Also whether we have called you and whether you are in the picking team, and notes by staff. We ask that you are 18 or over and live in Finland, but we do not store your age. We do not ask for your personal identity code, bank account or health information.",
           why: "We contact you, decide whether you join our picking team, and agree on the picking. The basis is your request to become a picker and our agreement. We also store which staff member changed your details and when, without your name and phone number. The basis for that is our legitimate interest in keeping the data reliable.",
-          time: `If you do not join our team, we delete your details when ${APPLICATION_KEPT_MONTHS} months have passed since you applied or since our last answer to you. If you have been in the team, we keep the details while you are in the team and for ${FORMER_TEAM_KEPT_MONTHS} months after that. The system reminds us of old details, and staff delete them. A backup may keep deleted details for some time, until we destroy the backup.`,
+          time: `If you do not join our team, we delete your details when ${APPLICATION_KEPT_MONTHS} months have passed since you applied or since our last answer to you. If you sign up again, the ${APPLICATION_KEPT_MONTHS} months start again. If you have been in the team, we keep the details while you are in the team and for ${FORMER_TEAM_KEPT_MONTHS} months after that. The system reminds us of old details, and staff delete them. A backup may keep deleted details for some time, until we destroy the backup.`,
         },
         paragraphs: [
           "Only staff members who have access to pickers see your details, usually the owner and managers. Other pickers and customers do not see them.",
@@ -115,6 +117,10 @@ const parts: Part[] = [
   },
   {
     updated: "2026-12-31",
+    whileCounting: {
+      fi: "Laskemme myös, montako kertaa sivumme avataan, mistä niille tullaan ja mitä marjaa varauslinkki koskee. Tallennamme vain päivän summat. Niistä ei näe, kuka sivun avasi, eikä niitä yhdistetä varauksiin.",
+      en: "We also count how many times our pages are opened, where visits come from and which berry a reservation link is for. We save only the totals of each day. They do not show who opened a page, and they are not connected to reservations.",
+    },
     text: {
       fi: {
         heading: "Kun avaat sivun",
@@ -185,7 +191,7 @@ const labels = {
   en: { title: "Privacy notice", who: "Who handles your data", what: "What", why: "Why", time: "How long", cookies: "Cookies" },
 } satisfies Record<Locale, Record<string, string>>;
 
-export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, shop, today, businessName, businessId }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string; businessName?: string | null; businessId?: string | null }) {
+export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, shop, today, businessName, businessId, countsVisits }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string; businessName?: string | null; businessId?: string | null; countsVisits?: boolean }) {
   const phone = shop?.contactPhone;
   const fi = locale === "fi";
   const t = labels[locale];
@@ -200,12 +206,13 @@ export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section
         <p>{fi ? `Rekisterinpitäjä on ${company}.` : `The data controller is ${company}.`}</p>
         <p>{fi ? "Kysy tiedoistasi tai pyydä ne itsellesi:" : "Ask about your data or request it:"} <a className={legalLink} href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>{phone && <> {fi ? "tai" : "or"} <a className={`${legalLink} whitespace-nowrap`} href={`tel:${phone}`}>{formatPhone(phone)}</a></>}</p>
       </LegalSection>
-      {parts.map(({ text }, index) => {
+      {parts.map(({ text, whileCounting }, index) => {
         const { heading, facts, paragraphs } = text[locale];
         return (
           <LegalSection key={heading} id={partId(index)} heading={heading}>
             {facts && <dl className="space-y-3">{(["what", "why", "time"] as const).map((fact) => <div key={fact}><dt className="font-bold">{t[fact]}</dt><dd>{facts[fact]}</dd></div>)}</dl>}
             {paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            {countsVisits && whileCounting && <p>{whileCounting[locale]}</p>}
           </LegalSection>
         );
       })}

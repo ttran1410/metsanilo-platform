@@ -7,6 +7,7 @@ code:
   - src/domain/storefront-looks.ts
   - src/domain/order-intake.ts
   - src/app/api/public/catalog/route.ts
+  - src/domain/page-visits.ts
 last_verified: 2026-12-31
 ---
 
@@ -122,8 +123,12 @@ A day is offered only when at least the smallest package on sale fits. "Next pic
 ## Cookies and privacy
 
 - Cookies is a page of its own (`cookies`). It says that the shop stores no cookies on the customer's device. There is no cookie banner, because nothing needs a consent.
-- A sentence about counting visits without cookies stands there and in the privacy notice only while the counting is on ([#1148](https://github.com/ttran1410/metsanilo-platform/issues/1148)).
+- While visits are [counted](../../product/overview.md#visit-counts-1252), Cookies has a part about it and the privacy notice has a paragraph under "When you open a page". While the counting is off, neither mentions it.
 - Both pages exist in every look and cannot be turned off in Settings.
+
+## Become a picker
+
+A link at the bottom of every page, only while Settings shows the page ([#1186](https://github.com/ttran1410/metsanilo-platform/issues/1186), [plan](../pickers/README.md)). The page and its form are shared (`_shop/picker-sign-up.tsx`, texts in `_shop/picker-words.ts`), in every look and in `classic`.
 
 ## Later, with their own plans
 
@@ -134,7 +139,6 @@ These have a place in the design, but are built and drawn in their own work. Lea
 | The order's own page, and its link on the sent page | A page of its own; on the sent page a block right under the reservation, before what happens next | [../private-order-link/](../private-order-link/README.md), [#1214](https://github.com/ttran1410/metsanilo-platform/issues/1214) |
 | "Tell me if this day frees up" | On a full day, on step 2 | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196) |
 | Chat with the shop | A button in the top menu on a computer, in the bottom bar on a phone | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) |
-| Become a picker | A link at the bottom of every page | [../pickers/](../pickers/README.md), [#1186](https://github.com/ttran1410/metsanilo-platform/issues/1186) |
 
 ## Area, season and slogan
 
@@ -153,8 +157,8 @@ The same in every look. No look and no page has its own year, area or slogan.
 - The reservation of every new look is `_shop/use-reservation-steps.ts`, with the days (`days.ts`) and the words (`reservation-words.ts`). The look draws the steps. `use-reservation.ts` is the one-page form of `classic`.
 - What the hook needs from a look: one `ref` around all steps, `tabIndex={-1}` on each `h1`, `aria-invalid` on a wrong field and `data-refusal` on the refusal message, so the focus finds them. The reservation gets `key={reservation.idempotencyKey}`. The language link calls `keepStepForOtherLanguage`, keeps `product` and `package` in the address and replaces the history entry.
 - A look exports the pages of the `Look` type (`_looks/look.ts`). They get their data and never load it. `WriteReviewPage` is optional: without it `/reviews/write` redirects to the look's Reviews page. `NotFoundPage` gets no `shop` when the shop could not be read, and `InfoPage` and the legal `Page` none when it is not configured.
-- A look draws the berries from the hook's `products`, not from `setup.products`: after a refusal they are newer. `problem` says why nothing was sent, and `lost` why the day or berry is asked again. The text of the privacy notice and Cookies is shared; the look gives `legal`: `Page`, `Section`, `linkClass`, `noteClass` and `quietClass`.
-- `storefrontAppearance` (`src/domain/storefront-looks.ts`) decides the look and the theme of a shop, and an unknown look gives `classic`. Pages draw through `showLook`, which puts the look that staff try in its place, so no page chooses for itself.
+- A look draws the berries from the hook's `products`, not from `setup.products`: after a refusal they are newer. `problem` says why nothing was sent, and `lost` why the day or berry is asked again. The text of the privacy notice and Cookies is shared; the look gives `legal`: `Page`, `Section`, `linkClass`, `noteClass` and `quietClass`. Become a picker works the same way: the look gives `picker`, its `Page` frame and the class names in `parts`.
+- `storefrontAppearance` (`src/domain/storefront-looks.ts`) decides the look and the theme of a shop, and an unknown look gives `classic`. Pages draw through `showLook`, which puts the look that staff try in its place, so no page chooses for itself. Every call passes `{ opening, preview }`: `opening` says how the page is [counted](../../product/overview.md#visit-counts-1252), and is `null` for a page that is never counted (private, not found, privacy notice, Cookies).
 - To add a look: its key, name, one line about it and its themes in `STOREFRONT_LOOKS` (`src/domain/storefront-look-registry.ts`), its folder, and one line each in `show-look.tsx` and `look-styles.tsx`. **Staff can publish whatever is on that list, so mark a look `unfinished: true` until it is finished.**
 - An unfinished look: staff can choose and try it, the admin shows "Not finished", and the server refuses to publish it (422). It may lack pages: take those from `classic` in `show-look.tsx` (`{ ...classic, ...look }`), which loads the styles of `classic` too. Remove the mark in the pull request that finishes the look.
 - The admin lists a look by itself. History calls `classic` "The shop before the redesign". By hand: give the colour samples in the admin the colours of a new theme key (`src/app/admin/theme/storefront-theme.tsx`).

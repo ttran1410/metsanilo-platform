@@ -80,7 +80,7 @@ const CLEANED: Readonly<Record<CleanedKind, { one: string; many: string; label: 
   chatCounts: { one: "chat count", many: "chat counts", label: "Chat counts", why: `older than ${CHAT_COUNTS_KEPT_MONTHS} months` },
   chatQuestions: { one: "chat question", many: "chat questions", label: "Chat questions", why: `${CHAT_QUESTIONS_KEPT_DAYS} days after first asked` },
 };
-const CLEANUP_STARTS: Readonly<Record<CleanupStart, string>> = { DASHBOARD: "Opening the dashboard", SCRIPT: "The retention script" };
+const CLEANUP_STARTS: Readonly<Record<CleanupStart, string>> = { DASHBOARD: "Opening the dashboard", WAITING_LIST: "Opening the waiting list", SCRIPT: "The retention script" };
 
 function cleanupWords(stored: Record<string, unknown>): AuditWords {
   const kinds = Object.entries(CLEANED).flatMap(([kind, said]) => { const number = stored[kind]; return typeof number === "number" ? [{ ...said, number, shown: formatDecimal(number, "fi") }] : []; });
