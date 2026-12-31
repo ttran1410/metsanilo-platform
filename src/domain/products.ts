@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, gt, gte, inArray, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, reviews } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, reviews, waitingListEntries } from "@/db/schema";
 import { addCalendarDays, isSupportedCalendarDate } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
@@ -158,7 +158,7 @@ export async function listManagerProducts(database: Database, productIds?: strin
 
 /** Everything that refers to a product and so stops its deletion; `openOrders` are the ones not finished yet. */
 export async function getProductUsage(database: Pick<Database, "select">, productId: string, shopId: string) {
-  const countIn = async (table: typeof availability | typeof harvestSeasons | typeof orders | typeof reviews, open?: ReturnType<typeof notInArray>) => {
+  const countIn = async (table: typeof availability | typeof harvestSeasons | typeof orders | typeof reviews | typeof waitingListEntries, open?: ReturnType<typeof notInArray>) => {
     const [row] = await database.select({ value: count() }).from(table).where(and(eq(table.productId, productId), eq(table.shopId, shopId), open));
     return row.value;
   };
@@ -176,6 +176,8 @@ export async function getProductUsage(database: Pick<Database, "select">, produc
     plannedDays: await countIn(availability),
     photos: await countPhotos(),
     reviews: await countIn(reviews),
+    // Also archived ones, until the cleanup deletes them: the database refuses to delete what a place uses (#1195).
+    waitingPlaces: await countIn(waitingListEntries),
   };
 }
 
@@ -482,7 +484,8 @@ export async function deletePackage(database: Database, id: string, actor: strin
   const shopId = env().SHOP_ID;
   await database.transaction(async (tx) => {
     const ordered = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.packageId, id), eq(orders.shopId, shopId))).limit(1);
-    if (ordered.length) throw new DomainError("PACKAGE_IN_USE", "Package is referenced and can only be archived", 409);
+    const waiting = await tx.select({ id: waitingListEntries.id }).from(waitingListEntries).where(and(eq(waitingListEntries.packageId, id), eq(waitingListEntries.shopId, shopId))).limit(1);
+    if (ordered.length || waiting.length) throw new DomainError("PACKAGE_IN_USE", "Package is referenced and can only be archived", 409);
     const current = await tx.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) });
     if (!current) throw new DomainError("NOT_FOUND", "Package not found", 404);
     if (current.isDefault) throw new DomainError("DEFAULT_PACKAGE_REQUIRED", "Choose another default package before deleting this package", 409);

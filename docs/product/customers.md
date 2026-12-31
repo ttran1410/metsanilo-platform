@@ -170,7 +170,7 @@ Other people who order as the same customer, such as a couple with one phone num
 
 ## One list for merge and anonymization (`src/domain/customer-records.ts`, #1194)
 
-`CUSTOMER_RECORDS` says for every table about a customer what an anonymization and a merge do with it: orders, reviews, second names, kept-apart pairs, identity keys and candidate lists. `anonymizeCustomer` and `mergeCustomers` run it in their transaction. A new table is added there and nowhere else. `tests/customer-records.test.ts` knows every table of the schema and fails for one that nobody has sorted, also when the table has no customer ID.
+`CUSTOMER_RECORDS` says for every table about a customer what an anonymization and a merge do with it: orders, reviews, second names, kept-apart pairs, places in line, identity keys and candidate lists. A place in line has no customer: an anonymization deletes the places with the profile's number or a number it holds a claim on, so that step runs before the identity keys are deleted ([waiting list](waiting-list.md)). `anonymizeCustomer` and `mergeCustomers` run it in their transaction. A new table is added there and nowhere else. `tests/customer-records.test.ts` knows every table of the schema and fails for one that nobody has sorted, also when the table has no customer ID.
 
 ## Retention and anonymization
 
@@ -204,6 +204,7 @@ Settings → Customer data tells staff these periods as text (#1120). Customers 
 | What | Too old | Built in |
 | --- | --- | --- |
 | Request counts and the key of their day ([request limits](../architecture/system.md#request-limits)) | From the next day, by the shop's date | #1194 |
+| Places in line ([waiting list](waiting-list.md)) | 7 days after they move to the Archive: after staff archived them, or after the day they waited for | #1195 |
 
 - The deletion and one audit entry are one transaction, so a run that stops in the middle changes nothing and can be started again. The entry `data.cleaned_up` is by `system` and holds what started the run (`DASHBOARD` or `SCRIPT`) and the counts. A run that deletes nothing writes no entry.
 - A trial run (`dryRun`, or `--dry-run` in the script) only counts.

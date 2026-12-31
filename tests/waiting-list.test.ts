@@ -1,0 +1,382 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { and, eq } from "drizzle-orm";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { POST as ORDER } from "@/app/api/admin/orders/external/route";
+import { DELETE, GET as GET_ONE, PATCH } from "@/app/api/admin/waiting-list/[id]/route";
+import { GET, POST } from "@/app/api/admin/waiting-list/route";
+import { POST as JOIN } from "@/app/api/public/waiting-list/route";
+import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
+import { auditEntries, availability, customers, orders, packages, products, shops, waitingListEntries } from "@/db/schema";
+import { getAuditSeverity } from "@/domain/audit";
+import { anonymizeCustomer, createCustomer } from "@/domain/customers";
+import { cleanUpOldData } from "@/domain/data-cleanup";
+import { submitOrder } from "@/domain/orders";
+import { deletePackage, deleteProduct } from "@/domain/products";
+import { resetEnvForTests } from "@/lib/env";
+import { todayInTimezone } from "@/lib/format";
+import { addCalendarDays } from "@/lib/calendar-date";
+import { provisionAuthenticatedTestUser } from "./auth-fixture";
+
+const directory = mkdtempSync(join(tmpdir(), "metsanilo-waiting-list-test-"));
+let database: Database;
+let closeDatabase: () => void;
+const cookies: Record<"admin" | "staff" | "content", string> = { admin: "", staff: "", content: "" };
+let testNumber = 0;
+let visitor = 0;
+const today = () => todayInTimezone("Europe/Helsinki");
+
+/** Days of the blueberry. Litres left: none, 5 L, 20 L but sold out by hand, 20 L, closed. */
+const NONE_LEFT = "2099-08-10";
+const FIVE_LEFT = "2099-08-11";
+const SOLD_OUT = "2099-08-12";
+const ROOM = "2099-08-13";
+const CLOSED = "2099-08-14";
+const FULL_DAYS = ["2099-08-15", "2099-08-16", "2099-08-17", "2099-08-18", "2099-08-19", "2099-08-20"];
+
+beforeEach(async () => {
+  const databaseUrl = `file:${join(directory, `test-${++testNumber}.db`)}`;
+  process.env.TURSO_DATABASE_URL = databaseUrl;
+  process.env.SHOP_ID = "shop-main";
+  resetEnvForTests();
+  resetDatabaseForTests();
+  const connection = createDatabaseConnection(databaseUrl);
+  database = connection.database;
+  closeDatabase = connection.close;
+  await migrate(database, { migrationsFolder: join(process.cwd(), "drizzle") });
+  await database.insert(shops).values(["shop-main", "shop-other"].map((id) => ({ id, slug: id, nameFi: id, nameEn: id, timezone: "Europe/Helsinki", active: true, pickupNameFi: "T", pickupNameEn: "T", pickupAddress: "T", pickupInstructionsFi: "T", pickupInstructionsEn: "T", pickupTime: "20:00", waitingListVisible: id === "shop-main" })));
+  const berry = { shopId: "shop-main", descriptionFi: "", descriptionEn: "", availableFrom: "2000-01-01", availableThrough: "2099-12-31", active: true, showOnHomepage: true, sortOrder: 1 };
+  await database.insert(products).values([
+    { ...berry, id: "blue", code: "blue", slug: "blue", nameFi: "Mustikka", nameEn: "Bilberry", showOnReserve: true },
+    { ...berry, id: "staff-only", code: "staff-only", slug: "staff-only", nameFi: "Puolukka", nameEn: "Lingonberry", showOnReserve: false },
+  ]);
+  await database.insert(packages).values([
+    { id: "five", shopId: "shop-main", productId: "blue", labelFi: "5 l", labelEn: "5 L", volumeMl: 5000, priceCents: 2000, isDefault: true },
+    { id: "ten", shopId: "shop-main", productId: "blue", labelFi: "10 l", labelEn: "10 L", volumeMl: 10000, priceCents: 3500, sortOrder: 1 },
+    { id: "staff-ten", shopId: "shop-main", productId: "staff-only", labelFi: "10 l", labelEn: "10 L", volumeMl: 10000, priceCents: 3000, isDefault: true },
+  ]);
+  const day = (productId: string, businessDate: string, values: Partial<typeof availability.$inferInsert> = {}) => ({ id: `${productId}-${businessDate}`, shopId: "shop-main", productId, businessDate, capacityMl: 20000, reservedMl: 20000, acceptsOrders: true, manualSoldOut: false, updatedAt: "2026-01-01T00:00:00.000Z", ...values });
+  await database.insert(availability).values([
+    day("blue", NONE_LEFT),
+    day("blue", FIVE_LEFT, { reservedMl: 15000 }),
+    day("blue", SOLD_OUT, { reservedMl: 0, manualSoldOut: true }),
+    day("blue", ROOM, { reservedMl: 0 }),
+    day("blue", CLOSED, { acceptsOrders: false }),
+    day("blue", "2000-01-03"),
+    day("blue", today()),
+    ...FULL_DAYS.map((date) => day("blue", date)),
+    day("staff-only", NONE_LEFT),
+  ]);
+  const roles = { admin: "ADMIN", staff: "STAFF", content: "CONTENT_CREATOR" } as const;
+  for (const [key, role] of Object.entries(roles) as Array<[keyof typeof roles, (typeof roles)[keyof typeof roles]]>) {
+    cookies[key] = (await provisionAuthenticatedTestUser(database, { id: key, shopId: "shop-main", role, email: `${key}@example.test`, password: "Disposable-test-password-349!" })).headers.get("cookie")!;
+  }
+});
+afterEach(() => { closeDatabase(); resetDatabaseForTests(); });
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const answer = async (response: Response) => ({ status: response.status, body: await response.json() });
+const kaisa = { productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: NONE_LEFT, name: "Kaisa Esimerkki", phone: "040 555 0101", language: "fi" };
+
+/** The shop's form, from a new connection each time unless one is given. */
+async function joinList(body: object, { origin = "http://localhost" as string | null, address = `198.51.100.${++visitor % 250}`, raw }: { origin?: string | null; address?: string; raw?: string } = {}) {
+  const headers: Record<string, string> = { "content-type": "application/json", "x-forwarded-for": address, host: "localhost" };
+  if (origin) headers.origin = origin;
+  return answer(await JOIN(new Request("http://localhost/api/public/waiting-list", { method: "POST", headers, body: raw ?? JSON.stringify({ idempotencyKey: `key-${Math.random().toString(36).slice(2)}-${Date.now()}`, ...body }) })));
+}
+
+const base = "http://localhost/api/admin/waiting-list";
+const params = (id: string) => ({ params: Promise.resolve({ id }) });
+const send = (url: string, method: string, body: unknown, cookie: string) => new Request(url, { method, headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+const list = async (query = "", cookie = cookies.admin) => answer(await GET(new Request(`${base}${query}`, { headers: { cookie } })));
+const add = async (body: object, cookie = cookies.admin) => answer(await POST(send(base, "POST", { source: "PHONE", idempotencyKey: `staff-key-${Math.random().toString(36).slice(2)}`, ...body }, cookie)));
+const change = async (id: string, body: object, cookie = cookies.admin) => answer(await PATCH(send(`${base}/${id}`, "PATCH", body, cookie), params(id)));
+const remove = async (id: string, body: object, cookie = cookies.admin) => answer(await DELETE(send(`${base}/${id}`, "DELETE", body, cookie), params(id)));
+const getOne = async (id: string, cookie = cookies.admin) => answer(await GET_ONE(new Request(`${base}/${id}`, { headers: { cookie } }), params(id)));
+const places = () => database.select().from(waitingListEntries);
+const freeLitres = (date: string, freeMl: number) => database.update(availability).set({ reservedMl: 20000 - freeMl }).where(eq(availability.id, `blue-${date}`));
+const webOrder = (date: string, key: string) => submitOrder(database, { shopId: "shop-main", locale: "fi", productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: date, fulfillmentMethod: "PICKUP", customerName: "Muu Asiakas", mobile: "040 555 0999", idempotencyKey: `web-order-${key}-key-123` });
+
+describe("who may wait: a full day, decided on the server", () => {
+  it("takes a day with no litres left and a day with fewer litres than wanted", async () => {
+    expect(await joinList(kaisa)).toMatchObject({ status: 201, body: { data: { received: true } } });
+    expect(await joinList({ ...kaisa, packageId: "ten", fulfillmentDate: FIVE_LEFT })).toMatchObject({ status: 201 });
+    expect((await places()).map(({ fulfillmentDate, phone, source, createdBy }) => ({ fulfillmentDate, phone, source, createdBy }))).toEqual([
+      { fulfillmentDate: NONE_LEFT, phone: "+358405550101", source: "WEBSITE", createdBy: null },
+      { fulfillmentDate: FIVE_LEFT, phone: "+358405550101", source: "WEBSITE", createdBy: null },
+    ]);
+  });
+
+  it("refuses a day with room, a day sold out by hand that still has litres, a closed, past or today's day after the cutoff", async () => {
+    await database.update(shops).set({ sameDayCutoffEnabled: true, sameDayCutoffTime: "00:00" }).where(eq(shops.id, "shop-main"));
+    expect(await joinList({ ...kaisa, fulfillmentDate: ROOM })).toMatchObject({ status: 409, body: { code: "DAY_HAS_ROOM" } });
+    expect(await joinList({ ...kaisa, fulfillmentDate: FIVE_LEFT })).toMatchObject({ status: 409, body: { code: "DAY_HAS_ROOM" } });
+    expect(await joinList({ ...kaisa, fulfillmentDate: SOLD_OUT })).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    expect(await joinList({ ...kaisa, fulfillmentDate: CLOSED })).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    expect(await joinList({ ...kaisa, fulfillmentDate: "2000-01-03" })).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    expect(await joinList({ ...kaisa, fulfillmentDate: today() })).toMatchObject({ status: 409, body: { code: "SAME_DAY_CUTOFF" } });
+    expect(await add({ ...kaisa, fulfillmentDate: SOLD_OUT })).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    expect(await add({ ...kaisa, fulfillmentDate: ROOM })).toMatchObject({ status: 409, body: { code: "DAY_HAS_ROOM" } });
+    expect(await places()).toEqual([]);
+  });
+
+  it("keeps orders as they were: none left and sold out by hand are sold out", async () => {
+    await expect(webOrder(NONE_LEFT, "none")).rejects.toMatchObject({ code: "SOLD_OUT" });
+    await expect(webOrder(SOLD_OUT, "sold-out")).rejects.toMatchObject({ code: "SOLD_OUT" });
+  });
+
+  it("lets customers wait only for what the shop sells them, and staff also while the shop is paused or for a berry only staff sell", async () => {
+    const lingonberry = { ...kaisa, productId: "staff-only", packageId: "staff-ten" };
+    expect(await joinList(lingonberry)).toMatchObject({ status: 404, body: { code: "NOT_AVAILABLE" } });
+    expect(await add(lingonberry, cookies.staff)).toMatchObject({ status: 201 });
+    await database.update(shops).set({ active: false }).where(eq(shops.id, "shop-main"));
+    expect(await joinList(kaisa)).toMatchObject({ status: 409, body: { code: "SHOP_PAUSED" } });
+    const added = await add(kaisa, cookies.staff);
+    expect(added).toMatchObject({ status: 201, body: { data: { view: "waiting", dayOpen: true } } });
+    await freeLitres(NONE_LEFT, 5000);
+    expect((await list("?view=to_contact")).body.data.items.map(({ id }: { id: string }) => id)).toEqual([added.body.data.id]);
+  });
+
+  it("is closed to customers until the shop turns it on", async () => {
+    await database.update(shops).set({ waitingListVisible: false }).where(eq(shops.id, "shop-main"));
+    expect(await joinList(kaisa)).toMatchObject({ status: 404, body: { code: "NOT_AVAILABLE" } });
+    expect((await add(kaisa)).status).toBe(201);
+  });
+});
+
+describe("the shop's form tells nobody who waits", () => {
+  it("answers the same for a new place, the same number again, a repeated key and a sixth day, and saves the change only", async () => {
+    const shape = ({ status, body }: { status: number; body: { data: unknown } }) => ({ status, data: body.data });
+    const first = shape(await joinList(kaisa));
+    // The same number, berry and day, typed another way: the first place changes and keeps its turn.
+    const again = shape(await joinList({ ...kaisa, phone: "+358 40 555 0101", packageId: "ten", quantity: 2, name: "Kaisa E", language: "en" }));
+    const repeated = { ...kaisa, fulfillmentDate: FULL_DAYS[0], idempotencyKey: "repeated-key-0000001" };
+    const sent = shape(await joinList(repeated));
+    const resent = shape(await joinList(repeated));
+    for (const date of FULL_DAYS.slice(1, 4)) await joinList({ ...kaisa, fulfillmentDate: date });
+    const sixth = shape(await joinList({ ...kaisa, fulfillmentDate: FULL_DAYS[4] }));
+    for (const answered of [again, sent, resent, sixth]) expect(answered).toEqual(first);
+    const saved = await places();
+    expect(saved).toHaveLength(5);
+    expect(saved.find(({ fulfillmentDate }) => fulfillmentDate === NONE_LEFT)).toMatchObject({ packageId: "ten", quantity: 2, name: "Kaisa E", language: "en", version: 2 });
+    expect(saved.some(({ fulfillmentDate }) => fulfillmentDate === FULL_DAYS[4])).toBe(false);
+    // Staff are told.
+    expect(await add({ ...kaisa, fulfillmentDate: FULL_DAYS[4] })).toMatchObject({ status: 409, body: { code: "TOO_MANY_PLACES" } });
+    // Another wish under a used key answers the same too, whether or not the key made a place.
+    const updateKey = { ...kaisa, idempotencyKey: "update-path-key-00001" };
+    for (const answered of [shape(await joinList({ ...repeated, name: "Somebody Else" })), shape(await joinList(updateKey)), shape(await joinList({ ...updateKey, name: "Somebody Else" }))]) expect(answered).toEqual(first);
+    expect(await places()).toHaveLength(5);
+    expect(await add({ ...kaisa, fulfillmentDate: FULL_DAYS[4], idempotencyKey: "repeated-key-0000001" })).toMatchObject({ status: 409, body: { code: "IDEMPOTENCY_CONFLICT" } });
+  });
+
+  it("counts only open places towards the 5, and checks them again when one is put back", async () => {
+    const ids: string[] = [];
+    for (const date of FULL_DAYS.slice(0, 5)) ids.push((await add({ ...kaisa, fulfillmentDate: date })).body.data.id);
+    const archived = (await change(ids[0], { action: "ARCHIVE", expectedVersion: 1 })).body.data;
+    // A place whose day has passed is not open either.
+    await database.insert(waitingListEntries).values({ id: "passed", shopId: "shop-main", productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: addCalendarDays(today(), -1), name: "Kaisa Esimerkki", phone: "+358405550101", language: "fi", source: "PHONE", idempotencyKey: "passed-place-key", createdAt: "2000-01-01T08:00:00.000Z", updatedAt: "2000-01-01T08:00:00.000Z" });
+    expect((await add({ ...kaisa, fulfillmentDate: FULL_DAYS[5] })).status).toBe(201);
+    expect(await change(ids[0], { action: "PUT_BACK", expectedVersion: archived.version })).toMatchObject({ status: 409, body: { code: "TOO_MANY_PLACES" } });
+    expect(await change("passed", { action: "ARCHIVE", expectedVersion: 1 })).toMatchObject({ status: 200 });
+    expect(await change("passed", { action: "PUT_BACK", expectedVersion: 2 })).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    // The same number, berry and day is open again under a new place.
+    await change(ids[1], { action: "ARCHIVE", expectedVersion: 1 });
+    const replaced = await add({ ...kaisa, fulfillmentDate: FULL_DAYS[1] });
+    expect(replaced.status).toBe(201);
+    expect(await change(ids[1], { action: "PUT_BACK", expectedVersion: 2 })).toMatchObject({ status: 409, body: { code: "WAITING_PLACE_TAKEN" } });
+    await change(replaced.body.data.id, { action: "ARCHIVE", expectedVersion: 1 });
+    expect(await change(ids[1], { action: "PUT_BACK", expectedVersion: 2 })).toMatchObject({ status: 200, body: { data: { view: "waiting", archivedAt: null } } });
+  });
+
+  it("refuses a body over 16 KB, another website, no origin, and the sixth send in an hour", async () => {
+    expect(await joinList(kaisa, { raw: JSON.stringify({ ...kaisa, idempotencyKey: "big-body-key-000001", name: "x".repeat(17_000) }) })).toMatchObject({ status: 413 });
+    expect(await joinList(kaisa, { origin: "https://example.invalid" })).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    expect(await joinList(kaisa, { origin: null })).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    for (let send = 0; send < 5; send++) expect((await joinList({ ...kaisa, fulfillmentDate: FULL_DAYS[send] }, { address: "203.0.113.9" })).status).toBe(201);
+    expect(await joinList({ ...kaisa, fulfillmentDate: FULL_DAYS[5] }, { address: "203.0.113.9" })).toMatchObject({ status: 429, body: { code: "TOO_MANY_REQUESTS" } });
+    expect(await places()).toHaveLength(5);
+  });
+});
+
+describe("first in line, worked out on reading", () => {
+  /** Timo wants 20 L, Kaisa 5 L and Liisa 10 L of the same full day, in that order. */
+  async function threeWait() {
+    const timo = (await add({ ...kaisa, packageId: "ten", quantity: 2, name: "Timo Esimerkki", phone: "040 555 0102" })).body.data;
+    const kaisaPlace = (await add(kaisa)).body.data;
+    const liisa = (await add({ ...kaisa, packageId: "ten", name: "Liisa Esimerkki", phone: "040 555 0103" })).body.data;
+    for (const [index, { id }] of [timo, kaisaPlace, liisa].entries()) await database.update(waitingListEntries).set({ createdAt: `2026-12-0${index + 1}T08:00:00.000Z` }).where(eq(waitingListEntries.id, id));
+    return { timo, kaisa: kaisaPlace, liisa };
+  }
+  const line = async () => Object.fromEntries((await list()).body.data.items.map((row: { name: string; view: string; place: number; fits: boolean; passedOver: Array<{ name: string }> }) => [row.name.split(" ")[0], { view: row.view, place: row.place, fits: row.fits, passedOver: row.passedOver.map(({ name }) => name.split(" ")[0]) }]));
+
+  it("reads the day's litres also when the first person's size is no longer sold", async () => {
+    const { kaisa: second } = await threeWait();
+    await database.update(packages).set({ active: false }).where(eq(packages.id, "ten"));
+    await freeLitres(NONE_LEFT, 5000);
+    expect((await line()).Kaisa).toEqual({ view: "to_contact", place: 2, fits: true, passedOver: ["Timo"] });
+    expect((await getOne(second.id)).body.data).toMatchObject({ dayOpen: true, freeMl: 5000 });
+  });
+
+  it("passes over a person who wants more than is free, and says so to the one who fits", async () => {
+    await threeWait();
+    expect(await line()).toEqual({
+      Timo: { view: "waiting", place: 1, fits: false, passedOver: [] },
+      Kaisa: { view: "waiting", place: 2, fits: false, passedOver: [] },
+      Liisa: { view: "waiting", place: 3, fits: false, passedOver: [] },
+    });
+    await freeLitres(NONE_LEFT, 10000);
+    expect(await line()).toEqual({
+      Timo: { view: "waiting", place: 1, fits: false, passedOver: [] },
+      Kaisa: { view: "to_contact", place: 2, fits: true, passedOver: ["Timo"] },
+      // Kaisa's 5 L leave 5 L, fewer than Liisa wants.
+      Liisa: { view: "waiting", place: 3, fits: false, passedOver: [] },
+    });
+  });
+
+  it("lets somebody who was asked keep the offer, and puts somebody who did not answer after those not asked", async () => {
+    const { kaisa: asked, liisa } = await threeWait();
+    await freeLitres(NONE_LEFT, 10000);
+    await change(liisa.id, { action: "ASKED", via: "TEXT", expectedVersion: 1 });
+    expect(await line()).toEqual({
+      Liisa: { view: "contacted", place: 1, fits: true, passedOver: [] },
+      Timo: { view: "waiting", place: 2, fits: false, passedOver: [] },
+      Kaisa: { view: "waiting", place: 3, fits: false, passedOver: [] },
+    });
+    await change(liisa.id, { action: "NO_ANSWER", expectedVersion: 2 });
+    expect(await line()).toEqual({
+      Timo: { view: "waiting", place: 1, fits: false, passedOver: [] },
+      Kaisa: { view: "to_contact", place: 2, fits: true, passedOver: ["Timo"] },
+      Liisa: { view: "contacted", place: 3, fits: false, passedOver: [] },
+    });
+    // Freed litres are not held: anybody can still reserve them in the shop.
+    await change(asked.id, { action: "ASKED", via: "WHATSAPP", expectedVersion: 1 });
+    await webOrder(NONE_LEFT, "taken-while-asked-1");
+    await webOrder(NONE_LEFT, "taken-while-asked-2");
+    expect((await line()).Kaisa).toEqual({ view: "contacted", place: 1, fits: false, passedOver: [] });
+  });
+
+  it("puts the exact day before 'any new day', and brings back somebody offered another day when their own day frees up", async () => {
+    const { timo } = await threeWait();
+    await database.insert(waitingListEntries).values({ id: "any-day", shopId: "shop-main", productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: null, name: "Aino Esimerkki", phone: "+358405550104", language: "fi", source: "PHONE", idempotencyKey: "any-new-day-key", createdAt: "2026-11-01T08:00:00.000Z", updatedAt: "2026-11-01T08:00:00.000Z" });
+    await change(timo.id, { action: "ASKED", via: "PHONE", otherDay: true, expectedVersion: 1 });
+    expect((await line()).Timo).toMatchObject({ view: "contacted" });
+    await freeLitres(NONE_LEFT, 20000);
+    const read = await line();
+    expect(read.Timo).toEqual({ view: "to_contact", place: 1, fits: true, passedOver: [] });
+    expect(read.Kaisa).toMatchObject({ view: "waiting", fits: false });
+    expect(read.Aino).toMatchObject({ view: "waiting", fits: false });
+  });
+});
+
+describe("staff's work with a place", () => {
+  it("says the price at today's price and the saved customer only to a reader of customers", async () => {
+    await createCustomer(database, { name: "Kaisa Esimerkki", mobile: "+358405550101" });
+    const { id } = (await add({ ...kaisa, packageId: "ten", quantity: 2 })).body.data;
+    await database.update(packages).set({ priceCents: 4000 }).where(eq(packages.id, "ten"));
+    const [saved] = await database.select({ id: customers.id }).from(customers);
+    expect((await getOne(id)).body.data).toMatchObject({ priceCents: 8000, wantedMl: 20000, savedCustomerId: saved.id });
+    expect((await getOne(id, cookies.staff)).body.data).toMatchObject({ savedCustomerId: saved.id });
+    await database.update(customers).set({ mobile: null });
+    expect((await getOne(id)).body.data.savedCustomerId).toBe(saved.id);
+  });
+
+  it("refuses a request without a session, without the right, with wrong input, with an old version, and another shop's place", async () => {
+    const { id } = (await add(kaisa)).body.data;
+    expect((await list("", "")).status).toBe(401);
+    expect((await add(kaisa, "")).status).toBe(401);
+    expect((await change(id, { action: "ARCHIVE", expectedVersion: 1 }, "")).status).toBe(401);
+    for (const refused of [await list("", cookies.content), await add(kaisa, cookies.content), await getOne(id, cookies.content), await change(id, { action: "ARCHIVE", expectedVersion: 1 }, cookies.content), await remove(id, { expectedVersion: 1, reason: "Asked" }, cookies.content)]) {
+      expect(refused).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    }
+    expect((await add({ ...kaisa, quantity: 0 })).status).toBe(422);
+    expect(await add({ ...kaisa, phone: "040" })).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    expect((await change(id, { action: "ASKED", expectedVersion: 1 })).status).toBe(422);
+    expect((await change(id, { action: "SHOUT", expectedVersion: 1 })).status).toBe(422);
+    expect((await list("?view=everyone")).status).toBe(422);
+    expect(await change(id, { action: "ARCHIVE", expectedVersion: 7 })).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    await database.insert(waitingListEntries).values({ ...(await places())[0], id: "other-shop", shopId: "shop-other", idempotencyKey: "other-shop-key" });
+    expect((await getOne("other-shop")).status).toBe(404);
+    expect((await change("other-shop", { action: "ARCHIVE", expectedVersion: 1 })).status).toBe(404);
+    expect((await remove("other-shop", { expectedVersion: 1, reason: "Asked" })).status).toBe(404);
+    expect((await list()).body.data.total).toBe(1);
+  });
+
+  it("deletes only from the Archive, with a reason that the audit log keeps, and never the name or number", async () => {
+    const { id } = (await add(kaisa)).body.data;
+    expect(await remove(id, { expectedVersion: 1, reason: "Asked us to" })).toMatchObject({ status: 409, body: { code: "INVALID_TRANSITION" } });
+    await change(id, { action: "ARCHIVE", expectedVersion: 1 });
+    expect(await remove(id, { expectedVersion: 2, reason: " " })).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    expect(await remove(id, { expectedVersion: 2, reason: "Asked us to" })).toMatchObject({ status: 200, body: { data: { deleted: true, id } } });
+    expect(await places()).toEqual([]);
+    const entries = await database.select().from(auditEntries).where(eq(auditEntries.entityType, "waiting_list_entry"));
+    expect(entries.map(({ action, actor }) => [action, actor])).toEqual([["waiting_list.created", "admin"], ["waiting_list.archived", "admin"], ["waiting_list.deleted", "admin"]]);
+    expect(JSON.parse(entries[2].detailsJson!)).toMatchObject({ reason: "Asked us to" });
+    for (const { detailsJson } of entries) expect(detailsJson).not.toMatch(/Kaisa|555|0101/);
+    expect(getAuditSeverity("waiting_list.deleted")).toBe("HIGH");
+    expect(getAuditSeverity("data.cleaned_up")).toBe("STANDARD");
+  });
+
+  it("keeps a product or size that somebody waits for", async () => {
+    await add(kaisa);
+    await expect(deletePackage(database, "five", "admin")).rejects.toMatchObject({ code: "PACKAGE_IN_USE" });
+    await expect(deleteProduct(database, "blue", "admin")).rejects.toMatchObject({ code: "PRODUCT_IN_USE", detail: { waitingPlaces: 1 } });
+  });
+
+  it("does not import the inbox", () => {
+    expect(readFileSync(join(process.cwd(), "src/domain/waiting-list.ts"), "utf8")).not.toMatch(/from "[^"]*inbox/);
+  });
+});
+
+describe("the order and the place close together, or not at all", () => {
+  const order = async (body: object, cookie = cookies.admin) => answer(await ORDER(send("http://localhost/api/admin/orders/external", "POST", {
+    productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: ROOM, fulfillmentMethod: "PICKUP", customerName: "Kaisa Esimerkki", mobile: "040 555 0101",
+    status: "NEW", source: "PHONE", idempotencyKey: `staff-order-${Math.random().toString(36).slice(2)}`, ...body,
+  }, cookie)));
+
+  it("closes the place with the order, on another day than the one wanted", async () => {
+    const { id } = (await add(kaisa)).body.data;
+    const made = await order({ waitingEntry: { id, expectedVersion: 1 } });
+    expect(made.status).toBe(201);
+    expect((await getOne(id)).body.data).toMatchObject({ view: "archive", orderId: made.body.data.id, version: 2 });
+    const [entry] = await database.select().from(auditEntries).where(and(eq(auditEntries.action, "waiting_list.ordered"), eq(auditEntries.entityId, id)));
+    expect(JSON.parse(entry.detailsJson!)).toEqual({ orderId: made.body.data.id });
+  });
+
+  it("saves no order when the place changed, and keeps the place open when the question who orders is not answered", async () => {
+    const { id } = (await add(kaisa)).body.data;
+    expect(await order({ waitingEntry: { id, expectedVersion: 9 } })).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    await createCustomer(database, { name: "Aino Esimerkki", mobile: "+358405550101" });
+    expect(await order({ customerName: "Pekka Esimerkki", waitingEntry: { id, expectedVersion: 1 } })).toMatchObject({ status: 409, body: { code: "CUSTOMER_QUESTION_OPEN" } });
+    expect(await database.select().from(orders)).toEqual([]);
+    expect((await getOne(id)).body.data).toMatchObject({ archivedAt: null, orderId: null, version: 1 });
+    expect(await database.select().from(availability).where(eq(availability.id, `blue-${ROOM}`))).toMatchObject([{ reservedMl: 0 }]);
+  });
+});
+
+describe("erasing and the cleanup", () => {
+  it("erases the places with the customer's number and leaves the others", async () => {
+    const customer = await createCustomer(database, { name: "Kaisa Esimerkki", mobile: "+358405550101" });
+    await add(kaisa);
+    await add({ ...kaisa, name: "Timo Esimerkki", phone: "040 555 0102" });
+    await anonymizeCustomer(database, customer.id, "admin");
+    expect((await places()).map(({ name }) => name)).toEqual(["Timo Esimerkki"]);
+  });
+
+  it("deletes a place 7 days after it moved to the Archive, and never shows it after that", async () => {
+    const stored = (id: string, values: Partial<typeof waitingListEntries.$inferInsert>) => database.insert(waitingListEntries).values({ id, shopId: "shop-main", productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: FULL_DAYS[0], name: "Vanha Esimerkki", phone: `+35840555${id.length}${id.charCodeAt(0)}`, language: "fi", source: "PHONE", idempotencyKey: `${id}-key`, createdAt: "2026-01-01T08:00:00.000Z", updatedAt: "2026-01-01T08:00:00.000Z", ...values });
+    const daysAgo = (days: number) => addCalendarDays(today(), -days);
+    await stored("archived-8", { archivedAt: `${daysAgo(8)}T09:00:00.000Z` });
+    await stored("archived-6", { archivedAt: `${daysAgo(6)}T09:00:00.000Z` });
+    // Moved to the Archive the day after the day it waited for.
+    await stored("day-8", { fulfillmentDate: daysAgo(8) });
+    await stored("day-6", { fulfillmentDate: daysAgo(6) });
+    const shown = (await list()).body.data.items.map(({ id }: { id: string }) => id).sort();
+    expect(shown).toEqual(["archived-6", "day-6"]);
+    expect(await cleanUpOldData(database, "DASHBOARD")).toMatchObject({ waitingPlaces: 2 });
+    expect((await places()).map(({ id }) => id).sort()).toEqual(["archived-6", "day-6"]);
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "data.cleaned_up"));
+    expect(JSON.parse(entry.detailsJson!)).toEqual({ startedBy: "DASHBOARD", waitingPlaces: 2 });
+  });
+});

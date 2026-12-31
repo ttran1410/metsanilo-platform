@@ -839,6 +839,7 @@ describe("sections", () => {
     expect([PROFILE_KEPT_MONTHS, CONTACT_CONFIRMATION_MONTHS]).toEqual([24, 12]);
     expect(card.textContent).toContain("A profile is never erased by itself.");
     expect(card.textContent).toContain("Request counts: the next day.");
+    expect(card.textContent).toContain("Places in the waiting list: 7 days after they move to the Archive.");
   });
 
   it("keeps the address, older links too", async () => {
