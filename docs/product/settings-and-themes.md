@@ -49,13 +49,14 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Payment methods (`payments`) | [Payment methods](#payment-methods-shop_payment_methods) | `settings.read` | `settings.operational` |
 | Picker prices (`pickerPrices`) | The usual [picker price](pickers.md#picker-prices-1188) of each berry and what the two quality levels mean | `settings.read` and `pickers.read` | `pickers.manage`; `settings.operational` plays no part |
 | Order sources (`channels`) | [Order channels](#order-channels-order_sources) | `settings.sources.read` | `settings.sources.manage` |
+| Website chat (`chat`) | One box, "Show the chat on the website", saved as `chatEnabled` (`shops.chat_enabled`, #1199). Off until somebody turns it on. While it is off the chat's API answers `409 CHAT_OFF`, and the shop hides "Ask us" ([chatbot](../design/inbox-chat-waiting-list/chatbot.md)) | `settings.read` | `settings.operational` |
 | Refunds and cutoff (`limits`) | Refund window, same-day cutoff | `settings.read` | `settings.operational` |
 | Customer levels (`levels`) | Who is a VIP or a regular, with the result before saving | `settings.read`; the result also needs `settings.operational` and `customers.read` | `settings.operational` |
 | Customer data (`data`) | How long customer data is kept, as text only (#1120) | `settings.read` | Nobody: ADR-0016, 0018, 0019 and 0025 decide it |
 | Storefront (`storefront`) | Page visibility, the **Count visits** switch (block Visits), links to Photos and Look and theme, and, to read only, what the shop [stores in browsers](overview.md#storefront-srcapplocale-locales-fi-and-en) (#1251) | `settings.read` | `settings.operational` |
 
 - A section the person may not read is not shown and not requested. One they may read but not change is read-only and names the missing permission.
-- Customer data takes its 24 and 12 months from `src/domain/customer-data-periods.ts`, which the [retention code](customers.md#retention-and-anonymization) uses too. When a decision changes what is kept, change the text in `customer-data.tsx` with it. "Deleted by itself" names what the [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) deletes (#1194).
+- Customer data takes its 24 and 12 months, and the chat's 15 months and 30 days, from `src/domain/customer-data-periods.ts`, which the [retention code](customers.md#retention-and-anonymization) uses too. When a decision changes what is kept, change the text in `customer-data.tsx` with it. "Deleted by itself" names what the [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) deletes (#1194).
 - The header counts the changes that are not saved, over all sections. Every record is its own request, so a save can partly succeed: the message then says how many were saved, and the rest stay on the page.
 - The page checks every field first, with the schemas of the API, and sends nothing while one is wrong. It then opens the section of the first wrong field and moves the focus there.
 - After a conflict the message names the field, the person and the time. "Load the latest version" takes the other person's value for those fields and keeps the other changes.
@@ -72,6 +73,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Location | `country`, `usualCity`, `timezone` |
 | Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible`, `pickersVisible` (Become a picker, #1186; off by default, and only `true` turns it on), `waitingListVisible` ("Waiting list": a full day in the new looks offers the [waiting list](waiting-list.md#in-the-shop-1196), #1196; off by default, only `true` turns it on, and turning it off shows what else changes) |
 | Visits | `visitCountingEnabled` (default off): what is [counted](overview.md#visit-counts-1252). A change needs `settings.operational` and is audited, like the other fields |
+| Website chat | `chatEnabled` (default `false`, #1199) |
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
 | Web shop orders | `active` — `false` pauses orders from the web shop; staff can still [enter orders](orders.md) (#928). The home and reserve pages then [say so](overview.md#storefront-srcapplocale-locales-fi-and-en) (#917). Page visibility and the contact details on How it works, About us and Reviews do not change (#1158) |
 | Refund window | `refundWindowDays`: `0` (Off, no limit, default), `1`, `3` or `7`; any other value is `422 VALIDATION_ERROR`. How refunds use it: [orders](orders.md#payments-and-refunds) |

@@ -8,12 +8,13 @@ code:
   - src/domain/payment-method-names.ts
   - src/domain/storefront-offer.ts
   - src/domain/chat
+  - src/app/api/public/chat
 last_verified: 2026-12-31
 ---
 
 # Website chatbot
 
-Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)) and the one payment text. No route or chat window uses the answers yet.
+Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). No chat window uses it yet.
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -231,10 +232,10 @@ The chat is a new channel, `WEB_CHAT`, in the tables of the Technical design tab
 
 | Table | Holds | Kept |
 | --- | --- | --- |
-| `chat_settings` | Chat on or off, messages to staff on or off, orders in the chat on or off, the promised reply time in both languages, version | Always |
+| `chat_settings` | Messages to staff on or off, orders in the chat on or off, the promised reply time in both languages, version. Chat on or off is not here: it is `shops.chat_enabled` (#1199), saved with the shop's other settings | Always |
 | `chat_topics` | Only the answers staff changed or added: texts in both languages, extra words, on or off, version | Always |
 | `chat_daily_counts` | Number of questions per day and topic, and how many said it helped | 15 months |
-| `chat_unknown_questions` | The question with digits and email addresses removed, language, how many times | 30 days |
+| `chat_unknown_questions` | The question without numbers, email and web addresses and words that look like names, language, how many times, the day it was first asked | 30 days from the first time |
 | `request_limits` | A hash of the visitor’s network address, made with a random value that is new each day and deleted with the row, and a count. The waiting list uses the same table | 1 day |
 
 The first texts live in the code. “Use the original text” only removes the staff version.
@@ -286,7 +287,7 @@ The trail holds only the customer’s questions and topic names. The server writ
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /start?locale` | First message, common questions, and whether messages to staff are on |
+| `GET /start?locale` | First message, a notice when the shop is paused or the season is over, six common questions and the shop's contact. Later also whether messages to staff are on |
 | `POST /questions` | A typed question or a chosen topic; returns `ChatAnswer` |
 | `POST /feedback` | “Did this help?” |
 | `POST /conversations` | Write to staff with a message, a name and a phone number, all required; creates the visitor’s key |
@@ -302,8 +303,10 @@ No address holds a conversation ID. The server finds the conversation from the v
 
 | Method and path | Permission | Purpose |
 | --- | --- | --- |
-| `GET /settings` | `inbox.read` | Read the switches |
+| `GET /settings` | `inbox.read` | Read the switches for messages to staff and orders |
 | `PATCH /settings` | `inbox.manage` | Change them; needs `expectedVersion` |
+
+Chat on or off is not here. It is `chatEnabled` in `GET`/`PUT /api/admin/shop-settings` ([settings](../../product/settings-and-themes.md#shop-settings-getput-apiadminshop-settings)), read with `settings.read` and changed with `settings.operational` (#1199).
 | `GET /topics` | `inbox.read` | All answers, also the original texts |
 | `POST, PATCH, DELETE /topics` | `inbox.manage` | Add, edit, or return to the original |
 | `POST /try` | `inbox.read` | Try a question; counts nothing |
@@ -333,7 +336,8 @@ The shared limit is built ([request limits](../../architecture/system.md#request
 
 | Limit for one visitor | Value |
 | --- | --- |
-| Questions to the bot | 30 a minute |
+| Questions to the bot | 30 a minute (built, #1199) |
+| “Did this help?” | 30 a minute (built, #1199) |
 | New conversations | 3 an hour |
 | Messages to staff | 20 in 10 minutes |
 | Orders in the chat | 3 an hour |
@@ -342,7 +346,8 @@ The shared limit is built ([request limits](../../architecture/system.md#request
 - **Asking for replies.** The page asks every 5 seconds, only while the chat is open, visible and waiting. It slows to 15 seconds after 2 minutes and to 60 seconds after 10 minutes. The free Vercel plan includes one million function calls a month.
 - **Cookie.** One cookie with a random key, set only when the customer writes to staff. It lasts 30 days and page scripts cannot read it. We believe it needs no consent banner, because the chat cannot work without it. The planned Cookies page must list it.
 - **Privacy notice.** It must say what the chat stores, why and for how long. Add this in the pull request that turns the chat on.
-- **Bot questions.** They are not linked to a person. Customers can still type a name, so missed questions are removed after 30 days.
+- **Bot questions.** They are not linked to a person, and only those the bot did not understand are kept. Before one is kept, `cleanQuestion` takes out numbers and words with digits, email and web addresses, @names, capitalised words the bot does not know, and up to two unknown words after “olen”, “nimeni on”, “terveisin”, “I am”, “my name is” and similar, or before “täällä”, “tässä” or “here”. When nothing is left, nothing is kept, but the question is still counted.
+- **Known limit.** A name typed in lowercase away from those words, as in “voiko maija hakea”, stays. No rule finds every name without a list of all names. That is why missed questions are removed 30 days after they were first asked, however often they come again.
 - **Automatic assistant.** The chat says at the start that it is not a person. It is clear for everybody, and EU rules ask for it from AI systems.
 
 ## Tests
