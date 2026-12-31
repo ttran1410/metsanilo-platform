@@ -51,7 +51,12 @@ export type ChatFacts = {
   paymentMethods: PaymentMethod[];
   /** Settings has the tick "Waiting list" (#1196). */
   waitingList: boolean;
+  /** What staff changed or added, by topic (#1206). */
+  staffAnswers?: ReadonlyMap<string, StaffAnswer>;
 };
+
+/** Staff's version of an answer. Of a live topic the texts are a sentence that comes after the facts, never instead of them. */
+export type StaffAnswer = { question: { fi: string | null; en: string | null }; answer: { fi: string | null; en: string | null }; enabled: boolean };
 
 const SAY = {
   hello: { fi: "Hei! Miten voin auttaa?", en: "Hello! How can I help?" },
@@ -85,7 +90,7 @@ export type ChatStart = {
   contact: { phone: string | null; email: string | null };
 };
 /** What the window shows first. */
-export type ChatOpening = ChatStart & { /** The country of a number without a code. Null while customers cannot write to staff (#1205). */ writeToStaff: { country: PhoneCountry } | null };
+export type ChatOpening = ChatStart & { /** The country of a number without a code. Null while customers cannot write to staff (#1205). */ writeToStaff: { country: PhoneCountry; /** When staff usually answer, in both languages: the page may change language (#1206). */ promise: { fi: string; en: string } } | null };
 
 const GREETING = {
   fi: "Hei! Olen automaattinen avustaja, en ihminen. Vastaan kysymyksiin marjoista, hinnoista, vapaista päivistä, noudosta ja maksamisesta.",
@@ -95,17 +100,32 @@ const GREETING = {
 const MOST_DAYS = 7;
 const COMMON: MatchKey[] = ["now", "price", "days", "pickup", "pay", "delivery"];
 
-export function buildStart({ locale, paused, seasonOver, contact }: Pick<ChatFacts, "locale" | "paused" | "seasonOver" | "contact">): ChatStart {
+export function buildStart({ locale, paused, seasonOver, contact, staffAnswers }: Pick<ChatFacts, "locale" | "paused" | "seasonOver" | "contact" | "staffAnswers">): ChatStart {
   return {
     greeting: GREETING[locale],
     notice: seasonOver ? SAY.over[locale] : paused ? SAY.paused[locale] : null,
-    questions: COMMON.map((key) => ({ kind: "topic", topic: key, label: TOPICS.find((item) => item.key === key)!.question[locale] })),
+    questions: COMMON.filter((key) => staffAnswers?.get(key)?.enabled !== false).map((key) => ({ kind: "topic", topic: key, label: TOPICS.find((item) => item.key === key)!.question[locale] })),
     contact: { phone: contact.phone || null, email: contact.email || null },
   };
 }
 
-/** The answer to a matched question, from the shop's data as it is now. Never starts an order. */
+/** Answers built from the shop's data. The others are texts. */
+export const LIVE_TOPICS: ReadonlySet<string> = new Set<TopicKey>([...TOPICS.filter((topic) => !topic.text).map((topic) => topic.key as TopicKey), "berry"]);
+
+/**
+ * The answer to a matched question, from the shop's data as it is now. Never starts an order. Staff's sentence is one more
+ * line after the facts. It is left out where no fact is told: the shop is paused, the season is over, or the chat asks which berry.
+ */
 export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
+  const answer = buildFacts(match, facts);
+  const staff = answer.topic && LIVE_TOPICS.has(answer.topic) ? facts.staffAnswers?.get(answer.topic) : undefined;
+  const sentence = staff?.enabled && staff.answer[facts.locale];
+  const noFact = [SAY.over, SAY.paused, SAY.whichBerry].map((text) => text[facts.locale] as string);
+  if (!sentence || answer.blocks.some((block) => block.kind === "text" && noFact.includes(block.text))) return answer;
+  return { ...answer, blocks: [...answer.blocks, { kind: "text", text: sentence }] };
+}
+
+function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
   const { locale, today, products } = facts;
   const fi = locale === "fi";
   const say = (text: { fi: string; en: string }): ChatBlock => ({ kind: "text", text: text[locale] });
@@ -162,7 +182,12 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     const { main } = offer ? packageSizes(only) : {};
     return offer && main ? { kind: "wait", productId: only.id, packageId: main.id, date: null, coming: offer.coming } : null;
   };
-  const topic = (key: MatchKey, productId?: string): ChatButton => ({ kind: "topic", topic: key, productId, label: TOPICS.find((item) => item.key === key)!.question[locale] });
+  const staffAnswer = (key: string) => facts.staffAnswers?.get(key);
+  // No button leads to an answer that staff turned off.
+  const topic = (key: MatchKey, productId?: string): ChatButton | null => {
+    const label = TOPICS.find((item) => item.key === key)?.question[locale] ?? staffAnswer(key)?.question[locale];
+    return label && staffAnswer(key)?.enabled !== false ? { kind: "topic", topic: key, productId, label } : null;
+  };
   const reserve = (productId?: string): ChatButton | null => !open.length ? null : { kind: "link", page: "reserve", productId: open.some((product) => product.id === productId) ? productId : undefined, label: SAY.reserve[locale] };
   // A text that asks the customer to call or write always comes with the way to do it.
   const asksToCall = (block: ChatBlock | null | false | undefined) => !!block && ((facts.paused && !facts.seasonOver && block === shut) || (callUs && block === nothingOpen[0]));
@@ -174,11 +199,15 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     case "thanks": return out(null, [say(SAY.thanks)], [], { askHelped: false });
     case "person": return out(null, [say(SAY.person)], [], { staff: true, askHelped: false });
     case "careful": return out(null, [say(SAY.careful)], [], { staff: true, askHelped: false });
-    case "which": return out(null, [say(SAY.which)], match.options.map((key) => topic(key)), { askHelped: false });
+    case "which": return out(null, [say(SAY.which)], match.options.map((key) => topic(key, match.productId)), { askHelped: false });
     case "off": return out(null, [say(SAY.off)], [topic("now"), topic("price"), topic("pickup")], { askHelped: false });
     case "none": return out(null, [say(SAY.none)], [...new Set([match.guess, "now", "price", "days"] as const)].filter((key): key is MatchKey => !!key).map((key) => topic(key)), { staff: true, askHelped: false });
     case "other": return out(null, [say(SAY.other), ...(shut ? [shut] : nothingOpen.length ? nothingOpen : [text(fi ? `Nyt on myynnissä: ${open.map((product) => product.name).join(", ")}.` : `We sell these now: ${open.map((product) => product.name).join(", ")}.`)])], [topic("now"), topic("season")]);
   }
+
+  // Turned off by staff, or an own answer that is gone: a person answers instead (#1206).
+  const asked = match.kind === "berry" ? "berry" : match.key;
+  if (staffAnswer(asked)?.enabled === false || (asked.startsWith("custom:") && !staffAnswer(asked))) return out(null, [say(SAY.none)], (["now", "price", "days"] as const).map((key) => topic(key)), { staff: true, askHelped: false });
 
   const berry = products.find((product) => product.id === match.productId);
   if (berry && !berry.reservable && !shut) return out("berry", [byAsk(berry)], [topic("now")], { staff: true, askHelped: false });
@@ -191,7 +220,10 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     return out("berry", [prices([berry]), daysOf(berry)], [reserve(berry.id), topic("pickup"), topic("delivery")]);
   }
 
-  const definition = TOPICS.find((item) => item.key === match.key)!;
+  const definition = TOPICS.find((item) => item.key === match.key);
+  const own = staffAnswer(match.key)?.answer[locale];
+  if (!definition) return out(match.key as TopicKey, [text(own ?? "")]);
+  const written = text(own ?? definition.text?.[locale] ?? "");
   switch (match.key) {
     case "now":
       return shut
@@ -216,7 +248,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
         if (free.length) return out("days", [text(fi ? `Kyllä, ${longDay(date, locale)} on vielä vapaata:` : `Yes, there are free litres on ${longDay(date, locale)}:`), ...free.map((product) => daysOf(product, { date }))], [reserve(berry?.id), topic("pickup"), topic("price", berry?.id)]);
         return out("days", [text(fi ? `${capital(longDay(date, locale))} ei ole vapaata. Nämä päivät ovat vapaana:` : `Nothing is free on ${longDay(date, locale)}. These days are free:`), ...list.map((product) => daysOf(product, { free: true })).filter((block) => block.kind === "days" && block.items.length > 0)], [waitFor(date, berry), reserve(berry?.id), topic("pickup")]);
       }
-      if (!berry) return out("days", [say(SAY.whichBerry)], open.map((product) => ({ ...topic("days", product.id), label: product.name })), { askHelped: false, most: Infinity });
+      if (!berry) return out("days", [say(SAY.whichBerry)], open.map((product) => ({ kind: "topic", topic: "days", productId: product.id, label: product.name })), { askHelped: false, most: Infinity });
       return out("days", [daysOf(berry)], [reserve(berry.id), topic("pickup"), topic("price", berry.id)]);
     }
     case "pickup":
@@ -232,9 +264,9 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
       return out("pay", [text(paymentText(facts.paymentMethods, locale))], [topic("pickup"), topic("delivery")]);
     case "mine":
     case "list":
-      return out(null, [say(definition.text!)], [], { staff: true, askHelped: false });
+      return out(null, [written], [], { staff: true, askHelped: false });
   }
   const followUps: Partial<Record<MatchKey, MatchKey[]>> = { delivery: ["price", "days"], reserve: ["days", "pay"], clean: ["origin", "price"], origin: ["clean", "now"], large: ["days"], change: [] };
   const linked = match.key === "reserve" || match.key === "large";
-  return out(match.key, [say(definition.text!), ...(linked ? (shut ? [shut] : nothingOpen) : [])], [linked && reserve(), ...(followUps[match.key] ?? []).map((key) => topic(key))], { staff: !!definition.staff });
+  return out(definition.key as TopicKey, [written, ...(linked ? (shut ? [shut] : nothingOpen) : [])], [linked && reserve(), ...(followUps[match.key] ?? []).map((key) => topic(key))], { staff: !!definition.staff });
 }

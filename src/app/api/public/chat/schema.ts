@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ANSWER_TOPICS, MATCH_KEYS } from "@/domain/chat";
+import { CUSTOM_KEY } from "@/domain/chat/staff-topics";
 import { VISITOR_MESSAGE_MAX_LENGTH } from "@/domain/inbox/inbox-values";
 import { VISITOR_KEY } from "@/domain/inbox/visitor";
 import { IDEMPOTENCY_KEY_MAX_LENGTH, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "@/domain/order-input";
@@ -13,15 +14,18 @@ export const FEEDBACK_LIMIT = { kind: "chat_feedback", max: 30, windowMinutes: 1
 
 const locale = z.enum(["fi", "en"]);
 
+/** A topic of the code, or an own answer of the shop (#1206). The domain checks that the shop has it. */
+const topicOf = (keys: readonly string[]) => z.enum(keys as [string, ...string[]]).or(z.string().regex(CUSTOM_KEY));
+
 /** Staff trying a look (#1200). Only a session with `theme.manage` may send it. */
 const preview = z.literal(true).optional();
 
 export const questionInput = z.union([
   z.object({ locale, question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), preview }).strict(),
-  z.object({ locale, topic: z.enum(MATCH_KEYS as [string, ...string[]]), productId: z.string().min(1).max(100).optional(), preview }).strict(),
+  z.object({ locale, topic: topicOf(MATCH_KEYS), productId: z.string().min(1).max(100).optional(), preview }).strict(),
 ]);
 
-export const feedbackInput = z.object({ locale, topic: z.enum(ANSWER_TOPICS as [string, ...string[]]), helped: z.boolean() }).strict();
+export const feedbackInput = z.object({ locale, topic: topicOf(ANSWER_TOPICS), helped: z.boolean() }).strict();
 
 /** One visitor's messages to staff (#1205). The first one can come with ten questions to the bot. */
 export const CONVERSATION_LIMIT = { kind: "chat_conversation", max: 3, windowMinutes: 60 };
@@ -37,7 +41,7 @@ export const firstMessageInput = z.object({
   idempotencyKey, message,
   name: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(1).max(40),
-  trail: z.array(z.object({ question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), topic: z.enum([...new Set([...ANSWER_TOPICS, ...MATCH_KEYS])] as [string, ...string[]]).nullable() }).strict()).max(10),
+  trail: z.array(z.object({ question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), topic: topicOf([...new Set([...ANSWER_TOPICS, ...MATCH_KEYS])]).nullable() }).strict()).max(10),
 }).strict();
 export const nextMessageInput = z.object({ idempotencyKey, message }).strict();
 export const seenInput = z.object({ messageId: z.string().min(1).max(100) }).strict();

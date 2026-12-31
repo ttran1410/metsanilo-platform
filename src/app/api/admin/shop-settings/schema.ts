@@ -6,6 +6,8 @@ import { phoneProblemText } from "@/app/phone-text";
 import { businessIdProblem } from "@/lib/business-id";
 
 const text = (max: number) => z.string().trim().max(max, `Use at most ${max} letters.`);
+/** Both languages always have one: the customer reads it before writing to staff (#1206). */
+const promise = text(120).min(1, "Write when you answer, in both languages.");
 const shopName = text(100).min(1, "Write a name.");
 
 const atLeastOne = z.number("Write a number.").int("Write a whole number.").min(1, "Use 1 or more.").max(1_000_000, "Use a smaller number.");
@@ -46,6 +48,8 @@ export const shopSettingsFields = (country: PhoneCountry) => z.object({
   visitCountingEnabled: z.boolean().optional(),
   chatEnabled: z.boolean().optional(),
   chatStaffEnabled: z.boolean().optional(),
+  chatPromiseFi: promise.optional(),
+  chatPromiseEn: promise.optional(),
   active: z.boolean().optional(),
   sameDayCutoffEnabled: z.boolean().optional(),
   sameDayCutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Write a time such as 15:00.").optional(),

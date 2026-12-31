@@ -82,7 +82,7 @@ Try each case at 1440 × 900 and 390 × 844. Try the shop in Finnish and English
 | Bot answers | Where each answer comes from, how often it was asked and helped | [Bot1](screens/Bot1.webp) |
 | Not understood | Teach the bot with words from the question | [Bot2](screens/Bot2.webp) |
 | Try a question | Saves and counts nothing | [Bot3](screens/Bot3.webp) |
-| Settings, Website chat | Three switches and the promised reply time. The switches for the chat (#1199) and for messages to staff (#1205) are built | [Set1](screens/Set1.webp) |
+| Settings, Website chat | Two switches, built in #1199 and #1205, and the promised reply time (#1206). The third one, orders in the chat, comes with #1210 | [Set1](screens/Set1.webp) |
 
 ## The list and the inbox together ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207))
 

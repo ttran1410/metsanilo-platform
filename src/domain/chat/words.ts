@@ -8,14 +8,18 @@
 /** The topics of chatbot.md. `custom:` topics come with the staff's own answers (#1206). */
 export type TopicKey = "now" | "price" | "days" | "berry" | "pickup" | "season" | "contact" | "delivery" | "reserve" | "pay" | "change" | "clean" | "origin" | "large" | `custom:${string}`;
 
-/** A topic the words can reach. "mine" and "list" are questions about one person, which only staff answer. */
-export type MatchKey = Exclude<TopicKey, "berry" | `custom:${string}`> | "mine" | "list";
+/** The shop's own answer (#1206). */
+export type CustomKey = `custom:${string}`;
+/** A topic with word lists here. "mine" and "list" are questions about one person, which only staff answer. */
+export type BuiltInKey = Exclude<TopicKey, "berry" | CustomKey> | "mine" | "list";
+/** A topic the words can reach. */
+export type MatchKey = BuiltInKey | CustomKey;
 
 type Words = { fi: string[]; en: string[] };
 type Texts = { fi: string; en: string };
 
 export type TopicWords = {
-  key: MatchKey;
+  key: BuiltInKey;
   /** The question on its button. */
   question: Texts;
   words: Words;
@@ -81,7 +85,7 @@ export const TOPICS: readonly TopicWords[] = [
 /** These always go to a person. The chat never tries to answer them. */
 export const CAREFUL: Words = { fi: ["allerg*", "homee*", "homei*", "huono*", "=pilaan*", "valit*", "reklam*", "hyvit*", "takaisin", "sairas*", "virhe*", "puuttu*", "pettyn*"], en: ["allerg*", "mould*", "mold*", "bad", "rotten", "complain*", "refund", "money back", "sick", "wrong", "missing", "disappoint*"] };
 
-/** Clearly not about the shop. Staff can add words later (#1206). */
+/** Clearly not about the shop. Staff add words under the key `off` (#1206). */
 export const OFF: Words = { fi: ["pizza*", "=sää", "säätila", "sääennus*", "vitsi*", "runo*", "presiden*", "pääminist*", "iphone*", "tietokon*", "jalkapal*", "pääkaupun*", "läksy*", "musiik*"], en: ["weather", "joke*", "poem*", "prime minister", "computer*", "football", "homework", "music", "capital of"] };
 
 /** Baking with berries: not something the chat knows, but close to the shop, so staff see it. */

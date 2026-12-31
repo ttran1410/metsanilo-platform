@@ -307,7 +307,9 @@ describe("what is refused (#1205)", () => {
 
 it("says at the start whether staff can be written to, and the country of the number (#1205)", async () => {
   const opened = async () => (await (await startRoute(new Request("http://localhost/api/public/chat/start?locale=fi"))).json()).data.writeToStaff;
-  expect(await opened()).toEqual({ country: "FI" });
+  expect(await opened()).toEqual({ country: "FI", promise: { fi: "Vastaamme yleensä saman päivän aikana.", en: "We usually answer the same day." } });
+  await database.update(shops).set({ chatPromiseEn: "We answer in two days." }).where(eq(shops.id, "shop-main"));
+  expect((await opened()).promise.en).toBe("We answer in two days.");
   await database.update(shops).set({ chatStaffEnabled: false });
   expect(await opened()).toBeNull();
 });

@@ -25,6 +25,8 @@ const NOTHING_ABOUT_A_CUSTOMER = [
   "channel_accounts",
   // How often the chat met each topic a day, with no visitor (#1199).
   "chat_daily_counts",
+  // The answers that staff wrote for the chat, and single words that lead to them (#1206).
+  "chat_topics",
 ];
 /** They follow their order, which stays after an erase. Personal details in old orders are #1267. */
 const FOLLOWS_THE_ORDER = ["order_notes", "order_payments", "notifications", "outbox_jobs"];

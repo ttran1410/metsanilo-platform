@@ -21,6 +21,7 @@ import { SEASON_STATUS_LABELS } from "../seasons/season-model";
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   itemSubtotalCents: "Berries", catalogItemSubtotalCents: "Price in the catalog", deliveryFeeCents: "Delivery fee", finalTotalCents: "Total", totalCents: "Total", amountCents: "Amount", priceCents: "Price",
   volumeMl: "Litres", capacityMl: "Capacity", reservedMl: "Reserved", targetVolumeMl: "Target",
+  questionFi: "Question in Finnish", questionEn: "Question in English", answerFi: "Answer in Finnish", answerEn: "Answer in English", chatPromiseFi: "When we answer, in Finnish", chatPromiseEn: "When we answer, in English",
   nameFi: "Name in Finnish", nameEn: "Name in English", descriptionFi: "Finnish description", descriptionEn: "English description", labelFi: "Name in Finnish", labelEn: "Name in English",
   productNameEn: "Berry", packageLabelEn: "Package", fulfillmentDate: "Day", fulfillmentMethod: "Handover", businessDate: "Day", rescheduledDate: "New day",
   lookKey: "Look", themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", role: "Role", targetRole: "Role",

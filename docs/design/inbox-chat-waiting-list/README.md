@@ -43,7 +43,7 @@ All people, numbers and orders are made up. Where an issue and this folder disag
 | The bot makes a simple order after the customer confirms, and **staff still confirm it** | [#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210) |
 | The chat shows the same confirmation and the same private link as the website | [#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210) |
 | A question gets an answer and never starts an order. A full day leads to other days, the waiting list or staff. Complaints, allergies, changes and cancellations go to staff | [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198), [#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210) |
-| Orders in the chat have their own switch | [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206) |
+| Orders in the chat have their own switch | [#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210) |
 | Customers pay in cash, by bank transfer or with MobilePay, at pickup or delivery. It is changed in Settings, Payment methods | [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198) |
 | Website chat first, then Messenger, then WhatsApp. SMS is decided later | – |
 

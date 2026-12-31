@@ -17,7 +17,7 @@ import { GET as NOTIFICATIONS } from "@/app/api/admin/notifications/route";
 import { GET as UPDATES } from "@/app/api/admin/inbox/updates/route";
 import { DELETE as STOP, PUT as WATCH } from "@/app/api/admin/inbox/watch/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, channelContacts, conversations, customers, inboxWatch, messages, notifications, shops, users } from "@/db/schema";
+import { auditEntries, channelContacts, chatTopics, conversations, customers, inboxWatch, messages, notifications, shops, users } from "@/db/schema";
 import type { AdminActionContext } from "@/domain/admin-action-context";
 import { mergeCustomers } from "@/domain/customers";
 import { answerWhoIsWriting } from "@/domain/inbox/contacts";
@@ -223,6 +223,15 @@ describe("a visitor from the website chat (#1205)", () => {
     expect(first.asked!.map(({ topic }) => topic)).toEqual([expect.stringMatching(/^[A-Z][a-z].* /), "One berry", "No answer"]);
     expect(items.filter(({ asked }) => asked)).toHaveLength(1);
     expect(items.filter(({ via }) => via)).toEqual([expect.objectContaining({ body: null, via: "TEXT" })]);
+  });
+
+  it("names an own answer of the shop, also after it was deleted (#1206)", async () => {
+    const [mine, gone] = ["custom:11111111-1111-4111-8111-111111111111", "custom:22222222-2222-4222-8222-222222222222"];
+    const stamp = "2026-01-01T00:00:00.000Z";
+    await database.insert(chatTopics).values([{ shopId: "shop-main", key: mine, questionEn: "Do you have gift cards?", createdAt: stamp, updatedAt: stamp }, { shopId: "shop-other", key: gone, questionEn: "Another shop", createdAt: stamp, updatedAt: stamp }]);
+    const { conversationId: id } = await write("kaisa", "Hei", { asked: [{ question: "Lahjakortti?", topic: mine }, { question: "Koira?", topic: gone }] });
+    const [first] = (await call(MESSAGES, "GET", `/conversations/${id}/messages`, "staff", undefined, id)).body.data.items;
+    expect(first.asked).toEqual([{ question: "Lahjakortti?", topic: "Do you have gift cards?" }, { question: "Koira?", topic: "A deleted answer" }]);
   });
 
   it("cannot be answered after they ended the chat, and a refused reply leaves them waiting", async () => {
