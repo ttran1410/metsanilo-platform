@@ -6,6 +6,7 @@ code:
   - src/lib/permissions.ts
   - src/domain/availability.ts
   - src/domain/notifications.ts
+  - src/domain/page-visits.ts
   - src/domain/products.ts
   - src/domain/phone-number.ts
   - src/app/phone-field.tsx
@@ -38,6 +39,7 @@ The short texts about each level are four columns of `shops`, in Finnish and Eng
 - Add it to `getStorefrontShop`, which How it works, About us and Reviews use since #1160. It also works while the web shop is paused. Do not use `getPublicCatalog`, which reads the whole catalog. The three pages count a value that cannot be read as on. This one must count it as off.
 - Add the new link and flag to `tests/storefront-nav-visibility.test.tsx`, for every page, and to the shared rules for the five looks. “The shop before the redesign” in History needs the link too.
 - The help text in Settings changes to “A page that is off has no links in the shop and cannot be opened”, because this link is at the bottom of the page and not in the menu.
+- [Visit counts](../../product/overview.md#visit-counts-1252): the public page (#1186) passes `opening: { page: "BECOME_A_PICKER", from }` to `showLook`, with `from` from the address. The private page (#1190) must pass `opening: null`.
 
 ## Permissions
 

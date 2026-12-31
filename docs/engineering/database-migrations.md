@@ -111,6 +111,7 @@ Notes that a release operator must know about specific migrations:
 
 - **0062 storefront look (#1140).** Adds `shops.storefront_look` and `storefront_theme_versions.look_key`, both `classic` by default; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them and shows its first theme for one it does not know. That release cannot take a new look down: before a rollback, go back to "The shop before the redesign" ([release](release.md#roll-back)).
 - **0063 request limits (#1194).** Adds the tables `request_limits` and `request_limit_keys`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them. After a rollback nobody deletes the counts that are there, and the next opening of the dashboard after rolling forward does.
+- **0069 visit counts (#1252).** Adds the table `page_visit_counts` and `shops.visit_counting_enabled`, off by default; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them: after a rollback nothing is counted.
 
 ## If a migration fails in production
 

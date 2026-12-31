@@ -22,7 +22,6 @@ last_verified: 2026-12-31
 - **"Become a Picker" page and application workflow.** Designed and approved: [design/pickers](../design/pickers/README.md), #1182. The list in the admin is built ([pickers](../product/pickers.md), #1185); the page and form are #1186. Before the page is turned on: the privacy notice, and the answers in [Rules to check](../design/pickers/plan.md#rules-to-check-before-you-invite-people).
 - **Fixed-page CMS (fi/en drafts, preview, publish, revision restore).** Today, content is edited in Settings. Placeholder permissions: `cms.read`, `cms.edit`, `cms.publish`, `cms.preview`.
 - **Customer accounts, online payment, promotions, markets.** Blockers: payment provider, consumer terms (Q6).
-- **Analytics and cookie consent.** None exists today. Blockers: hosting region, subprocessors (Q9).
 
 ## Orders and fulfilment
 
@@ -57,6 +56,7 @@ last_verified: 2026-12-31
 
 ## Reporting and finance
 
+- **Visits report.** The totals are [counted](../product/overview.md#visit-counts-1252), but no screen shows them. Source: [#1253](https://github.com/ttran1410/metsanilo-platform/issues/1253).
 - **Expenses, suppliers, external purchases, quality rates.** Blockers: authoritative source records, approval controls.
 - **Invoice and order summary PDFs.** Blockers: seller and VAT legal fields, numbering, correction rules (Q7). Placeholder permissions: `invoices.read`, `invoices.issue`, `invoices.download`.
 - **Weekly financial statement, VAT report, PDF report export, accounting integration.** Blockers: Q7, accounting advice.

@@ -10,6 +10,8 @@ code:
   - src/domain/shop-time.ts
   - src/domain/shop-location.ts
   - src/db/schema.ts
+  - src/app/page.tsx
+  - src/domain/page-visits.ts
 last_verified: 2026-12-31
 ---
 
@@ -61,6 +63,21 @@ This section describes the look `classic`, which customers see until the owner p
 An address that does not exist answers 404 in the shop's theme (#1139). In Sato that page also has the menu and the shop's contact. A page hidden in settings answers 404 too, and no menu or footer links to it. How it works, About us, Reviews and Become a picker read these settings and the shop's phone and email through `getStorefrontShop` (`src/domain/availability.ts`), so they behave the same while the web shop is paused (#1158).
 
 While the web shop is paused, the home and reserve pages keep their menu, reviews and contact details, and show at the top that online reservations are paused, with buttons to call and to send a text message, or to write an email when the shop has no phone number (`src/app/[locale]/_looks/classic/paused-notice.tsx`). The home page keeps the products with photos, all their sizes (otherwise at most three and a link to the rest) and prices, because staff still take orders by phone, but marks each one as paused and links none of them; it hides the next pickup, the litres left and the reserve button. On the reserve page the message replaces the form (#917, [design](../design/paused-shop/README.md)). "Shop is not configured" means that the shop does not exist.
+
+#### Visit counts (#1252)
+
+While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-getput-apiadminshop-settings) (off by default), each opening of a shop page adds one to a total in `page_visit_counts`. No screen shows the totals yet (#1253). Why: [ADR-0027](../decisions/0027-count-visits-as-daily-totals.md).
+
+| Rule | Behavior |
+| --- | --- |
+| A total | Day in the shop's time zone, page, source, berry, number. Nothing else is saved |
+| Counted pages | Home, reserve, how it works, reviews, write a review, about, become a picker |
+| Source | `INSIDE` when the visitor comes from a page of the shop. Else `?from=facebook`, `instagram`, `whatsapp` or `sms` in the link, else the referring site (`FACEBOOK`, `INSTAGRAM`, `WHATSAPP`, `GOOGLE`, `OTHER_SITE`), else `UNKNOWN` |
+| Front door | `/` redirects to `/fi` and keeps `?from=` |
+| Berry | `?product=` of the reserve page when it is a berry of this shop, else empty. Changing the berry or step on that page is not a new opening |
+| Not counted | Known robots and link previews, browser prefetches, a browser that holds a staff sign-in cookie (so no try-out either), pages that do not exist or are off, the privacy notice, Cookies |
+| Timing | Counted after the page is sent. A failed count is logged and the page is unaffected |
+| Texts | While on, Cookies and the privacy notice say that openings are counted |
 
 ### Admin portal (`src/app/admin`)
 

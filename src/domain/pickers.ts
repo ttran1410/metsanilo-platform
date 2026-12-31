@@ -196,7 +196,9 @@ export async function settlePickerAnswers(database: Database, context: AdminActi
     const before = await current(tx, context, id, input);
     if (!before.pendingAnswersJson) throw new DomainError("NO_NEW_ANSWERS", "This picker has no new answers. Reload and try again.", 409);
     if (input.choice === "keep") return write(tx, context, before, { pendingAnswersJson: null }, "picker.answers_kept", {});
-    const answers = JSON.parse(before.pendingAnswersJson) as PickerAnswers;
+    const sent = JSON.parse(before.pendingAnswersJson) as PickerAnswers;
+    // A sign-up without a message keeps the old one: the preview shows no message then, so staff would not see it go.
+    const answers = { ...sent, message: sent.message ?? before.message };
     const changedFields = ANSWER_FIELDS.filter((field) => answers[field] !== before[field]);
     return write(tx, context, before, { ...answers, pendingAnswersJson: null }, "picker.answers_used", { changedFields });
   });

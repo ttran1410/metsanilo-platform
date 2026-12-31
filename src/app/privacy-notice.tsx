@@ -12,6 +12,8 @@ const PRIVACY_EMAIL = "tranthanhtuan1410@gmail.com";
 type Part = {
   /** The day the words of this part last changed. The page shows the newest one. */
   updated: string;
+  /** One more paragraph while the shop counts visits (#1252). */
+  whileCounting?: Record<Locale, string>;
   text: Record<Locale, { heading: string; /** What we handle, why and how long, for a part about one use of data. */ facts?: { what: string; why: string; time: string }; paragraphs?: string[] }>;
 };
 
@@ -115,6 +117,10 @@ const parts: Part[] = [
   },
   {
     updated: "2026-12-31",
+    whileCounting: {
+      fi: "Laskemme myös, montako kertaa sivumme avataan, mistä niille tullaan ja mitä marjaa varauslinkki koskee. Tallennamme vain päivän summat. Niistä ei näe, kuka sivun avasi, eikä niitä yhdistetä varauksiin.",
+      en: "We also count how many times our pages are opened, where visits come from and which berry a reservation link is for. We save only the totals of each day. They do not show who opened a page, and they are not connected to reservations.",
+    },
     text: {
       fi: {
         heading: "Kun avaat sivun",
@@ -185,7 +191,7 @@ const labels = {
   en: { title: "Privacy notice", who: "Who handles your data", what: "What", why: "Why", time: "How long", cookies: "Cookies" },
 } satisfies Record<Locale, Record<string, string>>;
 
-export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, shop, today, businessName, businessId }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string; businessName?: string | null; businessId?: string | null }) {
+export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, shop, today, businessName, businessId, countsVisits }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string; businessName?: string | null; businessId?: string | null; countsVisits?: boolean }) {
   const phone = shop?.contactPhone;
   const fi = locale === "fi";
   const t = labels[locale];
@@ -200,12 +206,13 @@ export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section
         <p>{fi ? `Rekisterinpitäjä on ${company}.` : `The data controller is ${company}.`}</p>
         <p>{fi ? "Kysy tiedoistasi tai pyydä ne itsellesi:" : "Ask about your data or request it:"} <a className={legalLink} href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>{phone && <> {fi ? "tai" : "or"} <a className={`${legalLink} whitespace-nowrap`} href={`tel:${phone}`}>{formatPhone(phone)}</a></>}</p>
       </LegalSection>
-      {parts.map(({ text }, index) => {
+      {parts.map(({ text, whileCounting }, index) => {
         const { heading, facts, paragraphs } = text[locale];
         return (
           <LegalSection key={heading} id={partId(index)} heading={heading}>
             {facts && <dl className="space-y-3">{(["what", "why", "time"] as const).map((fact) => <div key={fact}><dt className="font-bold">{t[fact]}</dt><dd>{facts[fact]}</dd></div>)}</dl>}
             {paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            {countsVisits && whileCounting && <p>{whileCounting[locale]}</p>}
           </LegalSection>
         );
       })}

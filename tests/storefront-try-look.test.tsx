@@ -73,7 +73,7 @@ describe("trying a look in the shop", () => {
   it.each([
     ["home", () => home()],
     ["reservation", () => ReservePage({ params: Promise.resolve({ locale: "fi" }), searchParams: Promise.resolve({}) })],
-    ["about us", () => AboutPage({ params: Promise.resolve({ locale: "fi" }) })],
+    ["about us", () => AboutPage({ params: Promise.resolve({ locale: "fi" }), searchParams: Promise.resolve({}) })],
     ["privacy notice", () => FinnishPrivacyNoticePage()],
     ["page not found", () => StorefrontNotFound()],
     ["page not found outside the shop", () => RootNotFound()],

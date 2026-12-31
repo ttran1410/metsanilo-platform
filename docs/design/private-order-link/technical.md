@@ -233,7 +233,7 @@ Only one request can change an empty “sent” to a time, so two taps at the sa
 - Audit entries `order.link_created`, `order.link_turned_off` and `order.review_asked` name the signed-in person.
 - The public review call takes at most 16 KB, and 10 reviews an hour from one connection, from the open form and links together (owner, 31 December 2026).
 - The privacy notice (#730) needs a sentence about this page.
-- Visits to this page are never counted in the visit statistics.
+- Visits to this page are never [counted](../../product/overview.md#visit-counts-1252): it passes `opening: null` to `showLook`.
 - The address of a picker's own page (#1190) needs the same protection, and uses `src/lib/private-link.ts` ([private links](../../architecture/system.md#private-links)).
 
 ## How we check both features

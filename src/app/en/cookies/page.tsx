@@ -9,5 +9,5 @@ export const metadata: Metadata = { title: "Cookies | METSÄNILO" };
 
 export default async function EnglishCookiesPage() {
   const data = await loadLegal();
-  return showLook(data?.shop, ({ legal }, theme) => <CookiesPage shop={data?.shop} today={data?.today} locale="en" theme={theme} legal={legal} />);
+  return showLook(data?.shop, ({ legal }, theme) => <CookiesPage shop={data?.shop} today={data?.today} countsVisits={data?.countsVisits} locale="en" theme={theme} legal={legal} />, { opening: null });
 }
