@@ -1,0 +1,72 @@
+"use client";
+
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { Archive, Ban, CalendarDays, Clock, MessageSquare, Phone } from "lucide-react";
+import { formatPhone } from "@/domain/phone-number";
+import { orderLitres, orderMoment, orderMoney, type ProductLabel } from "../orders/list/order-presentation";
+import { AdminButton, AdminButtonLink } from "../ui/admin-controls";
+import { AdminListPreview } from "../ui/admin-list";
+import { AdminNote } from "../ui/admin-messages";
+import type { Place, PlaceFailure } from "./waiting-list-requests";
+import { firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, placeNote, SOURCE, type WaitingPermissions } from "./waiting-presentation";
+
+const NOTE_ICONS = { needs: MessageSquare, information: Clock, blocked: Ban };
+
+/** One place beside the list, or as the whole page on a phone: the three figures, what to do now, and the request. */
+export function WaitingPreview({ place, products, permissions, menu, failure, busy, onWrite, onOffer, onStep, onDelete, onClose }: {
+  place: Place;
+  products: ProductLabel[];
+  permissions: WaitingPermissions;
+  menu: ReactNode;
+  /** Why the last step did not happen. */
+  failure: PlaceFailure | null;
+  /** The step that is saving, so its button keeps its place and says so. */
+  busy: string | null;
+  onWrite: () => void;
+  onOffer: () => void;
+  onStep: (action: "NO_ANSWER" | "KEEP_WAITING" | "ARCHIVE" | "PUT_BACK") => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const { view } = place;
+  const note = placeNote(place);
+  const NoteIcon = view === "archive" ? Archive : NOTE_ICONS[note.kind];
+  const name = firstName(place.name);
+  const makeOrder = (kind: "main" | "second") => permissions.canCreateOrders && <AdminButtonLink kind={kind} href={`/admin/manual-orders?${new URLSearchParams({ waiting: place.id })}`}>Make the order</AdminButtonLink>;
+  const step = (action: Parameters<typeof onStep>[0], label: string, kind: "main" | "second" | "quiet" = "second", icon?: ReactNode, className?: string) =>
+    <AdminButton kind={kind} icon={icon} className={className} saving={busy === action} disabled={!!busy && busy !== action} onClick={() => onStep(action)}>{label}</AdminButton>;
+  const archive = step("ARCHIVE", "Archive", "quiet", <Archive aria-hidden="true" />, "ui-waiting-archive");
+  const actions = permissions.canWrite && (
+    view === "to_contact" ? <><AdminButton kind="main" icon={<MessageSquare aria-hidden="true" />} disabled={!!busy} onClick={onWrite}>Write</AdminButton>{makeOrder("second")}{archive}</>
+    : view === "contacted" ? <>{makeOrder("main")}{place.noAnswerAt ? step("KEEP_WAITING", "Keep waiting") : step("NO_ANSWER", "No answer", permissions.canCreateOrders ? "second" : "main")}{archive}</>
+    : view === "waiting" ? <><AdminButton icon={<CalendarDays aria-hidden="true" />} disabled={!!busy} onClick={onOffer}>Offer another day</AdminButton>{archive}</>
+    : <>{!place.orderId && step("PUT_BACK", "Put back")}<AdminButton kind="quiet" disabled={!!busy} onClick={onDelete}>Delete now</AdminButton></>
+  );
+  return (
+    <AdminListPreview id={place.id} title={place.name} badge={<PlaceBadge place={place} />} menu={menu} onClose={onClose} actions={actions || undefined}>
+      {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
+      <div className="ui-customer-contact"><p>{formatPhone(place.phone)}</p><a className="ui-button ui-button-second ui-button-medium ui-button-icon" href={`tel:${place.phone}`} aria-label={`Call ${name}`} title="Call"><Phone aria-hidden="true" /></a></div>
+      {view !== "archive" && <div className="ui-customer-figures">
+        <div><strong>{orderLitres(place.wantedMl)}</strong><small>wanted</small></div>
+        <div><strong>{place.dayOpen ? orderLitres(place.freeMl) : "–"}</strong><small>{place.dayOpen ? "free now" : "day closed"}</small></div>
+        <div><strong>{place.place ? ordinal(place.place) : "–"}</strong><small>in line</small></div>
+      </div>}
+      <div className={`ui-note ui-note-${note.kind === "information" ? "new" : note.kind}`} role="status">
+        <NoteIcon aria-hidden="true" /><p>{note.title && <><strong>{note.title}</strong>{" "}</>}{note.text}</p>
+      </div>
+      {view === "to_contact" && place.passedOver.map((before) => <p key={before.id}>{before.name} is before, but wants {orderLitres(before.wantedMl)}.</p>)}
+      {place.orderId && permissions.canReadOrders && <AdminButtonLink kind="quiet" size="small" className="ui-customer-open" href={`/admin/orders/${encodeURIComponent(place.orderId)}`}>Open the order</AdminButtonLink>}
+      <section className="ui-customer-note" aria-label="Request"><div><h3>Request</h3></div></section>
+      <dl>
+        <div><dt>Berries</dt><dd><PlaceBerries place={place} products={products} /></dd></div>
+        <div><dt>Day</dt><dd>{placeDay(place)}</dd></div>
+        <div><dt>Price</dt><dd>{orderMoney(place.priceCents)}</dd></div>
+        <div><dt>Joined</dt><dd>{orderMoment(place.createdAt, { dated: true })}</dd></div>
+        <div><dt>Came in by</dt><dd>{SOURCE[place.source]}</dd></div>
+        <div><dt>Language</dt><dd>{place.language === "fi" ? "Finnish" : "English"}</dd></div>
+        {permissions.canReadCustomers && <div><dt>Saved customer</dt><dd>{place.savedCustomerId ? <Link href={`/admin/customers/${encodeURIComponent(place.savedCustomerId)}`}>Yes, open</Link> : "No"}</dd></div>}
+      </dl>
+    </AdminListPreview>
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderMessage, type MessageMoment, type MessageOrder } from "@/domain/order-message";
+import { orderMessage, waitingMessage, type MessageMoment, type MessageOrder, type MessagePlace } from "@/domain/order-message";
 
 const order = (values: Partial<MessageOrder> = {}): MessageOrder => ({
   locale: "fi", customerName: "Aino Maria Korhonen", productNameFi: "Mustikka", productNameEn: "Blueberry", volumeMl: 10_000, fulfillmentDate: "2027-08-12",
@@ -26,5 +26,17 @@ describe("the ready messages to a customer (#925)", () => {
     ["on the way, in English", { ...delivery, ...en }, "OUT_FOR_DELIVERY", "2027-08-12", "Hello Aino! Your berries are on the way: Blueberry 10 l.\nBest regards, Metsänilo"],
   ])("%s", (_case, values, moment, today, expected) => {
     expect(orderMessage(order(values), moment, today)).toBe(expected);
+  });
+});
+
+describe("the message to somebody on the waiting list (#1197)", () => {
+  const place = (values: Partial<MessagePlace> = {}): MessagePlace => ({ language: "fi", name: "Kaisa Esimerkki", productName: { fi: "Mustikka", en: "Bilberry" }, wantedMl: 10_000, fulfillmentDate: "2027-08-06", ...values });
+  it.each<[string, Partial<MessagePlace>, string[] | undefined, string]>([
+    ["the day they wanted is free", {}, undefined, "Hei Kaisa! Meillä on nyt vapaana Mustikka 10 l perjantaina 6.8. Haluatko ne vielä? Vastaathan pian, koska marjoja voi varata myös verkkokaupasta.\nTerveisin Metsänilo"],
+    ["the day they wanted is free, in English", { language: "en" }, undefined, "Hello Kaisa! We now have Bilberry 10 l free on Friday 6 August. Do you still want them? Please answer soon, because the berries can also be reserved online.\nBest regards, Metsänilo"],
+    ["three other days", {}, ["2027-08-04", "2027-08-05", "2027-08-07"], "Hei Kaisa! Toivomasi päivä 6.8. on yhä täynnä. Meillä on vapaana Mustikka 10 l keskiviikkona 4.8., torstaina 5.8. ja lauantaina 7.8. Sopisiko jokin näistä päivistä? Kerro päivä, niin teemme varauksen.\nTerveisin Metsänilo"],
+    ["one other day, in English", { language: "en" }, ["2027-08-04"], "Hello Kaisa! The day you wanted, Friday 6 August, is still full. We have Bilberry 10 l free on Wednesday 4 August. Would that suit you? Answer yes, and we will make the reservation.\nBest regards, Metsänilo"],
+  ])("%s", (_case, values, days, expected) => {
+    expect(waitingMessage(place(values), days ? { days } : {})).toBe(expected);
   });
 });

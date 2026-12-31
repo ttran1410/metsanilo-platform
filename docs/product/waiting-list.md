@@ -7,12 +7,13 @@ code:
   - src/app/api/public/waiting-list
   - src/app/api/admin/waiting-list
   - src/app/api/admin/orders/external/route.ts
+  - src/app/admin/waiting-list
 last_verified: 2026-12-31
 ---
 
 # Waiting list
 
-People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). **Only the base is built:** the table, the rights, the rules and the API. Nobody sees it yet: the button in the shop is [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196), the admin screen [#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197), and the link to the inbox [#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Staff work through it at Orders, Waiting list (#1197). **Not built yet:** the button in the shop ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)), the dashboard row, the alert and the Availability panel (the rest of [#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197)), and the link to the inbox ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## Who sees it
 
@@ -21,7 +22,7 @@ People who want litres of a full day leave a name and a number, and staff write 
 | `waiting_list.read` | The list, with names and numbers | Admin, Manager, Staff |
 | `waiting_list.write` | Add a person, mark who was asked, archive, put back, delete; close a place with an order | Admin, Manager, Staff |
 
-Content creators get neither. The saved customer with the same number shows only with `customers.read`.
+Content creators get neither. The saved customer with the same number shows only with `customers.read`. The menu item is a shortcut under Orders, so somebody without `orders.read` has no menu item and opens the list only by its address. "Make the order" needs `orders.create` too.
 
 ## A place in line
 
@@ -58,14 +59,33 @@ The litres are read with the first size in the line that is still sold, so takin
 
 `DELETE /api/admin/waiting-list/{id}` with `expectedVersion` and a reason deletes a place in the Archive at once ("Delete now"). The audit entry keeps the reason.
 
+## The screen
+
+`/admin/waiting-list`, shortcut "Waiting list" under Orders with the number under To contact (`waitingListToContactCount` in the [navigation counts](reports-and-dashboard.md#navigation-counts-get-apiadminnavigation-summary)). The four views are tabs; a search finds a name or four digits of a number, and a filter takes the berry. Opening the list starts the [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194), as the dashboard does (`WAITING_LIST`).
+
+| View | Buttons in the preview |
+|---|---|
+| To contact | Write, Make the order, Archive |
+| Contacted | Make the order, then No answer, or Keep waiting after No answer; Archive |
+| Waiting | Offer another day, Archive |
+| Archive | Put back (not after an order), Delete now |
+
+- The preview shows litres wanted, free now and the place in line, one note for the state, who is before but wants more, and the request. A day that cannot be asked for says why (`dayClosedBecause`: sold out by hand, closed, or the berry or size not sold).
+- **Write** and **Offer another day** open a ready message in the person's language (`waitingMessage`). Offer another day names up to three days in the next two weeks that have enough litres now (`GET .../{id}/other-days`). Pressing Text message or WhatsApp opens the app and saves `ASKED` in the same click, with Undo (`KEEP_WAITING`). The link opens also when the save fails; the preview then says so. "Copy the message" saves nothing.
+- **More** has "Mark as asked by phone, by text message, by WhatsApp" for every number, Keep waiting, Copy phone number, and the Archive steps.
+- Two hours after a question without an answer, the note says: "Two hours have passed. Press “No answer”, and the next in line is asked." Nothing runs by itself (`noAnswerDue`, worked out on reading).
+- **Make the order** opens New order with `?waiting=ID` ([orders](orders.md)). Saving it closes the place.
+- **Archive** has Undo (Put back). **Delete now** asks for a reason and warns not to write names or numbers in it.
+
 ## API
 
 | Method and path | Permission | Purpose |
 |---|---|---|
 | `POST /api/public/waiting-list` | Public | Join. Answers `201 {received: true}` |
-| `GET /api/admin/waiting-list?view&productId&date&q&page&pageSize` | `waiting_list.read` | The list, with counts per view for the whole shop |
+| `GET /api/admin/waiting-list?view&productId&date&q&page&pageSize` | `waiting_list.read` | The list, with counts per view for the whole shop. Starts the cleanup |
 | `POST /api/admin/waiting-list` | `waiting_list.write` | Add somebody who called or wrote, with `source` and `idempotencyKey` |
 | `GET /api/admin/waiting-list/{id}` | `waiting_list.read` | One place |
+| `GET /api/admin/waiting-list/{id}/other-days` | `waiting_list.read` | Days in the next 14 with enough litres for the wish now, besides its own day; none for a place in the Archive |
 | `PATCH /api/admin/waiting-list/{id}` | `waiting_list.write` | One action |
 | `DELETE /api/admin/waiting-list/{id}` | `waiting_list.write` | Delete now, from the Archive |
 

@@ -2,6 +2,7 @@ import { db } from "@/db/client";
 import { getCustomerProfile } from "@/domain/customers";
 import { findWebShopPause } from "@/domain/order-day-check";
 import { listManagerProducts } from "@/domain/products";
+import { getWaitingPlace } from "@/domain/waiting-list";
 import { NewOrder } from "../orders/form/new-order-form";
 import { adminContext, hasAdminPermission } from "../portal-auth";
 import { AdminRouteFrame } from "../route-frame";
@@ -9,15 +10,21 @@ import { formProducts } from "./form-products";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewOrderPage({ searchParams }: { searchParams: Promise<{ customer?: string | string[] }> }) {
+export default async function NewOrderPage({ searchParams }: { searchParams: Promise<{ customer?: string | string[]; waiting?: string | string[] }> }) {
   const { actor } = await adminContext();
   if (!(await hasAdminPermission("orders.create"))) return <AdminRouteFrame permission="orders.create" title="New order">{null}</AdminRouteFrame>;
   const canReadOrders = await hasAdminPermission("orders.read");
   const canSearchCustomers = await hasAdminPermission("customers.read");
-  const { customer: customerId } = await searchParams;
+  const { customer: customerId, waiting: waitingId } = await searchParams;
   const profile = canSearchCustomers && typeof customerId === "string" ? await getCustomerProfile(db(), customerId) : null;
+  // "Make the order" from the waiting list (#1197). A place that is gone, closed or unreadable opens an empty form.
+  const place = typeof waitingId === "string" && await hasAdminPermission("waiting_list.write")
+    ? await getWaitingPlace(db(), { actor, shop: { id: actor.shopId } }, waitingId).catch(() => null)
+    : null;
+  const fromWaiting = place && place.view !== "archive" ? { id: place.id, version: place.version, productId: place.productId, packageId: place.packageId, quantity: place.quantity, fulfillmentDate: place.fulfillmentDate, name: place.name, phone: place.phone, language: place.language, source: place.source } : undefined;
+  const back = fromWaiting ? { href: `/admin/waiting-list?open=${encodeURIComponent(fromWaiting.id)}`, label: "Back to the waiting list" } : canReadOrders ? { href: "/admin/orders", label: "Back to orders" } : { href: "/admin", label: "Back" };
   return (
-    <AdminRouteFrame permission="orders.create" title="New order" back={canReadOrders ? { href: "/admin/orders", label: "Back to orders" } : { href: "/admin", label: "Back" }}>
+    <AdminRouteFrame permission="orders.create" title="New order" back={back}>
       <NewOrder
         products={formProducts(await listManagerProducts(db(), undefined, actor.shopId), { onSaleOnly: true })}
         webShopPause={await findWebShopPause(db(), actor.shopId)}
@@ -29,6 +36,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
         canConfirm={await hasAdminPermission("orders.transition")}
         canReadProducts={await hasAdminPermission("catalog.product.read")}
         canReadOrders={canReadOrders}
+        fromWaiting={fromWaiting}
       />
     </AdminRouteFrame>
   );

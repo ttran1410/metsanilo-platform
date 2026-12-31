@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { and, count, eq, gte, inArray, isNull, or } from "drizzle-orm";
+import { and, count, eq, gt, gte, inArray, isNull, or } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customerIdentityKeys, customers, packages, products, shops, waitingListEntries } from "@/db/schema";
+import { auditEntries, availability, customerIdentityKeys, customers, packages, products, shops, waitingListEntries } from "@/db/schema";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { dateKeyInTimezone, todayInTimezone } from "@/lib/format";
@@ -42,6 +42,8 @@ function deletedOn(entry: Pick<Entry, "archivedAt" | "fulfillmentDate">, timezon
   const from = archivedOn(entry, timezone);
   return from && from <= today ? addCalendarDays(from, ARCHIVE_DAYS) : null;
 }
+
+const NO_ANSWER_AFTER_MS = 2 * 60 * 60 * 1000;
 
 const isOpen = (entry: Pick<Entry, "archivedAt" | "fulfillmentDate">, today: string) => !entry.archivedAt && (!entry.fulfillmentDate || entry.fulfillmentDate >= today);
 const openPlaces = (shopId: string, today: string) => and(eq(waitingListEntries.shopId, shopId), isNull(waitingListEntries.archivedAt), or(isNull(waitingListEntries.fulfillmentDate), gte(waitingListEntries.fulfillmentDate, today)));
@@ -150,7 +152,9 @@ export async function addToWaitingList(database: Database, context: AdminActionC
   return getWaitingPlace(database, context, saved.id);
 }
 
-type Room = { open: boolean; freeMl: number };
+/** Why staff cannot take an order for the day now, so the screen can say what helps. */
+export type DayClosedBecause = "SOLD_OUT_BY_HAND" | "CLOSED" | "NOT_SOLD";
+type Room = { open: boolean; freeMl: number; closedBecause: DayClosedBecause | null };
 /** Who asked first keeps the offer; who did not answer comes after those who were not asked. */
 const turn = (entry: Entry) => entry.noAnswerAt ? 2 : entry.askedAt && !entry.askedOtherDay ? 0 : 1;
 /** The order of the line. A wish for an exact day comes before one for "any new day" (#1209). */
@@ -160,16 +164,21 @@ export const lineOrder = (a: Entry, b: Entry) =>
 /** The day's room, with the first size of the line that is still sold: a size taken out of use closes no line. */
 async function roomOf(reader: Reader, shopId: string, line: Entry[]): Promise<Room> {
   const day = line[0].fulfillmentDate;
-  if (day === null) return { open: false, freeMl: 0 };
+  if (day === null) return { open: false, freeMl: 0, closedBecause: null };
   for (const packageId of new Set(line.map((entry) => entry.packageId))) {
     try {
-      return { open: true, freeMl: (await dayRoom(reader, shopId, { productId: line[0].productId, packageId, quantity: 1, fulfillmentDate: day }, true)).freeMl };
+      return { open: true, freeMl: (await dayRoom(reader, shopId, { productId: line[0].productId, packageId, quantity: 1, fulfillmentDate: day }, true)).freeMl, closedBecause: null };
     } catch (error) {
       if (!(error instanceof DomainError)) throw error;
-      if (error.code !== "NOT_AVAILABLE") return { open: false, freeMl: 0 };
+      if (error.code !== "NOT_AVAILABLE") return { open: false, freeMl: 0, closedBecause: await closedWhy(reader, shopId, line[0].productId, day) };
     }
   }
-  return { open: false, freeMl: 0 };
+  return { open: false, freeMl: 0, closedBecause: "NOT_SOLD" };
+}
+
+async function closedWhy(reader: Reader, shopId: string, productId: string, day: string): Promise<DayClosedBecause> {
+  const soldOut = await reader.query.availability.findFirst({ columns: { id: true }, where: and(eq(availability.shopId, shopId), eq(availability.productId, productId), eq(availability.businessDate, day), eq(availability.manualSoldOut, true)) });
+  return soldOut ? "SOLD_OUT_BY_HAND" : "CLOSED";
 }
 
 type Line = Map<string, { place: number; fits: boolean; passedOver: Array<{ id: string; name: string; wantedMl: number }>; room: Room }>;
@@ -243,12 +252,16 @@ async function readPlaces(database: Database, context: AdminActionContext, onlyI
       fits,
       /** Whether staff can take an order for that day now. */
       dayOpen: line?.room.open ?? false,
+      /** Null while the day is open, in the Archive and for "any new day". */
+      dayClosedBecause: line?.room.closedBecause ?? null,
       freeMl: line?.room.freeMl ?? 0,
       passedOver: line?.passedOver ?? [],
       askedAt: entry.askedAt,
       askedVia: entry.askedVia,
       askedOtherDay: entry.askedOtherDay,
       noAnswerAt: entry.noAnswerAt,
+      /** Asked about two hours ago without an answer: staff may press "No answer" and ask the next. Nothing runs by itself. */
+      noAnswerDue: !!entry.askedAt && !entry.noAnswerAt && isOpen(entry, today) && Date.parse(entry.askedAt) <= Date.now() - NO_ANSWER_AFTER_MS,
       archivedAt: entry.archivedAt,
       orderId: entry.orderId,
       createdAt: entry.createdAt,
@@ -292,6 +305,53 @@ export async function getWaitingPlace(database: Database, context: AdminActionCo
   const [row] = await readPlaces(database, context, [id]);
   if (!row) throw notFound();
   return (await withSavedCustomers(database, context, [row], canReadCustomers))[0];
+}
+
+/** Days ahead that "Offer another day" may name. */
+export const OTHER_DAYS_AHEAD = 14;
+
+/**
+ * The days in the next two weeks with enough litres for this wish now, besides the day it waits for. Litres are never held,
+ * so the message names what anybody could reserve at this moment.
+ */
+export async function otherWaitingDays(database: Database, context: AdminActionContext, id: string) {
+  assertAdminActionContext(context);
+  const shopId = context.shop.id;
+  const entry = await database.query.waitingListEntries.findFirst({ where: and(eq(waitingListEntries.id, id), eq(waitingListEntries.shopId, shopId)) });
+  const { timezone, today } = await shopClock(database, shopId);
+  const end = entry && deletedOn(entry, timezone, today);
+  if (!entry || (end && end <= today)) throw notFound();
+  if (!isOpen(entry, today)) return { days: [] };
+  const days: Array<{ date: string; freeMl: number }> = [];
+  for (let offset = 0; offset < OTHER_DAYS_AHEAD; offset += 1) {
+    const date = addCalendarDays(today, offset);
+    if (date === entry.fulfillmentDate) continue;
+    try {
+      const { freeMl, wantedMl } = await dayRoom(database, shopId, { ...entry, fulfillmentDate: date }, true);
+      if (freeMl >= wantedMl) days.push({ date, freeMl });
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error;
+    }
+  }
+  return { days };
+}
+
+/**
+ * The menu's number: the people under To contact. The menu asks every 30 seconds, so one query first finds the days that
+ * have somebody nobody asked and litres left. Only those lines are walked, which gives the same number as the list.
+ */
+export async function countWaitingToContact(database: Database, shopId: string) {
+  const { today } = await shopClock(database, shopId);
+  const days = await database.selectDistinct({ productId: waitingListEntries.productId, day: waitingListEntries.fulfillmentDate }).from(waitingListEntries)
+    .innerJoin(availability, and(eq(availability.shopId, waitingListEntries.shopId), eq(availability.productId, waitingListEntries.productId), eq(availability.businessDate, waitingListEntries.fulfillmentDate),
+      eq(availability.acceptsOrders, true), eq(availability.manualSoldOut, false), gt(availability.capacityMl, availability.reservedMl)))
+    .where(and(openPlaces(shopId, today), or(and(isNull(waitingListEntries.askedAt), isNull(waitingListEntries.noAnswerAt)), eq(waitingListEntries.askedOtherDay, true))));
+  if (!days.length) return 0;
+  const rows = await database.select({ entry: waitingListEntries, volumeMl: packages.volumeMl }).from(waitingListEntries)
+    .innerJoin(packages, and(eq(packages.id, waitingListEntries.packageId), eq(packages.shopId, waitingListEntries.shopId)))
+    .where(and(openPlaces(shopId, today), or(...days.map(({ productId, day }) => and(eq(waitingListEntries.productId, productId), eq(waitingListEntries.fulfillmentDate, day!))))));
+  const lines = await walkLines(database, shopId, rows.map(({ entry, volumeMl }) => ({ ...entry, volumeMl })));
+  return rows.filter(({ entry }) => viewOf(entry, lines.get(entry.id)?.fits ?? false, today) === "to_contact").length;
 }
 
 /** The place, after a check that it is the one the person read. */

@@ -6,35 +6,25 @@ import { createPortal } from "react-dom";
 import { CircleCheck, Copy, MessageSquare } from "lucide-react";
 import { firstName, orderMessage, type MessageMoment } from "@/domain/order-message";
 import { CONTACT_CHANNELS, type ContactChannel, type OrderStatus } from "@/domain/order-transitions";
-import { formatPhone, phoneDigits } from "@/domain/phone-number";
+import { formatPhone } from "@/domain/phone-number";
 import { CHANNELS } from "../../customers/[id]/customer-activity";
 import { AdminDialog } from "../../presentation";
+import { messageLink, type MessageWay } from "../../shared/message-link";
 import { shopToday } from "../../shared/shop-location";
 import { AdminButton, AdminField, AdminRadioCards } from "../../ui/admin-controls";
 import { AdminNote } from "../../ui/admin-messages";
 import type { OrderFailure } from "../actions/order-page-requests";
-import { facebookLink, stepLabel } from "../list/order-presentation";
+import { stepLabel } from "../list/order-presentation";
 import type { AdminOrder } from "../types/admin-order";
 import "./contact-customer.css";
 
 /** Staff contact the customer before they confirm, and tell them when the berries are ready or on their way (#925). */
 
-/** A message can also go by email, which is not a way to confirm (#1263). */
-type MessageWay = ContactChannel | "EMAIL";
 /** Where a message after Mark ready or Send out can go: to the phone number, or else what the order has. */
 const waysToWrite = ({ mobile }: AdminOrder): MessageWay[] => mobile ? ["SMS", "WHATSAPP"] : ["EMAIL", "FACEBOOK"];
 const contactOf = ({ mobile, email, facebookProfile }: AdminOrder) => mobile ? formatPhone(mobile) : email ?? facebookProfile;
 
 const OPEN: Partial<Record<MessageWay, string>> = { SMS: "Open text message", WHATSAPP: "Open WhatsApp", EMAIL: "Open email", FACEBOOK: "Open Facebook" };
-/** Opens the message in the person's own app. Facebook takes no text, so there staff copy it first. */
-function messageLink({ mobile, email, facebookProfile }: AdminOrder, way: MessageWay, text: string) {
-  const body = encodeURIComponent(text);
-  if (way === "SMS" && mobile) return `sms:${mobile}?&body=${body}`; // iPhone reads "&body", Android "?body".
-  if (way === "WHATSAPP" && mobile) return `https://wa.me/${phoneDigits(mobile)}?text=${body}`;
-  if (way === "EMAIL" && email) return `mailto:${email}?body=${body}`;
-  return way === "FACEBOOK" ? facebookLink(facebookProfile) : null;
-}
-
 /** The ready message, which can be changed, and the ways to send it. Nothing is sent or kept by the system. */
 function ReadyMessage({ order, ways, text, onText }: { order: AdminOrder; ways: MessageWay[]; text: string; onText: (text: string) => void }) {
   const [copied, setCopied] = useState("");
