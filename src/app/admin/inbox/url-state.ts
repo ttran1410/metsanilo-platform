@@ -5,6 +5,8 @@ import type { AdminListAddress } from "../shared/use-admin-list";
 export type InboxAddress = AdminListAddress<InboxView, "customer">;
 export const INBOX_ADDRESS = { views: INBOX_VIEWS, filters: { customer: ["1"] } as const };
 
+export const conversationHref = (id: string) => `/admin/inbox?open=${encodeURIComponent(id)}`;
+
 /** What the list shows, without the open conversation. */
 export function inboxListQuery({ view, q, page, pageSize }: Pick<InboxAddress, "view" | "q" | "page" | "pageSize">) {
   const values: Record<string, string> = { view, q: q.trim(), page: page > 1 ? String(page) : "", pageSize: String(pageSize) };

@@ -1,18 +1,16 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import Link from "next/link";
 import { ArrowLeft, TriangleAlert, X } from "lucide-react";
 import { formatPhone } from "@/domain/phone-number";
-import { orderDay, orderLitres, orderStatusLabel } from "../orders/list/order-presentation";
 import { AdminButton, AdminButtonLink, AdminIconButton } from "../ui/admin-controls";
 import { shownName, type Me } from "./inbox-presentation";
 import type { ConversationDetail, InboxFailure } from "./inbox-requests";
 import { WhoIsWriting } from "./who-is-writing";
 
-/** Who writes, their open orders and who has the conversation. Beside the conversation on a wide screen, over it on a tablet, and the whole page on a phone. */
-export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onReload, failure, onFailure, onBlock, onDelete, onClose }: {
-  detail: ConversationDetail; me: Me; canReply: boolean; phone: boolean;
+/** Who writes, their orders and who has the conversation. Beside the conversation on a wide screen, over it on a tablet, and the whole page on a phone. */
+export function CustomerPanel({ detail, me, orders, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onReload, failure, onFailure, onBlock, onDelete, onClose }: {
+  detail: ConversationDetail; me: Me; /** `ConversationOrders`, for a reader of orders. */ orders: ReactNode; canReply: boolean; phone: boolean;
   /** Opened over the conversation, so it can be closed. */
   covering: boolean;
   busy: string | null; onTake: () => void; onUnread: () => void;
@@ -29,7 +27,7 @@ export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onT
     // On a wide screen the panel has no close button to focus.
     panel.current?.querySelector<HTMLElement>("header button")?.focus();
   }, [covering]);
-  const { contact, customer, assignee, openOrders } = detail;
+  const { contact, customer, assignee } = detail;
   const { checked, status } = detail.customerLink;
   /** The question says it with its answers. */
   const asks = canReply && !!detail.question;
@@ -53,14 +51,7 @@ export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onT
         </>}
         <WhoIsWriting key={detail.id} detail={detail} canReply={canReply} onFailure={onFailure} onReload={onReload} />
       </section>
-      {openOrders && <section aria-labelledby="ui-inbox-orders">
-        <h3 id="ui-inbox-orders">Open orders</h3>
-        {openOrders.length ? <ul>{openOrders.map((order) => <li key={order.id}><Link href={`/admin/orders/${encodeURIComponent(order.id)}`}>
-          <strong>{order.publicReference}</strong>
-          <span>{order.productName} {orderLitres(order.volumeMl)}, {orderStatusLabel(order.status).toLowerCase()}</span>
-          <span>{order.fulfillmentMethod === "DELIVERY" ? "Delivery" : "Pickup"}, {orderDay(order.fulfillmentDate)}</span>
-        </Link></li>)}</ul> : <p>No open orders</p>}
-      </section>}
+      {orders}
       <section aria-labelledby="ui-inbox-this">
         <h3 id="ui-inbox-this">This conversation</h3>
         <p>{!assignee ? "Nobody has taken it yet" : `With ${assignee.id === me.id ? "you" : assignee.name}`}</p>

@@ -14,6 +14,7 @@ import { requireSaleAssignment, requireUnpausedAssignment, resolveSeasonForAvail
 import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import type { AdminActionActor } from "./admin-action-context";
 import { shopCountry } from "./shop-location";
+import { linkNewOrder } from "./inbox/conversation-orders";
 import { closeWaitingPlace } from "./waiting-list";
 import { createOrderLink } from "./order-links";
 
@@ -128,6 +129,8 @@ export type ExternalOrderChannelInput = {
   canReadCustomers?: boolean;
   /** The place in line this order answers; it closes in the same transaction (#1195). The caller has checked `waiting_list.write`. */
   waitingEntry?: { id: string; expectedVersion: number };
+  /** The conversation this order was agreed in; it is linked in the same transaction (#1204). The caller has checked `inbox.reply`. */
+  conversationId?: string;
   idempotencyKey: string;
 };
 
@@ -720,6 +723,9 @@ async function intakeOrder(
     await tx.insert(auditEntries).values(auditList);
     if (normalizedInput.channel === "EXTERNAL" && normalizedInput.waitingEntry) {
       await closeWaitingPlace(tx, { ...normalizedInput.waitingEntry, shopId: normalizedInput.shopId, actor: canonicalActor, orderId, now: createdAt });
+    }
+    if (normalizedInput.channel === "EXTERNAL" && normalizedInput.conversationId) {
+      await linkNewOrder(tx, { shopId: normalizedInput.shopId, conversationId: normalizedInput.conversationId, orderId, customerId, actor: canonicalActor, now: createdAt });
     }
 
     // The customer's own reservation gets its private link at once (#1220). Staff make one when they first write to the customer.
