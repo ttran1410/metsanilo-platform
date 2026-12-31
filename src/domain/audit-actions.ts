@@ -87,6 +87,10 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "picker.status_changed": "Changed the status of the picker",
   "picker.deleted": "Deleted a picker for good",
   "picker.old_deleted": "Deleted old pickers",
+  "picker.applied": "Signed up in the shop",
+  "picker.applied_again": "Signed up again in the shop",
+  "picker.answers_used": "Used the new answers of the picker",
+  "picker.answers_kept": "Kept the old answers of the picker",
   "picker_price.changed": "Changed the usual picker price",
   "picker_levels.changed": "Changed what the picker levels mean",
 

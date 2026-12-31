@@ -70,7 +70,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | --- | --- |
 | Identity and contact | `nameFi`, `nameEn`, `businessName`, `businessId`, `phone`, `email`, `hours` |
 | Location | `country`, `usualCity`, `timezone` |
-| Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible` |
+| Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible`, `pickersVisible` (Become a picker, #1186; off by default, and only `true` turns it on) |
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
 | Web shop orders | `active` — `false` pauses orders from the web shop; staff can still [enter orders](orders.md) (#928). The home and reserve pages then [say so](overview.md#storefront-srcapplocale-locales-fi-and-en) (#917). Page visibility and the contact details on How it works, About us and Reviews do not change (#1158) |
 | Refund window | `refundWindowDays`: `0` (Off, no limit, default), `1`, `3` or `7`; any other value is `422 VALIDATION_ERROR`. How refunds use it: [orders](orders.md#payments-and-refunds) |

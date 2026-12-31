@@ -9,6 +9,7 @@ import { permissionLabel } from "@/lib/permissions";
 import { PhoneField } from "../../phone-field";
 import { methodName } from "../orders/detail/payment-method-names";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton, AdminSelect } from "../ui/admin-controls";
+import { AdminNote } from "../ui/admin-messages";
 import { fieldId, isCoreSource, isDefaultPlace, rowKey, setDefaultPlace, type Place, type SettingsPart, type SettingsRows, type SettingsState, type Source } from "./settings-model";
 
 export type SettingsForm = {
@@ -143,8 +144,9 @@ export function Limits({ form }: { form: SettingsForm }) {
 export function StorefrontPages({ form, canReadMedia, canManageTheme }: { form: SettingsForm; canReadMedia: boolean; canManageTheme: boolean }) {
   const at = { form, part: "shop" as const, row: form.state.draft.shop![0] };
   return <>
-    <Block title="Pages" help="A page that is off leaves the shop's menu and cannot be opened.">
-      <div className="ui-settings-checks"><Check {...at} field="howItWorksVisible">How it works</Check><Check {...at} field="reviewsVisible">Reviews</Check><Check {...at} field="aboutUsVisible">About us</Check></div>
+    <Block title="Pages" help="A page that is off has no links in the shop and cannot be opened.">
+      <div className="ui-settings-checks"><Check {...at} field="howItWorksVisible">How it works</Check><Check {...at} field="reviewsVisible">Reviews</Check><Check {...at} field="aboutUsVisible">About us</Check><Check {...at} field="pickersVisible">Become a picker</Check></div>
+      {form.state.saved.shop?.[0]?.pickersVisible && !at.row.pickersVisible && <div className="ui-settings-wide"><AdminNote kind="information" id="settings-pickers-off" text="Nobody can sign up in the shop while “Become a picker” is off. Your team keeps its own pages, trips and money." /></div>}
     </Block>
     {(canReadMedia || canManageTheme) && <Block title="Look" help="These have their own pages.">
       <div className="ui-settings-line">

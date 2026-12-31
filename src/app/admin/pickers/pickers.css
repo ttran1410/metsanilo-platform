@@ -3,3 +3,5 @@
 .ui-picker-times legend { padding: 0; margin-bottom: 6px; }
 .ui-picker-times > div { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .ui-old-pickers { display: grid; gap: 4px; margin: 0; padding-left: 20px; }
+.ui-picker-new-answers dl:not(#_) { padding-top: 0; border-top: 0; }
+.ui-picker-new-answers dd { margin: 0; text-align: right; }

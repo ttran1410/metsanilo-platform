@@ -26,10 +26,12 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 | `NEW_ORDER` | Public order intake | `order:{id}:new:v1` |
 | `NEW_ORDER_OVERDUE` | Automation: order `NEW` ≥ 15 minutes | `order:{id}:new-overdue:v1` |
 | `READY_REVIEW` | Automation: today's order still `PICKING` at/after 19:00 shop time | `order:{id}:ready-review:v1` |
+| `NEW_PICKER` | The "Become a picker" form, also new answers from a known number (#1186) | `picker:{id}:applied:{random}`, one per sign-up |
 
 - Event keys are unique per shop; re-creating the same event is a no-op.
 - Events are kept independently of linked orders.
 - `outbox_jobs` exists in the schema but nothing writes or reads it.
+- `NEW_PICKER` is shown, counted and marked read only for users with `pickers.read`. It names no person; its link opens the picker at `/admin/pickers?open={id}`. When the picker is deleted, the notification stays without a link ([pickers](pickers.md)).
 
 ## Read state
 
