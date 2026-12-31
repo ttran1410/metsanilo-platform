@@ -12,17 +12,18 @@ import { countOrders } from "./customer-presentation";
 import { confirmContact, customerFailure, eraseCustomer, holdCustomer, releaseHold, type ContactChannel, type CustomerFailure } from "./customer-requests";
 import type { CustomerProfile } from "./types/customer-profile";
 
+const countPlaces = (count: number) => count === 1 ? "1 place" : `${count} places`;
 const day = (date: string) => orderDay(date, { names: false });
 
 type PersonalDataOptions = {
-  data: Pick<CustomerProfile, "customer" | "orders" | "erasableReviewCount">;
+  data: Pick<CustomerProfile, "customer" | "orders" | "erasableReviewCount" | "erasablePlaces">;
   onChanged: () => void;
   /** A hold must keep the data longer than this day. */
   keptUntil?: string;
 };
 
 /** Keeping personal data longer or erasing it, with the dialogs: for the customer's page and for the list of data that ends soon (#1225). */
-export function usePersonalData({ data: { customer, orders, erasableReviewCount }, onChanged, keptUntil }: PersonalDataOptions) {
+export function usePersonalData({ data: { customer, orders, erasableReviewCount, erasablePlaces }, onChanged, keptUntil }: PersonalDataOptions) {
   const [dialog, setDialog] = useState<"confirm" | "hold" | "release" | "erase" | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<CustomerFailure | null>(null);
@@ -30,6 +31,7 @@ export function usePersonalData({ data: { customer, orders, erasableReviewCount 
 
   // The same two rules as `anonymizeCustomer`, which has the last word (#819).
   const hold = customer.retentionHoldUntil && customer.retentionHoldUntil > shopToday() ? customer.retentionHoldUntil.slice(0, 10) : null;
+  const places = erasablePlaces ?? { all: 0, otherNumber: 0 };
   const open = orders.filter(({ status }) => !isClosedOrderStatus(status)).sort((a, b) => a.fulfillmentDate.localeCompare(b.fulfillmentDate));
 
   function changed() {
@@ -65,10 +67,11 @@ export function usePersonalData({ data: { customer, orders, erasableReviewCount 
     {dialog === "erase" && <AdminConfirmDialog open title={`Erase ${customer.name}’s personal data?`} description="This cannot be undone." confirmLabel="Erase personal data" cancelLabel="Keep the data" destructive onCancel={() => show(null)} onConfirm={() => run(() => eraseCustomer(customer.id), "Personal data erased", "Not erased.")}>
       {note}
       <div className="ui-customer-erase">
-        <div><h3>Erased</h3><ul><li>Name, phone, email</li>{customer.secondNames?.length ? <li>{customer.secondNames.length === 1 ? "The name" : `The ${customer.secondNames.length} names`} under “Also orders”</li> : null}<li>Address and note</li>{erasableReviewCount > 0 && <li>Name on {erasableReviewCount === 1 ? "1 review" : `${erasableReviewCount} reviews`}</li>}</ul></div>
+        <div><h3>Erased</h3><ul><li>Name, phone, email</li>{customer.secondNames?.length ? <li>{customer.secondNames.length === 1 ? "The name" : `The ${customer.secondNames.length} names`} under “Also orders”</li> : null}<li>Address and note</li>{erasableReviewCount > 0 && <li>Name on {erasableReviewCount === 1 ? "1 review" : `${erasableReviewCount} reviews`}</li>}{places.all > 0 && <li>{countPlaces(places.all)} on the waiting list</li>}</ul></div>
         <div><h3>Stays</h3><ul><li>{orders.length === 1 ? "1 order and its total" : `${countOrders(orders.length)} and their totals`}</li>{erasableReviewCount > 0 && <li>Review text and stars</li>}<li>Details written on old orders</li></ul></div>
       </div>
       {erasableReviewCount > 0 && <AdminNote kind="blocking-warning" text={erasableReviewCount === 1 ? "Read the review first. It may mention a name." : "Read the reviews first. They may mention a name."} />}
+      {places.otherNumber > 0 && <AdminNote kind="blocking-warning" text={`${countPlaces(places.otherNumber)} on the waiting list ${places.otherNumber === 1 ? "is" : "are"} linked to this customer’s conversation but ${places.otherNumber === 1 ? "has" : "have"} another phone number, so ${places.otherNumber === 1 ? "it" : "they"} may be for somebody else. Unlink ${places.otherNumber === 1 ? "it" : "them"} first to keep ${places.otherNumber === 1 ? "it" : "them"}.`} />}
     </AdminConfirmDialog>}
   </>;
   return { hold, open, busy, dialog, note, dialogs, show, run };

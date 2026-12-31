@@ -30,11 +30,11 @@ async function deleteContacts(tx: Transaction, shopId: string, contactIds: strin
 }
 
 /**
- * For erasing a customer, while the profile still has its number: their conversations, and those that only the system
- * suggested for one of their numbers when no other customer has that number. A conversation that staff unlinked is another
- * person's, so it stays.
+ * For erasing a customer, while the profile still has its number: the contacts of their conversations, and of those that only
+ * the system suggested for one of their numbers when no other customer has that number. A conversation that staff unlinked is
+ * another person's, so it stays.
  */
-export async function eraseConversationsOf(tx: Transaction, shopId: string, customerId: string) {
+export async function contactsOf(tx: Pick<Database, "select">, shopId: string, customerId: string) {
   const [profile] = await tx.select({ mobile: customers.mobile }).from(customers).where(and(eq(customers.shopId, shopId), eq(customers.id, customerId)));
   const claims = await tx.select({ customerId: customerIdentityKeys.customerId, hash: customerIdentityKeys.identifierHash }).from(customerIdentityKeys)
     .where(and(eq(customerIdentityKeys.shopId, shopId), eq(customerIdentityKeys.identifierType, "MOBILE")));
@@ -50,8 +50,9 @@ export async function eraseConversationsOf(tx: Transaction, shopId: string, cust
     return isTheirs && holding.size === 0 && !others.some(({ mobile }) => mobile === phone);
   }).map(({ id }) => id);
   const linked = await tx.select({ id: channelContacts.id }).from(channelContacts).where(and(eq(channelContacts.shopId, shopId), eq(channelContacts.customerId, customerId)));
-  return deleteContacts(tx, shopId, [...linked.map(({ id }) => id), ...theirs]);
+  return [...linked.map(({ id }) => id), ...theirs];
 }
+export const eraseConversationsOf = async (tx: Transaction, shopId: string, customerId: string) => deleteContacts(tx, shopId, await contactsOf(tx, shopId, customerId));
 
 /**
  * Staff delete a conversation for good (#1202): its messages, marks and order links, and the contact, so a block ends too,

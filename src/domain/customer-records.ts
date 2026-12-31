@@ -1,12 +1,13 @@
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { customerIdentityKeys, orderCustomerIdentityReviews, orders, reviews } from "@/db/schema";
+import { customerIdentityKeys, orderCustomerIdentityReviews, orders, reviews, waitingListEntries } from "@/db/schema";
 import { forgetDistinctPairs } from "./customer-duplicates";
 import { forgetSecondNames } from "./customer-second-names";
-import { eraseConversationsOf, joinConversations } from "./inbox/retention";
+import { contactsOf, eraseConversationsOf, joinConversations } from "./inbox/retention";
+import { placesLinkedTo } from "./inbox/waiting-link";
 import { forgetOrderLinksOf } from "./order-links";
 import { unlinkedReviewsAbout } from "./review-matching";
-import { forgetWaitingPlacesOf } from "./waiting-list";
+import { waitingPlacesOf } from "./waiting-list";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Erased = { shopId: string; customerId: string; /** ISO time. */ now: string };
@@ -18,6 +19,16 @@ type TableSteps = { erase: ((tx: Transaction, customer: Erased) => Promise<numbe
 export function reviewsOfCustomer(database: Pick<Database, "select">, shopId: string, customerId: string) {
   const customerOrderIds = database.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, shopId), eq(orders.customerId, customerId)));
   return and(eq(reviews.shopId, shopId), or(eq(reviews.customerId, customerId), and(isNull(reviews.customerId), inArray(reviews.orderId, customerOrderIds))));
+}
+
+/**
+ * The places in line that go with the customer: those with one of their numbers, and those linked to their conversations
+ * (#1207). The second kind can have another number, so it may be for somebody else, and the erase dialog says so.
+ */
+export async function placesOfCustomer(reader: Pick<Database, "select">, shopId: string, customerId: string) {
+  const own = await waitingPlacesOf(reader, shopId, customerId);
+  const linked = await placesLinkedTo(reader, shopId, await contactsOf(reader, shopId, customerId));
+  return { own, otherNumber: linked.filter((id) => !own.includes(id)) };
 }
 
 const isCandidate = (customerId: string) => sql`exists (select 1 from json_each(${orderCustomerIdentityReviews.candidateIdsJson}) where value = ${customerId})`;
@@ -62,8 +73,11 @@ export const CUSTOMER_RECORDS = {
     join: (tx, { shopId, primaryId, duplicateId }) => forgetDistinctPairs(tx, shopId, [primaryId, duplicateId]),
   },
   waiting_list_entries: {
-    // A place has no customer, only a number (#1195). Erasing deletes the places with one of the customer's numbers.
-    erase: (tx, { shopId, customerId }) => forgetWaitingPlacesOf(tx, shopId, customerId),
+    // A place has no customer, only a number and maybe a conversation (#1195, #1207). Runs before the conversations go.
+    erase: async (tx, { shopId, customerId }) => {
+      const { own, otherNumber } = await placesOfCustomer(tx, shopId, customerId);
+      return own.length + otherNumber.length ? (await tx.delete(waitingListEntries).where(and(eq(waitingListEntries.shopId, shopId), inArray(waitingListEntries.id, [...own, ...otherNumber])))).rowsAffected : 0;
+    },
     join: async () => 0,
   },
   channel_contacts: {

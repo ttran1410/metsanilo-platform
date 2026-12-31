@@ -1196,6 +1196,25 @@ export const conversationOrders = sqliteTable(
   ],
 );
 
+/**
+ * "Somebody else" (#1207): this place in line and this conversation have the same number, but staff said that they are two
+ * people, so nobody is asked again. A row goes with its place or its conversation.
+ */
+export const waitingListRefusedLinks = sqliteTable(
+  "waiting_list_refused_links",
+  {
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    entryId: text("entry_id").notNull().references(() => waitingListEntries.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+    refusedBy: text("refused_by").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.entryId, table.conversationId] }),
+    index("waiting_list_refused_links_conversation_idx").on(table.conversationId),
+  ],
+);
+
 /** How far one person has read one conversation, for their own "new". Not audited: it is not used to follow staff. */
 export const conversationReads = sqliteTable(
   "conversation_reads",

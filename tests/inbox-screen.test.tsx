@@ -17,6 +17,7 @@ vi.mock("next/navigation", async () => {
 });
 
 import type { ConversationDetail, Message, OrderToLink } from "@/app/admin/inbox/inbox-requests";
+import type { Place } from "@/app/admin/waiting-list/waiting-list-requests";
 import { InboxWorkspace } from "@/app/admin/inbox/inbox-workspace";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { INBOX_VIEWS } from "@/domain/inbox/inbox-values";
@@ -44,6 +45,13 @@ const talk = (id: string, name: string, values: Partial<ConversationDetail> = {}
 
 const anOrder = (id: string, publicReference: string): OrderToLink => ({ id, publicReference, status: "CONFIRMED", fulfillmentDate: "2027-08-12", fulfillmentMethod: "PICKUP", productName: "Bilberry", volumeMl: 5000, customerName: "Mikko Koski" });
 
+const aPlace = (id: string, name: string, values: Partial<Place> = {}): Place => ({
+  id, version: 7, view: "to_contact", productId: "blue", productName: { fi: "Mustikka", en: "Bilberry" }, packageId: "ten", packageLabel: { fi: "10 l", en: "10 L" }, quantity: 1, wantedMl: 10000, priceCents: 4700,
+  fulfillmentDate: "2027-08-06", suggestedDate: null, name, phone: "+358405550131", language: "fi", source: "WEBSITE", place: 2, fits: true, dayOpen: true, dayClosedBecause: null, freeMl: 10000, passedOver: [],
+  askedAt: null, askedVia: null, askedOtherDay: false, noAnswerAt: null, noAnswerDue: false, archivedAt: null, orderId: null, createdAt: at(120), deletesOn: null, ...values,
+});
+const formProducts = [{ product: { id: "blue", nameEn: "Bilberry", color: "blue" as const, active: true }, packages: [{ id: "five", labelEn: "5 L", volumeMl: 5000, priceCents: 2000, active: true }] }];
+
 let container: HTMLDivElement;
 let ordersWithNumber: OrderToLink[];
 let root: Root;
@@ -62,6 +70,13 @@ const asked = () => requests.filter(({ request }) => request === "GET updates").
 
 async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input), "http://localhost");
+  if (url.pathname.startsWith("/api/admin/waiting-list")) {
+    const body = JSON.parse(String(init!.body)) as Record<string, unknown>;
+    const request = `${init!.method} ${url.pathname.replace("/api/admin/", "")}`;
+    requests.push({ request, body });
+    if (instead[request]) { const answer = instead[request]; delete instead[request]; return answer(); }
+    return Response.json({ data: { ...aPlace("answered", "Pekka Esimerkki"), id: url.pathname.split("/").at(-1), version: 8 } });
+  }
   if (!url.pathname.startsWith("/api/admin/inbox")) return Response.json({ data: {} });
   const path = url.pathname.replace("/api/admin/inbox/", "");
   const request = `${init?.method ?? "GET"} ${path}`;
@@ -120,7 +135,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
 }
 
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-async function open(query = "", props: { canCreateOrders?: boolean } = {}) {
+async function open(query = "", props: { canCreateOrders?: boolean; products?: typeof formProducts } = {}) {
   window.history.replaceState(null, "", `/admin/inbox${query}`);
   await act(async () => root.render(createElement("div", null, createElement(InboxWorkspace, { me, ...props }), createElement(AdminToastRegion))));
   await wait(10);
@@ -879,4 +894,78 @@ it("moves the focus into a conversation opened with the keyboard, and Escape bri
   await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   await wait(10);
   expect(document.activeElement).toBe(row("sari"));
+});
+
+describe("the waiting list beside a conversation (#1207)", () => {
+  const nothing = { canChange: true, places: [], suggested: null, lines: [] };
+  const card = () => shownText(document.querySelector('[aria-labelledby="ui-inbox-waiting"]')!)!.replace(/\s+/g, " ");
+  const waits = (values: Partial<NonNullable<ConversationDetail["waiting"]>>) => { find("mikko").detail.waiting = { ...nothing, ...values }; };
+
+  it("is left out without the right, and says when the person waits for nothing", async () => {
+    await open("?open=mikko");
+    expect(document.querySelector("#ui-inbox-waiting")).toBeNull();
+    waits({});
+    await wait(6000);
+    expect(card()).toBe("Waiting listNot waiting for anything");
+  });
+
+  it("shows the place, unlinks it, and Undo sends the version it got", async () => {
+    waits({ places: [aPlace("p1", "Mikko Koski")] });
+    await open("?open=mikko");
+    expect(card()).toContain("Bilberry 10 L6 Aug, 2nd in line");
+    expect(card()).not.toContain("Mikko Koski");
+    expect(document.querySelector<HTMLAnchorElement>('[aria-labelledby="ui-inbox-waiting"] a')!.getAttribute("href")).toBe("/admin/waiting-list?view=to_contact&open=p1");
+    await press("Unlink Bilberry 10 L");
+    expect(sent("PATCH waiting-list/p1")).toEqual([{ action: "UNLINK", expectedVersion: 7 }]);
+    expect(text()).toContain("No longer linked.");
+    await press("Undo");
+    expect(sent("PATCH waiting-list/p1")[1]).toEqual({ action: "UNDO_LINK", expectedVersion: 8 });
+  });
+
+  it("asks about the same number, and says it when somebody was first", async () => {
+    waits({ suggested: aPlace("p2", "Pekka Esimerkki", { fulfillmentDate: null }) });
+    await open("?open=mikko");
+    expect(card()).toContain("Same number on the waiting list. Pekka Esimerkki, bilberry 10 l, Any new day.");
+    instead["PATCH waiting-list/p2"] = () => refusal("STALE_VERSION");
+    await press("Same person");
+    expect(text()).toContain("Not saved. Somebody else changed this place in line. Look at it again.");
+    await press("Same person");
+    await press("Somebody else");
+    expect(sent("PATCH waiting-list/p2").slice(1)).toEqual([{ action: "LINK", expectedVersion: 7, conversationId: "mikko" }, { action: "REFUSE_LINK", expectedVersion: 7, conversationId: "mikko" }]);
+  });
+
+  it("has no buttons for somebody who may only look, or while the visitor is blocked", async () => {
+    waits({ canChange: false, places: [aPlace("p1", "Mikko Koski")], suggested: aPlace("p2", "Pekka Esimerkki") });
+    await open("?open=mikko", { products: formProducts });
+    const buttons = () => ["Unlink Bilberry 10 L", "Same person", "Somebody else", "Add to waiting list"].filter((label) => control(label));
+    expect(buttons()).toEqual([]);
+    find("mikko").detail.waiting!.canChange = true;
+    await wait(6000);
+    expect(buttons()).toHaveLength(4);
+    Object.assign(find("mikko").detail, { blocked: true });
+    await wait(6000);
+    expect(buttons()).toEqual([]);
+  });
+
+  it("puts what happened between the messages by time, and never among them for the server", async () => {
+    find("mikko").messages = [message("m1", 185), message("m2", 60)];
+    waits({ lines: [
+      { id: "a", at: at(120), kind: "JOINED", wish: { productName: "Bilberry", wantedMl: 10000, fulfillmentDate: "2027-08-06" } }, { id: "b", at: at(30), kind: "ASKED", via: "TEXT" }, { id: "c", at: at(10), kind: "NO_ANSWER" },
+    ] });
+    await open("?open=mikko");
+    expect([...document.querySelectorAll(".ui-inbox-log > ul > li:not(.ui-inbox-new-line)")].map((item) => item.querySelector("p")?.textContent ?? item.textContent)).toEqual(["Text m1", "Joined the waiting list: bilberry 10 L, 6 Aug", "Text m2", "Asked by text message", "No answer"]);
+    expect(sent("PUT conversations/mikko/read")).toEqual([{ seen: "m2" }]);
+  });
+
+  it("adds the person with the form filled in, linked to this conversation", async () => {
+    waits({});
+    await open("?open=mikko", { products: formProducts });
+    await press("Add to waiting list");
+    expect(text()).toContain("The two are linked at once.");
+    expect(text()).not.toContain("Came in by");
+    await press("Add to the list");
+    expect(sent("POST waiting-list")).toEqual([expect.objectContaining({ conversationId: "mikko", name: "Mikko Koski", phone: "+358 40 555 0131", language: "fi", productId: "blue", packageId: "five" })]);
+    expect(sent("POST waiting-list")[0]).not.toHaveProperty("source");
+    expect(text()).toContain("is on the waiting list");
+  });
 });

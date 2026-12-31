@@ -138,13 +138,14 @@ All of it is new tables, and one new column on orders that can be empty (entry_p
 
 ### The waiting list and the link
 
-The waiting list and the inbox each keep their own tables. The link is three columns, and no table holds a copy.
+The waiting list and the inbox each keep their own tables. The link is three columns, and no table holds a copy. **Built in [#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207), part 1:** the link itself. Part 2 sets `CHAT` and `asked_message_id`.
 
 | Table | New | Meaning |
 | --- | --- | --- |
 | `waiting_list_entries` | `conversation_id`, can be empty | The conversation of the same person. Emptied if the conversation is deleted |
 | `waiting_list_entries` | `asked_via`, can be empty | `CHAT`, `TEXT`, `WHATSAPP` or `PHONE` |
 | `waiting_list_entries` | `asked_message_id`, can be empty | The message in the chat, so “seen” and “not seen” can be shown |
+| `waiting_list_refused_links` | place, conversation, `refused_by`, `created_at` | “Somebody else” and Unlink (migration 0079), so nobody is asked again. A row goes with its place or its conversation |
 | `conversation_orders` | No change | Already links an order to a conversation |
 | `request_limits` | Used by both | **Built** ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)): [request limits](../../architecture/system.md#request-limits). The random key of each day is in `request_limit_keys` |
 | waiting_list_entries | asked_other_day, archived_at | Whether staff offered another day, and when the record was archived. A passed day is worked out from the date, never saved. The day of the order is read from the order |
@@ -165,7 +166,7 @@ The waiting list and the inbox each keep their own tables. The link is three col
 | `name`, `phone`, `language` | The number is normalized with the shared function. There is no `customer_id`: "Saved customer" is worked out from the number |
 | `asked_at`, `no_answer_at`, `asked_via`, `asked_other_day`, `asked_message_id` | The last question to this person |
 | `archived_at`, `order_id` | Closed, with or without an order |
-| `conversation_id` | Set only when it is certain that it is the same person |
+| `conversation_id` | Set only for the same person: a new place from the same browser with the same number, or staff say so |
 | `source`, `created_by`, `created_at`, `idempotency_key`, `version` | `created_by` is empty for a customer |
 
 Unique: shop + idempotency key, and one active place for shop + number + product + day. At most 5 active places for one number.
@@ -363,12 +364,12 @@ A provider’s refusal is not an API error: the message is saved, and the answer
 
 | Call | What changes | Rights |
 | --- | --- | --- |
-| `POST /api/public/waiting-list` | The server reads the chat’s cookie and sets the link. The page never sends a conversation ID | Public, with limits |
+| `POST /api/public/waiting-list` | The server reads the chat’s cookie, and links a new place when the number is the same too. The page never sends a conversation ID | Public, with limits |
 | `POST /api/public/chat/questions` | An answer can hold a button of kind `wait` with the berry and day | Public, with limits |
-| `GET /api/admin/inbox/conversations/{id}` | Adds `waiting`, the person’s places in line | `inbox.read`, and `waiting_list.read` for that part |
-| `GET /api/admin/waiting-list` | Adds `conversationId` and `sameNumber` to each row | `waiting_list.read`, and `inbox.read` for that part |
+| `GET /api/admin/inbox/conversations/{id}` | Adds `waiting`: the linked places, one suggestion and the grey lines | `inbox.read`, and `waiting_list.read` for that part; the suggestion also `customers.read` |
+| `GET /api/admin/waiting-list` and `/{id}` | Adds `conversation` to each row: `linked` and `suggested`, each with `id` and `state` | `waiting_list.read`, and `inbox.read` for that part; `suggested` also `customers.read` |
 | `POST /api/admin/waiting-list` | Can take `conversationId`, for “Add to waiting list” | `waiting_list.write`, and `inbox.reply` with a conversation |
-| `PATCH /api/admin/waiting-list/{id}` | `ASKED` takes `via` and otherDay. New actions KEEP_WAITING, ARCHIVE, PUT_BACK, `LINK` and `UNLINK` | `waiting_list.write`, and `inbox.reply` to link |
+| `PATCH /api/admin/waiting-list/{id}` | `ASKED` takes `via` and otherDay. New actions KEEP_WAITING, ARCHIVE, PUT_BACK, `LINK`, `REFUSE_LINK`, `UNLINK` and `UNDO_LINK` | `waiting_list.write`; to link also `inbox.reply`, and `customers.read` for the first two |
 | DELETE /api/admin/waiting-list/{id} | Only for an archived record. The audit list says that it happened, without the name or number | waiting_list.write |
 | `POST /api/admin/inbox/conversations/{id}/messages` | Can take `waitingEntry {id, expectedVersion}`. The message and “Asked” are saved together or not at all | `inbox.reply` and `waiting_list.write` |
 | `POST /api/admin/orders/external` | `waitingEntry` closes the place, and `conversationId` links the order to the conversation, in the same transaction | `orders.create`; `waiting_list.write` for the place, `inbox.reply` for the conversation |
@@ -385,6 +386,7 @@ The code has one direction. `src/domain/waiting-list.ts` works without the inbox
 | `SAME_DAY_CUTOFF` | 409 | Today, after the cutoff. Built as for orders |
 | `SHOP_PAUSED` | 409 | The shop is paused; customers only. Built as for orders |
 | `TOO_MANY_PLACES` | 409 | Staff only: the number already waits for 5 days. The shop's form answers `201` and saves nothing |
+| `WAITING_PLACE_LINKED` | 409 | Linking a place that is linked to another conversation |
 | `WAITING_PLACE_TAKEN` | 409 | Put back, while the same number waits for the same berry and day again |
 
 ## Permissions

@@ -68,6 +68,9 @@
 .ui-inbox-asked li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 6px 0; border-top: 1px solid var(--ui-line); overflow-wrap: anywhere; }
 .ui-inbox-asked li:last-child { padding-bottom: 0; }
 
+/* What happened in the waiting list, between the messages. */
+.ui-inbox-event { max-width: 90%; align-self: center; padding: 3px 12px; border: 1px solid var(--ui-line); border-radius: 14px; background: var(--ui-panel); color: var(--ui-ink-quiet); font-size: var(--ui-text-label); text-align: center; overflow-wrap: anywhere; }
+
 .ui-inbox-failure { padding: 0 16px 10px; }
 .ui-inbox-not-seen { display: grid; gap: 8px; padding: 0 16px 10px; }
 .ui-inbox-not-seen > .ui-note { flex-wrap: wrap; }
@@ -112,6 +115,7 @@
 .ui-inbox-customer li[data-linked] > * { grid-area: 1 / 1; }
 .ui-inbox-customer li[data-linked] > a { padding-right: 44px; }
 .ui-inbox-customer li[data-linked] > :not(a) { margin: 6px; place-self: start end; }
+.ui-inbox-customer li > a > .ui-badge { justify-self: start; margin: 2px 0; }
 .ui-inbox-linked { display: flex; align-items: center; gap: 5px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
 .ui-inbox-linked > svg { width: 14px; height: 14px; flex: none; stroke-width: 1.75; }
 .ui-inbox-steps { display: flex; flex-wrap: wrap; gap: 8px; }

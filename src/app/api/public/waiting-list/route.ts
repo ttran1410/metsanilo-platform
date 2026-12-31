@@ -3,9 +3,10 @@ import { db } from "@/db/client";
 import { fromZodError } from "@/domain/errors";
 import { IDEMPOTENCY_KEY_MAX_LENGTH, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "@/domain/order-input";
 import { limitRequests } from "@/domain/request-limits";
-import { joinWaitingList } from "@/domain/waiting-list";
+import { joinFromShop } from "@/domain/inbox/waiting-link";
 import { assertSameOrigin, parseJson, visitorAddress } from "../../request";
 import { failure, success } from "../../response";
+import { cookieKey } from "../chat/visitor";
 
 export const runtime = "nodejs";
 
@@ -25,7 +26,7 @@ const wish = z.object({
   idempotencyKey: z.string().trim().min(PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH),
 }).refine((value) => (value.fulfillmentDate === null) === (value.waitWindow !== undefined), { path: ["waitWindow"] });
 
-/** A customer asks to be told when a full day frees up (#1195). The answer never says whether the number waited before. */
+/** A customer asks to be told when a full day frees up (#1195). The answer never says whether the number waited before, or whether the place was linked to the chat in this browser (#1207). */
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
     await limitRequests(db(), LIMIT, visitorAddress(request));
     const parsed = wish.safeParse(body);
     if (!parsed.success) throw fromZodError(parsed.error, "Invalid waiting list request");
-    const response = success(await joinWaitingList(db(), parsed.data), request, 201);
+    const response = success(await joinFromShop(db(), parsed.data, cookieKey(request)), request, 201);
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {

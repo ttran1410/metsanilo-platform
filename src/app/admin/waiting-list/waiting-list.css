@@ -4,3 +4,5 @@
 /* Without initials the text is the first part of a phone row, so it is the one that grows. */
 .ui-customer-phone-row.ui-waiting-phone-row > span:first-child { display: grid; min-width: 0; flex: 1; gap: 2px; }
 .ui-list .ui-waiting-suggested { display: block; }
+.ui-customer-note > .ui-waiting-conversation { justify-content: flex-start; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.ui-customer-note > .ui-note { min-height: 0; align-items: flex-start; justify-content: flex-start; }

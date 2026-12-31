@@ -115,6 +115,7 @@ Notes that a release operator must know about specific migrations:
 - **0074 picker links (#1190).** Adds the nullable `pickers.link_token` with a unique index; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. After a rollback the links open nothing, and that release does not clear the link of somebody who leaves the team: after rolling forward, make a new link for anybody who left and came back meanwhile.
 - **0076 berry purchases (#1191).** Adds the table `berry_purchases` with its indexes; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. No row is deleted with its picker, trip or berry: the database refuses that, so after a rollback the earlier release fails with an error, and deletes nothing, when somebody deletes one of them that has a purchase.
 - **0077 chat staff (#1205).** Adds `shops.chat_staff_enabled`, off by default; no table rebuild and no data change. Additive and safe with the earlier release, which never reads it. After a rollback customers cannot write from the website, and staff still have their conversations.
+- **0079 refused links (#1207).** Adds the table `waiting_list_refused_links` with one index; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. Its keys to the place and the conversation are `ON DELETE CASCADE`, so after a rollback that release can still delete either one.
 
 ## If a migration fails in production
 

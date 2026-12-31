@@ -84,16 +84,17 @@ describe("erasing a customer", () => {
     await as(unlinked.conversationId, { phone: KAISA, displayName: "Pekka", linkStatus: "UNLINKED", linkedBy: "anna" });
     await as(claimed.conversationId, { phone: OWN_CLAIM, linkStatus: "SUGGESTED", linkedBy: "system" });
     await as(elsewhere.conversationId, { phone: KAISA, linkStatus: "SUGGESTED", linkedBy: "system" });
-    // Timo's place was asked in Kaisa's conversation by mistake: it stays, without the link.
-    await place("timos", TIMO, "2027-07-05", { conversationId: linked.conversationId, askedMessageId: linked.messageId });
+    // A place linked to Kaisa's conversation goes with her, also with another number (#1207). One that was only asked there by mistake stays, without the message.
+    await place("hers", TIMO, "2027-07-04", { conversationId: linked.conversationId });
+    await place("timos", TIMO, "2027-07-05", { askedMessageId: linked.messageId });
 
     await anonymizeCustomer(database, "kaisa", "anna");
 
     expect((await database.select({ id: conversations.id }).from(conversations)).map(({ id }) => id).toSorted()).toEqual([shared.conversationId, unlinked.conversationId, elsewhere.conversationId].toSorted());
     const left = JSON.stringify(await Promise.all([channelContacts, conversations, messages, conversationReads].map((table) => database.select().from(table))));
     for (const gone of ["Kaisa", "K. Virta", "Salainen", "Toinen viesti", "Kolmas viesti", linked.conversationId]) expect(left).not.toContain(gone);
-    expect(await database.select({ conversationId: waitingListEntries.conversationId, askedMessageId: waitingListEntries.askedMessageId }).from(waitingListEntries))
-      .toEqual([{ conversationId: null, askedMessageId: null }]);
+    expect(await database.select({ id: waitingListEntries.id, conversationId: waitingListEntries.conversationId, askedMessageId: waitingListEntries.askedMessageId }).from(waitingListEntries))
+      .toEqual([{ id: "timos", conversationId: null, askedMessageId: null }]);
   });
 });
 

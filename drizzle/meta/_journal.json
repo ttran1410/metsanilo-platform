@@ -554,6 +554,13 @@
       "when": 1798745562244,
       "tag": "0078_chat_answers_by_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "6",
+      "when": 1798746848896,
+      "tag": "0079_waiting_list_refused_links",
+      "breakpoints": true
     }
   ]
 }

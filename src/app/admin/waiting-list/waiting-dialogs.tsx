@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Copy } from "lucide-react";
 import { waitingMessage } from "@/domain/order-message";
+import { formatPhone } from "@/domain/phone-number";
 import { orderDay, orderLitres } from "../orders/list/order-presentation";
 import type { FormProduct } from "../orders/form/order-form-model";
 import "../orders/detail/contact-customer.css";
@@ -56,11 +57,11 @@ export function WriteDialog({ place, otherDay, onSent, onClose }: { place: Place
   );
 }
 
-/** Somebody who called or wrote about a full day. */
-export function AddDialog({ products, onAdded, onClose }: { products: FormProduct[]; onAdded: (place: Place) => void; onClose: () => void }) {
+/** Somebody who called or wrote about a full day. `from` is the conversation they wrote in: it is filled in, and linked at once (#1207). */
+export function AddDialog({ products, from, onAdded, onClose }: { products: FormProduct[]; from?: { conversationId: string; name?: string | null; phone?: string | null; language?: "fi" | "en" | null }; onAdded: (place: Place) => void; onClose: () => void }) {
   const today = shopToday();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const [draft, setDraft] = useState<Omit<NewPlace, "idempotencyKey">>(() => ({ productId: products[0]?.product.id ?? "", packageId: products[0]?.packages[0]?.id ?? "", quantity: 1, fulfillmentDate: today, name: "", phone: "", language: "fi", source: "PHONE" }));
+  const [draft, setDraft] = useState<Omit<NewPlace, "idempotencyKey">>(() => ({ productId: products[0]?.product.id ?? "", packageId: products[0]?.packages[0]?.id ?? "", quantity: 1, fulfillmentDate: today, name: from?.name ?? "", phone: from?.phone ? formatPhone(from.phone) : "", language: from?.language ?? "fi", source: "PHONE" }));
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<PlaceFailure | null>(null);
   const set = (change: Partial<typeof draft>) => setDraft((old) => ({ ...old, ...change }));
@@ -71,7 +72,7 @@ export function AddDialog({ products, onAdded, onClose }: { products: FormProduc
     setSaving(true);
     setFailure(null);
     try {
-      onAdded(await addPlace({ ...draft, idempotencyKey }));
+      onAdded(await addPlace({ ...draft, idempotencyKey }, from?.conversationId));
     } catch (error) {
       setFailure(placeFailure(error, "Not added."));
     } finally {
@@ -79,7 +80,7 @@ export function AddDialog({ products, onAdded, onClose }: { products: FormProduc
     }
   }
   return (
-    <AdminDialog title="Add to the waiting list" description="For somebody who called or wrote about a full day. This is not a reservation." busy={saving} onClose={onClose} onSubmit={() => void save()}
+    <AdminDialog title="Add to the waiting list" description={from ? "Filled in from this conversation. The two are linked at once. This is not a reservation." : "For somebody who called or wrote about a full day. This is not a reservation."} busy={saving} onClose={onClose} onSubmit={() => void save()}
       actions={<AdminButton type="submit" kind="main" saving={saving}>Add to the list</AdminButton>}>
       {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.code === "VALIDATION_ERROR" ? "Check the fields." : failure.text} />}
       <div className="ui-customer-form">
@@ -90,7 +91,7 @@ export function AddDialog({ products, onAdded, onClose }: { products: FormProduc
         {pack?.volumeMl === 10_000 && <AdminField label="How many" error={fields.quantity}>{(control) => <input {...control} type="number" inputMode="numeric" min={1} max={100} value={draft.quantity} onChange={(event) => set({ quantity: Math.max(1, Number(event.target.value) || 1) })} />}</AdminField>}
         <AdminField label="Day" hint={draft.fulfillmentDate ? orderDay(draft.fulfillmentDate) : undefined} error={fields.fulfillmentDate}>{(control) => <input {...control} type="date" min={today} value={draft.fulfillmentDate} onChange={(event) => set({ fulfillmentDate: event.target.value })} />}</AdminField>
         <AdminField label="Language">{(control) => <AdminSelect {...control} value={draft.language} onChange={(event) => set({ language: event.target.value as "fi" | "en" })}><option value="fi">Finnish</option><option value="en">English</option></AdminSelect>}</AdminField>
-        <AdminField label="Came in by">{(control) => <AdminSelect {...control} value={draft.source} onChange={(event) => set({ source: event.target.value as NewPlace["source"] })}>{STAFF_SOURCES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</AdminSelect>}</AdminField>
+        {!from && <AdminField label="Came in by">{(control) => <AdminSelect {...control} value={draft.source} onChange={(event) => set({ source: event.target.value as NewPlace["source"] })}>{STAFF_SOURCES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</AdminSelect>}</AdminField>}
       </div>
     </AdminDialog>
   );
