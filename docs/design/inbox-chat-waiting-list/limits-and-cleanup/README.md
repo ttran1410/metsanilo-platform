@@ -10,11 +10,11 @@ last_verified: 2026-12-31
 
 # Request limits and cleanup: what people see
 
-**A proposal, not built yet.** The owner asked for this prototype on 31 December 2026 and has not approved it yet. It belongs to [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194), which is mostly server work that nobody sees. People see it in three places: Settings, the audit log and the shop.
+**Not built yet.** The owner asked for this prototype on 31 December 2026 and approved its four proposals the same day. It belongs to [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194), which is mostly server work that nobody sees. People see it in three places: Settings, the audit log and the shop.
 
 | File | Holds |
 |---|---|
-| This page | What each place shows, when it comes, the open questions and the pictures |
+| This page | What each place shows, when it comes, what is decided and the pictures |
 | [prototype.tar.xz](prototype.tar.xz) | The clickable prototype with its plan and source. Unpack it outside the repository (`tar -xf prototype.tar.xz -C <folder>`) and open `limits-and-cleanup/index.html` |
 
 The admin screens are the repository's own components with a server that is only pretended. The shop screens are the waiting list form and the chat of the [inbox prototype](../README.md) with the limit added. `source/README.txt` in the archive says how to make the page again. The patch in it shows the screens only: it has no server part and no tests. People, numbers and orders are made up.
@@ -34,12 +34,12 @@ The admin screens are the repository's own components with a server that is only
 - The entry is by System and says what started the cleanup, never who. It holds counts only.
 - The shop says "your connection", because people behind one network share a limit. What they typed stays, and the shop's number comes first.
 
-## Questions for the owner
+## Decided by the owner on 31 December 2026
 
-1. May Settings say "the next day" for request counts, where ADR-0025 says 1 day? Proposal: yes.
-2. Does the text in Settings come with #1194 or with #1196? Proposal: with #1194.
-3. May the shop say why sending failed? Proposal: yes.
-4. How often may one connection send the waiting list form? Proposal: 5 times an hour. This can be decided in #1196.
+1. Settings says that request counts are deleted "the next day", not "after 1 day".
+2. The text in Settings comes with #1194.
+3. The shop says why sending failed: too many from your connection.
+4. One connection may send the waiting list form 5 times an hour. This is built with the form in [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196).
 
 ## Pictures
 

@@ -106,9 +106,9 @@ Try each case at 1440 × 900 and 390 × 844. Try the shop in Finnish and English
 
 ## Limits and cleanup ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194))
 
-These have [a prototype of their own](limits-and-cleanup/README.md), proposed on 31 December 2026.
+These have [a prototype of their own](limits-and-cleanup/README.md). The owner approved its four proposals on 31 December 2026.
 
-| In the prototype | What it proposes | Picture |
+| In the prototype | What we agreed | Picture |
 |---|---|---|
 | Settings, after 1194 | "Deleted by itself" names request counts. A profile is never erased by itself | [Settings](limits-and-cleanup/screens/settings-computer.webp) |
 | Audit log, one cleanup | By System, with what started it and counts only | [List](limits-and-cleanup/screens/audit-list-computer.webp) [Entry](limits-and-cleanup/screens/audit-entry-computer.webp) |
