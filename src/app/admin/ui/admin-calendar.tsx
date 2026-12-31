@@ -7,7 +7,7 @@ import { formatStorefrontDate } from "@/lib/format";
 import { longDay as weekdayAndDate } from "../availability/day-model";
 import { AdminButton } from "./admin-controls";
 import { usePhone } from "./admin-list";
-import { calendarHint, dayProblem, pressDay, rangeWithYear, wholeSeason, type CalendarLimits, type DateRange } from "./calendar-limits";
+import { calendarHint, dayProblem, firstOpenDay, pressDay, rangeWithYear, wholeSeason, type CalendarLimits, type DateRange } from "./calendar-limits";
 import "./admin-calendar.css";
 
 const monthOf = (date: string) => date.slice(0, 7);
@@ -50,7 +50,7 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
   const phone = usePhone();
   const root = useRef<HTMLDivElement>(null);
   const why = useRef<HTMLDivElement>(null);
-  const [day, setDay] = useState(value.startDate || (past && (!season || past > season.startDate) ? past : season?.startDate) || opensOn);
+  const [day, setDay] = useState(value.startDate || firstOpenDay(limits) || opensOn);
   const [month, setMonth] = useState(monthOf(day));
   /** The day or the end of the season somebody asked for last. Why it is refused follows the limits, so it goes when they grow. */
   const [asked, setAsked] = useState<{ day: string } | { end: "start" | "end" } | null>(null);
@@ -163,7 +163,7 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
 function Legend({ season, taken = [], kept, past }: CalendarLimits) {
   const kinds = [
     ...(season ? [["outside", "Outside the season"]] : []),
-    ...(past && (!season || past > season.startDate) ? [["past", "Already past"]] : []),
+    ...(past && firstOpenDay({ season, past }) === past ? [["past", "Already past"]] : []),
     ...(taken.some((range) => !season || (range.startDate <= season.endDate && range.endDate >= season.startDate)) ? [["taken", "Used by another season"]] : []),
     ...(kept ? [["kept", kept.first === kept.last ? "Has orders" : "Between days with orders"]] : []),
   ];

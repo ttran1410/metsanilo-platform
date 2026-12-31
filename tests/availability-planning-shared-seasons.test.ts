@@ -473,6 +473,11 @@ describe("sell a harvest again: its new days and their litres (#1248)", () => {
     await sell(["2099-07-19", "2099-07-20", "2099-07-21"]);
     expect(await dayOf("2099-07-20")).toMatchObject({ capacityMl: 25_000, acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Market day" });
     expect(await offered()).toEqual(["2099-07-19", "2099-07-21"]);
+    // A full day (10 July) and closed days (20 and now 21 July) still have litres, so they stay inside their periods;
+    // the 8 days between them without litres end the first one.
+    await database.update(availability).set({ acceptsOrders: false }).where(eq(availability.businessDate, "2099-07-21"));
+    const [after] = (await listProductHarvests(database, "straw", { includeUsage: false, includeOrderMetrics: false })).filter(({ id }) => id === "straw-summer");
+    expect(after.salePeriods).toEqual([{ startDate: "2099-07-09", endDate: "2099-07-10" }, { startDate: "2099-07-19", endDate: "2099-07-21" }]);
   });
 
   it("plans only the weekdays it is given", async () => {

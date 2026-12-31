@@ -678,6 +678,16 @@ describe("sell a berry again in the same harvest (#1248)", () => {
     expect(await litres(july.id)).toHaveLength(20);
   });
 
+  it("keeps the first day of a harvest that has not started, and then saves nothing", async () => {
+    const raspberry = await assign(summer.id, "raspberry", "2027-08-05", "2027-08-10");
+    await planned(raspberry.id, "raspberry", "2027-08-05", "2027-08-10", 1000);
+    await database.update(availability).set({ reservedMl: 1000 }).where(eq(availability.seasonId, raspberry.id));
+    await insertOrder("raspberry-sold", "raspberry", raspberry.id, "CONFIRMED", "2027-08-06");
+    await expect(sell(raspberry, ["2027-08-03", "2027-08-20"])).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(await reloadAssignment(raspberry.id)).toMatchObject({ startDate: "2027-08-05", endDate: "2027-08-10", version: raspberry.version });
+    expect(await litres(raspberry.id)).toHaveLength(6);
+  });
+
   it("refuses a harvest the button is not offered for", async () => {
     const refused = (reason: RegExp) => ({ code: "PLANNING_BLOCKED", status: 409, message: expect.stringMatching(reason) });
     // Never sold: it keeps Plan litres.

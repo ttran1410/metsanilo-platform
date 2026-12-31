@@ -109,18 +109,19 @@ export const formatRange = (range: DateRange) => formatDateRange(range, "en");
 /** 10 Jul – 31 Aug: the season says the year. */
 export const harvestDates = (range: DateRange) => shortRange(range.startDate, range.endDate);
 
+/** "A, B and C". */
+export const names = (items: string[]) => new Intl.ListFormat("en-GB").format(items);
+
 /** 1–20 Jul, or 28 Jul – 3 Aug across months. */
-export const periodDates = ({ startDate, endDate }: DateRange) => startDate !== endDate && startDate.slice(0, 7) === endDate.slice(0, 7) ? `${Number(startDate.slice(8))}–${harvestDates({ startDate: endDate, endDate })}` : harvestDates({ startDate, endDate });
+const periodDates = ({ startDate, endDate }: DateRange) => startDate !== endDate && startDate.slice(0, 7) === endDate.slice(0, 7) ? `${Number(startDate.slice(8))}–${shortRange(endDate, endDate)}` : shortRange(startDate, endDate);
 
-/** "On sale 1–20 Jul and 10–30 Aug" under the harvest's own days, or null while it sells in one period or none (#1248). */
-export function onSaleText({ salePeriods }: Pick<SeasonAssignment, "salePeriods">) {
-  if (salePeriods.length < 2) return null;
-  return salePeriods.length > 3 ? `On sale in ${salePeriods.length} periods` : `On sale ${new Intl.ListFormat("en-GB").format(salePeriods.map(periodDates))}`;
-}
-
-/** Its days, "1 Jul – 31 Aug"; once it sells in several periods "Harvest 1 Jul – 30 Aug" with `onSale` under it. `dates` writes the range. */
+/**
+ * Its days, "1 Jul – 31 Aug". Sold in two or three periods it is "Harvest 1 Jul – 30 Aug" with `onSale` "On sale 1–20 Jul and
+ * 10–30 Aug" under it, and in more "On sale in 4 periods" (#1248). `dates` writes the range.
+ */
 export function harvestSaleText(harvest: DateRange & Pick<SeasonAssignment, "salePeriods">, dates: (range: DateRange) => string) {
-  const onSale = onSaleText(harvest);
+  const { salePeriods } = harvest;
+  const onSale = salePeriods.length < 2 ? null : salePeriods.length > 3 ? `On sale in ${salePeriods.length} periods` : `On sale ${names(salePeriods.map(periodDates))}`;
   return { dates: onSale ? `Harvest ${dates(harvest)}` : dates(harvest), onSale };
 }
 

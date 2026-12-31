@@ -29,6 +29,9 @@ const dayBeside = (date: string, beside: string) => date.slice(0, 4) === beside.
 
 export const overlaps = (one: DateRange, other: DateRange) => one.startDate <= other.endDate && other.startDate <= one.endDate;
 
+/** The first day that can be chosen: the season's first, or today when that is later. */
+export const firstOpenDay = ({ season, past }: CalendarLimits) => past && (!season || past > season.startDate) ? past : season?.startDate;
+
 /** Why `day` cannot be chosen now, or null. `value` without a last day still waits for one. */
 export function dayProblem(day: string, value: DateRange, { season, taken = [], kept, past, joins }: CalendarLimits): DayProblem | null {
   if (season && day < season.startDate) return { kind: "outside", text: `${dayBeside(day, season.startDate)} is before the season. ${season.name} starts on ${dayBeside(season.startDate, day)}.` };
@@ -105,11 +108,12 @@ export function fitDays(value: DateRange, limits: CalendarLimits): DateRange | n
 
 /** What to do next, while no refused day was pressed. */
 export function calendarHint(value: DateRange, limits: CalendarLimits) {
-  const { season, kept, past } = limits;
+  const { season, kept } = limits;
   const full = noFreeDay(limits);
+  const first = firstOpenDay(limits);
   if (full) return full;
   if (kept) return kept.first === kept.last ? `${dayAndMonth(kept.first)} has orders and always stays. Choose a day before or after it.` : `Days with orders (${shortRange(kept.first, kept.last)}) always stay. Choose a day before or after them.`;
   if (value.startDate && !value.endDate) return "Now choose the last day. Press the same day again for one day.";
-  if (season && past && past > season.startDate) return `You can choose days from today, ${dayBeside(past, season.endDate)}, to ${dayBeside(season.endDate, past)}.`;
+  if (season && first !== season.startDate) return `You can choose days from today, ${dayBeside(first!, season.endDate)}, to ${dayBeside(season.endDate, first!)}.`;
   return season ? `You can choose days from ${dayBeside(season.startDate, season.endDate)} to ${dayBeside(season.endDate, season.startDate)}.` : "Choose the first day, then the last day.";
 }

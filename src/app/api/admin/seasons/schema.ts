@@ -64,6 +64,9 @@ export const sharedSeasonCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema, expectedUpdatedAt }),
 ]);
 
+/** The same litres on each of `dates` (#1247, #1248). */
+const harvestLitresSchema = z.strictObject({ capacityMl: z.number().int().positive(), dates: z.array(seasonDateSchema).min(1).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) });
+
 const assignProductSchema = z.object({
   productId: z.string().min(1),
   startDate: seasonDateSchema,
@@ -74,7 +77,7 @@ const assignProductSchema = z.object({
   nameFi: nameSchema.optional(),
   nameEn: nameSchema.optional(),
   /** The same litres on each of `dates`, planned together with the harvest (#1247). Also needs `availability.write`. */
-  litres: z.strictObject({ capacityMl: z.number().int().positive(), dates: z.array(seasonDateSchema).min(1).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) }).optional(),
+  litres: harvestLitresSchema.optional(),
 });
 
 /** Products that join a season together, each at most once. */
@@ -105,8 +108,7 @@ export const seasonMemberTargetCommandSchema = seasonMemberCommandSchema.and(z.o
 const sellAgainCommandSchema = z.strictObject({
   action: z.literal("sell_again"),
   assignmentId: assignmentIdSchema, expectedVersion: expectedVersionSchema, expectedUpdatedAt,
-  capacityMl: z.number().int().positive(),
-  dates: z.array(seasonDateSchema).min(1).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan),
+  ...harvestLitresSchema.shape,
 });
 
 /** A PATCH through a season's address: selling again, or one of the member commands. */

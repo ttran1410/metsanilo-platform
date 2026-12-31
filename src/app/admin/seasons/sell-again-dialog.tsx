@@ -5,21 +5,25 @@ import { addCalendarDays } from "@/lib/calendar-date";
 import { dayAndMonth } from "../availability/day-model";
 import { LitresFields, litresPlan, NO_LITRES, wrongLitres, type LitresValues } from "./harvest-litres";
 import { DaysField, FormDialog, useDialogForm } from "./season-dialogs";
-import { harvestDates, harvestLimits, loadedOf, NO_DAYS, type DateRange, type HeldDays, type Loaded, type SeasonAssignment } from "./season-model";
+import { harvestDates, harvestLimits, loadedOf, names, NO_DAYS, type DateRange, type HeldDays, type Loaded, type SeasonAssignment } from "./season-model";
 
 export type SellAgainPayload = Loaded & { capacityMl: number; dates: string[] };
 
 const DAY_NAMES = ["startDate", "endDate"] as const;
-const names = (items: string[]) => new Intl.ListFormat("en-GB").format(items);
 
-/** What saving does to the harvest, said before it is saved: its days, the closed days between, and days staff closed. */
+/**
+ * What saving does to the harvest, said before it is saved: its days, the closed days before the new ones, and days staff
+ * closed. The new days are those that get litres, as the server saves them: a weekday choice can leave out the chosen ends.
+ */
 function result(harvest: Omit<SeasonAssignment, "product">, values: DateRange, planned: string[]) {
   if (!values.endDate) return null;
-  const endDate = values.endDate > harvest.endDate ? values.endDate : harvest.endDate;
-  // From the day after the last one with litres, which can be before the old last day.
-  const lastSold = harvest.salePeriods.at(-1)?.endDate;
+  const first = planned[0] ?? values.startDate;
+  const last = planned.at(-1) ?? values.endDate;
+  const endDate = last > harvest.endDate ? last : harvest.endDate;
+  // From the day after the last one with litres before the new days, which can be before the old last day.
+  const lastSold = harvest.salePeriods.findLast((period) => period.endDate < first)?.endDate;
   const gapStart = lastSold ? addCalendarDays(lastSold, 1) : harvest.startDate;
-  const gap = values.startDate > gapStart ? { startDate: gapStart, endDate: addCalendarDays(values.startDate, -1) } : null;
+  const gap = first > gapStart ? { startDate: gapStart, endDate: addCalendarDays(first, -1) } : null;
   const closed = harvest.closedDays.filter((day) => planned.includes(day));
   return <>
     It stays one harvest, now <strong>{harvestDates({ startDate: harvest.startDate, endDate })}</strong>.

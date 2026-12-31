@@ -301,8 +301,10 @@ describe("product harvests panel (#485)", () => {
     // Today is 10 July: sold 1–5 July and finished.
     const sold = harvest("july", { endDate: "2027-07-05", sale: { state: "ENDED", missing: [] }, usage: { hasUnfinishedOrders: false, hasSales: true, hasOrders: true, orderCount: 2, plannedDays: 0, orderDays: null }, salePeriods: [{ startDate: "2027-07-01", endDate: "2027-07-05" }] });
     answer = (request) => ({ body: { data: request.method === "GET" ? [sold] : {} } });
-    await render("blue", true, true, false);
-    expect(labels()).not.toContain("Sell again");
+    for (const access of [[true, true, false], [false, true], [true, false]] as const) {
+      await render("blue", ...access);
+      expect(labels()).not.toContain("Sell again");
+    }
     await render();
     await click("Sell again");
     expect(dialog().querySelector("h2")!.textContent).toBe("Sell blueberry again");

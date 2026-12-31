@@ -130,7 +130,8 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
   const sellAgain = (assignment: SeasonAssignment) => canManage && canPlanCapacity && enforced && canSellAgain(assignment, season, today) ? () => setDialog({ kind: "harvest", harvest: assignment, action: "again" }) : null;
   function stepAction(assignment: SeasonAssignment, step: SaleGap): ReactNode {
     const again = sellAgain(assignment);
-    if ((step === "NO_CAPACITY" || step === "NO_OPEN_DAY") && again) return <AdminButton size="small" onClick={again}>Sell again</AdminButton>;
+    // A computer has the button in the berry's row already.
+    if ((step === "NO_CAPACITY" || step === "NO_OPEN_DAY") && again) return phone && <AdminButton size="small" onClick={again}>Sell again</AdminButton>;
     if (step === "NO_CAPACITY" || step === "NO_OPEN_DAY") return canPlanCapacity && <AdminButtonLink size="small" href={availabilityHref(assignment, today, true)}>Plan litres</AdminButtonLink>;
     if (!editable) return null;
     if (step === "STAFF_ONLY") return <AdminButtonLink size="small" href={productUrl(assignment.productId, "visibility")}>Change</AdminButtonLink>;
