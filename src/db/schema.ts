@@ -201,12 +201,15 @@ export const pickers = sqliteTable(
     /** The request key of the last sign-up from the shop's form, so sending again never signs up twice. */
     applicationKey: text("application_key"),
     status: text("status", { enum: ["NEW", "CALLED", "TEAM", "DECLINED"] }).notNull().default("NEW"),
+    /** The secret of the picker's private link (#1190, ADR-0028). Only `src/domain/picker-links.ts` reads or writes it; empty without a link. */
+    linkToken: text("link_token"),
     version: integer("version").notNull().default(1),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
   (table) => [
     uniqueIndex("pickers_shop_mobile_unique").on(table.shopId, table.mobile),
+    uniqueIndex("pickers_link_token_unique").on(table.linkToken),
     uniqueIndex("pickers_shop_application_key_unique").on(table.shopId, table.applicationKey),
     index("pickers_shop_status_idx").on(table.shopId, table.status),
     check("pickers_valid_status", sql`${table.status} IN ('NEW', 'CALLED', 'TEAM', 'DECLINED')`),

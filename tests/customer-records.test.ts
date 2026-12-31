@@ -31,7 +31,8 @@ const FOLLOWS_THE_ORDER = ["order_notes", "order_payments", "notifications", "ou
 /** They follow their contact in `channel_contacts`, which erasing deletes and joining moves (#1201). */
 const FOLLOWS_THE_CONTACT = ["conversations", "messages", "conversation_orders", "conversation_reads"];
 /**
- * People who may also be customers, and their answers to trips (#1189), kept apart on purpose: erasing or joining a customer never touches them, even with the
+ * People who may also be customers, with their private link (`pickers.link_token`, #1190), and their answers to trips (#1189),
+ * kept apart on purpose: erasing or joining a customer never touches them, even with the
  * same phone number (#1185). A request to delete everything is looked up in both ([pickers](docs/product/pickers.md)).
  */
 const KEPT_APART = ["pickers", "picking_trip_answers"];

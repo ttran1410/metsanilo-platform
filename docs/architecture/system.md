@@ -127,7 +127,7 @@ See [season operations](../product/availability.md#shared-season-api) and [order
 
 ## Request limits
 
-`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The routes that use it are `POST /api/public/waiting-list` (#1195), `POST /api/public/picker-applications` (#1186, 5 per 15 minutes), the website chat's `POST /api/public/chat/questions` and `/feedback` (#1199, 30 a minute each), and `POST /api/public/reviews` (#1217, 10 per hour); orders are in the [backlog](../roadmap/backlog.md). All but the reviews also refuse another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
+`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The routes that use it are `POST /api/public/waiting-list` (#1195), `POST /api/public/picker-applications` (#1186, 5 per 15 minutes), the website chat's `POST /api/public/chat/questions` and `/feedback` (#1199, 30 a minute each), `POST /api/public/reviews` (#1217, 10 per hour), and the [picker's own page](#private-links) and its two routes (#1190); orders are in the [backlog](../roadmap/backlog.md). All that write, but the reviews, also refuse another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
 
 ```ts
 await limitRequests(db(), { kind: "waiting_list", max: 5, windowMinutes: 60 }, visitorAddress(request));
@@ -151,18 +151,11 @@ A private link is an address with a secret, for somebody without an account ([AD
 - The token prints as `[private link]`. It comes out only through `inQuery` (one query; its error is replaced, because it would name the secret) and `path` (the address to give away).
 - `privateLinkEnd(days, months, timezone)`: the end of the day `months` after the latest of `days`.
 
-Orders use it through `order_links` and `src/domain/order-links.ts` ([rules](../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217)). The pickers' page (#1190) uses the same base and changes nothing in orders. It brings its own column with a unique index, its own shop check, and its own rules for who gets a link and when it stops:
+Orders use `order_links` and `src/domain/order-links.ts` ([rules](../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217)). [Pickers](../product/pickers.md#the-pickers-own-page-1190) use the unique nullable `pickers.link_token` and `src/domain/picker-links.ts`. Only a `TEAM` member in this shop matches. The answer transaction checks the link again. Renewing replaces the secret and leaving clears it.
 
-```ts
-// Make a link, or a new one that stops the old one.
-const token = PrivateLinkToken.make();
-await token.inQuery((secret) => tx.update(pickers).set({ linkToken: secret }).where(and(eq(pickers.shopId, SHOP_ID), eq(pickers.id, id))));
-return token.path(`/${locale}/picker`);
+Private pages pass `opening: null`, set no cookie, use an anonymous title and send `noindex, nofollow` and `no-referrer`. Serve them dynamically without storage. A dead link shows anonymous help with HTTP 200 so the picker sees how to reach the shop instead of the generic 404. The API returns 404 and `no-store`. `next.config.ts` sends the two headers for the picker's paths and keeps those paths out of the terminal of `next dev`; the web host's own request log still has the address ([ADR-0028](../decisions/0028-private-links.md#consequences)). A new kind of private page adds its paths there.
 
-// Open the page. Give the same answer for null and for no row.
-const token = PrivateLinkToken.read((await params).token);
-const [picker] = token ? await token.inQuery((secret) => database.select(PAGE_COLUMNS).from(pickers).where(and(eq(pickers.shopId, SHOP_ID), eq(pickers.linkToken, secret)))) : [];
-```
+The picker page and its GET share 120 opens per connection per 15 minutes. Its same-origin PUT allows 30 answers in that time. Limits apply before looking up the person.
 
 ## Runtime processes
 

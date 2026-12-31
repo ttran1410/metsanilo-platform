@@ -27,7 +27,8 @@ const content = {
 } as const;
 
 /** Also the frame of "Become a picker" (#1186): the shared page comes as `children`, between the menu and the footer. */
-type InfoProps = ComponentProps<Look["InfoPage"]> | (Omit<ComponentProps<Look["InfoPage"]>, "kind"> & { kind: "become-a-picker"; children: ReactNode });
+/** `otherLanguage` replaces the language link when the address holds more than the page, as the picker's own page (#1190). */
+type InfoProps = ComponentProps<Look["InfoPage"]> | (Omit<ComponentProps<Look["InfoPage"]>, "kind"> & { kind: "become-a-picker"; otherLanguage?: string; children: ReactNode });
 
 export const InfoPage = ({ locale, kind, shop, theme, paymentMethods, ...rest }: InfoProps) => {
   const { contactEmail, contactPhone, reviewsVisible = true, howItWorksVisible = true, aboutUsVisible = true, logoUrl } = shop ?? {};
@@ -38,7 +39,7 @@ export const InfoPage = ({ locale, kind, shop, theme, paymentMethods, ...rest }:
   const navLink = (href: string, label: string, active: boolean) => <Link className={active ? "nav-link-active" : ""} href={href}>{label}</Link>;
 
   return (
-    <main className="storefront info-page" data-theme={theme}>
+    <main className="storefront info-page" data-theme={theme} data-picker-page={"otherLanguage" in rest || undefined}>
       <LocaleDocument locale={locale} />
       <header className="storefront-header">
         <div className="shell storefront-nav">
@@ -64,7 +65,7 @@ export const InfoPage = ({ locale, kind, shop, theme, paymentMethods, ...rest }:
             howItWorksVisible={howItWorksVisible}
             aboutUsVisible={aboutUsVisible}
           />
-          <Link className="locale-switch" href={`/${other}/${kind}`} hrefLang={other}>
+          <Link className="locale-switch" href={("otherLanguage" in rest && rest.otherLanguage) || `/${other}/${kind}`} hrefLang={other}>
             {locale === "fi" ? "English" : "Suomeksi"}<span aria-hidden="true">↗</span>
           </Link>
         </div>

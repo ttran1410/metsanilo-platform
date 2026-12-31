@@ -10,7 +10,7 @@ last_verified: 2026-12-31
 
 # Picker team
 
-The agreed design for people who pick berries with the shop: they sign up in the shop, come on trips, and the shop checks and buys their berries. Approved by the owner on 30 December 2026. The list of pickers in the admin (#1185), the usual prices in Settings (#1188) and the page "Become a picker" with its form (#1186) are built: [pickers](../../product/pickers.md) says how they work. The rest is not built yet. The work is in #1182.
+The agreed design for people who pick berries with the shop: they sign up in the shop, come on trips, and the shop checks and buys their berries. Approved by the owner on 30 December 2026. [Pickers](../../product/pickers.md) describes the list, sign-up, retention, prices, trips and private page (#1185–1190). Litres and payments follow in #1191. The work is in #1182.
 
 | File | Holds |
 |---|---|

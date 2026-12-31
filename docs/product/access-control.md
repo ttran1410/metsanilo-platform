@@ -54,7 +54,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 | Availability | `availability.read`, `.write`, `.sold_out`, `.cutoff.override`, `delivery.override` |
 | Customers | `customers.read`, `.write`, `.identity.resolve`, `.anonymize`, `.retention.manage`, `.consent.write` |
 | Inbox | `inbox.read`, `.reply`, `.manage` (block visitors, delete conversations) ([inbox](inbox.md)) |
-| Pickers | `pickers.read`, `.manage`, `picking.read` (see trips), `picking.write` (write an answer by phone) ([pickers](pickers.md)) |
+| Pickers | `pickers.read`, `pickers.manage` (including obtaining or replacing a team member's private link), `picking.read` (see trips), `picking.write` (write an answer by phone) ([pickers](pickers.md)) |
 | Products and photos | `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.read`, `media.write` |
 | Reviews and storefront | `reviews.read`, `.create`, `.moderate`, `.feature`, `.visibility`, `theme.manage` |
 | Dashboard and reports | `dashboard.read`, `notifications.read`, `reports.sales.read`, `.capacity.read`, `.payments.read`, `.customers.read` |

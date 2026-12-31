@@ -112,7 +112,7 @@ const parts: Part[] = [
     },
   },
   {
-    // Pickers (#1187, #1186, #1189). The times are the rules of `findOldPickers` in src/domain/pickers.ts. The three sentences about the form, and the trips and answers (#1189), were accepted by the owner on 31 December 2026. Shown also when the page about pickers is off.
+    // Pickers (#1187, #1186, #1189, #1190). The times are the rules of `findOldPickers` in src/domain/pickers.ts. The three sentences about the form, the trips and answers (#1189), and the private link and the last trip (#1190) were accepted by the owner on 31 December 2026. Shown also when the page about pickers is off.
     updated: "2026-12-31",
     text: {
       fi: {
@@ -120,10 +120,11 @@ const parts: Part[] = [
         facts: {
           what: "Nimi, puhelinnumero, paikkakunta, milloin voit poimia, onko sinulla auto ja oletko poiminut ennen. Lomakkeelta tallennamme myös kielen ja viestin, jos kirjoitat sellaisen. Jos ilmoittaudut uudelleen samalla numerolla, säilytämme uudet vastauksesi, kunnes päätämme, otammeko ne käyttöön. Lisäksi tieto siitä, olemmeko soittaneet sinulle ja oletko poimijatiimissä, sekä henkilökunnan muistiinpanot. Kysymme, että olet 18-vuotias tai vanhempi ja asut Suomessa, mutta emme tallenna ikääsi. Emme kysy henkilötunnusta, tilinumeroa emmekä terveystietoja. Tallennamme myös, mille poimintaretkille olet sanonut tulevasi ja mille et, sekä päivän, kellonajan, paikan ja hinnan, jotka hyväksyit.",
           why: "Otamme sinuun yhteyttä, päätämme, pääsetkö poimijatiimiimme, ja sovimme poimimisesta. Peruste on pyyntösi päästä poimijaksi ja sopimuksemme. Tallennamme myös, kuka henkilökunnasta muutti tietojasi ja milloin, ilman nimeäsi ja puhelinnumeroasi. Sen peruste on oikeutettu etumme pitää tiedot luotettavina.",
-          time: `Jos et tule tiimiimme, poistamme tietosi, kun hakemuksestasi tai viimeisestä vastauksestamme on kulunut ${APPLICATION_KEPT_MONTHS} kuukautta. Jos ilmoittaudut uudelleen, ${APPLICATION_KEPT_MONTHS} kuukautta alkaa alusta. Jos olet ollut tiimissä, säilytämme tiedot niin kauan kuin olet tiimissä ja ${FORMER_TEAM_KEPT_MONTHS} kuukautta sen jälkeen. Järjestelmä muistuttaa meitä vanhoista tiedoista, ja henkilökunta poistaa ne. Varmuuskopiossa poistetut tiedot voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.`,
+          time: `Jos et tule tiimiimme, poistamme tietosi, kun hakemuksestasi tai viimeisestä vastauksestamme on kulunut ${APPLICATION_KEPT_MONTHS} kuukautta. Jos ilmoittaudut uudelleen, ${APPLICATION_KEPT_MONTHS} kuukautta alkaa alusta. Jos olet ollut tiimissä, säilytämme tiedot niin kauan kuin olet tiimissä ja ${FORMER_TEAM_KEPT_MONTHS} kuukautta sen jälkeen. Jos viimeinen retki, johon vastasit, oli myöhemmin kuin lähtösi, ${FORMER_TEAM_KEPT_MONTHS} kuukautta alkaa siitä. Järjestelmä muistuttaa meitä vanhoista tiedoista, ja henkilökunta poistaa ne. Varmuuskopiossa poistetut tiedot voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.`,
         },
         paragraphs: [
           "Tietosi näkevät vain ne henkilökunnan jäsenet, joilla on oikeus poimijoihin, yleensä omistaja ja esihenkilöt. Lisäksi henkilökunnan jäsenet, joilla on oikeus retkiin, näkevät nimesi ja vastauksesi retkille, mutta eivät puhelinnumeroasi. Muut poimijat ja asiakkaat eivät näe niitä.",
+          "Kun olet tiimissä, saat oman linkin sivulle, jolla näet retket ja vastaat niihin. Kuka tahansa, jolla on linkki, voi avata sivun, joten älä jaa sitä. Sivulla näkyy vain etunimesi, retket ja vastauksesi. Jos linkki joutuu vääriin käsiin, teemme uuden, ja vanha lakkaa toimimasta heti. Linkki lakkaa toimimasta myös, kun lähdet tiimistä.",
           "Poimijan tiedot ovat erillään asiakastiedoista. Voit milloin vain pyytää nähdä, korjata tai poistaa tietosi. Jos olet myös asiakkaamme ja haluat, että poistamme kaikki tietosi, kerro, että tarkoitat molempia.",
         ],
       },
@@ -132,10 +133,11 @@ const parts: Part[] = [
         facts: {
           what: "Your name, phone number, town, when you can pick, whether you have a car and whether you have picked before. From the form we also store the language and your message, if you write one. If you sign up again with the same number, we keep your new answers until we decide whether to use them. Also whether we have called you and whether you are in the picking team, and notes by staff. We ask that you are 18 or over and live in Finland, but we do not store your age. We do not ask for your personal identity code, bank account or health information. We also store which picking trips you said you are coming to and which not, and the day, time, place and price you accepted.",
           why: "We contact you, decide whether you join our picking team, and agree on the picking. The basis is your request to become a picker and our agreement. We also store which staff member changed your details and when, without your name and phone number. The basis for that is our legitimate interest in keeping the data reliable.",
-          time: `If you do not join our team, we delete your details when ${APPLICATION_KEPT_MONTHS} months have passed since you applied or since our last answer to you. If you sign up again, the ${APPLICATION_KEPT_MONTHS} months start again. If you have been in the team, we keep the details while you are in the team and for ${FORMER_TEAM_KEPT_MONTHS} months after that. The system reminds us of old details, and staff delete them. A backup may keep deleted details for some time, until we destroy the backup.`,
+          time: `If you do not join our team, we delete your details when ${APPLICATION_KEPT_MONTHS} months have passed since you applied or since our last answer to you. If you sign up again, the ${APPLICATION_KEPT_MONTHS} months start again. If you have been in the team, we keep the details while you are in the team and for ${FORMER_TEAM_KEPT_MONTHS} months after that. If the last trip you answered was later than the day you left, the ${FORMER_TEAM_KEPT_MONTHS} months start from that trip. The system reminds us of old details, and staff delete them. A backup may keep deleted details for some time, until we destroy the backup.`,
         },
         paragraphs: [
           "Only staff members who have access to pickers see your details, usually the owner and managers. Staff members who have access to trips also see your name and your answers to trips, but not your phone number. Other pickers and customers do not see them.",
+          "When you are in the team, you get your own link to a page where you see the trips and answer them. Anybody who has the link can open the page, so do not share it. The page shows only your first name, the trips and your answers. If the link gets into the wrong hands, we make a new one, and the old one stops working at once. The link also stops working when you leave the team.",
           "Picker details are kept apart from customer details. You can ask at any time to see, correct or delete your details. If you are also our customer and want us to delete all your data, tell us that you mean both.",
         ],
       },
@@ -143,10 +145,10 @@ const parts: Part[] = [
   },
   {
     updated: "2026-12-31",
-    // The request limits of the public forms (#1194, `src/domain/request-limits.ts`). Only the waiting list and the picker form count today.
+    // The request limits of the public pages (#1194, `src/domain/request-limits.ts`): the waiting list, the picker form, reviews and the picker's own page (#1190). The owner accepted the first sentence on 31 December 2026.
     more: {
-      fi: "Kun lähetät lomakkeen odotuslistalle tai poimijaksi, laskemme, montako lähetystä yhteydestäsi tulee, jotta voimme estää väärinkäytön. Emme tallenna IP-osoitetta, vaan siitä päivän avaimella tehdyn tunnisteen. Poistamme laskurit ja avaimen seuraavana päivänä tai pian sen jälkeen. Varmuuskopiossa ne voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.",
-      en: "When you send the waiting list or the picker form, we count how many sends come from your connection, so we can stop misuse. We do not store the IP address, only a code made from it with a key of that day. We delete the counts and the key the next day or soon after. A backup may keep them for some time, until we destroy the backup.",
+      fi: "Kun lähetät lomakkeen odotuslistalle tai poimijaksi, kirjoitat arvostelun tai käytät poimijan omaa sivua, laskemme, montako pyyntöä yhteydestäsi tulee, jotta voimme estää väärinkäytön. Emme tallenna IP-osoitetta, vaan siitä päivän avaimella tehdyn tunnisteen. Poistamme laskurit ja avaimen seuraavana päivänä tai pian sen jälkeen. Varmuuskopiossa ne voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.",
+      en: "When you send the waiting list or the picker form, write a review or use a picker's own page, we count how many requests come from your connection, so we can stop misuse. We do not store the IP address, only a code made from it with a key of that day. We delete the counts and the key the next day or soon after. A backup may keep them for some time, until we destroy the backup.",
     },
     whileCounting: {
       fi: "Laskemme myös, montako kertaa sivumme avataan, mistä niille tullaan ja mitä marjaa varauslinkki koskee. Tallennamme vain päivän summat. Niistä ei näe, kuka sivun avasi, eikä niitä yhdistetä varauksiin.",
