@@ -432,7 +432,7 @@ describe("erasing and the cleanup", () => {
 
 describe("what the admin screen reads (#1197)", () => {
   const set = (id: string, values: Partial<typeof waitingListEntries.$inferInsert>) => database.update(waitingListEntries).set(values).where(eq(waitingListEntries.id, id));
-  const menuCount = async () => (await getAdminNavigationSummary(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } }, { orders: true, notifications: false, reviews: false, duplicates: false, products: false, pickers: false, waitingList: true })).waitingListToContactCount;
+  const menuCount = async () => (await getAdminNavigationSummary(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } }, { orders: true, notifications: false, reviews: false, duplicates: false, endingCustomers: false, products: false, pickers: false, waitingList: true })).waitingListToContactCount;
 
   it("says why a day cannot be asked for, and when two hours have passed since the question", async () => {
     const { id } = (await add(kaisa)).body.data;
@@ -493,7 +493,7 @@ describe("what the admin screen reads (#1197)", () => {
     await database.update(availability).set({ manualSoldOut: true }).where(eq(availability.id, `blue-${FULL_DAYS[0]}`));
     expect(await menuCount()).toBe((await list()).body.data.summary.to_contact);
     expect(await menuCount()).toBe(1);
-    const without = await getAdminNavigationSummary(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } }, { orders: false, notifications: false, reviews: false, duplicates: false, products: false, pickers: false, waitingList: true });
+    const without = await getAdminNavigationSummary(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } }, { orders: false, notifications: false, reviews: false, duplicates: false, endingCustomers: false, products: false, pickers: false, waitingList: true });
     expect(without).not.toHaveProperty("waitingListToContactCount");
   });
 });

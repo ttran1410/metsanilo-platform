@@ -25,13 +25,14 @@ const ROLE_NAMES: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", S
 /** Long enough to cross the gap to the panel, and to pass a module without opening it. */
 const PEEK_MS = 150;
 
-export type MenuCounts = { ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number; duplicateCustomerCount?: number; productsNeedingWorkCount?: number; pickersToDecideCount?: number; waitingListToContactCount?: number };
+export type MenuCounts = { ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number; duplicateCustomerCount?: number; endingCustomerCount?: number; productsNeedingWorkCount?: number; pickersToDecideCount?: number; waitingListToContactCount?: number };
 type Waiting = { count: number; words: string };
 function waitingFor(id: string, counts: MenuCounts): Waiting | null {
   const [count, words] = id === "orders" ? [counts.ordersTodayCount, "not finished today"]
     : id === "to-confirm" ? [counts.toConfirmCount, "waiting"]
     : id === "unpaid" ? [counts.unpaidCount, "waiting"]
     : id === "duplicates" ? [counts.duplicateCustomerCount, "to check"]
+    : id === "data-ends" ? [counts.endingCustomerCount, "to decide"]
     : id === "to-decide" ? [counts.pickersToDecideCount, "waiting"]
     : id === "waiting-list" ? [counts.waitingListToContactCount, "to contact"]
     : id === "needs-work" ? [counts.productsNeedingWorkCount, "to finish"]

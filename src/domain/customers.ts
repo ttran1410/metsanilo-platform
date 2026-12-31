@@ -10,7 +10,7 @@ import type { Database } from "@/db/client";
 import { auditEntries, customers, harvestSeasons, orders, reviews, seasons, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
-import { CONTACT_CONFIRMATION_MONTHS, customerDataEnd } from "./customer-data-periods";
+import { CONTACT_CONFIRMATION_MONTHS, customerDataEnd, dataEndsSoon, type CustomerDataEnd } from "./customer-data-periods";
 import { DomainError } from "./errors";
 import { settingsConflict } from "./settings-conflict";
 import { normalizeEmail, normalizeMobile } from "./order-input";
@@ -63,11 +63,12 @@ export async function renewCustomerContact(database: Database, customerId: strin
   return confirmCustomerContact(database, customerId, actor, current.contactConfirmationChannel as ContactConfirmationChannel, current.contactConfirmationNote, now);
 }
 
-/** Everybody whose personal data was kept until a day that is over, longest ago first. */
-export async function findRetentionEligibleCustomers(database: Database, now = new Date()) {
+type EndingCustomer = { customerId: string; dataEnd: CustomerDataEnd };
+
+/** Until when the data of each customer is kept, nearest end first. Erased customers and those without an end are left out. */
+async function findDataEnds(database: Database, now: Date) {
   const { SHOP_ID } = env();
   const timezone = await shopTimezone(database, SHOP_ID);
-  const today = todayInTimezone(timezone, now);
   const [people, lastOrders] = await Promise.all([
     database.select({
       id: customers.id, mobile: customers.mobile, createdAt: customers.createdAt,
@@ -78,12 +79,24 @@ export async function findRetentionEligibleCustomers(database: Database, now = n
   ]);
   const ordersOf = Map.groupBy(lastOrders, ({ customerId }) => customerId);
   const [lastMessages, waiting] = await Promise.all([lastMessageTimes(database, SHOP_ID), customersWaiting(database, SHOP_ID, now)]);
-  return people.filter(isCustomerLinkEligible)
-    .flatMap((customer) => {
-      const dataEnd = customerDataEnd(customer, ordersOf.get(customer.id) ?? [], timezone, { lastMessageAt: lastMessages.get(customer.id) ?? null, waiting: waiting.has(customer.id) });
-      return dataEnd && dataEnd.on < today ? [{ customerId: customer.id, dataEnd }] : [];
-    })
-    .sort((one, other) => one.dataEnd.on.localeCompare(other.dataEnd.on) || one.customerId.localeCompare(other.customerId));
+  const ends = people.filter(isCustomerLinkEligible).flatMap((customer): EndingCustomer[] => {
+    const dataEnd = customerDataEnd(customer, ordersOf.get(customer.id) ?? [], timezone, { lastMessageAt: lastMessages.get(customer.id) ?? null, waiting: waiting.has(customer.id) });
+    return dataEnd ? [{ customerId: customer.id, dataEnd }] : [];
+  });
+  ends.sort((one, other) => compareText(one.dataEnd.on, other.dataEnd.on) || compareText(one.customerId, other.customerId));
+  return { ends, today: todayInTimezone(timezone, now) };
+}
+
+/** Everybody whose personal data was kept until a day that is over, longest ago first. */
+export async function findRetentionEligibleCustomers(database: Database, now = new Date()) {
+  const { ends, today } = await findDataEnds(database, now);
+  return ends.filter(({ dataEnd }) => dataEnd.on < today);
+}
+
+/** How many customers staff should keep or erase, for the menu (#1225). */
+export async function countCustomersEndingSoon(database: Database, now = new Date()) {
+  const { ends, today } = await findDataEnds(database, now);
+  return ends.filter(({ dataEnd }) => dataEndsSoon(dataEnd, today)).length;
 }
 
 export async function setCustomerRetentionHold(database: Database, customerId: string, actor: string, until: string, reason: string) {
@@ -183,7 +196,7 @@ export async function countCustomerLevels(database: Database, rule: CustomerLeve
   return { vip, regular, others: levels.length - vip - regular };
 }
 
-export type CustomerListView = "all" | "vip" | "regulars" | "duplicates" | "consent";
+export type CustomerListView = "all" | "vip" | "regulars" | "duplicates" | "ending" | "consent";
 
 export async function listCustomers(
   database: Database,
@@ -199,6 +212,8 @@ export async function listCustomers(
     sort?: "spend_desc" | "litres_desc" | "recent" | "name_asc";
     page?: number;
     limit?: number;
+    /** Tells until when each customer's data is kept, and how many end soon. The view `ending` needs it (#1225). */
+    withDataEnds?: boolean;
   },
 ) {
   const { SHOP_ID } = env();
@@ -232,7 +247,12 @@ export async function listCustomers(
     .from(reviews)
     .where(eq(reviews.shopId, SHOP_ID));
 
-  const [duplicates, { rule, today }, secondNames] = await Promise.all([findDuplicateCustomers(database, SHOP_ID), loadLevelShop(database, SHOP_ID), loadSecondNames(database, SHOP_ID)]);
+  const [duplicates, { rule, today }, secondNames, dataEnds] = await Promise.all([
+    findDuplicateCustomers(database, SHOP_ID), loadLevelShop(database, SHOP_ID), loadSecondNames(database, SHOP_ID),
+    options?.withDataEnds ? findDataEnds(database, new Date()) : null,
+  ]);
+  const endOf = dataEnds && new Map(dataEnds.ends.map(({ customerId, dataEnd }) => [customerId, dataEnd]));
+  const endsSoon = ({ dataEnd }: { dataEnd?: CustomerDataEnd | null }) => Boolean(dataEnd && dataEnds && dataEndsSoon(dataEnd, dataEnds.today));
   const ordersByCustomer = Map.groupBy(customerOrders, (order) => order.customerId);
 
   const allWithMetrics = rows.map((customer) => {
@@ -247,6 +267,7 @@ export async function listCustomers(
     return {
       ...customer,
       secondNames: secondNames.get(customer.id) ?? [],
+      ...(endOf && { dataEnd: endOf.get(customer.id) ?? null }),
       duplicate: matches ? { pairedWith: [...matches.keys()], reasons: [...new Set([...matches.values()].flat())] } : null,
       metrics: {
         ...orderTotals(related),
@@ -262,6 +283,7 @@ export async function listCustomers(
     vipCount: allWithMetrics.filter((c) => c.metrics.level === "VIP").length,
     regularCount: allWithMetrics.filter((c) => c.metrics.level === "REGULAR").length,
     duplicateCount: duplicates.size,
+    ...(dataEnds && { endingCount: allWithMetrics.filter(endsSoon).length }),
     consentCount: allWithMetrics.filter((c) => c.marketingConsent).length,
   };
 
@@ -288,6 +310,8 @@ export async function listCustomers(
     filtered = filtered.filter((c) => c.metrics.level === "REGULAR");
   } else if (options?.view === "duplicates") {
     filtered = filtered.filter((c) => c.duplicate);
+  } else if (options?.view === "ending") {
+    filtered = filtered.filter(endsSoon);
   } else if (options?.view === "consent") {
     filtered = filtered.filter((c) => c.marketingConsent);
   }
@@ -299,9 +323,11 @@ export async function listCustomers(
     filtered = filtered.filter(({ metrics: { lastFulfillmentDate: day } }) => day !== null && (!lastOrderFrom || day >= lastOrderFrom) && (!lastOrderTo || day <= lastOrderTo));
   }
 
-  const sortMode = options?.sort ?? "recent";
+  const sortMode = options?.sort ?? (options?.view === "ending" ? "ending" : "recent");
   if (field) {
     // The best match is first already.
+  } else if (sortMode === "ending") {
+    filtered.sort((a, b) => compareText(a.dataEnd?.on ?? "", b.dataEnd?.on ?? "") || compareText(a.id, b.id));
   } else if (sortMode === "spend_desc") {
     filtered.sort((a, b) => b.metrics.totalSpendCents - a.metrics.totalSpendCents);
   } else if (sortMode === "litres_desc") {

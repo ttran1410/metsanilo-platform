@@ -1,18 +1,18 @@
 ---
-status: future
+status: current
 area: design
 code:
   - src/app/admin/customers
   - src/domain/customer-data-periods.ts
   - scripts/customer-retention.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Data ends soon
 
-**Built:** the rule, and the end day on the customer's page (#1224, [customers](../../../product/customers.md#retention-and-anonymization)). **Not built yet:** the list, its number in the menu, Keep and Erase (#1225).
+**Built:** the rule and the end day on the customer's page (#1224), and the list, its number in the menu, Keep and Erase (#1225). [Customers](../../../product/customers.md#data-ends-soon-viewending-1225) says how they behave. #1226 compares the build with the pictures.
 
-The plan is a list in Customers of the people whose personal data reaches its end within 3 months. Admin and Manager decide for each one: keep, or erase. Nothing is erased by itself. Agreed with the owner on 30 December 2026.
+It is a list in Customers of the people whose personal data reaches its end within 3 months. Admin and Manager decide for each one: keep, or erase. Nothing is erased by itself. Agreed with the owner on 30 December 2026.
 
 | File | Holds |
 |---|---|
@@ -37,24 +37,25 @@ The latest of these days counts:
 | Because of | The data is kept until |
 |---|---|
 | The last order | 24 months after its day |
-| No order at all | 24 months after the profile was added |
+| The last message in the inbox, when later than the last order | 24 months after it |
+| No order and no message | 24 months after the profile was added |
 | A confirmed contact | 12 months after staff spoke with the customer |
 | A hold | The day staff chose, for example during a dispute |
 
-A customer with an open order is never in the list. A new order takes a customer off the list by itself.
+A customer with an open order or an active place in the waiting list is never in the list. A new order takes a customer off the list by itself.
 
 ## What staff do
 
 1. They see the number beside **Data ends soon** in the menu. On a phone, All shows a yellow line.
 2. They open a customer. The panel says why the time ends, and shows the last orders, the note and whether the customer agreed to offers.
 3. They call or write: does the customer want to stay?
-4. Yes: **Keep 12 months**. No: **Erase**. In a dispute: **Keep until another day**.
+4. Yes: **Keep 12 months**. No: **Erase**, which waits while a hold is active. In a dispute: **Keep until another day**.
 
 When every customer is decided, the number is gone.
 
 ## Who sees it
 
-Admin and Manager, through `customers.retention.manage` ("Keep customer data longer"). Erase also needs `customers.anonymize`. Staff see no list and no number.
+Admin and Manager, through `customers.retention.manage` ("Keep customer data longer"). Erase also needs `customers.anonymize`. The list and the number also need `customers.read`. Staff see no list and no number.
 
 ## What to remember
 
@@ -70,10 +71,9 @@ Admin and Manager, through `customers.retention.manage` ("Keep customer data lon
 
 - **Database:** no change. The end day is worked out each time, never stored.
 - **One rule:** one function in `src/domain/customer-data-periods.ts` gives the end day and the reason. The list, the number, the customer's page and `scripts/customer-retention.ts` all use it, so they never disagree.
-- **Data type:** `dataEnd: { on, because: "ORDER" | "ADDED" | "CONTACT" | "HOLD", from } | null`.
-- **API:** `GET /api/admin/customers?view=ending`, nearest end first, and `summary.endingCount`. The profile answers `dataEnd`. The menu's summary answers `endingCustomerCount`. All only with `customers.retention.manage`; the view answers `403` without it.
+- **Data type:** `dataEnd: { on, because: "ORDER" | "MESSAGE" | "ADDED" | "CONTACT" | "HOLD", from } | null`.
+- **API:** `GET /api/admin/customers?view=ending`, nearest end first, and `summary.endingCount`. The profile and the list's rows answer `dataEnd`. The menu's summary answers `endingCustomerCount`. All only with `customers.retention.manage`; the view answers `403` without it.
 - **Reused:** confirm contact, hold and erase stay as they are, with their checks and audit log.
-- **Removed:** `GET /api/admin/customers/retention-review`, which no screen uses.
 - **Documents:** [customers](../../../product/customers.md), the text in Settings, the admin design, and [ADR-0018](../../../decisions/0018-customer-retention-and-contact-confirmation.md) for decisions 3 and 4.
 
 ## Tests
@@ -93,6 +93,15 @@ Admin and Manager, through `customers.retention.manage` ("Keep customer data lon
 4. #1226: compare what was built with the pictures below, and write down every difference. The owner says yes at the end.
 
 Not in these tickets: erasing by itself, erasing many at once, messages sent by the system, personal details inside old orders, and people in the waiting list, the inbox and the picker team.
+
+## Where the build differs from the pictures
+
+For #1226:
+
+- **Erase** is hidden during an active hold, and a sentence says to release the hold in the profile.
+- When a hold is why the data ends, the panel shows the hold's reason.
+- **Keep until another day** needs a day after the current end.
+- A new reason, "Last message on …", because messages count since #1201.
 
 ## Pictures
 
