@@ -3,7 +3,7 @@ status: historical
 area: design
 code:
   - src/app/admin
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Admin redesign: screens
@@ -472,7 +472,7 @@ Issue: [#1229](https://github.com/ttran1410/metsanilo-platform/issues/1229). Cli
 
 ## Customer suggestions
 
-Issue: [#1173](https://github.com/ttran1410/metsanilo-platform/issues/1173). The suggestions while typing are built ([#1174](https://github.com/ttran1410/metsanilo-platform/issues/1174)), the rest is not. The pictures and the clickable prototype are in [customer-suggestions/](customer-suggestions/README.md).
+Issue: [#1173](https://github.com/ttran1410/metsanilo-platform/issues/1173). The suggestions while typing ([#1174](https://github.com/ttran1410/metsanilo-platform/issues/1174)) and second names ([#1175](https://github.com/ttran1410/metsanilo-platform/issues/1175)) are built, the rest is not. The pictures and the clickable prototype are in [customer-suggestions/](customer-suggestions/README.md).
 
 ## Data ends soon
 

@@ -1,0 +1,108 @@
+import type { getPublicCatalog } from "@/domain/availability";
+import { suggestedFulfillmentDate } from "@/lib/calendar-date";
+import type { Locale } from "@/lib/format";
+
+/** What every look shows and offers of the berries: the products of a page, and what can be ordered of them. */
+export type PublicProduct = {
+  id: string;
+  name: string;
+  description: string;
+  availableFrom?: string;
+  availableThrough?: string;
+  media: Array<{ id: string; url: string; alt: string; isPrimary: boolean }>;
+  packages: Array<{ id: string; label: string; volumeMl: number; priceCents: number; isDefault?: boolean; sortOrder?: number }>;
+  dates: Array<{ date: string; remainingMl: number; acceptsOrders: boolean; soldOut: boolean }>;
+};
+
+/** `seasonEnded`: staff completed or archived the last harvest, maybe before its last day (#784). */
+export type HomeProduct = PublicProduct & { seasonEnded?: boolean; /** Off: only staff take orders for it, so its card asks customers to get in touch (#745). */ reservable: boolean };
+
+type Catalog = NonNullable<Awaited<ReturnType<typeof getPublicCatalog>>>;
+type CatalogRow = Catalog["rows"][number];
+
+function publicProducts<Extra extends object>(data: Catalog, locale: Locale, shown: (product: CatalogRow["product"]) => boolean, extra: (product: CatalogRow["product"]) => Extra) {
+  const fi = locale === "fi";
+  const products = new Map<string, PublicProduct & Extra>();
+  for (const row of data.rows) {
+    if (!shown(row.product)) continue;
+    let product = products.get(row.product.id);
+    if (!product) {
+      product = {
+        id: row.product.id,
+        name: fi ? row.product.nameFi : row.product.nameEn,
+        description: fi ? row.product.descriptionFi : row.product.descriptionEn,
+        media: data.media.filter((image) => image.productId === row.product.id).map((image) => ({ id: image.id, url: image.url, alt: fi ? image.altFi : image.altEn, isPrimary: image.isPrimary })),
+        packages: [],
+        dates: [],
+        ...extra(row.product),
+      };
+      products.set(row.product.id, product);
+    }
+    if (!product.packages.some((item) => item.id === row.package.id)) {
+      product.packages.push({
+        id: row.package.id,
+        label: fi ? row.package.labelFi : row.package.labelEn,
+        volumeMl: row.package.volumeMl,
+        priceCents: row.package.priceCents,
+        isDefault: row.package.isDefault,
+        sortOrder: row.package.sortOrder,
+      });
+    }
+    const day = row.availability;
+    if (day && !product.dates.some((item) => item.date === day.businessDate)) {
+      product.dates.push({
+        date: day.businessDate,
+        remainingMl: day.capacityMl - day.reservedMl,
+        acceptsOrders: day.acceptsOrders,
+        soldOut: day.manualSoldOut || day.capacityMl === day.reservedMl,
+      });
+    }
+  }
+  return [...products.values()];
+}
+
+export const homeProducts = (data: Catalog, locale: Locale): HomeProduct[] => publicProducts(data, locale, (product) => product.showOnHomepage, (product) => ({
+  // After the shared-seasons cutover the labels follow the current or next orderable harvest window (#483).
+  availableFrom: data.saleWindows ? data.saleWindows[product.id]?.startDate : product.availableFrom,
+  availableThrough: data.saleWindows ? data.saleWindows[product.id]?.endDate : product.availableThrough,
+  seasonEnded: data.saleWindows?.[product.id]?.ended,
+  reservable: product.showOnReserve,
+}));
+
+export const reserveProducts = (data: Catalog, locale: Locale): PublicProduct[] => publicProducts(data, locale, (product) => product.showOnReserve, () => ({}));
+
+const isOpen = (day: PublicProduct["dates"][number]) => day.acceptsOrders && !day.soldOut;
+
+/** The days that have room for `volumeMl`. */
+export const orderableDays = (product: PublicProduct, volumeMl: number) => product.dates.filter((day) => isOpen(day) && day.remainingMl >= volumeMl);
+
+export const canOrderVolume = (product: PublicProduct, volumeMl: number) => orderableDays(product, volumeMl).length > 0;
+
+export const canOrderProduct = (product: PublicProduct) => product.packages.some((item) => canOrderVolume(product, item.volumeMl));
+
+export type AvailabilityStatus = "paused" | "upcoming" | "available" | "ask" | "batches_updating" | "season_ended";
+
+/** The state of a product, or of one of its packages when `volumeMl` is given. `from` is the first day of the harvest. */
+export function availabilityStatus(product: HomeProduct, today: string, paused: boolean, volumeMl?: number): { status: AvailabilityStatus; from?: string } {
+  if (paused) return { status: "paused" };
+  const { availableFrom: from, availableThrough: through } = product;
+  if (from && today < from) return { status: "upcoming", from };
+  if (product.seasonEnded || (through && today > through)) return { status: "season_ended" };
+  if (volumeMl === undefined ? product.dates.some(isOpen) : canOrderVolume(product, volumeMl)) return { status: product.reservable ? "available" : "ask" };
+  return { status: "batches_updating" };
+}
+
+/** The package with the lowest price per litre, of those that can be ordered. */
+export function bestValuePackageId(product: PublicProduct) {
+  const orderable = product.packages.filter((item) => canOrderVolume(product, item.volumeMl));
+  return orderable.reduce((best, item) => !best || item.priceCents / item.volumeMl < best.priceCents / best.volumeMl ? item : best, orderable[0])?.id;
+}
+
+/** The day the shop suggests next, and the litres left on it over all berries. */
+export function nextPickup(products: HomeProduct[], today: string): { date: string; remainingMl: number } | undefined {
+  const reservable = products.filter((product) => product.reservable);
+  const dates = [...new Set(reservable.flatMap((product) => product.dates.filter(isOpen).map((day) => day.date)))].sort();
+  const date = suggestedFulfillmentDate(dates, today);
+  if (!date) return undefined;
+  return { date, remainingMl: reservable.reduce((total, product) => total + (product.dates.find((day) => day.date === date && isOpen(day))?.remainingMl ?? 0), 0) };
+}

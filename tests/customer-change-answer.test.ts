@@ -52,7 +52,7 @@ async function change(cookie: string, body: unknown) {
   expect(response.status).toBe(200);
   return (await response.json()).data;
 }
-const MERGE = { action: "merge", duplicateId: "double", reason: "Same person", confirmProfilePrecedence: true, primaryVersion: 1, duplicateVersion: 1 };
+const MERGE = { action: "merge", duplicateId: "double", reason: "Same person", keepOtherName: false, confirmProfilePrecedence: true, primaryVersion: 1, duplicateVersion: 1 };
 
 describe("the answer to a customer change", () => {
   it("has no profile for a person who may only write, not even when nothing changed", async () => {

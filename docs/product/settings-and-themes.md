@@ -15,6 +15,7 @@ code:
   - src/domain/admin-payment-method-actions.ts
   - src/domain/admin-order-source-actions.ts
   - src/domain/storefront-themes.ts
+  - src/domain/storefront-looks.ts
   - src/domain/admin-storefront-theme-actions.ts
   - src/lib/order-sources.ts
   - src/lib/business-id.ts
@@ -25,7 +26,7 @@ code:
   - src/app/api/admin/storefront-theme
   - src/app/admin/settings
   - src/app/admin/theme
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Settings and storefront themes
@@ -139,10 +140,11 @@ An update of a location, payment method or order channel takes an optional `expe
 ## Storefront themes (`/admin/theme`, `theme.manage`)
 
 - Presets: `forest-harvest` (default), `nordic-ink`, `berry-season`, `arctic-mist`, `midnight-spruce`.
+- A theme is the colours of a look (layout, fonts and shapes). The only look is `classic`, and no setting chooses one yet (`src/domain/storefront-looks.ts`, [rules](../design/storefront/rules.md#building-a-look)).
 - `GET /api/admin/storefront-theme` accepts `settings.read` or `theme.manage`; every change needs `theme.manage`.
 - Version status: `DRAFT` → `PUBLISHED` → `SUPERSEDED`, or `DISCARDED`. At most one draft exists.
 - Publish (`POST storefront-theme/drafts/[draftId]/publish`) takes the theme the person reviewed, `{ themeKey }`. The current `PUBLISHED` becomes `SUPERSEDED`, the draft becomes `PUBLISHED`, `shops.storefrontTheme` is updated, audited — one transaction. When the draft is gone or holds another theme by now, it returns 409 `STALE_VERSION` and changes nothing (#809).
-- The first publish also records the look the shop had before as a `SUPERSEDED` version 0, without a publisher or a publish time, so it can be restored (#956).
+- The first publish also records the theme the shop had before as a `SUPERSEDED` version 0, without a publisher or a publish time, so it can be restored (#956).
 - Discarding a draft and its audit entry are one transaction.
 - Restore (rollback) re-publishes a previously `PUBLISHED`/`SUPERSEDED` version and discards any open draft.
 - History shows the 12 most recent non-draft versions, each with the display name of who published it (`publishedByName`).

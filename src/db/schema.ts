@@ -141,6 +141,18 @@ export const customerDistinctPairs = sqliteTable(
   (table) => [primaryKey({ columns: [table.shopId, table.customerAId, table.customerBId] })],
 );
 
+/** Other people who order as this customer, such as a couple with one phone number (#1175). Personal data like `customers.name`: erased with it, and never shown on the website. */
+export const customerSecondNames = sqliteTable(
+  "customer_second_names",
+  {
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    customerId: text("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.shopId, table.customerId, table.name] })],
+);
+
 export const reviews = sqliteTable(
   "reviews",
   {

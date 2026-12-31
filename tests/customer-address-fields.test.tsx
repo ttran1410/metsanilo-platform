@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { CustomerAddressFields } from "@/app/customer-address-fields";
+import { CustomerAddressFields } from "@/app/[locale]/_looks/classic/customer-address-fields";
 
 let container: HTMLDivElement;
 let root: Root;

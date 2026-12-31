@@ -4,9 +4,11 @@ import type { DuplicateReason } from "@/domain/customer-duplicates";
 import type { CustomerLevel, CustomerLevelRule } from "@/domain/customer-levels";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import { isCapacityReleasingStatus } from "@/domain/order-transitions";
+import { isSameName, searchedName } from "@/domain/customer-search";
 import { phoneDigits } from "@/domain/phone-number";
 import { AdminBadge, AdminProductName, AdminTooltip } from "../ui/admin-controls";
 import { orderDay, orderLitres, orderMoney, orderStatusLabel, type ProductLabel } from "../orders/list/order-presentation";
+import { shopCountry } from "../shared/shop-location";
 import type { OrderItem } from "./types/customer-profile";
 import type { CustomerRow } from "./types/customer-row";
 
@@ -41,6 +43,14 @@ const REASONS: Record<DuplicateReason, { short: string; words: string }> = {
 export const duplicateReason = (reasons: DuplicateReason[]) => `Same ${reasons.map((reason) => REASONS[reason].short).join(" and ")}`;
 export const duplicateSentence = (reasons: DuplicateReason[]) => `Two profiles have the same ${reasons.map((reason) => REASONS[reason].words).join(" and ")}.`;
 
+/** Says which second name a search found, when the first name does not show why the customer is there (#1175). */
+export function foundByName(query: string, customer: CustomerRow) {
+  const found = searchedName(query, customer, shopCountry());
+  return found === customer.name ? "" : `Also orders: ${found}`;
+}
+/** The name on an order that somebody else of the same customer made. */
+export const orderedBy = (order: OrderItem, customer: CustomerRow) => order.customerName && !isSameName(order.customerName, customer.name) ? order.customerName : "";
+
 /** The line under a name. The number of an erased customer is a placeholder. */
 export const contactLine = (customer: CustomerRow) => isCustomerLinkEligible(customer) ? customer.mobile || customer.email || customer.facebookProfile || "No contact" : "Personal data erased";
 export const addressText = ({ streetAddress, postalCode, city }: Pick<CustomerRow, "streetAddress" | "postalCode" | "city">) => [streetAddress, [postalCode, city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -63,10 +73,10 @@ export const berryOf = (order: OrderItem, products: ProductLabel[]) => products.
 export const orderValue = (order: OrderItem) => isCapacityReleasingStatus(order.status) ? orderStatusLabel(order.status) : orderMoney(order.finalTotalCents ?? order.itemSubtotalCents);
 export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-export function OrderLine({ order, products }: { order: OrderItem; products: ProductLabel[] }) {
+export function OrderLine({ order, products, by }: { order: OrderItem; products: ProductLabel[]; /** Who ordered, when it is not the customer. */ by?: string }) {
   return <>
     <span className="ui-customer-day">{sentence(orderDay(order.fulfillmentDate))}</span>
-    <AdminProductName color={berryOf(order, products)} amount={orderLitres(order.volumeMl)}>{order.productNameEn}</AdminProductName>
+    <span><AdminProductName color={berryOf(order, products)} amount={orderLitres(order.volumeMl)}>{order.productNameEn}</AdminProductName>{by && <small className="ui-customer-by">{by}</small>}</span>
     <span className="ui-customer-value">{orderValue(order)}</span>
   </>;
 }

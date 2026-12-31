@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateReviewFields } from "@/app/[locale]/review-form-validation";
+import { validateReviewFields } from "@/app/[locale]/_shop/review-form-validation";
 
 describe("review form validation", () => {
   it("returns the same localized required-field style as the reservation form", () => {

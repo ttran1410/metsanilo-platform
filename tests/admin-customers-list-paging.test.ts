@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { inArray } from "drizzle-orm";
 import { createDatabaseConnection, type Database } from "@/db/client";
-import { customers, orders, packages, products, shops } from "@/db/schema";
+import { customers, customerSecondNames, orders, packages, products, shops } from "@/db/schema";
 import type { CustomerSearchField } from "@/domain/customer-search";
 import { anonymizeCustomer, createCustomer, listCustomers } from "@/domain/customers";
 import { resetEnvForTests } from "@/lib/env";
@@ -129,6 +129,15 @@ describe("finding a customer from an order form (#1174)", () => {
     ["%", "name", []], ["knows", "name", []],
   ])("finds “%s” from %s", async (search, field, names) => {
     expect(await find(search, field)).toEqual(names);
+  });
+
+  it("finds a customer by a second name, which counts like the first one (#1175)", async () => {
+    await database.insert(customerSecondNames).values([["Matti Virtanen", "Sari Mäkelä"], ["Bo Lund", "Anna Lund"]].map(([customerId, name]) => ({ shopId: "shop-default", customerId, name, createdAt: at })));
+    expect([await find("sari"), await find("makela sari"), await find("sari", "mobile"), await find("makela")]).toEqual([["Matti Virtanen"], ["Matti Virtanen"], ["Matti Virtanen"], ["Matti Virtanen", "Päivi Mäkelä"]]);
+    expect((await find("anna")).slice(0, 2)).toEqual(["Anna Laine", "Bo Lund"]);
+    expect((await listCustomers(database, { search: "sari" })).items).toMatchObject([{ name: "Matti Virtanen", secondNames: ["Sari Mäkelä"] }]);
+    await anonymizeCustomer(database, "Matti Virtanen", "admin-1");
+    expect((await listCustomers(database, { search: "sari" })).total).toBe(0);
   });
 
   it("never offers an erased customer, whom the customers list still shows", async () => {

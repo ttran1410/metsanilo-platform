@@ -12,23 +12,29 @@ import { shopCountry } from "../shared/shop-location";
 import { AdminButton, AdminButtonLink, AdminField, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { createCustomer, customerFailure, loadCustomer, saveCustomer, type CustomerFailure } from "./customer-requests";
+import { mergedSecondNames, SecondNamesField, secondNameErrors } from "./second-names-field";
 import type { CustomerRow } from "./types/customer-row";
 
-type Draft = { name: string; mobile: string; email: string; facebookProfile: string; streetAddress: string; postalCode: string; city: string; method: "" | "PICKUP" | "DELIVERY"; language: "" | "fi" | "en"; notes: string; consent: boolean };
-type TextField = Exclude<keyof Draft, "method" | "language" | "consent">;
-type Errors = Partial<Record<TextField, string>>;
+type Draft = { name: string; secondNames: string[]; mobile: string; email: string; facebookProfile: string; streetAddress: string; postalCode: string; city: string; method: "" | "PICKUP" | "DELIVERY"; language: "" | "fi" | "en"; notes: string; consent: boolean };
+type TextField = Exclude<keyof Draft, "secondNames" | "method" | "language" | "consent">;
+type Errors = Partial<Record<TextField, string>> & { secondNames?: Record<number, string> };
 
 const draftOf = (customer?: CustomerRow): Draft => ({
-  name: customer?.name ?? "", mobile: customer?.mobile ?? "", email: customer?.email ?? "", facebookProfile: customer?.facebookProfile ?? "",
+  name: customer?.name ?? "", secondNames: customer?.secondNames ?? [], mobile: customer?.mobile ?? "", email: customer?.email ?? "", facebookProfile: customer?.facebookProfile ?? "",
   streetAddress: customer?.streetAddress ?? "", postalCode: customer?.postalCode ?? "", city: customer?.city ?? "",
   method: customer?.preferredFulfillmentMethod ?? "", language: customer?.preferredLanguage ?? "", notes: customer?.notes ?? "", consent: customer?.marketingConsent ?? false,
 });
+/** Without the lines nobody wrote a name in. */
+const written = (names: string[]) => names.map((name) => name.trim()).filter(Boolean);
+const isSame = (one: Draft[keyof Draft], other: Draft[keyof Draft]) => JSON.stringify(one) === JSON.stringify(other);
 const orNull = (text: string) => text.trim() || null;
 
 /** A number that was not changed here is not checked, so an old wrong one does not stop other changes. */
 function wrong(draft: Draft, saved?: CustomerRow): Errors {
   const phoneProblem = draft.mobile === draftOf(saved).mobile ? undefined : readPhone(draft.mobile, shopCountry()).problem;
+  const secondNames = secondNameErrors(draft.secondNames, draft.name);
   return {
+    ...(Object.keys(secondNames).length > 0 && { secondNames }),
     ...(draft.name.trim().length < 2 && { name: "Write a name." }),
     ...(draft.email.trim() && !/^\S+@\S+\.\S+$/.test(draft.email.trim()) && { email: "Write a whole address, such as name@example.com." }),
     ...(draft.mobile.trim() ? phoneProblem && { mobile: phoneProblemText.en[phoneProblem] } : !draft.email.trim() && !draft.facebookProfile.trim() && { mobile: "Write a phone number, an email or a Facebook profile." }),
@@ -44,6 +50,10 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
   const [failure, setFailure] = useState<(CustomerFailure & { existingId?: string }) | null>(null);
   const [saving, setSaving] = useState(false);
   const fields = useRef<HTMLDivElement>(null);
+
+  // The dialog compares only the fields it shows, and a removed name has none.
+  const saved = draftOf(base);
+  const unsaved = !isSame(written(draft.secondNames), saved.secondNames) || (Object.keys(draft) as Array<keyof Draft>).some((field) => field !== "secondNames" && draft[field] !== saved[field]);
 
   function set(values: Partial<Draft>) {
     const next = { ...draft, ...values };
@@ -62,7 +72,7 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
     setSaving(true);
     setFailure(null);
     const values = {
-      name: draft.name.trim(), ...((!base || draft.mobile !== draftOf(base).mobile) && { mobile: normalizeMobile(draft.mobile, shopCountry()) }), email: orNull(draft.email), facebookProfile: orNull(draft.facebookProfile),
+      name: draft.name.trim(), ...(base && !isSame(written(draft.secondNames), saved.secondNames) && { secondNames: written(draft.secondNames) }), ...((!base || draft.mobile !== draftOf(base).mobile) && { mobile: normalizeMobile(draft.mobile, shopCountry()) }), email: orNull(draft.email), facebookProfile: orNull(draft.facebookProfile),
       streetAddress: orNull(draft.streetAddress), postalCode: orNull(draft.postalCode), city: orNull(draft.city),
       preferredFulfillmentMethod: draft.method || null, preferredLanguage: draft.language || null, notes: orNull(draft.notes),
       ...(canWriteConsent && draft.consent !== (base?.marketingConsent ?? false) && { marketingConsent: draft.consent }),
@@ -76,7 +86,10 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
       if (latest) {
         // What was not changed here follows the other person's change.
         const [before, now] = [draftOf(base), draftOf(latest.customer)];
-        setDraft((old) => Object.fromEntries(Object.entries(old).map(([field, value]) => [field, value === before[field as keyof Draft] ? now[field as keyof Draft] : value])) as Draft);
+        setDraft((old) => ({
+          ...Object.fromEntries(Object.entries(old).map(([field, value]) => [field, isSame(value, before[field as keyof Draft]) ? now[field as keyof Draft] : value])) as Draft,
+          secondNames: mergedSecondNames(before.secondNames, written(old.secondNames), now.secondNames),
+        }));
         setBase(latest.customer);
         setFailure({ title: "Not saved yet.", text: `${refused.changed ?? "Somebody else changed this profile."} Their changes are shown now, and yours are kept. Check them and save again.` });
       } else {
@@ -93,10 +106,11 @@ export function CustomerForm({ customer, canWriteConsent, onClose, onSaved }: { 
   const text = (field: TextField, label: string, input: ComponentProps<"input"> = {}, { optional = true }: { optional?: boolean } = {}) =>
     <AdminField label={label} optional={optional} error={errors[field]}>{(control) => <input autoComplete="off" {...input} {...control} value={draft[field]} onChange={(event) => set({ [field]: event.target.value })} />}</AdminField>;
   return (
-    <AdminDialog title={customer ? "Edit profile" : "New customer"} description={customer ? "Orders keep the details they were made with." : undefined} busy={saving} onClose={onClose} onSubmit={() => void submit()} actions={<AdminButton type="submit" kind="main" saving={saving}>{customer ? "Save" : "Add customer"}</AdminButton>}>
+    <AdminDialog title={customer ? "Edit profile" : "New customer"} description={customer ? "Orders keep the details they were made with." : undefined} busy={saving} unsaved={unsaved} onClose={onClose} onSubmit={() => void submit()} actions={<AdminButton type="submit" kind="main" saving={saving}>{customer ? "Save" : "Add customer"}</AdminButton>}>
       {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} action={failure.existingId ? <AdminButtonLink size="small" href={`/admin/customers/${failure.existingId}`}>Open profile</AdminButtonLink> : undefined} />}
       <div ref={fields} className="ui-customer-form">
         {text("name", "Name", { maxLength: 120 }, { optional: false })}
+        {base && <SecondNamesField names={draft.secondNames} errors={errors.secondNames} onChange={(secondNames) => set({ secondNames })} />}
         <AdminField label="Phone" help="One way to reach the customer is enough: a phone number, an email or a Facebook profile." error={errors.mobile}>{(control) => <PhoneField {...control} home={shopCountry()} autoComplete="off" maxLength={40} value={draft.mobile} onChange={(mobile) => set({ mobile })} />}</AdminField>
         {text("email", "Email", { type: "email" })}
         {text("facebookProfile", "Facebook profile", { maxLength: 255 })}

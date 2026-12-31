@@ -70,6 +70,15 @@ describe("Search everything (#961)", () => {
     expect(container.textContent).toContain("Äijälä Matti");
   });
 
+  it("says which second name was found (#1175)", async () => {
+    answer = (list) => Response.json({ data: { items: list === "customers" ? [{ ...found.customers[0] as object, secondNames: ["Sari Äijälä"] }] : [], total: 1 } });
+    await open();
+    await type("sari");
+    expect(container.textContent).toContain("Also orders: Sari Äijälä");
+    await type("matti");
+    expect(container.textContent).not.toContain("Also orders");
+  });
+
   it("asks only the lists the person may open", async () => {
     await open(modules.map((item) => ({ ...item, enabled: item.id === "products" || item.id === "reports" })));
     await type("must");

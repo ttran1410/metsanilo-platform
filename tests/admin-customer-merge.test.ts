@@ -76,11 +76,14 @@ async function insertOrder(id: string, customerId: string) {
   });
 }
 
+/** Joining two names needs an answer (#1175). Where a test is not about it, the other name goes away. */
+const oneName = (body: unknown) => /^merge$/i.test(String((body as { action?: unknown } | null)?.action)) ? { keepOtherName: false, ...body as object } : body;
+
 function patchCustomer(id: string, body: unknown, requestCookie = cookie) {
   return PATCH(new Request(`http://localhost/api/admin/customers/${id}`, {
     method: "PATCH",
     headers: { cookie: requestCookie, "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(oneName(body)),
   }), { params: Promise.resolve({ id }) });
 }
 
@@ -88,7 +91,7 @@ function resolveIdentity(id: string, body: unknown, requestCookie = cookie) {
   return resolveCustomerIdentity(new Request(`http://localhost/api/admin/customers/${id}/identity`, {
     method: "POST",
     headers: { cookie: requestCookie, "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(oneName(body)),
   }), { params: Promise.resolve({ id }) });
 }
 
@@ -306,7 +309,7 @@ describe("admin customer merge contract", () => {
       action: "customer.merged",
       entityType: "customer",
       entityId: "customer-primary",
-      detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", profilePrecedence: "PRIMARY", reviewedFields: [], retainedConsentStatus: "NOT_CONSENTED", retainedProfileFields: [], filledContactFields: [], retainedProtections: { retentionHold: null, contactConfirmation: null }, reassignedIdentityKeys: 0, reason: "Verified duplicate" }),
+      detailsJson: JSON.stringify({ primaryId: "customer-primary", mergedDuplicateId: "customer-duplicate", profilePrecedence: "PRIMARY", reviewedFields: [], retainedConsentStatus: "NOT_CONSENTED", retainedProfileFields: [], filledContactFields: [], addedSecondNames: 0, retainedProtections: { retentionHold: null, contactConfirmation: null }, reassignedIdentityKeys: 0, reason: "Verified duplicate" }),
     }]);
   });
 
@@ -781,7 +784,7 @@ describe("editing a merged profile (#715)", () => {
   async function mergedProfile() {
     const primary = await createCustomer(database, { name: "Primary", mobile: phoneA, email: "a@example.test", facebookProfile: "https://facebook.com/111" }, actor);
     const duplicate = await createCustomer(database, { name: "Duplicate", mobile: phoneB, email: "b@example.test", facebookProfile: "https://facebook.com/222" }, actor);
-    return mergeCustomers(database, primary.id, duplicate.id, actor, "Verified", { primaryVersion: primary.version, duplicateVersion: duplicate.version });
+    return mergeCustomers(database, primary.id, duplicate.id, actor, "Verified", { keepOtherName: false, primaryVersion: primary.version, duplicateVersion: duplicate.version });
   }
 
   it("keeps the duplicate's identifiers and forgets only the values each edit replaced", async () => {
@@ -805,7 +808,7 @@ describe("editing a merged profile (#715)", () => {
 
     // Aliases also survive a second merge and an edit after it, and are removed by anonymization.
     const second = await createCustomer(database, { name: "Second", mobile: "+358404444444" }, actor);
-    await mergeCustomers(database, primary.id, second.id, actor, "Verified", { primaryVersion: version++, duplicateVersion: second.version });
+    await mergeCustomers(database, primary.id, second.id, actor, "Verified", { keepOtherName: false, primaryVersion: version++, duplicateVersion: second.version });
     expect((await patchCustomer(primary.id, { email: "newer@example.test", expectedVersion: version })).status).toBe(200);
     expect(await find({ mobile: phoneB })).toMatchObject(known);
     expect(await find({ mobile: "+358404444444" })).toMatchObject(known);

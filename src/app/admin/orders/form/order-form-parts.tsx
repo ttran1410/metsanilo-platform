@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type FocusEvent, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { CalendarDays, ChevronLeft, CircleAlert, CircleCheck, Info, Minus, Pencil, Plus, Store, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { isEnoughToSearch, markMatches, matchCustomer, type CustomerSearchField } from "@/domain/customer-search";
+import { isEnoughToSearch, markMatches, matchCustomer, secondNamesText, type CustomerMatchedField, type CustomerSearchField } from "@/domain/customer-search";
 import { formatPhone } from "@/domain/phone-number";
 import { hasFiveDigitPostcodes, POSTCODE_MAX_LENGTH } from "@/domain/postcode";
 import { formatStorefrontDate, subtractCalendarDays } from "@/lib/format";
@@ -138,12 +138,13 @@ const Marked = ({ query, text, phone }: { query: string; text: string; phone?: s
 const lastOrder = ({ metrics }: CustomerRow) => metrics?.lastFulfillmentDate && `Last order ${orderDay(metrics.lastFulfillmentDate)}`;
 
 /** Who it is, and why the customer is in the list when the name and number do not show it. */
-function FoundCustomer({ customer, query, matched }: { customer: CustomerRow; query: string; matched: Set<CustomerSearchField> }) {
+function FoundCustomer({ customer, query, matched }: { customer: CustomerRow; query: string; matched: Set<CustomerMatchedField> }) {
   const { name, mobile, email, facebookProfile, city, metrics } = customer;
   const last = lastOrder(customer);
   return <>
     <span><strong><Marked query={query} text={name} /></strong> <LevelBadge level={metrics?.level} /> {metrics && <em>{countOrders(metrics.totalOrders)}</em>}</span>{" "}
     <small>{mobile ? <Marked query={query} text={formatPhone(mobile)} phone={mobile} /> : "No phone saved"}{city && `, ${city}`}{last && `. ${last}`}</small>{" "}
+    {customer.secondNames?.length ? <small>Also orders: <Marked query={query} text={secondNamesText(customer)} /></small> : null}{" "}
     {matched.has("email") && email && <small>Email: <Marked query={query} text={email} /></small>}{" "}
     {matched.has("facebookProfile") && facebookProfile && <small>Facebook: <Marked query={query} text={facebookProfile} /></small>}
   </>;

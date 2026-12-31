@@ -23,6 +23,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Language | `/`, `/fi`, `/en`, `/de` | Redirect to `/fi`; two languages; 404 | SF-01 to SF-04 |
+| Page not found | An unknown address under `/fi` and `/en`, after publishing another theme | The page is in that language and in the published theme | — |
 | Product shown | Active, inactive, no active package, hidden from reserve | Only active products with an active package | SF-09 |
 | Product only on the front page | A package with litres | "Ask us" in place of "Available"; its links lead to the phone and email at the bottom, none to the reservation page | SF-20 |
 | Date shown | Open, full, frozen, paused harvest, today after cutoff | Only days that fit the chosen litres | SF-07, SF-11 |
@@ -290,11 +291,12 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Match | Same phone, same email, same numeric Facebook ID | Linked to the profile, which stays unchanged | CI-03 |
 | Conflict | Phone of one profile, email of another | Order saved without a customer; **Confirm** blocked | CI-04, CI-05 |
 | Duplicate | Create with a known phone | `409 CUSTOMER_ALREADY_EXISTS` | CI-01 |
-| Merge | Same versions, old version, different saved values | Merged; `409 STALE_VERSION`; asks which to keep | CI-08 |
+| Merge | Same versions, old version, different saved values; different names without `keepOtherName` | Merged; `409 STALE_VERSION`; asks which to keep; `422 VALIDATION_ERROR` | CI-08 |
 | Merge protection | Duplicate with a later hold; duplicate with an active SMS confirmation and another phone | The merged profile has the hold; `409 CONFLICT_REVIEW`, and the other direction works | CI-13 |
 | Possible duplicates | `040…` and `+358…`; an email in capitals; two forms of a Facebook address; "Keep both" from either side; then merge or erase one | Found with the reason; the kept pair is gone from the list, a third profile stays; a merge or erasing forgets the decision | — |
 | Levels | 2, 3, 4 and 5 orders; 49,999 and 50 L; the first day of the period and the day before; each status; all time | Regular from 3, VIP from 5 or 50 L; only handed-over orders count; the count for an unsaved rule matches | — |
-| Join on the screen | Different names; different language; swap the two; a profile changed meanwhile | Each needs its tick, also again after a swap; nothing joined until both are compared again | — |
+| Join on the screen | Different names, two people and one person; different language; swap the two; a profile changed meanwhile | Two keeps both names, one keeps the chosen one, second names stay; the choice and the tick are asked again after a swap; nothing joined until both are compared again | CI-15 |
+| Second names | Add, correct, remove; the same name in other capitals; 1 letter; search each way; choose by the second name in a new order; an old version; somebody else adds a name meanwhile | Saved once; `422`; found, and the matching name is said; the order gets that name; `409 STALE_VERSION`; both names stay | CI-15 |
 | Unsaved note | Reload, another customer, a colleague's note, erase | Kept; asks first; names them and shows their note before replacing it; gone (#807, #1118) | — |
 | Two people | Both edit one profile; both save | The second person reads who changed which fields, and what they typed stays (#1118) | — |
 | Level rule in Settings | Fewer VIP orders; regular not below VIP | New counts before saving; names the wrong number and asks for no count | — |
@@ -303,7 +305,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Hold | Reason of 2 and 3 characters | `422`; saved | CU-03, CU-04 |
 | Totals | One 20 L order in each cancelled, declined, rejected and no-show status; a 10 L pickup next to a customer-cancelled 20 L delivery; as many pickups as deliveries | Ended orders add no litres or spend but stay in the history; the list and the profile show the same figures | — |
 | Until when the data is kept | Handed over; cancelled, then archived and restored; no order; a confirmed contact; a hold; an open order; two joined profiles without an order; 29 February; the last day and the day after; Staff | 24 months after the order's day; the same, not moved; 24 months after the profile was added; 12 months after the contact; the day of the hold; no end; counted from the later profile; 28 February; kept, then found by the retention script; not shown (#1224) | — |
-| Anonymize | Once; again through the API | Personal data gone, also from reviews, and a toast says so; no change, and the profile no longer offers it | CU-05 |
+| Anonymize | Once; again through the API | Personal data gone, also second names and reviews, and a toast says so; no change, and the profile no longer offers it | CU-05 |
 | Anonymize too early | Active hold; one order in each open status; hold that ended | `409 CUSTOMER_RETENTION_HOLD_ACTIVE`; `409 CUSTOMER_HAS_OPEN_ORDERS`; works | CU-08 |
 
 ## 10. Reviews
@@ -343,7 +345,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Channel key | Used twice; delete `WEBSITE` | `409 CONFLICT` | ST-05 |
 | Default location | Delete it | Refused | ST-04 |
 | Theme | Draft, publish, restore | The storefront changes only on publish and restore | ST-06 |
-| Theme, first publish | Publish once, then Undo or go back in History | The look from before is live again | ST-06 |
+| Theme, first publish | Publish once, then Undo or go back in History | The theme from before is live again | ST-06 |
 | Theme, two people | Choose a theme in two sessions, publish in the first | 409; nothing is published and the page shows the other choice | ST-06 |
 
 ## 12. Dashboard, notifications, reports and audit

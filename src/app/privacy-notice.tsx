@@ -3,7 +3,7 @@ import { formatPhone } from "@/domain/phone-number";
 import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import type { StorefrontThemeKey } from "@/domain/storefront-themes";
 import type { Locale } from "@/lib/format";
-import { LegalPage, LegalSection, legalLink } from "./legal-page";
+import type { LegalParts } from "./[locale]/_looks/look";
 
 const PRIVACY_EMAIL = "tranthanhtuan1410@gmail.com";
 
@@ -153,7 +153,7 @@ const labels = {
   en: { title: "Privacy notice", who: "Who handles your data", what: "What", why: "Why", time: "How long", cookies: "Cookies" },
 } satisfies Record<Locale, Record<string, string>>;
 
-export function PrivacyNotice({ locale, theme, phone, businessName, businessId }: { locale: Locale; theme: StorefrontThemeKey; phone?: string; businessName?: string | null; businessId?: string | null }) {
+export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, phone, businessName, businessId }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; phone?: string; businessName?: string | null; businessId?: string | null }) {
   const fi = locale === "fi";
   const t = labels[locale];
   const cookies = { href: fi ? "/fi/evasteet" : "/en/cookies", label: t.cookies };

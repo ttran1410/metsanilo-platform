@@ -11,7 +11,7 @@ import type { AdminQueryFailure } from "../shared/admin-query-result";
 import { AdminButton, AdminButtonLink, AdminField, AdminSelect, initials } from "../ui/admin-controls";
 import { AdminListPreview, usePhone } from "../ui/admin-list";
 import { AdminNote } from "../ui/admin-messages";
-import { ContactButtons, contactLine, duplicateSentence, LevelBadge, OrderLine, type CustomerPermissions } from "./customer-presentation";
+import { ContactButtons, contactLine, duplicateSentence, LevelBadge, orderedBy, OrderLine, type CustomerPermissions } from "./customer-presentation";
 import { CustomerNote, type NoteDraft } from "./customer-note";
 import { JoinButton, JoinDialog, JoinFields, KeepBothDialog, useJoin, type JoinedCustomer } from "./join-profiles";
 import type { OrderItem } from "./types/customer-profile";
@@ -52,7 +52,7 @@ export function CustomerPreview({ customer, rule, orders, failure, onRetry, prod
       {!erased && <CustomerNote key={customer.id} customer={customer} canEdit={permissions.canEdit} draft={draft} onDraft={onDraft} onSaved={onChanged} />}
       <section className="ui-customer-latest" aria-label="Latest orders">
         <h3>Latest orders</h3>
-        {latest ? latest.length > 0 ? <ul>{latest.map((order) => <li key={order.id}><OrderLine order={order} products={products} /></li>)}</ul> : <p className="ui-customer-quiet">No orders yet.</p>
+        {latest ? latest.length > 0 ? <ul>{latest.map((order) => <li key={order.id}><OrderLine order={order} products={products} by={orderedBy(order, customer)} /></li>)}</ul> : <p className="ui-customer-quiet">No orders yet.</p>
           : failure ? <AdminNote kind="blocking-error" text="The orders did not load." action={<AdminButton size="small" onClick={onRetry}>Try again</AdminButton>} />
             : <p role="status" className="ui-customer-quiet">Loading the orders</p>}
         <AdminButtonLink kind="quiet" size="small" className="ui-customer-open" href={`/admin/customers/${customer.id}`}>Open profile<ArrowRight aria-hidden="true" /></AdminButtonLink>

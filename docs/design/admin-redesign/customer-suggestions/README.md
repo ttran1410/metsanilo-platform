@@ -5,16 +5,16 @@ code:
   - src/app/admin/orders/form
   - src/app/admin/orders/detail
   - src/app/admin/customers
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Customer suggestions: design
 
 Approved by the owner on 30 December 2026. Feature: [#1173](https://github.com/ttran1410/metsanilo-platform/issues/1173). The issues hold the rules; where they and a picture disagree, the issue wins.
 
-**Built:** suggestions while typing (Find1 to Find4, PhFind1 and PhFind2, [#1174](https://github.com/ttran1410/metsanilo-platform/issues/1174)). [customers.md](../../../product/customers.md#suggestions-in-the-order-forms-srcdomaincustomer-searchts-1174) says how they behave. **Not built yet:** everything else.
+**Built:** suggestions while typing (Find1 to Find4, PhFind1 and PhFind2, [#1174](https://github.com/ttran1410/metsanilo-platform/issues/1174); [how they behave](../../../product/customers.md#suggestions-in-the-order-forms-srcdomaincustomer-searchts-1174)) and second names (Names1 to Names3, PhNames1, PhNames2, Join1, Join2, PhJoin1, [#1175](https://github.com/ttran1410/metsanilo-platform/issues/1175); [how they behave](../../../product/customers.md#second-names-srcdomaincustomer-second-namests-1175)). **Not built yet:** everything else.
 
-The built form differs from the pictures in four ways:
+The built suggestions differ from the pictures in four ways:
 
 - A phone number is shown as `+358 40 …`, as everywhere in the admin.
 - When nobody matches, it says only "No saved customer matches."
