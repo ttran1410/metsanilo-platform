@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy } from "lucide-react";
+import { Copy, Phone } from "lucide-react";
 import { MESSAGE_MAX_LENGTH } from "@/domain/inbox/inbox-values";
 import type { PlaceConversation } from "@/domain/inbox/views";
 import { waitingMessage } from "@/domain/order-message";
-import { formatPhone } from "@/domain/phone-number";
+import { formatPhone, isLandline } from "@/domain/phone-number";
 import { conversationHref } from "../inbox/url-state";
 import { orderDay, orderLitres } from "../orders/list/order-presentation";
 import type { FormProduct } from "../orders/form/order-form-model";
@@ -30,7 +30,8 @@ const CLOSED: Record<NonNullable<PlaceConversation["closed"]>, (name: string) =>
 /**
  * Write, or Offer another day: a ready message in the person's language, opened in staff's own phone. Pressing Text
  * message or WhatsApp also saves that they were asked (#1197); the link opens whatever the save does. Somebody with a
- * linked chat is asked there instead, and the message is saved with "asked" or not at all (#1207).
+ * linked chat is asked there instead, and the message is saved with "asked" or not at all (#1207). A landline is called,
+ * and staff say afterwards that they asked (#1211).
  */
 export function WriteDialog({ place, otherDay, chat, inInbox = false, onSent, onAsked, onFailed, onClose }: {
   /** As it was when the dialog opened, so a colleague's change stops the question. */ place: Place; otherDay: boolean;
@@ -54,6 +55,7 @@ export function WriteDialog({ place, otherDay, chat, inInbox = false, onSent, on
   const contact = { mobile: place.phone };
   const readFirst = !!chat?.waits && !inInbox;
   const canAsk = !!chat && !chat.closed && !readFirst;
+  const landline = isLandline(place.phone);
   /** The newest message when the person began. After a stop it is the one they can read now. */
   const [seen, setSeen] = useState(chat?.lastMessageId ?? null);
   const [attempt, setAttempt] = useState({ body: "", key: "" });
@@ -83,11 +85,16 @@ export function WriteDialog({ place, otherDay, chat, inInbox = false, onSent, on
     const link = messageLink(contact, way, text)!;
     return <a className={`ui-button ui-button-${kind} ui-button-medium`} href={link} {...(link.startsWith("http") && { target: "_blank", rel: "noreferrer" })} onClick={() => onSent(via)}>{label}</a>;
   };
+  const description = landline
+    ? `${canAsk ? `${name} has a chat with us, so you can ask there. The answer then comes to the inbox. ` : ""}${formatPhone(place.phone)} is a landline, so it gets no text message or WhatsApp. Call opens your own phone. Mark the question as asked after the call.`
+    : canAsk ? `${name} has a chat with us, so you can ask there. The answer then comes to the inbox. A text message goes from your own phone.` : "It opens in your own phone, and you press Send there. The answer comes to that phone.";
   return (
-    <AdminDialog title={otherDay ? `Offer ${name} another day` : `Write to ${name}`} description={canAsk ? `${name} has a chat with us, so you can ask there. The answer then comes to the inbox. A text message goes from your own phone.` : "It opens in your own phone, and you press Send there. The answer comes to that phone."} busy={asking} onClose={onClose} onSubmit={() => {}}
+    <AdminDialog title={otherDay ? `Offer ${name} another day` : landline && !canAsk ? `Call ${name}` : `Write to ${name}`} description={description} busy={asking} onClose={onClose} onSubmit={() => {}}
       actions={ready && <>
-        {send("WHATSAPP", "WHATSAPP", "WhatsApp", "second")}
-        {send("TEXT", "SMS", "Text message", canAsk || readFirst ? "second" : "main")}
+        {landline ? <AdminButtonLink kind={canAsk || readFirst ? "second" : "main"} href={`tel:${place.phone}`} icon={<Phone aria-hidden="true" />}>Call</AdminButtonLink> : <>
+          {send("WHATSAPP", "WHATSAPP", "WhatsApp", "second")}
+          {send("TEXT", "SMS", "Text message", canAsk || readFirst ? "second" : "main")}
+        </>}
         {canAsk && <AdminButton kind="main" saving={asking} disabled={!text.trim()} onClick={() => void ask()}>Send in the chat</AdminButton>}
         {readFirst && <AdminButtonLink kind="main" href={conversationHref(chat!.id)}>Open conversation</AdminButtonLink>}
       </>}>
@@ -96,9 +103,12 @@ export function WriteDialog({ place, otherDay, chat, inInbox = false, onSent, on
       {chat?.closed && <p>{CLOSED[chat.closed](name)}</p>}
       {otherDay && days === null && !failure && <p>Finding days with {orderLitres(place.wantedMl)} free…</p>}
       {otherDay && days?.length === 0 && <AdminNote kind="blocking-warning" title={`No day in the next two weeks has ${orderLitres(place.wantedMl)} free.`} text={`${name} keeps the place in line for ${wantedDay(place)}.`} />}
-      {ready && <AdminField label={`Message, in ${place.language === "fi" ? "Finnish" : "English"}`} hint={otherDay ? "Only days with enough litres now are named. Nothing is held for them." : undefined}>{(control) => <textarea {...control} rows={5} lang={place.language} maxLength={canAsk ? MESSAGE_MAX_LENGTH : undefined} readOnly={asking} value={text} onChange={(event) => setTyped(event.target.value)} />}</AdminField>}
-      {/* Copying alone saves nothing: nobody knows if it was sent. */}
-      {ready && <div className="ui-contact-ways"><AdminButton icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(text), () => undefined)}>{copied && copied === text ? "Copied" : "Copy the message"}</AdminButton></div>}
+      {ready && <AdminField label={`${landline && !canAsk ? "What to say" : "Message"}, in ${place.language === "fi" ? "Finnish" : "English"}`} hint={otherDay ? "Only days with enough litres now are named. Nothing is held for them." : undefined}>{(control) => <textarea {...control} rows={5} lang={place.language} maxLength={canAsk ? MESSAGE_MAX_LENGTH : undefined} readOnly={asking} value={text} onChange={(event) => setTyped(event.target.value)} />}</AdminField>}
+      {/* Copying or calling alone saves nothing: nobody knows if it was sent, or if somebody answered. */}
+      {ready && <div className="ui-contact-ways">
+        {landline && <AdminButton disabled={asking} onClick={() => onSent("PHONE")}>Mark as asked by phone</AdminButton>}
+        {(!landline || canAsk) && <AdminButton icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(text), () => undefined)}>{copied && copied === text ? "Copied" : "Copy the message"}</AdminButton>}
+      </div>}
     </AdminDialog>
   );
 }

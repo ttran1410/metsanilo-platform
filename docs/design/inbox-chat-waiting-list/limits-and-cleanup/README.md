@@ -11,7 +11,7 @@ last_verified: 2026-12-31
 
 # Request limits and cleanup: what people see
 
-**Built: Settings and the audit log** ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)). **Not built yet:** what the shop says after too many requests. The owner asked for this prototype on 31 December 2026 and approved its four proposals the same day. #1194 is mostly server work that nobody sees. People see it in three places: Settings, the audit log and the shop.
+**Built:** Settings and the audit log ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)), and what the shop says after too many requests, in the waiting list form ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)) and the chat ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)). The owner asked for this prototype on 31 December 2026 and approved its four proposals the same day. #1194 is mostly server work that nobody sees. People see it in three places: Settings, the audit log and the shop.
 
 | File | Holds |
 |---|---|
@@ -26,7 +26,7 @@ The admin screens are the repository's own components with a server that is only
 |---|---|---|
 | Settings, Customer data | A new block, "Deleted by itself", with request counts | [#1195](https://github.com/ttran1410/metsanilo-platform/issues/1195) adds places in line (built), [#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201) adds messages (built) |
 | Audit log | The words for a cleanup. The first entry comes when a form counts requests | The same two issues add their numbers to the same entry |
-| Shop | Nothing: no form uses the limit yet | The waiting list form ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)), then the chat ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)) |
+| Shop | Nothing | The waiting list form ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)), then the chat ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), both built |
 | Dashboard | No change. The cleanup runs unseen | The waiting list and the inbox start it too |
 
 ## Rules

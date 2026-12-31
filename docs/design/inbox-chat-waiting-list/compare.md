@@ -33,8 +33,8 @@ Try each case at 1440 × 900 and 390 × 844. Try the shop in Finnish and English
 | Offer another day | The text names only days with enough litres. The place in line stays | [Wait2](screens/Wait2.webp) |
 | 2. Somebody cancels 10 L for Friday | "1 person can get them. See who", and a row on the dashboard | [Free1](screens/Free1.webp) [PhToday1](screens/PhToday1.webp) |
 | To contact | Kaisa fits. The screen says that Timo is before her but wants 20 L | [Wait3](screens/Wait3.webp) [PhWait1](screens/PhWait1.webp) [PhWait2](screens/PhWait2.webp) |
-| Write | A ready text in her language, by WhatsApp or text message | [Wait4](screens/Wait4.webp) |
-| 3. Two hours pass, no answer | "No answer" keeps her on the list, after the others | only in the prototype |
+| Write | A ready text in her language, by WhatsApp or text message. A landline gets a call | [Wait4](screens/Wait4.webp) |
+| 3. Two hours pass, no answer | "No answer" keeps her on the list, after the others. The dashboard row and "Ask again" are not built yet ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)) | only in the prototype |
 | Make the order | Filled in, with a choice of day, and the place closes with it | [Wait5](screens/Wait5.webp) |
 | Contacted | Who was asked, how and when | [Wait6](screens/Wait6.webp) |
 | Archive, Undo, Put back, Delete now | The day each record is deleted, 7 days later | [Wait7](screens/Wait7.webp) |
@@ -118,6 +118,18 @@ These have [a prototype of their own](limits-and-cleanup/README.md). The owner a
 | Audit log, one cleanup | By System, with what started it and counts only | [List](limits-and-cleanup/screens/audit-list-computer.webp) [Entry](limits-and-cleanup/screens/audit-entry-computer.webp) |
 | Waiting list form, too many requests ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)) | The shop's number comes first, and the name and number stay | [English](limits-and-cleanup/screens/waiting-form-en-phone.webp) [Finnish](limits-and-cleanup/screens/waiting-form-fi-phone.webp) |
 | Chat, too many messages ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)) | One line with the shop's number, and the message stays | [Chat](limits-and-cleanup/screens/chat-fi-phone.webp) |
+
+## Where the pictures are out of date
+
+Found in the comparison of 31 December 2026 ([#1211](https://github.com/ttran1410/metsanilo-platform/issues/1211)). What is built stays; the pictures were not made again.
+
+- The chat does not start with "Reserve here", and its first questions have "How do I pay?" in place of "How do I change or cancel?". For a free day the bot says how many litres are left, not the prices.
+- Days in the admin have no weekday, as in the rest of the admin. The Today tab on a phone has no number. The inbox does not show the customer's level.
+- The preview of the waiting list leaves out Conversation when the person has none. After Make the order, nothing reminds staff to tell a customer without a linked chat.
+- Moving an order to another day does not say "1 person can get them". The bell and the dashboard tell staff.
+- For a landline, Write offers a call, not a text message or WhatsApp.
+
+**Not built yet** ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)): the row "No answer in 2 hours" on the dashboard, "Ask again", the sound for a new message, and giving a conversation to a colleague. Smaller differences that will be fixed are in [#1376](https://github.com/ttran1410/metsanilo-platform/issues/1376).
 
 ## Not in the prototype
 

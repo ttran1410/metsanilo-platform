@@ -473,7 +473,7 @@ describe("what the admin screen reads (#1197)", () => {
     expect((await otherDays(id)).body.data).toEqual({ days: [] });
   });
 
-  it("gives the menu the same number as To contact, and none without the right or the Orders menu", async () => {
+  it("gives the menu the same number as To contact, and none without the right", async () => {
     expect(await menuCount()).toBe(0);
     const timo = (await add({ ...kaisa, packageId: "ten", quantity: 2, name: "Timo Esimerkki", phone: "040 555 0102" })).body.data;
     const second = (await add(kaisa)).body.data;
@@ -493,8 +493,10 @@ describe("what the admin screen reads (#1197)", () => {
     await database.update(availability).set({ manualSoldOut: true }).where(eq(availability.id, `blue-${FULL_DAYS[0]}`));
     expect(await menuCount()).toBe((await list()).body.data.summary.to_contact);
     expect(await menuCount()).toBe(1);
-    const without = await getAdminNavigationSummary(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } }, { orders: false, notifications: false, reviews: false, duplicates: false, endingCustomers: false, products: false, pickers: false, purchases: false, waitingList: true, inbox: false });
-    expect(without).not.toHaveProperty("waitingListToContactCount");
+    const counts = (orders: boolean, waitingList: boolean) => getAdminNavigationSummary(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } }, { orders, notifications: false, reviews: false, duplicates: false, endingCustomers: false, products: false, pickers: false, purchases: false, waitingList, inbox: false });
+    // A phone's menu has the list also for somebody who reads no orders (#1211).
+    expect(await counts(false, true)).toMatchObject({ waitingListToContactCount: 1 });
+    expect(await counts(true, false)).not.toHaveProperty("waitingListToContactCount");
   });
 });
 

@@ -150,6 +150,27 @@ describe("the waiting list (#1197)", () => {
     expect(writes.at(-1)).toEqual({ request: "PATCH kaisa", body: { action: "KEEP_WAITING", expectedVersion: 2 } });
   });
 
+  it("offers a call to a landline, never a text message or WhatsApp, and saves the question as its own step (#1211)", async () => {
+    places = [place("olavi", "Olavi Heino", { phone: "+35825550170" })];
+    await openList("?open=olavi");
+    await press("Write");
+    const ways = () => [...document.querySelectorAll('.ui-dialog-actions :is(a, button), .ui-dialog .ui-contact-ways :is(a, button)')].map((item) => shownText(item)).filter((label) => label !== "Cancel");
+    expect(text(".ui-dialog")).toContain("+358 25 550 170 is a landline");
+    expect(control("Text message")).toBeUndefined();
+    expect(control("WhatsApp")).toBeUndefined();
+    expect(control("Copy the message")).toBeUndefined();
+    expect(ways()).toEqual(["Mark as asked by phone", "Call"]);
+    expect(control("Call")?.getAttribute("href")).toBe("tel:+35825550170");
+    await press("Call");
+    expect(writes).toEqual([]);
+    await press("Mark as asked by phone");
+    expect(writes).toEqual([{ request: "PATCH olavi", body: { action: "ASKED", expectedVersion: 1, via: "PHONE", otherDay: false } }]);
+    expect(document.querySelector(".ui-dialog")).toBeNull();
+    expect(text(".ui-toast-region")).toContain("Saved: Olavi was asked");
+    await press("Undo");
+    expect(writes.at(-1)).toEqual({ request: "PATCH olavi", body: { action: "KEEP_WAITING", expectedVersion: 2 } });
+  });
+
   it("shows the day found for any new day apart from the wish, and writes about it (#1209)", async () => {
     places = [place("aino", "Aino Esimerkki", { fulfillmentDate: null, suggestedDate: `${YEAR}-08-07` })];
     await openList("?open=aino");

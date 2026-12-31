@@ -5,7 +5,7 @@ import type { CustomerLevel, CustomerLevelRule } from "@/domain/customer-levels"
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import { isCapacityReleasingStatus } from "@/domain/order-transitions";
 import { isSameName, searchedName } from "@/domain/customer-search";
-import { formatPhone, phoneDigits } from "@/domain/phone-number";
+import { formatPhone, isLandline, phoneDigits } from "@/domain/phone-number";
 import { AdminBadge, AdminProductName, AdminTooltip } from "../ui/admin-controls";
 import { orderDay, orderLitres, orderMoney, orderStatusLabel, type ProductLabel } from "../orders/list/order-presentation";
 import { shopCountry, shopToday } from "../shared/shop-location";
@@ -69,13 +69,13 @@ export const languageText = (language: CustomerRow["preferredLanguage"]) => lang
 
 export const whatsAppLink = (mobile: string) => `https://wa.me/${phoneDigits(mobile)}`;
 
-/** Call and text message. Pickers use them too. */
+/** Call, and a text message unless the number is a landline. Pickers and the inbox use them too. */
 export function ContactButtons({ customer: { name, mobile } }: { customer: { name: string; mobile?: string | null } }) {
   if (!mobile) return null;
   const className = "ui-button ui-button-second ui-button-medium ui-button-icon";
   return <>
     <a className={className} href={`tel:${mobile}`} aria-label={`Call ${name}`} title="Call"><Phone aria-hidden="true" /></a>
-    <a className={className} href={`sms:${mobile}`} aria-label={`Send a message to ${name}`} title="Send a message"><MessageSquare aria-hidden="true" /></a>
+    {!isLandline(mobile) && <a className={className} href={`sms:${mobile}`} aria-label={`Send a message to ${name}`} title="Send a message"><MessageSquare aria-hidden="true" /></a>}
   </>;
 }
 

@@ -93,6 +93,16 @@ describe("admin portal permission checks", () => {
     expect((await adminNavigation()).find((item) => item.id === "storefront")).toMatchObject({ enabled: true, href: "/admin/theme" });
   });
 
+  it("gives a phone's menu the waiting list for whoever may read it, also without orders (#1211)", async () => {
+    const item = async (permissions: string[]) => {
+      requestScope.memos.clear();
+      mocks.listUserPermissions.mockResolvedValue(permissions);
+      return (await adminNavigation()).find(({ id }) => id === "waiting-list");
+    };
+    expect(await item(["waiting_list.read"])).toMatchObject({ enabled: true, phoneOnly: true, group: "Daily work" });
+    expect(await item(["orders.read"])).toMatchObject({ enabled: false });
+  });
+
   it("shows Pickers after Customers, with To decide, only to roles that may read pickers (#1185)", async () => {
     const pickers = async (role: Parameters<typeof defaultPermissionsForRole>[0]) => {
       requestScope.memos.clear();

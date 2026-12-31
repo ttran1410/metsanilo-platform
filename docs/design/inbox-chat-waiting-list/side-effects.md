@@ -13,7 +13,7 @@ last_verified: 2026-12-31
 
 # Side effects on what exists today
 
-Planned, not built. Start with [README.md](README.md). On 30 December 2026 the plan was read again beside the code at `f29f3820`. This page lists what the three features change or could break elsewhere, and what we do about it. Each row is a case for the comparison in [#1211](https://github.com/ttran1410/metsanilo-platform/issues/1211).
+Built. Start with [README.md](README.md). On 30 December 2026 the plan was read again beside the code at `f29f3820`. This page lists what the three features change or could break elsewhere, and what we do about it. Each row is a case for the comparison in [#1211](https://github.com/ttran1410/metsanilo-platform/issues/1211).
 
 ## Customers and personal data
 
@@ -72,7 +72,7 @@ Planned, not built. Start with [README.md](README.md). On 30 December 2026 the p
 | A paused shop still has its catalog, with `shop.active` false ([#917](https://github.com/ttran1410/metsanilo-platform/issues/917)) | The bot could offer berries that cannot be reserved | The bot checks `shop.active` first and says that reservations are paused | [#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199) |
 | Buttons are fixed at the bottom of a phone screen | The chat button could cover them | A line in the help box on reservation pages | [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) |
 | The payment text is written by hand in several places ([#927](https://github.com/ttran1410/metsanilo-platform/issues/927)) | The bot and the shop would say different things | One function makes the text, from Settings | [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198) |
-| The live shop has no private link for a reservation | The confirmation in the chat would lack it | Orders in the chat wait for the plan "one link per order" | [#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210) |
+| The live shop has no private link for a reservation | The confirmation in the chat would lack it | **Built:** every order can have one private link ([#1214](https://github.com/ttran1410/metsanilo-platform/issues/1214)), and the chat shows the same one | [#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210) |
 | Only two public routes exist, with no limit and no check of the origin | Overload, or another website that writes in a customer's name | **Built:** limits, a check of the origin, small bodies, `no-store` | [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194), [#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199), [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205) |
 | The free Vercel plan counts function calls | An open chat asks every 5 seconds | **Built:** slower after 2 and 10 minutes, and nothing while the page is hidden | [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205) |
 

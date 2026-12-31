@@ -119,5 +119,11 @@ export function formatPhone(phone: string) {
   return reading.saved ? `+${CALLING_CODES[reading.country]} ${spacedPhone(reading.national, reading.country)}` : phone;
 }
 
+/** A Finnish number that is no mobile gets calls only. Numbers of other countries do not show it, so they are never called a landline. */
+export function isLandline(phone: string) {
+  const reading = readPhone(phone);
+  return !!reading.saved && CALLING_CODES[reading.country] === CALLING_CODES.FI && !FINNISH_MOBILE.test(reading.national);
+}
+
 /** The country code first and digits only, as WhatsApp links need it. */
 export const phoneDigits = (phone: string) => (readPhone(phone).saved ?? phone).replace(/\D/g, "");

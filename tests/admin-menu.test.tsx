@@ -197,6 +197,35 @@ describe("the inbox and its shortcuts (#1206)", () => {
   });
 });
 
+describe("the waiting list in the menu (#1211)", () => {
+  const list = { id: "waiting-list", label: "Waiting list", group: "Daily work", enabled: true, phoneOnly: true };
+  const orders = { ...items[1], shortcuts: [...items[1].shortcuts!, { id: "waiting-list", label: "Waiting list", href: "/admin/waiting-list" }] };
+  const show = async (at: string, entries: Parameters<typeof AdminMenu>[0]["items"] = [items[0], orders, list]) => {
+    address.value = at;
+    await act(async () => root.render(createElement(AdminMenu, { items: entries, counts: { waitingListToContactCount: 2 }, role: "STAFF", displayName: "Mika Salonen", onOpenShortcutHelp: () => {} })));
+  };
+  const own = () => find('[data-module="waiting-list"] a');
+
+  it("is an item of its own with its number on a phone, which leaves out Orders with its shortcuts", async () => {
+    vi.mocked(window.matchMedia).mockImplementation((query) => ({ matches: query === "(max-width: 639px)", media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+    await show("/admin/waiting-list");
+    expect(own()?.getAttribute("href")).toBe("/admin/waiting-list");
+    expect(own()?.textContent).toContain("2 to contact");
+    expect(own()?.getAttribute("aria-current")).toBe("page");
+    // It opens from Menu, so that tab is marked and not Orders.
+    expect(find('.ui-tabs [aria-current="page"]')).toBeNull();
+    expect(find(".ui-tabs button")?.dataset.current).toBe("true");
+  });
+
+  it("stays only a shortcut under Orders on a computer", async () => {
+    await show("/admin/waiting-list");
+    expect(own()).toBeNull();
+    expect(link("/admin/waiting-list")?.textContent).toContain("2 to contact");
+    await show("/admin/waiting-list", [items[0], list]);
+    expect(link("/admin/waiting-list")).toBeNull();
+  });
+});
+
 describe("the open phone menu (#976)", () => {
   const menuTab = () => find(".ui-tabs button")!;
   const isOpen = () => menuTab().getAttribute("aria-expanded") === "true";

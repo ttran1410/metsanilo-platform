@@ -65,7 +65,7 @@ The form says that name and number are deleted when the berry's season ends or 7
 | `waiting_list.read` | The list, with names and numbers | Admin, Manager, Staff |
 | `waiting_list.write` | Add a person, mark who was asked, archive, put back, delete; close a place with an order | Admin, Manager, Staff |
 
-Content creators get neither. The conversation of a place shows only with `inbox.read`. The saved customer with the same number shows only with `customers.read`. The menu item is a shortcut under Orders, so somebody without `orders.read` has no menu item and opens the list only by its address. "Make the order" needs `orders.create` too.
+Content creators get neither. The conversation of a place shows only with `inbox.read`. The saved customer with the same number shows only with `customers.read`. On a computer the menu item is a shortcut under Orders, so somebody without `orders.read` has none there and opens the list by its address. On a phone, whose menu leaves out Orders, Waiting list is an item of its own under Menu for everybody with `waiting_list.read`, with the number under To contact (#1211). "Make the order" needs `orders.create` too.
 
 ## A place in line
 
@@ -120,6 +120,7 @@ Somebody who waits without a day has "Any new day" as the day, and "Suggested da
 
 - The preview shows litres wanted, free now and the place in line, one note for the state, who is before but wants more, and the request. A day that cannot be asked for says why (`dayClosedBecause`: sold out by hand, closed, or the berry or size not sold).
 - **Write** and **Offer another day** open a ready message in the person's language (`waitingMessage`). Offer another day names up to three days in the next two weeks that have enough litres now (`GET .../{id}/other-days`), and says the wanted day is still full only when it takes orders and has too few litres. Somebody with a linked chat can be [asked there](#asking-in-the-chat-1207). Pressing Text message or WhatsApp opens the app and saves `ASKED` in the same click, with Undo (`KEEP_WAITING`) for somebody not contacted before; for anybody else Undo would also take back the first question, so there is none. The link opens also when the save fails; the preview then says so. "Copy the message" saves nothing.
+- **A landline** (a Finnish number that is no mobile, `isLandline`) gets neither a text message nor WhatsApp, so Write and Offer another day have **Call** and **Mark as asked by phone** (#1211). Call only opens the phone and saves nothing, because nobody may answer; the second button saves `ASKED` with `via: PHONE`, with the same Undo. The words to say stand in the dialog. A number of another country never counts as a landline, because it does not show it.
 - **More** has "Mark as asked by phone, by text message, by WhatsApp" for every number (somebody already asked keeps what they were asked about), Keep waiting, Copy phone number, and the Archive steps.
 - Two hours after a question without an answer, the note says: "Two hours have passed. Press “No answer”, then write to the next in line." Nothing runs by itself (`noAnswerDue`, worked out on reading).
 - **Make the order** opens New order with `?waiting=ID` ([orders](orders.md)). Saving it closes the place, and links the order to the place's [conversation](#one-order-for-both-1207).
@@ -145,7 +146,7 @@ A place has at most one conversation, in `conversation_id`. `src/domain/inbox/wa
 
 ### Asking in the chat (#1207)
 
-Write and Offer another day, here and in the inbox, have **Send in the chat** as the main button when the place is linked and the person has `inbox.reply`. Text message and WhatsApp stay beside it.
+Write and Offer another day, here and in the inbox, have **Send in the chat** as the main button when the place is linked and the person has `inbox.reply`. Text message and WhatsApp stay beside it, or Call for a landline.
 
 - **The message and "asked" are saved together or not at all** (`askInChat`): `asked_via = CHAT` and `asked_message_id`. The place must be open, unchanged and linked to that conversation. The same key again sends and changes nothing. There is no Undo, because the customer may have read it; asking another way later forgets the message.
 - **A newer message stops it**, from a colleague *or the customer* (`CONVERSATION_MOVED_ON`), and the text stays. A plain reply stops only for a colleague.
