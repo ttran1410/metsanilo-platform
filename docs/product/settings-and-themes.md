@@ -35,7 +35,7 @@ last_verified: 2026-12-31
 
 # Settings and storefront themes
 
-Settings configure the single shop: identity, contact and location, which storefront info pages are visible, the same-day cutoff, the refund window, whether public ordering is open, pickup and delivery locations, accepted payment methods, and order channels. The storefront theme is chosen from five presets through a draft → publish → restore flow.
+Settings configure the single shop: identity, contact and location, which storefront info pages are visible, whether visits are counted, the same-day cutoff, the refund window, whether public ordering is open, pickup and delivery locations, accepted payment methods, and order channels. The storefront theme is chosen from five presets through a draft → publish → restore flow.
 
 ## Settings workspace (`/admin/settings`)
 
@@ -52,7 +52,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Refunds and cutoff (`limits`) | Refund window, same-day cutoff | `settings.read` | `settings.operational` |
 | Customer levels (`levels`) | Who is a VIP or a regular, with the result before saving | `settings.read`; the result also needs `settings.operational` and `customers.read` | `settings.operational` |
 | Customer data (`data`) | How long customer data is kept, as text only (#1120) | `settings.read` | Nobody: ADR-0016, 0018, 0019 and 0025 decide it |
-| Storefront (`storefront`) | Page visibility, links to Photos and Look and theme, and, to read only, what the shop [stores in browsers](overview.md#storefront-srcapplocale-locales-fi-and-en) (#1251) | `settings.read` | `settings.operational` |
+| Storefront (`storefront`) | Page visibility, the **Count visits** switch (block Visits), links to Photos and Look and theme, and, to read only, what the shop [stores in browsers](overview.md#storefront-srcapplocale-locales-fi-and-en) (#1251) | `settings.read` | `settings.operational` |
 
 - A section the person may not read is not shown and not requested. One they may read but not change is read-only and names the missing permission.
 - Customer data takes its 24 and 12 months from `src/domain/customer-data-periods.ts`, which the [retention code](customers.md#retention-and-anonymization) uses too. When a decision changes what is kept, change the text in `customer-data.tsx` with it. "Deleted by itself" names what the [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) deletes (#1194).
@@ -71,6 +71,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Identity and contact | `nameFi`, `nameEn`, `businessName`, `businessId`, `phone`, `email`, `hours` |
 | Location | `country`, `usualCity`, `timezone` |
 | Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible`, `pickersVisible` (Become a picker, #1186; off by default, and only `true` turns it on) |
+| Visits | `visitCountingEnabled` (default off): what is [counted](overview.md#visit-counts-1252). A change needs `settings.operational` and is audited, like the other fields |
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
 | Web shop orders | `active` — `false` pauses orders from the web shop; staff can still [enter orders](orders.md) (#928). The home and reserve pages then [say so](overview.md#storefront-srcapplocale-locales-fi-and-en) (#917). Page visibility and the contact details on How it works, About us and Reviews do not change (#1158) |
 | Refund window | `refundWindowDays`: `0` (Off, no limit, default), `1`, `3` or `7`; any other value is `422 VALIDATION_ERROR`. How refunds use it: [orders](orders.md#payments-and-refunds) |

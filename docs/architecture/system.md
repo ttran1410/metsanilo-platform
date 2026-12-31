@@ -11,6 +11,8 @@ code:
   - src/domain/order-intake.ts
   - src/domain/availability-resolver.ts
   - src/domain/request-limits.ts
+  - src/domain/page-visits.ts
+  - src/app/[locale]/_shop/count-opening.ts
   - src/domain/chat
   - src/domain/inbox
   - src/app/api/request.ts
@@ -120,6 +122,10 @@ await limitRequests(db(), { kind: "waiting_list", max: 5, windowMinutes: 60 }, v
 - A day is the shop's, by the time zone in Settings. A new day has a new key, so the counts start from zero at midnight.
 - Adding one and checking the limit are one statement. A refused request writes nothing.
 - People behind one network share a limit, so a limit must leave room for them. Vercel [has no IPv6](https://vercel.com/docs/domains/troubleshooting#ipv6-support) today; with it, one visitor could change address freely and pass every limit.
+
+## Visit counts
+
+Each shop page tells `showLook` how its opening is counted. `countOpening` (`src/app/[locale]/_shop/count-opening.ts`) reads the request headers with `visitSource` while the page is drawn, keeps none of them, and runs `countVisit` (`src/domain/page-visits.ts`) in `after()`. `countVisit` adds one in a single upsert on `page_visit_counts`, so openings at the same moment all count. Rules: [visit counts](../product/overview.md#visit-counts-1252).
 
 ## Runtime processes
 

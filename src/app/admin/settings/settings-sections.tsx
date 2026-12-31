@@ -159,5 +159,8 @@ export function StorefrontPages({ form, canReadMedia, canManageTheme }: { form: 
       <div className="ui-settings-wide"><p>Staff who sign in:</p><ul className="ui-settings-stored">{BROWSER_STORAGE.map(({ key, kind, purpose, time }) => <li key={key}><b>{purpose.en}</b><small>{kind === "cookie" ? "Cookie" : "Browser storage"} {key}. {time.en}.</small></li>)}</ul></div>
       <div className="ui-settings-line"><AdminButtonLink href="/en/cookies" target="_blank" icon={<ExternalLink aria-hidden="true" />}>Open the Cookies page</AdminButtonLink></div>
     </Block>
+    <Block title="Visits" help="Counts how many times shop pages are opened. Nothing is stored about the person.">
+      <div className="ui-settings-checks"><Check {...at} field="visitCountingEnabled">Count visits</Check></div>
+    </Block>
   </>;
 }

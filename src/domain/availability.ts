@@ -214,7 +214,7 @@ function planCapacity(input: { capacityMl: number; capacityOverrides?: Availabil
 export async function getStorefrontShop(database: Database) {
   return database.query.shops.findFirst({
     where: eq(shops.id, env().SHOP_ID),
-    columns: { businessName: true, businessId: true, contactPhone: true, contactEmail: true, logoUrl: true, storefrontLook: true, storefrontTheme: true, reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true, pickersVisible: true, pickerCleanFi: true, pickerCleanEn: true, pickerNeedsCleaningFi: true, pickerNeedsCleaningEn: true, timezone: true, country: true },
+    columns: { businessName: true, businessId: true, contactPhone: true, contactEmail: true, logoUrl: true, storefrontLook: true, storefrontTheme: true, reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true, pickersVisible: true, visitCountingEnabled: true, pickerCleanFi: true, pickerCleanEn: true, pickerNeedsCleaningFi: true, pickerNeedsCleaningEn: true, timezone: true, country: true },
   });
 }
 

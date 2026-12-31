@@ -14,8 +14,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 /** Become a picker (#1186). Off, or a setting that cannot be read, is the shop's normal "page not found". */
-export default async function BecomeAPickerPage({ params }: Params) {
+export default async function BecomeAPickerPage({ params, searchParams }: Params & { searchParams: Promise<{ from?: string }> }) {
   const data = await loadPickerPage(pageLocale((await params).locale));
   if (!data) notFound();
-  return showLook(data.shop, ({ picker: { Page, parts } }, theme) => <Page {...data} theme={theme}><PickerSignUp {...data} parts={parts} /></Page>);
+  return showLook(data.shop, ({ picker: { Page, parts } }, theme) => <Page {...data} theme={theme}><PickerSignUp {...data} parts={parts} /></Page>, { opening: { page: "BECOME_A_PICKER", from: (await searchParams).from } });
 }

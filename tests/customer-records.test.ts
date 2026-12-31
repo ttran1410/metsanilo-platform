@@ -15,6 +15,8 @@ const NOTHING_ABOUT_A_CUSTOMER = [
   "audit_entries", "notification_reads",
   // A visitor is a hash with a key that lasts a day, and no customer (#1194).
   "request_limits", "request_limit_keys",
+  // Totals of a day, without visitors (#1252).
+  "page_visit_counts",
   // The website chat itself, not a person (#1201).
   "channel_accounts",
 ];

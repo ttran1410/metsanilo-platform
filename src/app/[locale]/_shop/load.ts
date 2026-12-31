@@ -55,7 +55,7 @@ export async function loadPickerPage(locale: Locale) {
 /** The privacy notice and the Cookies page. Nothing when the shop is not configured. */
 export async function loadLegal() {
   const shop = await storefrontShop();
-  return shop && { shop: shopInfo(shop), today: todayInTimezone(shop.timezone), businessName: shop.businessName, businessId: shop.businessId };
+  return shop && { shop: shopInfo(shop), today: todayInTimezone(shop.timezone), businessName: shop.businessName, businessId: shop.businessId, /** So the two texts say so only while it is true. */ countsVisits: shop.visitCountingEnabled };
 }
 
 /** Next.js draws the not-found pages with every page, so a failed read must not break the page itself: they show the first colours then. */

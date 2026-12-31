@@ -226,7 +226,7 @@ Only one request can change an empty “sent” to a time, so two taps at the sa
 - Audit entries `order.link_created`, `order.link_turned_off` and `order.review_asked` name the signed-in person.
 - The public review call gets a size limit, as orders have. Limiting how often it can be called stays in the backlog.
 - The privacy notice (#730) needs a sentence about this page.
-- Visits to this page are never counted in the visit statistics.
+- Visits to this page are never [counted](../../product/overview.md#visit-counts-1252): it passes `opening: null` to `showLook`.
 - The address of a picker's own page (#1190) needs the same protection. Whichever is built first makes it reusable.
 
 ## How we check both features

@@ -7,7 +7,7 @@ code:
   - src/domain/customers.ts
   - src/lib/permissions.ts
   - src/db/schema.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Open questions
@@ -69,9 +69,9 @@ These questions are unanswered and block or shape future work. Each one lists wh
 - Context: the exemption depends on employee count and turnover. WCAG 2.2 AA stays the product target either way.
 - Owner: shop owner (Legal).
 
-**Q9. Which hosting region, subprocessors, and analytics are acceptable?**
+**Q9. Which hosting region and subprocessors are acceptable?**
 - Context: hosting is on Vercel and Turso. The region and subprocessor list are not recorded in tracked docs.
-- Code today: no analytics and no cookie banner; the [Cookies page](../product/overview.md#storefront-srcapplocale-locales-fi-and-en) says that nothing is stored for customers.
+- Code today: no analytics service and no cookie banner. The shop counts page openings itself, as daily totals ([ADR-0027](../decisions/0027-count-visits-as-daily-totals.md)). The [Cookies page](../product/overview.md#storefront-srcapplocale-locales-fi-and-en) says that nothing is stored for customers.
 - Owner: shop owner (privacy).
 
 ## Identity and operations
