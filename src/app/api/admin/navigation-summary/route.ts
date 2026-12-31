@@ -6,20 +6,21 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   return executeAdminRoute(request, {
-    permissions: ["orders.read", "notifications.read", "reviews.read", "customers.identity.resolve", "catalog.product.read", "pickers.read", "waiting_list.read"],
+    permissions: ["orders.read", "notifications.read", "reviews.read", "customers.identity.resolve", "customers.retention.manage", "catalog.product.read", "pickers.read", "waiting_list.read"],
     parse: async () => undefined,
     run: async (_input, { database, context }) => {
-      const [notifications, orders, reviews, readsCustomers, resolvesIdentity, products, pickers, waitingList] = await Promise.all([
+      const [notifications, orders, reviews, readsCustomers, resolvesIdentity, keepsData, products, pickers, waitingList] = await Promise.all([
         hasUserPermission(database, context.actor, "notifications.read"),
         hasUserPermission(database, context.actor, "orders.read"),
         hasUserPermission(database, context.actor, "reviews.read"),
         hasUserPermission(database, context.actor, "customers.read"),
         hasUserPermission(database, context.actor, "customers.identity.resolve"),
+        hasUserPermission(database, context.actor, "customers.retention.manage"),
         hasUserPermission(database, context.actor, "catalog.product.read"),
         hasUserPermission(database, context.actor, "pickers.read"),
         hasUserPermission(database, context.actor, "waiting_list.read"),
       ]);
-      return getAdminNavigationSummary(database, { actor: context.actor, shop: { id: context.shop.shopId } }, { orders, notifications, reviews, duplicates: readsCustomers && resolvesIdentity, products, pickers, waitingList });
+      return getAdminNavigationSummary(database, { actor: context.actor, shop: { id: context.shop.shopId } }, { orders, notifications, reviews, duplicates: readsCustomers && resolvesIdentity, endingCustomers: readsCustomers && keepsData, products, pickers, waitingList });
     },
   });
 }

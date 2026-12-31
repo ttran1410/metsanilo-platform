@@ -7,7 +7,7 @@ import { orderedPair } from "./customer-duplicates";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { assertLevelRule, type CustomerLevelRule } from "./customer-levels";
 import { DomainError } from "./errors";
-import { anonymizeCustomer, clearCustomerRetentionHold, confirmCustomerContact, countCustomerLevels, createCustomer, findRetentionEligibleCustomers, getCustomerProfile, listCustomers, mergeCustomers, renewCustomerContact, setCustomerRetentionHold, updateCustomer } from "./customers";
+import { anonymizeCustomer, clearCustomerRetentionHold, confirmCustomerContact, countCustomerLevels, createCustomer, getCustomerProfile, listCustomers, mergeCustomers, renewCustomerContact, setCustomerRetentionHold, updateCustomer } from "./customers";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { linkAccess } from "./admin-order-actions";
 import { customerLinks } from "./order-links";
@@ -19,6 +19,7 @@ function actorId(context: AdminActionContext) { assertAdminActionContext(context
 const UNSHOWN_FIELDS = ["matchStatus", "contactConfirmedBy"] as const;
 
 export type AdminCustomersQuery = Parameters<typeof listCustomers>[1];
+/** `withDataEnds` is for people who may keep customer data longer (#1225). */
 export async function getAdminCustomers(database: Database, context: AdminActionContext, query?: AdminCustomersQuery) {
   assertAdminActionContext(context);
   const list = await listCustomers(database, query);
@@ -39,11 +40,6 @@ export async function getAdminCustomerProfile(database: Database, context: Admin
   // The private link of each order is for people who may open the order itself (#1217).
   const links = options.canReadOrders ? await customerLinks(database, profile.orders.map(({ id: orderId }) => orderId), await linkAccess(database, context)) : null;
   return { ...profile, orders: profile.orders.map((order) => ({ ...order, customerLink: links?.get(order.id) })), customer: withoutFields(profile.customer, UNSHOWN_FIELDS), reviews: options.canReadReviews ? profile.reviews : undefined, dataEnd: options.canManageRetention ? profile.dataEnd : undefined };
-}
-
-export async function getAdminRetentionEligibleCustomers(database: Database, context: AdminActionContext) {
-  assertAdminActionContext(context);
-  return findRetentionEligibleCustomers(database);
 }
 
 /** What a change answers: the profile only with `customers.read`, else no more than the next change needs (#1050). */

@@ -31,6 +31,7 @@ GDPR requires limits on how long personal data is kept. The shop still needs to 
   - there is no active retention hold;
   - there is no unexpired contact confirmation.
 - A manual request (the Anonymize action) does not wait for the 24 months or for a contact confirmation to expire. Like a retention run, it is refused while a retention hold is active or an order is open. There is no override, because releasing a hold is already a separate, audited action (owner decision, 27 December 2026, #819).
+- Staff are asked 3 months before the end whether to keep the customer. Nothing is erased when nobody decides: the customer stays in [Data ends soon](../product/customers.md#data-ends-soon-viewending-1225) until somebody keeps or erases them (owner decision, 30 December 2026, #1225).
 - Merging two profiles never shortens a hold or an unexpired confirmation, and keeps the later day a profile was added; see [customers](../product/customers.md#merge-mergecustomers).
 - Staff can record a contact confirmation (channel, actor, time, optional note). It is valid for 12 months and is not renewed automatically. It is not marketing consent.
 - Permissions: `customers.retention.manage` and `customers.anonymize`, both high-risk. Admin has both by default, and Manager inherits them through its defaults.

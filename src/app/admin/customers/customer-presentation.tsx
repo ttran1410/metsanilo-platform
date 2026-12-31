@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { MessageSquare, Phone, Repeat, Star } from "lucide-react";
+import { CircleAlert, Clock, MessageSquare, Phone, Repeat, Star } from "lucide-react";
 import type { DuplicateReason } from "@/domain/customer-duplicates";
 import type { CustomerLevel, CustomerLevelRule } from "@/domain/customer-levels";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
@@ -8,7 +8,7 @@ import { isSameName, searchedName } from "@/domain/customer-search";
 import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import { AdminBadge, AdminProductName, AdminTooltip } from "../ui/admin-controls";
 import { orderDay, orderLitres, orderMoney, orderStatusLabel, type ProductLabel } from "../orders/list/order-presentation";
-import { shopCountry } from "../shared/shop-location";
+import { shopCountry, shopToday } from "../shared/shop-location";
 import type { OrderItem } from "./types/customer-profile";
 import type { CustomerRow } from "./types/customer-row";
 
@@ -50,6 +50,16 @@ export function foundByName(query: string, customer: CustomerRow) {
 }
 /** The name on an order that somebody else of the same customer made. */
 export const orderedBy = (order: OrderItem, customer: CustomerRow) => order.customerName && !isSameName(order.customerName, customer.name) ? order.customerName : "";
+
+/** How long the data is still kept, by the shop's date, and its last day (#1225). */
+export function DataEndBadge({ on }: { on: string }) {
+  const days = Math.round((Date.parse(on) - Date.parse(shopToday())) / 86_400_000);
+  const left = days === 0 ? "Today" : days === 1 ? "Tomorrow" : days < 31 ? `In ${days} days` : `In ${Math.round(days / 7)} weeks`;
+  return <span className="ui-customer-end">
+    {days < 0 ? <AdminBadge tone="blocked" icon={<CircleAlert aria-hidden="true" />}>Time is over</AdminBadge> : <AdminBadge tone={days < 31 ? "needs" : "neutral"} icon={<Clock aria-hidden="true" />}>{left}</AdminBadge>}
+    <span>{orderDay(on, { names: false })}</span>
+  </span>;
+}
 
 /** The line under a name. The number of an erased customer is a placeholder. */
 export const contactLine = (customer: CustomerRow) => isCustomerLinkEligible(customer) ? (customer.mobile && formatPhone(customer.mobile)) || customer.email || customer.facebookProfile || "No contact" : "Personal data erased";

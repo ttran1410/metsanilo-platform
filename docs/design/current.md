@@ -225,7 +225,7 @@ In `src/app/admin/availability/`, styled by `availability.css`. [availability.md
 
 ### Customers (#951)
 
-In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. The note is `RecordNote` (`src/app/admin/shared/record-note.tsx`), which Pickers shares: each area gives it its own save and load, and it handles a note somebody else saved first. Stories are under Admin / Customers.
+In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip, and `DataEndBadge` how long the data is still kept. `usePersonalData` (`personal-data.tsx`) holds the dialogs to confirm a contact, hold, release and erase, for the customer's page and the Data ends soon preview. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. The note is `RecordNote` (`src/app/admin/shared/record-note.tsx`), which Pickers shares: each area gives it its own save and load, and it handles a note somebody else saved first. Stories are under Admin / Customers.
 
 ### Pickers (#1185)
 
