@@ -8,11 +8,11 @@ import { harvestDayMover, isSupportedCalendarDate } from "@/lib/calendar-date";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { adminRequest, AdminRequestError } from "../shared/admin-response";
 import { useAdminListData } from "../shared/use-admin-list";
-import { AdminButton, AdminField, AdminProductName, AdminRadioCards } from "../ui/admin-controls";
+import { AdminButton, AdminProductName, AdminRadioCards } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
 import { count, litresPayload, litresPlan, litresSummary, tooManyLitres, weekdaysText } from "./harvest-litres";
-import { berryFailure, BerryList, BerryRow, DaysField, harvestPayload, harvestValues, missingForBerry, newHarvest, NotesField, optionName, refusedDays, showFirst, wrongDays, type BerryFailure, type NewHarvest, type ProductOption } from "./season-dialogs";
+import { berryFailure, BerryList, BerryRow, harvestPayload, harvestValues, missingForBerry, newHarvest, optionName, refusedDays, SeasonFields, showFirst, wrongSeason, type BerryFailure, type NewHarvest, type ProductOption, type SeasonFormValues } from "./season-dialogs";
 import { gapReasons, harvestDates, harvestLimits, litres, loadedOf, names, nextYear, productName, sendSeasonCommand, seasonDates, toFormFailure, withFittingDays, type DateRange, type Loaded, type SeasonDetail, type SharedSeason } from "./season-model";
 import { harvestState, StateBadge } from "./season-parts";
 
@@ -20,18 +20,17 @@ import { harvestState, StateBadge } from "./season-parts";
 
 const STEPS = ["Name and days", "Berries", "Check"] as const;
 type Mode = "copy" | "empty";
-type SeasonValues = DateRange & { nameFi: string; nameEn: string; notes: string };
 /** What the server saved: the season and each berry's harvest, with the versions Start selling needs. */
 type Saved = SharedSeason & { assignments: Array<Loaded & { id: string; productId: string; version: number; updatedAt?: string }> };
 
-const EMPTY: SeasonValues = { nameFi: "", nameEn: "", startDate: "", endDate: "", notes: "" };
+const EMPTY: SeasonFormValues = { nameFi: "", nameEn: "", startDate: "", endDate: "", notes: "" };
 /** Every year in a name one later: "Kesä 2026" becomes "Kesä 2027", and "Talvi 2026–27" becomes "Talvi 2027–28" (#1290). A name without a year stays. */
 const nextYearName = (name: string) => name.replace(/\b((?:19|20)\d{2})(?:([–/-])(\d{2}))?\b/g, (_text, year: string, dash = "", short = "") => {
   const next = Number(year) + 1;
   // Two digits that are not the year after, such as a month, stay.
   return `${next}${dash}${short && Number(short) === next % 100 ? String((next + 1) % 100).padStart(2, "0") : short}`;
 });
-const copyOf = (source: SharedSeason): SeasonValues => ({ nameFi: nextYearName(source.nameFi), nameEn: nextYearName(source.nameEn), startDate: nextYear(source.startDate), endDate: nextYear(source.endDate), notes: source.notes ?? "" });
+const copyOf = (source: SharedSeason): SeasonFormValues => ({ nameFi: nextYearName(source.nameFi), nameEn: nextYearName(source.nameEn), startDate: nextYear(source.startDate), endDate: nextYear(source.endDate), notes: source.notes ?? "" });
 const dayCount = ({ startDate, endDate }: DateRange) => count(Math.round((Date.parse(endDate) - Date.parse(startDate)) / 86_400_000) + 1);
 
 /** The same rule as the season page (#820): a berry sells once it has litres and nothing of its own stops it. Staff orders only is a choice. */
@@ -56,7 +55,7 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
   const [id] = useState(() => crypto.randomUUID());
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState<Mode>(source ? startsWith : "empty");
-  const [values, setValues] = useState<SeasonValues>(() => source && mode === "copy" ? copyOf(source) : EMPTY);
+  const [values, setValues] = useState<SeasonFormValues>(() => source && mode === "copy" ? copyOf(source) : EMPTY);
   /** Each ticked berry with the days staff chose or a copy brought; null until the berries have loaded. */
   const [selected, setSelected] = useState<Record<string, NewHarvest> | null>(null);
   const [openId, setOpenId] = useState("");
@@ -114,7 +113,7 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
     setTouched(true);
     setFailure(null);
   }
-  const set = (patch: Partial<SeasonValues>) => change(() => setValues((current) => ({ ...current, ...patch })));
+  const set = (patch: Partial<SeasonFormValues>) => change(() => setValues((current) => ({ ...current, ...patch })));
   const choose = (next: Mode) => change(() => {
     setMode(next);
     setValues(next === "copy" && source ? copyOf(source) : EMPTY);
@@ -125,17 +124,13 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
     return berry ? { ...rest, [productId]: berry } : rest;
   }));
 
-  const wrongSeason = () => ({
-    ...(values.nameFi.trim().length < 2 && { nameFi: "Write the name in Finnish." }), ...(values.nameEn.trim().length < 2 && { nameEn: "Write the name in English." }),
-    ...wrongDays(values),
-  });
-  const seasonErrors: Record<string, string | undefined> = { ...(failure && !failure.productId && failure.fields), ...(tried[0] && wrongSeason()) };
+  const seasonErrors: Record<string, string | undefined> = { ...(failure && !failure.productId && failure.fields), ...(tried[0] && wrongSeason(values)) };
 
   function next() {
     setFailure(null);
     if (step === 0) {
       setTried([true, tried[1]]);
-      if (Object.values(wrongSeason()).some(Boolean)) return showFirst();
+      if (Object.values(wrongSeason(values)).some(Boolean)) return showFirst();
       return setStep(1);
     }
     setTried([tried[0], true]);
@@ -220,12 +215,7 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
         { value: "copy", label: `Copy ${source.nameEn}`, text: "Same berries and days, one year later" },
         { value: "empty", label: "Start empty", text: "Choose everything yourself" },
       ]} />}
-      <div className="ui-season-pair">
-        <AdminField label="Name in Finnish" error={seasonErrors.nameFi}>{(control) => <input {...control} name="nameFi" autoComplete="off" lang="fi" placeholder="Kesä 2027" maxLength={120} value={values.nameFi} onChange={(event) => set({ nameFi: event.target.value })} />}</AdminField>
-        <AdminField label="Name in English" error={seasonErrors.nameEn}>{(control) => <input {...control} name="nameEn" autoComplete="off" lang="en" placeholder="Summer 2027" maxLength={120} value={values.nameEn} onChange={(event) => set({ nameEn: event.target.value })} />}</AdminField>
-      </div>
-      <DaysField label="First and last day of the season" values={values} limits={{}} opensOn={today} errors={seasonErrors} onChange={(days) => set(days)} />
-      <NotesField value={values.notes} error={seasonErrors.notes} onChange={(notes) => set({ notes })} />
+      <SeasonFields values={values} errors={seasonErrors} limits={{}} opensOn={today} onChange={set} />
     </div>}
 
     {step === 1 && <>

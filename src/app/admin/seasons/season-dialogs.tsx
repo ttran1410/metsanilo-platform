@@ -110,11 +110,30 @@ export const Check = ({ checked, disabled, onChange, children }: { checked: bool
 
 /* Seasons */
 
-type SeasonFormValues = { nameFi: string; nameEn: string; startDate: string; endDate: string; notes: string };
+export type SeasonFormValues = { nameFi: string; nameEn: string; startDate: string; endDate: string; notes: string };
 type SeasonHarvestMove = DateRange & Loaded & { assignmentId: string };
 type SeasonSaved = Omit<SeasonFormValues, "notes"> & { notes: string | null };
 
 const NO_HARVESTS: SeasonAssignment[] = [];
+
+/** What is wrong with a season's names and days. */
+export const wrongSeason = (values: SeasonFormValues): Errors => ({
+  ...(values.nameFi.trim().length < 2 && { nameFi: "Write the name in Finnish." }), ...(values.nameEn.trim().length < 2 && { nameEn: "Write the name in English." }),
+  ...wrongDays(values),
+});
+
+/** A season's names, days and note, in every form that makes or edits one. `children` go between the days and the note. */
+export function SeasonFields({ values, errors, limits, opensOn, firstFocus, onChange, children }: { values: SeasonFormValues; errors: Errors; limits: CalendarLimits; opensOn?: string; firstFocus?: boolean; onChange: (change: Partial<SeasonFormValues>) => void; children?: ReactNode }) {
+  return <>
+    <div className="ui-season-pair">
+      <AdminField label="Name in Finnish" error={errors.nameFi}>{(control) => <input {...control} name="nameFi" autoComplete="off" lang="fi" placeholder="Kesä 2027" maxLength={120} value={values.nameFi} onChange={(event) => onChange({ nameFi: event.target.value })} />}</AdminField>
+      <AdminField label="Name in English" error={errors.nameEn}>{(control) => <input {...control} name="nameEn" autoComplete="off" lang="en" placeholder="Summer 2027" maxLength={120} value={values.nameEn} onChange={(event) => onChange({ nameEn: event.target.value })} />}</AdminField>
+    </div>
+    <DaysField label="First and last day of the season" values={values} limits={limits} opensOn={opensOn} firstFocus={firstFocus} errors={errors} onChange={onChange} />
+    {children}
+    <NotesField value={values.notes} error={errors.notes} onChange={(notes) => onChange({ notes })} />
+  </>;
+}
 
 /**
  * Names, dates and notes of a season; used to create, duplicate and edit one. When editing, `harvests` that the new
@@ -140,18 +159,13 @@ export function SeasonFormDialog({ initial, opensOn, startsOnDays, submitLabel, 
     return { harvest, limits, dates: withFittingDays(moved[harvest.id] ?? suggestHarvestDates(initial, values, harvest), limits) };
   });
   const wrong = () => ({
-    ...(values.nameFi.trim().length < 2 && { nameFi: "Write the name in Finnish." }), ...(values.nameEn.trim().length < 2 && { nameEn: "Write the name in English." }),
-    ...wrongDays(values),
+    ...wrongSeason(values),
     ...Object.assign({}, ...moves.map(({ harvest, dates, limits }) => wrongDays(dates, names(harvest.id), limits))),
   });
   const form = useDialogForm(wrong, () => onSave({ ...values, nameFi: values.nameFi.trim(), nameEn: values.nameEn.trim(), notes: values.notes.trim() || null }, moves.map(({ harvest, dates }) => ({ assignmentId: harvest.id, ...loadedOf(harvest), ...dates }))));
   const set = (change: Partial<SeasonFormValues>) => { setValues((current) => ({ ...current, ...change })); form.typed(...Object.keys(change)); };
   return <FormDialog {...dialog} form={form} submitLabel={submitLabel}>
-    <div className="ui-season-pair">
-      <AdminField label="Name in Finnish" error={form.errors.nameFi}>{(control) => <input {...control} name="nameFi" autoComplete="off" lang="fi" placeholder="Kesä 2027" maxLength={120} value={values.nameFi} onChange={(event) => set({ nameFi: event.target.value })} />}</AdminField>
-      <AdminField label="Name in English" error={form.errors.nameEn}>{(control) => <input {...control} name="nameEn" autoComplete="off" lang="en" placeholder="Summer 2027" maxLength={120} value={values.nameEn} onChange={(event) => set({ nameEn: event.target.value })} />}</AdminField>
-    </div>
-    <DaysField label="First and last day of the season" values={values} limits={seasonLimits(harvests)} opensOn={opensOn} firstFocus={startsOnDays} errors={form.errors} onChange={set} />
+    <SeasonFields values={values} errors={form.errors} limits={seasonLimits(harvests)} opensOn={opensOn} firstFocus={startsOnDays} onChange={set}>
     {moves.length > 0 && <section className="ui-season-moves" aria-label="Harvests to move">
       <p>{moves.length === 1 ? "This harvest does" : "These harvests do"} not fit the new dates. Check the new days; they are saved together with the season.{harvestNote && ` ${harvestNote}`}</p>
       {moves.map(({ harvest, limits, dates }) => {
@@ -168,7 +182,7 @@ export function SeasonFormDialog({ initial, opensOn, startsOnDays, submitLabel, 
         </fieldset>;
       })}
     </section>}
-    <NotesField value={values.notes} error={form.errors.notes} onChange={(notes) => set({ notes })} />
+    </SeasonFields>
     {children}
   </FormDialog>;
 }
