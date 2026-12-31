@@ -6,7 +6,7 @@ code:
   - src/lib/permissions.ts
   - src/domain/customer-identity.ts
   - src/domain/customers.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Technical design
@@ -278,19 +278,19 @@ Everything is under `/api/admin/inbox`, uses `success` and `failure`, and is nev
 
 | Method and path | Permission | Purpose |
 | --- | --- | --- |
-| `GET /conversations?view&channel&q&page&limit` | `inbox.read` | List with counts per view |
+| `GET /conversations?view&channel&q&page&pageSize` | `inbox.read` | List with counts per view |
 | `GET /conversations/{id}` | `inbox.read` | Header, window, contact, customer and orders the person may see |
 | `GET /conversations/{id}/messages?before&limit` | `inbox.read` | 50 at a time, newest first |
-| `GET /updates?since` | `inbox.read` | What changed; used for refreshing |
+| `GET /updates?view&q&page&pageSize&conversationId&since` | `inbox.read` | The list and the open conversation, with a fingerprint `token`; nothing more while `since` is that token. Catches what does not change `updated_at` and wakes later times |
 | `POST /conversations/{id}/messages` | `inbox.reply` | Send |
 | `POST /conversations/{id}/notes` | `inbox.reply` | Note or phone call |
 | `PATCH /conversations/{id}` | `inbox.reply` | Status, later, assign; needs `expectedVersion` |
 | PUT /conversations/{id}/read | inbox.read | Your own mark: seen up to a message, or unread again |
-| `PUT /conversations/{id}/customer` | `inbox.reply` and `customers.read` | Link or unlink |
+| `PUT /conversations/{id}/customer` | `inbox.reply` and `customers.read`; `SHARED` and `NEW_OWNER` also `customers.write` | The answers of website orders, `NOT_THEM` and `UNDO`; `expectedVersion` is the contact's |
 | `POST`, `DELETE /conversations/{id}/orders` | `inbox.reply` and `orders.read` | Link an order |
 | `POST /conversations` | `inbox.reply` | Later: start one with a WhatsApp template |
 | `POST /attachments`, `GET /attachments/{id}` | `inbox.reply`, `inbox.read` | Upload; download through our server |
-| `POST /contacts/{id}/block` | `inbox.manage` | Block or unblock |
+| `POST`, `DELETE /contacts/{id}/block` | `inbox.manage` | Block or unblock; `expectedVersion` is the contact's |
 | `DELETE /conversations/{id}` | `inbox.manage` | Delete with a reason |
 | `GET /quick-replies` | `inbox.read` | Ready texts |
 | `POST`, `PATCH`, `DELETE /quick-replies` | `inbox.manage` | Edit them |
@@ -398,7 +398,7 @@ The code has one direction. `src/domain/waiting-list.ts` works without the inbox
 | `inbox.manage` | Yes | Yes | No | No |
 | `inbox.channels.manage` (high risk) | Yes | No | No | No |
 
-Manager gets every permission except a short list, so `inbox.channels.manage` must be added to that list. **Built** ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)): `inbox.read` and `inbox.reply`. `inbox.manage` comes with its first route in #1202 and `inbox.channels.manage` with Messenger, because a permission that no code checks is not offered. The order panel follows `orders.read`, and the customer panel `customers.read`.
+Manager gets every permission except a short list, so `inbox.channels.manage` must be added to that list. **Built**: `inbox.read` and `inbox.reply` ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)), `inbox.manage` ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)). `inbox.channels.manage` comes with Messenger, because a permission that no code checks is not offered. The order panel follows `orders.read`, and the customer panel `customers.read`.
 
 ## Screen
 

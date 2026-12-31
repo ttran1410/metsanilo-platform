@@ -93,7 +93,7 @@ The public API (`src/app/api/public/chat`, #1199) wraps it. No screen uses it ye
 
 ## Inbox
 
-`src/domain/inbox` (#1201) holds the conversations: one function per event in `conversations.ts`, each in one transaction, and storage, erasing and joining in `retention.ts`, which `CUSTOMER_RECORDS` and `cleanUpOldData` call. `waiting-link.ts` is the only file that knows both the inbox and the waiting list; `src/domain/waiting-list.ts` never imports the inbox. Only the website chat exists, and no route uses it yet: the staff API is #1202. What it does: [inbox](../product/inbox.md).
+`src/domain/inbox` (#1201) holds the conversations: one function per event in `conversations.ts`, each in one transaction; what staff read in `views.ts`; who is writing and blocking, saved on the contact, in `contacts.ts`; and storage, erasing and joining in `retention.ts`, which `CUSTOMER_RECORDS` and `cleanUpOldData` call. `waiting-link.ts` is the only file that knows both the inbox and the waiting list; `src/domain/waiting-list.ts` never imports the inbox. Only the website chat exists. The staff API under `src/app/api/admin/inbox` (#1202) calls it. What it does: [inbox](../product/inbox.md).
 
 ## Shared season storage
 

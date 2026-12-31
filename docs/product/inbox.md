@@ -3,6 +3,9 @@ status: current
 area: customers
 code:
   - src/domain/inbox/conversations.ts
+  - src/domain/inbox/views.ts
+  - src/domain/inbox/contacts.ts
+  - src/app/api/admin/inbox
   - src/domain/inbox/inbox-values.ts
   - src/domain/inbox/retention.ts
   - src/domain/inbox/waiting-link.ts
@@ -11,16 +14,19 @@ last_verified: 2026-12-31
 
 # Inbox
 
-Conversations between customers and staff (#1201). **Only the base is built:** the tables, the rights and the rules for each event. Nobody sees it yet. The staff API is [#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202), the screen [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203), and writing to staff from the website [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+Conversations between customers and staff (#1201). **The base and the staff API are built** ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202), without "I'm watching today", which comes next). Nobody sees it yet: the screen is [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203), and writing to staff from the website [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## Who sees it
 
 | Permission | Gives | Default |
 |---|---|---|
 | `inbox.read` | Conversations, and the details of their audit entries | Admin, Manager, Staff |
-| `inbox.reply` | Answer, write a note or a call, give to a colleague, set for later, close and open again | Admin, Manager, Staff |
+| `inbox.reply` | Answer, write a note or a call, give to a colleague, set for later, close and open again, say who is writing | Admin, Manager, Staff |
+| `inbox.manage` | Block and unblock a visitor, delete a conversation for good | Admin, Manager |
 
-Content creators get neither. Only somebody with `inbox.reply` can be given a conversation. `inbox.manage` (block and delete) comes with its routes in #1202, because a right that nothing checks is not offered.
+Content creators get none. Only somebody with `inbox.reply` can be given a conversation. Saying who is writing also needs `customers.read`, and sharing a number or giving it to a new owner `customers.write`, as for website orders.
+
+**Without `customers.read`** a conversation shows the name the visitor typed, never the saved customer: no `customerId`, `nameFits`, customer, question or orders, and the search never matches the saved name or number, because a hit would reveal it.
 
 ## Channels and contacts
 
@@ -45,6 +51,8 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 | The later time comes, when the list is read | Set to that time, also kept as `reminded_at` | Open | Kept | – |
 | Close (`closeConversation`) | Cleared | Closed | Kept | `conversation.closed` |
 | Open again (`reopenConversation`), also Undo of Close and Later | The first customer message after the last answer, or a later time that came back after it, whichever is first; else empty | Open | Kept | `conversation.reopened` after Close |
+| Block the visitor (`blockContact`) | Cleared | Closed | Kept | `contact.blocked` |
+| Unblock (`unblockContact`) | Kept | Kept (closed until they write) | Kept | `contact.unblocked` |
 
 - The same idempotency key stores a message once. The key with other text, or from another visitor or conversation, is `IDEMPOTENCY_CONFLICT`.
 - A reply is refused with `CONVERSATION_MOVED_ON` when a colleague answered or wrote down a call after `lastSeenMessageId`. The answer names those messages. Seeing them, or `sendAnyway` ("Send mine too"), lets it through. Your own earlier answer never stops you.
@@ -52,17 +60,34 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 - Changes by staff take `expectedVersion`; a changed conversation is `STALE_VERSION`.
 - Audit entries hold IDs only: never the text, the name or the number. Without `inbox.read` their details are hidden. They are under Customers and Personal data.
 
-## The list (`listConversations`)
+## Who is writing (`answerWhoIsWriting`, `contacts.ts`)
+
+- The question and the answers are those of website orders (#1177): `askWhoOrdered` with the typed name and number, and `CUSTOMER`, `SHARED`, `NEW_OWNER` or `NEW_CUSTOMER`, each about the customer's version. The question is asked again in the transaction; an answer to an older one gets `CUSTOMER_QUESTION_OPEN` with the new question. `NEW_CUSTOMER` is refused while somebody else has the number.
+- `NOT_THEM` unlinks: no customer, `UNLINKED`, `linked_by` the person. `UNDO` by the same person right after brings back the earlier link exactly as it was, also a link nobody had checked; the earlier link is kept in the audit entry, so the browser sends nothing. Anything that changed the contact since ends the undo (`NOTHING_TO_UNDO`).
+- A visitor who left no number cannot be linked yet (`NO_NUMBER`): the order rules need a number to look up.
+- The contact has its own `version`; these changes and blocking take it as `expectedVersion`. Audit: `conversation.customer_linked`, `conversation.customer_unlinked`.
+
+## Blocking and deleting
+
+- Blocking closes the conversation, so the visitor leaves Needs reply and the menu count. It is found under Closed, cannot be opened again while blocked, and a reply is refused with `CONTACT_BLOCKED`. Unblocking leaves it closed until the visitor writes.
+- Deleting (`deleteConversation`) takes a reason of 2 to 500 characters, kept in the audit entry `conversation.deleted`. It removes the messages, marks, order links and the contact, **so a block ends too**, as when the visitor clears the browser. Places in line lose the link; the customer and orders stay. It is refused with `CUSTOMER_RETENTION_HOLD_ACTIVE` while the linked customer has a hold.
+
+## The list (`listConversations`, `views.ts`)
 
 - Views: **Needs reply** (open, and somebody waits), **Mine** (given to me, not closed), **Answered**, **Later**, **Closed**, **All** (without blocked contacts), each with its count.
 - A website answer that is not `READ` 10 minutes after it was sent shows under Needs reply, marked `answerNotSeen`, until it is read or staff write down a call.
 - Needs reply shows the longest wait first; the others the newest first.
 - **New is personal.** `unread` counts the customer messages after your own mark and after the last answer, in a conversation that is not closed. Somebody without a mark sees only what nobody answered. `markSeen` moves the mark forward only, so an old tab cannot bring messages back. `markUnread` moves it to just before the customer's last message, only while the customer waits (`NOTHING_TO_MARK` otherwise). Reading writes no audit entry.
 - Reading never clears Needs reply; only an answer, a call, Close or Later does.
+- The search matches the typed name and number, the saved customer's name and number for a reader of customers, and words of messages that are still kept. The search words stay in the address, as on every admin list, and never go to logs, errors or the audit log.
+- `getConversation` adds the contact, whether the person may answer (`reply`), and for readers of customers and orders the customer, the question and their open orders. `listMessages` gives 50 at a time, newest first.
+- `inboxUpdates` returns the list and the open conversation with a short fingerprint of them. While the fingerprint is the one the screen sent, it returns nothing more. So it also catches what does not change the conversation: an answer not seen after 10 minutes, a link or block on the contact, a renamed customer or colleague, a deleted conversation, and a later time that ended, which it wakes.
+
+The routes are listed in [technical.md](../design/inbox-chat-waiting-list/technical.md#api). `PUT /read` and `DELETE /conversations/{id}` answer 200 with no data.
 
 ## Storage and personal data
 
-- Each message and note is deleted 24 months after it came, by the shop's date, unless the customer has an active hold ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). A conversation left without messages goes too, with its contact. The [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) does it; until then a conversation past that time is never listed.
+- Each message and note is deleted 24 months after it came, by the shop's date, unless the customer has an active hold ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). A conversation left without messages goes too, with its contact. The [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) does it; until then such a message is never shown, in the list, the conversation, its messages or the search, and a conversation with only such messages is not found.
 - The last customer message, reply or call keeps the customer like an order ([retention](customers.md#retention-and-anonymization)).
 - Erasing a customer deletes their contacts, conversations, messages, read marks and order links, and a conversation that only the system suggested for one of their numbers when no other customer has it. Joining customers moves the contacts.
 - Deleting an order removes its link to a conversation; the conversation stays.
