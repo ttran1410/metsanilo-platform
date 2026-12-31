@@ -10,7 +10,7 @@ last_verified: 2026-12-31
 
 # Data ends soon
 
-**Built:** the rule and the end day on the customer's page (#1224), and the list, its number in the menu, Keep and Erase (#1225). [Customers](../../../product/customers.md#data-ends-soon-viewending-1225) says how they behave. #1226 compares the build with the pictures.
+**Built:** the rule and the end day on the customer's page (#1224), and the list, its number in the menu, Keep and Erase (#1225). [Customers](../../../product/customers.md#data-ends-soon-viewending-1225) says how they behave. Every situation was compared with the approved pictures on a computer and a phone on 31 December 2026 (#1226): [what differs](#where-the-build-differs-from-the-approved-pictures).
 
 It is a list in Customers of the people whose personal data reaches its end within 3 months. Admin and Manager decide for each one: keep, or erase. Nothing is erased by itself. Agreed with the owner on 30 December 2026.
 
@@ -19,7 +19,7 @@ It is a list in Customers of the people whose personal data reaches its end with
 | This page | What is decided, the rule, what staff do, the technical design and the pictures |
 | [prototype.tar.xz](prototype.tar.xz) | The clickable prototype with this plan. Unpack it outside the repository (`tar -xf prototype.tar.xz -C <folder>`) and open `data-ends-soon/index.html` |
 
-It is the real Customers page with a server that is only pretended, on 10 April 2028, because the first real customers reach 24 months in summer 2028. To make it again, copy the repository to another folder, apply `feature.patch` there, and run `node build.mjs <that folder>`. The patch shows the screens only. It is not the code to build: it has no server part and no tests.
+It is the real Customers page with a server that is only pretended, on 10 April 2028, because the first real customers reach 24 months in summer 2028. `node build.mjs <folder of the repository>` makes it again from the real screens, so it shows what was built. The version approved before the build is in the history of this folder (#1223).
 
 People, phone numbers and orders are made up. Never add pictures of real customers or of the live admin here. When this plan and the code's rules disagree, the code wins.
 
@@ -94,12 +94,16 @@ Admin and Manager, through `customers.retention.manage` ("Keep customer data lon
 
 Not in these tickets: erasing by itself, erasing many at once, messages sent by the system, personal details inside old orders, and people in the waiting list, the inbox and the picker team.
 
-## Where the build differs from the pictures
+## Where the build differs from the approved pictures
 
-For #1226:
+The pictures and the prototype below already show these differences:
 
-- **Erase** is hidden during an active hold, and a sentence says to release the hold in the profile.
+- **Erase** is hidden during an active hold, and a sentence says to release the hold in the profile. The approved panel offered Erase, which the server refuses during a hold.
 - When a hold is why the data ends, the panel shows the hold's reason.
+- In All, somebody whose only order was cancelled or not picked up has "None" as last order, as before. In Data ends soon the day of that order is shown, because the end counts from it.
+
+Not in a picture:
+
 - **Keep until another day** needs a day after the current end.
 - A new reason, "Last message on …", because messages count since #1201.
 
@@ -134,6 +138,12 @@ The 24 months count from the day the profile was added. **Keep until another day
 <img src="screens/never-computer.webp" alt="Never ordered, computer" width="620"> <img src="screens/never-phone.webp" alt="Never ordered, phone" width="220">
 
 <img src="screens/never-hold-computer.webp" alt="Keep until another day, computer" width="620"> <img src="screens/never-hold-phone.webp" alt="Keep until another day, phone" width="220">
+
+### A customer with a hold
+
+The panel says until when and why. Nobody can erase before that day without releasing the hold.
+
+<img src="screens/hold-computer.webp" alt="A customer with a hold, computer" width="620"> <img src="screens/hold-phone.webp" alt="A customer with a hold, phone" width="220">
 
 ### A new order comes at the same moment
 
