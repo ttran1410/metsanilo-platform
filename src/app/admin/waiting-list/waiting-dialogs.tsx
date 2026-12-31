@@ -34,7 +34,7 @@ export function WriteDialog({ place, otherDay, onSent, onClose }: { place: Place
     return () => { current = false; };
   }, [otherDay, place.id]);
   const ready = days !== null && (!otherDay || days.length > 0);
-  const text = typed ?? (days ? waitingMessage({ ...place, productName: place.productName }, otherDay ? { days } : {}) : "");
+  const text = typed ?? (days ? waitingMessage(place, otherDay ? { days } : {}) : "");
   const contact = { mobile: place.phone };
   const send = (via: AskedVia, way: "SMS" | "WHATSAPP", label: string, kind: "main" | "second") => {
     const link = messageLink(contact, way, text)!;

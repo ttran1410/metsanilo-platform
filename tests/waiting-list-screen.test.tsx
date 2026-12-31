@@ -18,6 +18,7 @@ vi.mock("next/navigation", async () => {
 
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { setShopLocation, shopToday } from "@/app/admin/shared/shop-location";
+import { addCalendarDays } from "@/lib/calendar-date";
 import type { Place } from "@/app/admin/waiting-list/waiting-list-requests";
 import type { WaitingPermissions } from "@/app/admin/waiting-list/waiting-presentation";
 import { WaitingListWorkspace } from "@/app/admin/waiting-list/waiting-list-workspace";
@@ -183,5 +184,35 @@ describe("the waiting list (#1197)", () => {
     await settle();
     await press("Archive");
     expect(text(".ui-list-preview")).toContain("Not saved. Somebody else changed this place in line. Look at it again.");
+  });
+
+  it("offers Put back only for a place staff archived whose day has not passed", async () => {
+    const yesterday = addCalendarDays(shopToday(), -1);
+    places = [
+      place("archived", "Kaisa Esimerkki", { view: "archive", archivedAt: `${YEAR}-08-04T06:15:00.000Z`, fulfillmentDate: addCalendarDays(shopToday(), 3), place: null }),
+      place("passed", "Timo Esimerkki", { view: "archive", archivedAt: null, fulfillmentDate: yesterday, place: null }),
+      place("archived-passed", "Liisa Esimerkki", { view: "archive", archivedAt: `${YEAR}-08-04T06:15:00.000Z`, fulfillmentDate: yesterday, place: null }),
+    ];
+    for (const [id, shown] of [["archived", true], ["passed", false], ["archived-passed", false]] as const) {
+      await openList(`?view=archive&open=${id}`);
+      expect(!!control("Put back"), id).toBe(shown);
+      await press(`More actions for ${places.find((one) => one.id === id)!.name}`);
+      expect(text("[role=menu]").includes("Put back"), id).toBe(false);
+      await act(async () => root.unmount());
+      root = createRoot(container);
+    }
+    await openList("?view=archive");
+    await press("More actions for Kaisa Esimerkki");
+    expect(text("[role=menu]")).toContain("Put back");
+  });
+
+  it("keeps what an asked person was asked about, and gives no Undo that would take the first question back", async () => {
+    places = [place("helmi", "Helmi Esimerkki", { view: "contacted", askedAt: `${YEAR}-08-04T06:15:00.000Z`, askedVia: "TEXT", askedOtherDay: true, fits: false })];
+    await openList("?view=contacted&open=helmi");
+    await press("More actions for Helmi Esimerkki");
+    await press("Mark as asked by phone");
+    expect(writes).toEqual([{ request: "PATCH helmi", body: { action: "ASKED", expectedVersion: 1, via: "PHONE", otherDay: true } }]);
+    expect(text(".ui-toast-region")).toContain("Saved: Helmi was asked");
+    expect(control("Undo")).toBeUndefined();
   });
 });

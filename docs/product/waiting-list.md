@@ -71,11 +71,11 @@ The litres are read with the first size in the line that is still sold, so takin
 | Archive | Put back (not after an order), Delete now |
 
 - The preview shows litres wanted, free now and the place in line, one note for the state, who is before but wants more, and the request. A day that cannot be asked for says why (`dayClosedBecause`: sold out by hand, closed, or the berry or size not sold).
-- **Write** and **Offer another day** open a ready message in the person's language (`waitingMessage`). Offer another day names up to three days in the next two weeks that have enough litres now (`GET .../{id}/other-days`). Pressing Text message or WhatsApp opens the app and saves `ASKED` in the same click, with Undo (`KEEP_WAITING`). The link opens also when the save fails; the preview then says so. "Copy the message" saves nothing.
-- **More** has "Mark as asked by phone, by text message, by WhatsApp" for every number, Keep waiting, Copy phone number, and the Archive steps.
-- Two hours after a question without an answer, the note says: "Two hours have passed. Press “No answer”, and the next in line is asked." Nothing runs by itself (`noAnswerDue`, worked out on reading).
+- **Write** and **Offer another day** open a ready message in the person's language (`waitingMessage`). Offer another day names up to three days in the next two weeks that have enough litres now (`GET .../{id}/other-days`), and says the wanted day is still full only when it takes orders and has too few litres. Pressing Text message or WhatsApp opens the app and saves `ASKED` in the same click, with Undo (`KEEP_WAITING`) for somebody not contacted before; for anybody else Undo would also take back the first question, so there is none. The link opens also when the save fails; the preview then says so. "Copy the message" saves nothing.
+- **More** has "Mark as asked by phone, by text message, by WhatsApp" for every number (somebody already asked keeps what they were asked about), Keep waiting, Copy phone number, and the Archive steps.
+- Two hours after a question without an answer, the note says: "Two hours have passed. Press “No answer”, then write to the next in line." Nothing runs by itself (`noAnswerDue`, worked out on reading).
 - **Make the order** opens New order with `?waiting=ID` ([orders](orders.md)). Saving it closes the place.
-- **Archive** has Undo (Put back). **Delete now** asks for a reason and warns not to write names or numbers in it.
+- **Archive** has Undo (Put back). Put back shows only for a place staff archived, without an order, whose day has not passed. **Delete now** asks for a reason and warns not to write names or numbers in it.
 
 ## API
 

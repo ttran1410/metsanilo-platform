@@ -7,7 +7,8 @@ export type Place = WaitingPlace & { savedCustomerId?: string | null };
 export type AskedVia = (typeof WAITING_LIST_ASKED_VIA)[number];
 
 export const placePath = (id: string) => `/api/admin/waiting-list/${encodeURIComponent(id)}`;
-const send = <Answer>(path: string, method: string, body: unknown) => adminRequest<Answer>(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+/** `keepalive`: pressing Text message sends the browser to the background while the question is saved. */
+const send = <Answer>(path: string, method: string, body: unknown) => adminRequest<Answer>(path, { method, keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 export const changePlace = (place: Pick<Place, "id" | "version">, action: WaitingListAction, extra: { via?: AskedVia; otherDay?: boolean } = {}) =>
   send<Place>(placePath(place.id), "PATCH", { action, expectedVersion: place.version, ...extra });
