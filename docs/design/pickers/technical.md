@@ -80,7 +80,7 @@ Built in #1187 and described in [pickers](../../product/pickers.md#old-pickers-1
 - Lowering a price and asking people again happen in one transaction. An answer given to an old price is refused, and the page shows the new one.
 - The server takes the price from the trip, never from the browser.
 - Every price change is in the audit log with the old and the new price.
-- The link is long and random, hidden from search engines, and never written to logs.
+- The link is long and random, hidden from search engines, and never written to logs. Its secret and its last day come from `src/lib/private-link.ts` ([private links](../../architecture/system.md#private-links), with an example for this page).
 - The form has a hidden trap field and a limit on sending. Public forms have no limit today, so this one must bring it.
 - The audit log records who accepted, recorded, paid and cancelled, without the picker's name or phone.
 - A picker with purchases cannot be deleted, only made nameless when the time has passed.

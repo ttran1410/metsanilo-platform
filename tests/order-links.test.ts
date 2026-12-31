@@ -11,6 +11,7 @@ import { GET as customerRoute } from "@/app/api/admin/customers/[id]/route";
 import { POST as reviewRoute } from "@/app/api/public/reviews/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, customers, orderCustomerIdentityReviews, orderLinks, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
+import { searchManagerReviews } from "@/domain/admin-search";
 import { anonymizeCustomer, mergeCustomers } from "@/domain/customers";
 import { customerLinks, getOrMakeOrderLink, readOrderLink, turnOffOrderLink } from "@/domain/order-links";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
@@ -92,6 +93,8 @@ describe("sending the review", () => {
       status: "PENDING", source: "ORDER_LINK", acknowledgementSource: "ORDER_LINK", publicNameConsentSource: "ORDER_LINK", reviewerName: "Aino E.", createdAt: NOW.toISOString(),
     })]);
     expect((await linkOf("one")).review).toEqual({ id, rating: 5, status: "PENDING" });
+    const found = async (source: string) => (await searchManagerReviews(database, { q: "", page: 1, pageSize: 10, offset: 0 }, { source })).items.map((row) => row.id);
+    expect([await found("ORDER_LINK"), await found("PUBLIC_FORM")]).toEqual([[id], []]);
   });
 
   it("keeps the form open when saving fails", async () => {

@@ -14,6 +14,8 @@ code:
   - src/domain/chat
   - src/domain/inbox
   - src/app/api/request.ts
+  - src/lib/private-link.ts
+  - src/domain/order-links.ts
   - src/db/client.ts
   - src/db/schema.ts
   - src/lib/admin-list-query.ts
@@ -109,7 +111,7 @@ See [season operations](../product/availability.md#shared-season-api) and [order
 
 ## Request limits
 
-`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The routes that use it are `POST /api/public/waiting-list` (#1195) and `POST /api/public/picker-applications` (#1186, 5 per 15 minutes); orders and reviews are in the [backlog](../roadmap/backlog.md). Both routes also refuse another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
+`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The routes that use it are `POST /api/public/waiting-list` (#1195), `POST /api/public/picker-applications` (#1186, 5 per 15 minutes) and `POST /api/public/reviews` (#1217, 10 per hour); orders are in the [backlog](../roadmap/backlog.md). The first two also refuse another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
 
 ```ts
 await limitRequests(db(), { kind: "waiting_list", max: 5, windowMinutes: 60 }, visitorAddress(request));
@@ -120,6 +122,27 @@ await limitRequests(db(), { kind: "waiting_list", max: 5, windowMinutes: 60 }, v
 - A day is the shop's, by the time zone in Settings. A new day has a new key, so the counts start from zero at midnight.
 - Adding one and checking the limit are one statement. A refused request writes nothing.
 - People behind one network share a limit, so a limit must leave room for them. Vercel [has no IPv6](https://vercel.com/docs/domains/troubleshooting#ipv6-support) today; with it, one visitor could change address freely and pass every limit.
+
+## Private links
+
+A private link is an address with a secret, for somebody without an account ([ADR-0028](../decisions/0028-private-links.md)). `src/lib/private-link.ts` is the shared part and knows no table or feature:
+
+- `PrivateLinkToken.make()` and `.read(value)`: 128 random bits. `read` gives `null` for anything of another shape, so the database is not asked.
+- The token prints as `[private link]`. It comes out only through `inQuery` (one query; its error is replaced, because it would name the secret) and `path` (the address to give away).
+- `privateLinkEnd(days, months, timezone)`: the end of the day `months` after the latest of `days`.
+
+Orders use it through `order_links` and `src/domain/order-links.ts` ([rules](../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217)). The pickers' page (#1190) uses the same base and changes nothing in orders. It brings its own column with a unique index, its own shop check, and its own rules for who gets a link and when it stops:
+
+```ts
+// Make a link, or a new one that stops the old one.
+const token = PrivateLinkToken.make();
+await token.inQuery((secret) => tx.update(pickers).set({ linkToken: secret }).where(and(eq(pickers.shopId, SHOP_ID), eq(pickers.id, id))));
+return token.path(`/${locale}/picker`);
+
+// Open the page. Give the same answer for null and for no row.
+const token = PrivateLinkToken.read((await params).token);
+const [picker] = token ? await token.inQuery((secret) => database.select(PAGE_COLUMNS).from(pickers).where(and(eq(pickers.shopId, SHOP_ID), eq(pickers.linkToken, secret)))) : [];
+```
 
 ## Runtime processes
 
