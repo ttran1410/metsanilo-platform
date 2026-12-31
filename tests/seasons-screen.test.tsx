@@ -1276,6 +1276,18 @@ describe("selling a berry again in the same harvest (#1248)", () => {
     expect(dialogText()).toContain("It stays one harvest, now 1 Jul – 20 Aug. 21 Jul – 9 Aug stay closed, because there are no litres. 12 August stays closed, because staff closed it in Availability.");
   });
 
+  it("names no closed days when the new days start inside a selling period or right after it (#1288)", async () => {
+    // Sold 5–20 July and planned until 10 August, whose last days staff closed. The first four days never had litres.
+    await openSeason([ended({ endDate: "2027-08-20", sale: { state: "NO_OPEN_DAY", missing: ["NO_OPEN_DAY"] }, salePeriods: [{ startDate: "2027-07-05", endDate: "2027-08-10" }] })], { today: "2027-08-02" });
+    await press("Sell again");
+    await type(field("Litres per day"), "12");
+    for (const [first, gap] of [["2027-08-08", ""], ["2027-08-11", ""], ["2027-08-12", "11 Aug stays closed"], ["2027-08-14", "11 Aug – 13 Aug stay closed"]]) {
+      await pressDays(AGAIN_DAYS, first, "2027-08-18");
+      expect(dialogText(), first).toContain("It stays one harvest, now 1 Jul – 20 Aug.");
+      if (gap) expect(dialogText(), first).toContain(`${gap}, because there are no litres.`); else expect(dialogText(), first).not.toContain("no litres");
+    }
+  });
+
   it("names the days that get litres when weekdays leave out the chosen ends", async () => {
     await openSeason([ended()], { today: "2027-08-02" });
     await press("Sell again");

@@ -222,7 +222,7 @@ The form:
 
 - **New days to sell on** starts empty. The [calendar](#season-and-harvest-days-calendar-1246) offers today to the season's last day; days that passed, days of another harvest of the berry, days past such a harvest seen from this harvest's last day, and days before its first day are refused with their reason. Days inside the harvest are allowed; its last day then stays.
 - **Litres per day** is required; **On** offers the weekdays of [Plan harvest](#plan-a-harvest-with-its-litres-1247).
-- Before saving it says the result: "It stays one harvest, now 1 Jul – 30 Aug. 21 Jul – 9 Aug stay closed, because there are no litres." The closed days start the day after the last day with litres. Chosen days that staff closed are named, and they stay closed.
+- Before saving it says the result: "It stays one harvest, now 1 Jul – 30 Aug. 21 Jul – 9 Aug stay closed, because there are no litres." The closed days start the day after the last day with litres; new days that join a selling period leave none (#1288). Chosen days that staff closed are named, and they stay closed.
 - Saved: "Wild blueberry is on sale again, 10 Aug – 30 Aug". Saving uses the form patterns of the page: "Saving…", one request, and a refusal keeps what was typed.
 
 Saving (`PATCH /api/admin/seasons/{id}/products/{productId}`, `action: "sell_again"`, `src/domain/sell-again.ts`):
