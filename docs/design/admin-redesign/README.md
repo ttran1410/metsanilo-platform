@@ -21,7 +21,7 @@ The agreed design for the whole admin portal, for computer and phone. **It is bu
 | [shop-location.tar.xz](shop-location.tar.xz) | The clickable prototype of the shop's country, usual city, time zone and postcodes (#1172), and of the phone field (#1157, #1141): open `index.html`. `node bundle.mjs` makes that page again from the files beside it. Unpack outside the repository: `tar -xf shop-location.tar.xz -C <folder>` |
 | [country-city.tar.xz](country-city.tar.xz) | The clickable prototype of the country list with flags and the town suggestions in Settings (#1229): serve the folder and open `index.html`. Its towns are examples; the real list is in `src/domain/finnish-towns`. Unpack outside the repository: `tar -xf country-city.tar.xz -C <folder>` |
 | [customer-suggestions/](customer-suggestions/README.md) | Suggestions while typing in the order forms (#1174), second names (#1175), who is ordering (#1176), the question on a website order (#1177) and changing the customer of an order (#1178), all built. Pictures and clickable prototype |
-| [data-ends-soon/](data-ends-soon/README.md) | **Not built yet** (#1225): the list of customers whose personal data ends within 3 months. The rule and the end day on the customer's page are built (#1224). Plan, pictures and clickable prototype |
+| [data-ends-soon/](data-ends-soon/README.md) | The list of customers whose personal data ends within 3 months (#1225) and the end day on the customer's page (#1224), both built. Plan, pictures and clickable prototype |
 | [source.tar.xz](source.tar.xz) | The screens as HTML (`project/*.dc.html`) and the scripts that make them, for exact sizes and markup. Unpack outside the repository: `tar -xf source.tar.xz -C <folder>` |
 
 ## How to use it

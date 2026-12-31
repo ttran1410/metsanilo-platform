@@ -2,7 +2,7 @@ import { subtractCalendarDays } from "@/lib/format";
 import { shopToday } from "../shared/shop-location";
 import type { AdminListAddress } from "../shared/use-admin-list";
 
-const views = ["all", "vip", "regulars", "duplicates", "consent"] as const;
+const views = ["all", "vip", "regulars", "duplicates", "ending", "consent"] as const;
 export type CustomerView = (typeof views)[number];
 export type CustomerFilter = "last" | "productId";
 type CustomersAddress = AdminListAddress<CustomerView, CustomerFilter>;
@@ -15,6 +15,8 @@ export const LAST_ORDER_OPTIONS = [
 ];
 
 export const CUSTOMERS_ADDRESS = { views, filters: { last: LAST_ORDER_OPTIONS.map(({ value }) => value) as readonly string[], productId: /^[\w-]{1,80}$/ } };
+/** For people who may not keep data longer: a link to that view shows all customers. */
+export const CUSTOMERS_ADDRESS_WITHOUT_ENDING = { ...CUSTOMERS_ADDRESS, views: views.filter((view) => view !== "ending") };
 
 /** The server sorts each field in one direction. */
 const SORTS: Record<string, string> = { name: "name_asc", "-spent": "spend_desc", "-volume": "litres_desc" };
@@ -34,7 +36,8 @@ export function customersRequestPath({ view, q, filters, sort, page, pageSize }:
     productId: filters.productId,
     lastOrderFrom: filters.last && filters.last !== "older" ? subtractCalendarDays(today, Number(filters.last)) : "",
     lastOrderTo: filters.last === "older" ? subtractCalendarDays(yearAgo, 1) : "",
-    sort: SORTS[sort] ?? "",
+    // An order chosen in another view, by a column that is not shown here, must not hide who is first.
+    sort: view === "ending" && sort !== "name" ? "" : SORTS[sort] ?? "",
     page: page > 1 ? String(page) : "",
     limit: String(pageSize),
   };

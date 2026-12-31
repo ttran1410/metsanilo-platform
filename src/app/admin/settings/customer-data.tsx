@@ -1,4 +1,4 @@
-import { CHAT_COUNTS_KEPT_MONTHS, CHAT_QUESTIONS_KEPT_DAYS, CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
+import { CHAT_COUNTS_KEPT_MONTHS, CHAT_QUESTIONS_KEPT_DAYS, CONTACT_CONFIRMATION_MONTHS, DATA_END_WARNING_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import type { CleanedKind } from "@/domain/data-cleanup";
 import { MESSAGES_KEPT_MONTHS } from "@/domain/inbox/inbox-values";
 import { ARCHIVE_DAYS } from "@/domain/waiting-list-values";
@@ -22,6 +22,7 @@ export function CustomerData() {
       <Text>{`Can be erased ${PROFILE_KEPT_MONTHS} months after the day of the customer’s last order, also when it was cancelled, or their last message in the inbox, whichever is later. Not while an order is open or they wait in line.`}</Text>
       <Text>{`Without any order or message, the ${PROFILE_KEPT_MONTHS} months count from the day the profile was added.`}</Text>
       <Text>A profile is never erased by itself. Somebody has to start it.</Text>
+      <Text>{`${DATA_END_WARNING_MONTHS} months before the end, the customer appears in Customers, under Data ends soon.`}</Text>
     </Block>
     <Block title="Kept longer" help="Set on the customer’s page.">
       <Text>{`A confirmed contact keeps the profile for ${CONTACT_CONFIRMATION_MONTHS} months from that day.`}</Text>

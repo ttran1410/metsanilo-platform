@@ -71,12 +71,14 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const [id, action] = path.split("/");
   const customer = people.find((other) => other.id === id);
   if (method === "GET" && !id) {
-    const items = url.searchParams.get("view") === "duplicates" ? people.filter(({ duplicate }) => duplicate) : people;
-    return Response.json({ data: { items, total: items.length, levelRule, summary: { totalCustomers: people.length, vipCount: 0, regularCount: 0, duplicateCount: people.filter(({ duplicate }) => duplicate).length, consentCount: 0 } } });
+    const view = url.searchParams.get("view");
+    const ending = people.filter(({ dataEnd }) => dataEnd);
+    const items = view === "duplicates" ? people.filter(({ duplicate }) => duplicate) : view === "ending" ? ending : people;
+    return Response.json({ data: { items, total: items.length, levelRule, summary: { totalCustomers: people.length, vipCount: 0, regularCount: 0, duplicateCount: people.filter(({ duplicate }) => duplicate).length, endingCount: ending.length, consentCount: 0 } } });
   }
   if (!id) return Response.json({ data: people[people.push(person("new", String(body.name), body as Partial<CustomerRow>, 0)) - 1] });
   if (!customer) return refusal("NOT_FOUND", "Customer not found", 404);
-  if (method === "GET") return Response.json({ data: profileOf(customer) });
+  if (method === "GET") return Response.json({ data: { dataEnd: customer.dataEnd, ...profileOf(customer) } });
   if (method === "PATCH") {
     if (body.action === "merge") { people = people.filter((other) => other.id !== body.duplicateId); customer.duplicate = null; }
     else {
@@ -85,7 +87,8 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
       delete values.action; delete values.expectedVersion; delete values.expectedConsentVersion;
       Object.assign(customer, values, { version: customer.version! + 1 });
     }
-  } else if (method === "POST" && !action) Object.assign(customer, { name: "Anonymized customer", mobile: `ANONYMIZED-${id}`, email: null, notes: null });
+  } else if (method === "POST" && !action) Object.assign(customer, { name: "Anonymized customer", mobile: `ANONYMIZED-${id}`, email: null, notes: null, dataEnd: null });
+  else if (action === "contact-confirmation" || action === "retention-hold") customer.dataEnd = null;
   else if (action === "identity") for (const one of people) one.duplicate = null;
   return Response.json({ data: { ...customer } });
 }
@@ -166,6 +169,9 @@ describe("the address of the list", () => {
     expect(path("last=365")).toMatchObject({ lastOrderFrom: "2026-07-14" });
     expect(path("last=older")).toEqual({ lastOrderTo: "2026-07-13", limit: "25" });
     expect(path("view=nobody&last=7&sort=mobile&page=0")).toEqual({ limit: "25" });
+    // Nearest end first, also after another view was sorted by what this one does not show (#1225).
+    expect(path("view=ending&sort=-spent")).toEqual({ view: "ending", limit: "25" });
+    expect(path("view=ending&sort=name")).toEqual({ view: "ending", sort: "name_asc", limit: "25" });
   });
 
   it("sorts each column in its one direction, and a second click goes back", () => {
@@ -752,6 +758,139 @@ describe("until when the data is kept (#1224)", () => {
     more.aino = {};
     await openProfile("aino", { ...everything, canRetain: false });
     expect(text()).not.toContain("Kept until");
+  });
+});
+
+describe("the list of data that ends soon (#1225)", () => {
+  const updated = vi.fn();
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date("2028-04-10T09:00:00.000Z") });
+    people = [person("aino", "Aino Laine", { notes: "Calls in the evening", marketingConsent: true, dataEnd: { on: "2028-06-18", because: "ORDER", from: "2026-06-18" } }, 3), person("mikko", "Mikko Koski", { dataEnd: { on: "2028-04-22", because: "ADDED", from: "2026-04-22" } }, 0), person("new", "Uusi Asiakas")];
+    updated.mockReset();
+    window.addEventListener("metsanilo:customers-updated", updated);
+  });
+  afterEach(() => window.removeEventListener("metsanilo:customers-updated", updated));
+
+  it.each([
+    [{ on: "2028-03-28", because: "ORDER", from: "2026-03-28" }, "Time is over", "The time is over. Keep this customer? Last order on 28 Mar 2026. The 24 months ended on 28 Mar."],
+    [{ on: "2028-04-10", because: "ADDED", from: "2026-04-10" }, "Today", "Keep this customer? Added on 10 Apr 2026, and never ordered. The 24 months end on 10 Apr."],
+    [{ on: "2028-04-11", because: "MESSAGE", from: "2026-04-11" }, "Tomorrow", "Keep this customer? Last message on 11 Apr 2026. The 24 months end on 11 Apr."],
+    [{ on: "2028-05-10", because: "CONTACT", from: "2027-05-10" }, "In 30 days", "Keep this customer? Contact confirmed on 10 May 2027. The 12 months end on 10 May."],
+    [{ on: "2028-07-03", because: "HOLD", from: null }, "In 12 weeks", "Keep this customer? The hold ends on 3 Jul."],
+  ] as const)("says how long is left, and why: %j", async (dataEnd, left, why) => {
+    aino().dataEnd = dataEnd;
+    await openList("?view=ending&open=aino");
+    expect(text(".ui-customer-end .ui-badge")).toBe(left);
+    expect(text(".ui-list-preview")).toContain(why);
+  });
+
+  it("names the day of a cancelled order, which is no last order elsewhere", async () => {
+    aino().metrics!.lastFulfillmentDate = null;
+    await openList("?view=ending");
+    const cells = (name: string) => [...document.querySelectorAll("tbody tr")].find((line) => line.textContent!.includes(name))!.querySelectorAll("td, th");
+    expect(clean(cells("Aino Laine")[2].textContent)).toBe("18 Jun 2026");
+    await openList();
+    expect([...cells("Aino Laine")].map((cell) => cell.textContent)).toContain("None");
+  });
+
+  it("shows what helps to decide", async () => {
+    await openList("?view=ending&open=aino");
+    expect([...document.querySelectorAll(".ui-list-preview dl > div")].map((fact) => clean(fact.textContent))).toEqual(["Orders3", "In total1 L, 25 €", "OffersAgreed", "NoteCalls in the evening"]);
+    expect(text(".ui-customer-latest")).toContain("Bilberry");
+    expect(control("Open profile")!.getAttribute("href")).toBe("/admin/customers/aino");
+    expect(text(".ui-list-preview")).not.toContain("New order");
+  });
+
+  it("keeps a customer after staff said how they reached them, and tells the menu", async () => {
+    await openList("?view=ending&open=aino");
+    await press("Keep 12 months");
+    expect(text("[role=dialog]")).toContain("How did you reach them?");
+    await press("Confirm contact");
+    expect(writes).toEqual([{ request: "POST aino/contact-confirmation", body: { channel: "PHONE" } }]);
+    expect(updated).toHaveBeenCalledOnce();
+    expect(window.location.search).toBe("?view=ending");
+    expect(text()).not.toContain("Aino Laine");
+    expect(text()).toContain("Mikko Koski");
+  });
+
+  it("holds the data only until a later day than now", async () => {
+    await openList("?view=ending&open=aino");
+    await press("Keep until another day");
+    await type("Keep until", "2028-06-18");
+    await type("Reason", "Dispute");
+    await press("Set the hold");
+    expect(text("[role=dialog]")).toContain("Choose a day after 18 Jun.");
+    expect(writes).toEqual([]);
+    await type("Keep until", "2029-01-31");
+    await press("Set the hold");
+    expect(writes).toEqual([{ request: "POST aino/retention-hold", body: { until: "2029-01-31T23:59:59.000Z", reason: "Dispute" } }]);
+    expect(updated).toHaveBeenCalledOnce();
+  });
+
+  it("erases, and leaves the reason readable when a new order came first", async () => {
+    await openList("?view=ending&open=aino");
+    await press("Erase");
+    instead["POST aino"] = refusal("CUSTOMER_HAS_OPEN_ORDERS", "This customer has open orders.");
+    await press("Erase personal data");
+    aino().dataEnd = null;
+    expect(text("[role=alertdialog]")).toContain("Not erased. This customer has open orders.");
+    expect(updated).not.toHaveBeenCalled();
+    await press("Keep the data");
+    expect(updated).toHaveBeenCalledOnce();
+    expect(text()).not.toContain("Aino Laine");
+
+    await openList("?view=ending&open=mikko");
+    await press("Erase");
+    await press("Erase personal data");
+    expect(text()).toContain("Nothing to decide now");
+    expect(updated).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits with erasing until it is known what goes", async () => {
+    instead["GET aino"] = refusal("INTERNAL_ERROR", "Failed", 500);
+    await openList("?view=ending&open=aino");
+    expect((control("Erase") as HTMLButtonElement).disabled).toBe(true);
+    await press("Try again");
+    expect((control("Erase") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("offers no erasing without the permission", async () => {
+    await openList("?view=ending&open=aino", { ...everything, canErase: false });
+    expect([control("Keep 12 months"), control("Erase")]).toEqual([expect.anything(), undefined]);
+  });
+
+  it("offers no erasing during a hold, and says why it was set", async () => {
+    Object.assign(aino(), { retentionHoldUntil: "2028-06-18T23:59:59.000Z", retentionHoldReason: "Dispute about an order", dataEnd: { on: "2028-06-18", because: "HOLD", from: null } });
+    await openList("?view=ending&open=aino");
+    expect(control("Erase")).toBeUndefined();
+    expect(text(".ui-list-preview")).toContain("To erase before 18 Jun, release the hold in the profile.");
+    expect(text(".ui-list-preview")).toContain("Dispute about an order");
+  });
+
+  it("shows the usual preview for somebody who is not in the list any more", async () => {
+    await openList("?view=ending&open=new");
+    expect(control("Keep 12 months")).toBeUndefined();
+    expect(control("New order")).toBeDefined();
+  });
+
+  it("leads there from All on a phone, and opens the panel instead of the profile", async () => {
+    phone = true;
+    await openList();
+    await press("The data of 2 customers ends soon");
+    expect(window.location.search).toBe("?view=ending");
+    expect(text(".ui-customer-phone-row .ui-customer-end")).toBe("In 10 weeks18 Jun");
+    expect(links("/admin/customers/aino")).toEqual([]);
+    aino().dataEnd = null;
+    await openList();
+    expect(control("The data of 1 customer ends soon")).toBeDefined();
+  });
+
+  it("shows neither the view nor the line to people who may not keep data longer", async () => {
+    phone = true;
+    await openList("?view=ending", { ...everything, canRetain: false });
+    expect(text()).not.toMatch(/data ends|ends soon/i);
+    expect(text()).toContain("Uusi Asiakas");
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.includes("ending"))).toEqual([]);
   });
 });
 

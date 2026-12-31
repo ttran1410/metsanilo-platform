@@ -312,7 +312,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 9. Customers
 
-**UI** `/admin/customers` · **API** `/customers`, `/customers/{id}`, `/customers/{id}/identity`, `/contact-confirmation`, `/retention-hold` · **Permissions** `customers.*` · **Rules** [customers](../product/customers.md) · **Tests** `customers-screen`, `record-conflicts`, `admin-customer-merge`, `customer-*`, `order-intake`
+**UI** `/admin/customers` · **API** `/customers`, `/customers/{id}`, `/customers/{id}/identity`, `/contact-confirmation`, `/retention-hold` · **Permissions** `customers.*` · **Rules** [customers](../product/customers.md) · **Tests** `customers-screen`, `record-conflicts`, `admin-customer-merge`, `customer-*`, `customers-ending`, `order-intake`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -333,6 +333,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Hold | Reason of 2 and 3 characters | `422`; saved | CU-03, CU-04 |
 | Totals | One 20 L order in each cancelled, declined, rejected and no-show status; a 10 L pickup next to a customer-cancelled 20 L delivery; as many pickups as deliveries | Ended orders add no litres or spend but stay in the history; the list and the profile show the same figures | — |
 | Until when the data is kept | Handed over; cancelled, then archived and restored; no order; a confirmed contact; a hold; an open order; two joined profiles without an order; 29 February; the last day and the day after; Staff | 24 months after the order's day; the same, not moved; 24 months after the profile was added; 12 months after the contact; the day of the hold; no end; counted from the later profile; 28 February; kept, then found by the retention script; not shown (#1224) | — |
+| Data ends soon | 3 months before the end and one day earlier; the day after the end; search, sort and pages; keep, hold on the current end and a day later, erase, a new order while erasing; an active hold; without `customers.anonymize`, `customers.read` or `customers.retention.manage`; a phone | In the list from 3 months before, nearest end first, the same people as the menu's number and the retention script; kept or erased customers leave the list; a day after the end is needed; nothing erased; no **Erase**; `403`, and no view or number (#1225) | — |
 | Anonymize | Once; again through the API | Personal data gone, also second names and reviews, and a toast says so; no change, and the profile no longer offers it | CU-05 |
 | Anonymize too early | Active hold; one order in each open status; hold that ended | `409 CUSTOMER_RETENTION_HOLD_ACTIVE`; `409 CUSTOMER_HAS_OPEN_ORDERS`; works | CU-08 |
 

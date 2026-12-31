@@ -26,11 +26,17 @@
 .ui-customer-open { margin: 8px 0 0 -10px; }
 .ui-list-preview .ui-customer-pair { padding-top: 0; border-top: 0; }
 
+/* Data ends soon */
+.ui-customer-end { display: inline-flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.ui-customer-hold { margin-top: 8px; }
+
 /* Phone list */
 .ui-list-phone-row > .ui-customer-phone-row { display: flex; align-items: center; gap: 12px; }
 .ui-customer-phone-row > .ui-account-initials { width: 40px; height: 40px; font-size: 14px; }
 .ui-customer-phone-row > span:nth-child(2) { display: grid; min-width: 0; flex: 1; gap: 2px; }
 .ui-customer-phone-row > span:last-child { display: grid; flex: none; gap: 2px; font-variant-numeric: tabular-nums; text-align: right; }
+.ui-customer-phone-row > .ui-customer-end { justify-items: end; }
+.ui-customer-phone-row > .ui-customer-end > span:last-child { color: var(--ui-ink-quiet); font-size: 14px; }
 .ui-customer-phone-row .ui-badge { height: 22px; }
 .ui-customer-phone-row small:not(#_) { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .ui-customer-waiting { display: flex; width: calc(100% + 32px); min-height: 48px; align-items: center; gap: 12px; margin: 0 -16px; padding: 8px 16px; border: 0; background: var(--ui-needs-soft); color: var(--ui-ink); font: inherit; text-align: left; cursor: pointer; }

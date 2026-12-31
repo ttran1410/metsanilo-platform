@@ -23,6 +23,10 @@ const matti = person("matti", "Matti Laine", "+358 40 555 0101", [3, 15_000, 14_
 const matti2 = person("matti-2", "M. Laine", "+358 40 555 0101", [1, 5_000, 4_800], null, { email: "m.laine@example.com", duplicate: { pairedWith: ["matti"], reasons: ["PHONE"] }, notes: "Red car", preferredLanguage: "en" });
 const everybody = [aino, matti, matti2, person("sofia", "Sofia Alexandra Lindström-Mäkinen", "+358 50 222 3344", [4, 22_500, 19_900], "REGULAR"), person("new", "Kalle Niemi", null, [0, 0, 0], null, { email: "kalle@example.com" }), person("erased", "Anonymized customer", "ANONYMIZED-erased", [2, 8_000, 7_600], null)];
 
+/** Storybook has no fixed day, so these end some days from now. */
+const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const endingSoon = [person("leena", "Leena Saari", "+358505550101", [1, 5_000, 3_500], null, { notes: "Frozen lingonberries.", dataEnd: { on: inDays(-13), because: "ORDER", from: inDays(-743) } }), person("olli", "Olli Niemi", "+358505550102", [0, 0, 0], null, { dataEnd: { on: inDays(12), because: "ADDED", from: inDays(-718) } }), person("pekka", "Pekka Salo", "+358505550107", [1, 5_000, 4_800], null, { retentionHoldUntil: inDays(81), retentionHoldReason: "Dispute about an order", dataEnd: { on: inDays(81), because: "HOLD", from: null } })];
+
 const order = (id: string, day: string, berry: "blue" | "straw", ml: number, cents: number, status: OrderItem["status"] = "PICKED_UP"): OrderItem => ({ id, publicReference: `MN-${id}`, customerName: id === "1017" ? "Sari Korhonen" : "Aino Korhonen", productId: berry, productNameFi: berry === "blue" ? "Mustikka" : "Mansikka", productNameEn: berry === "blue" ? "Bilberry" : "Strawberry", packageLabelFi: "10 l", packageLabelEn: "10 l", status, fulfillmentDate: day, fulfillmentMethod: "PICKUP", volumeMl: ml, finalTotalCents: cents, itemSubtotalCents: cents, createdAt: `${day}T08:00:00.000Z` });
 const summer = [order("1042", "2026-08-20", "blue", 10_000, 8_900), order("1017", "2026-08-02", "blue", 5_000, 4_800), order("0987", "2026-07-11", "straw", 5_000, 4_500, "CANCELLED")];
 const before = [order("0611", "2025-08-14", "blue", 20_000, 17_000)];
@@ -30,7 +34,7 @@ const before = [order("0611", "2025-08-14", "blue", 20_000, 17_000)];
 function profileOf(customer: CustomerRow, values: Partial<CustomerProfile> = {}): CustomerProfile {
   const orders = customer.metrics!.totalOrders ? [...summer, ...before] : [];
   return {
-    customer, anonymized: customer.id === "erased", levelRule, erasableReviewCount: customer.id === "aino" ? 1 : 0, orders, dataEnd: customer.id === "erased" ? null : orders.length ? { on: "2028-08-20", because: "ORDER", from: "2026-08-20" } : { on: "2027-08-10", because: "ADDED", from: "2025-08-10" }, metrics: customer.metrics!,
+    customer, anonymized: customer.id === "erased", levelRule, erasableReviewCount: customer.id === "aino" ? 1 : 0, orders, dataEnd: customer.dataEnd ? customer.dataEnd : customer.id === "erased" ? null : orders.length ? { on: "2028-08-20", because: "ORDER", from: "2026-08-20" } : { on: "2027-08-10", because: "ADDED", from: "2025-08-10" }, metrics: customer.metrics!,
     reviews: customer.id === "aino" ? [{ id: "review", rating: 5, originalText: "Fresh berries and a friendly pickup.", displayText: null, status: "APPROVED", featured: true, verifiedBuyer: true, orderId: "1042", sellerReplyText: "Thank you, Aino!", sellerRepliedAt: at, createdAt: at }] : [],
     timelineBySeason: orders.length ? [
       { sharedSeasonId: "2026", nameFi: "Kesä 2026", nameEn: "Summer 2026", startDate: "2026-06-15", endDate: "2026-09-30", archivedAt: null, orderCount: 3, fulfilledMl: 15_000, orders: summer },
@@ -52,11 +56,11 @@ function answer({ rows = everybody, change = {}, fails = false, waits = false }:
       if (waits) return new Promise(() => {});
       if (fails) return Response.json({ code: "INTERNAL_ERROR", message: "Failed", correlationId: "story" }, { status: 500 });
       if (init?.method) return Response.json({ code: "STALE_VERSION", message: "Changed" }, { status: 409 });
-      const found = everybody.find((customer) => customer.id === id);
+      const found = [...everybody, ...rows].find((customer) => customer.id === id);
       if (id) return found ? Response.json({ data: profileOf(found, change) }) : Response.json({ code: "NOT_FOUND", message: "Customer not found" }, { status: 404 });
       const view = url.searchParams.get("view");
       const items = view === "duplicates" ? rows.filter(({ duplicate }) => duplicate) : view === "vip" ? rows.filter(({ metrics }) => metrics?.level === "VIP") : rows;
-      return Response.json({ data: { items, total: items.length, levelRule, summary: { totalCustomers: rows.length, vipCount: 1, regularCount: 2, duplicateCount: rows.filter(({ duplicate }) => duplicate).length, consentCount: 1 } } });
+      return Response.json({ data: { items, total: items.length, levelRule, summary: { totalCustomers: rows.length, vipCount: 1, regularCount: 2, duplicateCount: rows.filter(({ duplicate }) => duplicate).length, endingCount: rows.filter(({ dataEnd }) => dataEnd).length, consentCount: 1 } } });
     };
     return () => { window.fetch = original; };
   };
@@ -85,6 +89,9 @@ export const ListOnly: Story = { parameters: address() };
 /** Compare opens the two profiles, and joining is refused as changed by somebody else. */
 export const PossibleDuplicates: Story = { parameters: address({ view: "duplicates", open: "matti" }) };
 export const DuplicatesList: Story = { parameters: address({ view: "duplicates", open: "" }) };
+/** Keep is refused as changed by somebody else. */
+export const DataEndsSoon: Story = { beforeEach: answer({ rows: endingSoon }), parameters: address({ view: "ending", open: "leena" }) };
+export const DataEndsSoonOnHold: Story = { beforeEach: answer({ rows: endingSoon }), parameters: address({ view: "ending", open: "pekka" }) };
 export const ViewOnly: Story = { args: { permissions: viewOnly } };
 export const Empty: Story = { beforeEach: answer({ rows: [] }), parameters: address() };
 export const Loading: Story = { beforeEach: answer({ waits: true }), parameters: address() };

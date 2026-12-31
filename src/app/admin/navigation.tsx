@@ -31,13 +31,14 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
   const showTriage = canReadOrders && !items.some((item) => item.id === "dashboard" && item.enabled);
   const canReadReviews = items.some((item) => item.id === "reviews" && item.enabled);
   const canReadInbox = items.some((item) => item.id === "inbox" && item.enabled);
-  const countsDuplicates = items.some((item) => item.id === "customers" && item.enabled && item.shortcuts?.some(({ id }) => id === "duplicates"));
+  // Possible duplicates and Data ends soon.
+  const countsCustomers = items.some((item) => item.id === "customers" && item.enabled && Boolean(item.shortcuts?.length));
   const countsProducts = items.some((item) => item.id === "products" && item.enabled);
   const countsPickers = items.some((item) => item.id === "pickers" && item.enabled && item.shortcuts?.some(({ id }) => id === "to-decide"));
   const canCreateOrders = items.some((item) => item.id === "manual-orders" && item.enabled);
 
   const refreshBadges = useCallback(async () => {
-    if (!canReadInbox && !canReadOrders && !canReadNotifications && !canReadReviews && !countsDuplicates && !countsProducts && !countsPickers) {
+    if (!canReadInbox && !canReadOrders && !canReadNotifications && !canReadReviews && !countsCustomers && !countsProducts && !countsPickers) {
       // Nothing to count, but this person must also hear that the server cannot be reached.
       void checkAdminConnection();
       return;
@@ -67,7 +68,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     } finally {
       if (summaryRequestRef.current === request) summaryRequestRef.current = null;
     }
-  }, [canReadInbox, canReadOrders, canReadNotifications, canReadReviews, countsDuplicates, countsProducts, countsPickers]);
+  }, [canReadInbox, canReadOrders, canReadNotifications, canReadReviews, countsCustomers, countsProducts, countsPickers]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
