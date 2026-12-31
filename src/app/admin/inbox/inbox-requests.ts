@@ -31,6 +31,10 @@ export const saveNote = (id: string, note: { kind: "NOTE" | "CALL"; body: string
 /** Who is behind the typed name and number. `expectedVersion` is the contact's. */
 export const answerWho = (id: string, input: { expectedVersion: number; answer: WritingAnswer }) => send<{ contact: { version: number } }>(`${conversationPath(id)}/customer`, "PUT", input);
 
+/** Takes the contact's version, not the conversation's. */
+export const blockVisitor = (contact: { id: string; version: number }, blocked: boolean) => send<{ version: number }>(`${base}/contacts/${encodeURIComponent(contact.id)}/block`, blocked ? "POST" : "DELETE", { expectedVersion: contact.version });
+export const deleteConversation = (target: { id: string; version: number }, reason: string) => send<null>(conversationPath(target.id), "DELETE", { reason, expectedVersion: target.version });
+
 export const watchToday = (shown: string | null) => send<Watcher>(`${base}/watch`, "PUT", { shown });
 export const stopWatching = () => send<null>(`${base}/watch`, "DELETE");
 

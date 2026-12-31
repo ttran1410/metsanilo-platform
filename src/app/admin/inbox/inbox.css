@@ -82,12 +82,18 @@
 .ui-inbox-moved > p { flex: 1 0 calc(100% - 28px); }
 .ui-inbox-moved > div { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .ui-inbox-send { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
-.ui-inbox-send > p { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-inbox-ready { display: grid; gap: 8px; }
+.ui-inbox-ready > button { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--ui-line-button); border-radius: var(--ui-radius-card); background: var(--ui-panel); color: var(--ui-ink); text-align: left; cursor: pointer; }
+.ui-inbox-ready > button:hover { background: var(--ui-sunk); }
+.ui-inbox-ready > button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-inbox-ready span { color: var(--ui-ink-quiet); }
+.ui-inbox-send > p { margin-right: auto; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
 
 /* The customer */
 .ui-inbox-customer { display: flex; width: 300px; flex: none; flex-direction: column; border-left: 1px solid var(--ui-line); background: var(--ui-panel); }
 .ui-inbox-customer > header { display: flex; min-height: 45px; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 16px; border-bottom: 1px solid var(--ui-line); }
 .ui-inbox-customer-body { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px; overflow-wrap: anywhere; }
+.ui-inbox-customer-body > :not(section) { margin-top: 16px; }
 .ui-inbox-customer-body > section { display: grid; justify-items: start; gap: 8px; padding: 16px 0 20px; }
 .ui-inbox-customer-body > section + section { border-top: 1px solid var(--ui-line); }
 .ui-inbox-customer h3:not(#_) { margin: 0; color: var(--ui-ink-quiet); font-family: inherit; font-size: var(--ui-text-label); font-weight: 600; letter-spacing: 0; }
@@ -125,9 +131,10 @@
   .ui-inbox-composer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .ui-inbox-composer > .ui-segmented { justify-self: stretch; }
   .ui-inbox-composer .ui-segment { flex: 1; justify-content: center; }
-  .ui-inbox-send { flex-direction: column; align-items: stretch; gap: 8px; }
+  .ui-inbox-send { flex-wrap: wrap; gap: 8px; }
+  .ui-inbox-send > p { flex: 1 0 100%; }
   .ui-inbox-send > p > span { display: none; }
-  .ui-inbox-send > .ui-button, .ui-inbox-moved > div { width: 100%; }
-  .ui-inbox-send > .ui-button { height: 48px; }
+  .ui-inbox-moved > div { width: 100%; }
+  .ui-inbox-send > .ui-button { height: 48px; flex: 1; }
   .ui-inbox-moved > div > .ui-button { flex: 1; }
 }

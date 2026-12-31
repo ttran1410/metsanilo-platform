@@ -1,23 +1,27 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, TriangleAlert, X } from "lucide-react";
 import { formatPhone } from "@/domain/phone-number";
 import { orderDay, orderLitres, orderStatusLabel } from "../orders/list/order-presentation";
 import { AdminButton, AdminButtonLink, AdminIconButton } from "../ui/admin-controls";
 import { shownName, type Me } from "./inbox-presentation";
-import type { ConversationDetail } from "./inbox-requests";
+import type { ConversationDetail, InboxFailure } from "./inbox-requests";
 import { WhoIsWriting } from "./who-is-writing";
 
 /** Who writes, their open orders and who has the conversation. Beside the conversation on a wide screen, over it on a tablet, and the whole page on a phone. */
-export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onReload, onClose }: {
+export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onReload, failure, onFailure, onBlock, onDelete, onClose }: {
   detail: ConversationDetail; me: Me; canReply: boolean; phone: boolean;
   /** Opened over the conversation, so it can be closed. */
   covering: boolean;
   busy: string | null; onTake: () => void; onUnread: () => void;
   /** On a phone the header has no room for these two. */
-  onLater?: () => void; onBringBack?: () => void; onReload: () => void; onClose: () => void;
+  onLater?: () => void; onBringBack?: () => void; onReload: () => void;
+  /** What did not work, while the panel covers the conversation. */
+  failure: ReactNode; onFailure: (failure: InboxFailure | null) => void;
+  /** Only for somebody who may block and delete. */
+  onBlock?: () => void; onDelete?: () => void; onClose: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -37,6 +41,7 @@ export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onT
       {!phone && <AdminIconButton className="ui-inbox-customer-close" kind="quiet" size="small" label="Close the customer" icon={<X aria-hidden="true" />} onClick={onClose} />}
     </header>
     <div className="ui-inbox-customer-body">
+      {failure}
       <section aria-label="Contact">
         {(!customer || otherName) && <div><strong>{shownName(contact.name)}</strong><p>{contact.phone ? formatPhone(contact.phone) : "No phone number"}</p></div>}
         {customer === null && <p>{status === "SUGGESTED" ? "Several saved customers have this number, so nobody is linked." : "Not linked to a saved customer."}</p>}
@@ -46,7 +51,7 @@ export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onT
           {customer.note && <p className="ui-customer-note-text">{customer.note}</p>}
           <AdminButtonLink href={`/admin/customers/${encodeURIComponent(customer.id)}`}>Open profile</AdminButtonLink>
         </>}
-        <WhoIsWriting key={detail.id} detail={detail} canReply={canReply} onReload={onReload} />
+        <WhoIsWriting key={detail.id} detail={detail} canReply={canReply} onFailure={onFailure} onReload={onReload} />
       </section>
       {openOrders && <section aria-labelledby="ui-inbox-orders">
         <h3 id="ui-inbox-orders">Open orders</h3>
@@ -66,6 +71,13 @@ export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onT
           {detail.waitingSince && <AdminButton onClick={onUnread}>Mark as unread</AdminButton>}
         </div>
       </section>
+      {onBlock && onDelete && <section aria-labelledby="ui-inbox-problems">
+        <h3 id="ui-inbox-problems">Problems</h3>
+        <div className="ui-inbox-steps">
+          <AdminButton saving={busy === "unblock"} onClick={onBlock}>{contact.blocked ? "Unblock" : "Block"}</AdminButton>
+          <AdminButton onClick={onDelete}>Delete conversation</AdminButton>
+        </div>
+      </section>}
     </div>
   </aside>;
 }

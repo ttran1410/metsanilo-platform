@@ -156,8 +156,8 @@ export function Conversation({ open, me, visible, attempts, failure, onReload }:
     {failure && <div className="ui-inbox-failure">{failure}</div>}
     {unreached && <NotSeenNote detail={detail} sender={me.name} onReload={onReload} onSaved={(message) => {
       add(message);
-      // The note goes away with its buttons.
-      log.current?.focus({ preventScroll: true });
+      // The note goes away with its buttons. Somebody who writes already stays in the box.
+      if (!document.activeElement?.closest(".ui-inbox-composer")) log.current?.focus({ preventScroll: true });
     }} />}
     <Composer detail={detail} messages={list} me={me} attempts={attempts} onReload={onReload} onSent={add} />
   </>;
