@@ -1059,6 +1059,19 @@ describe("a past order", () => {
     }
   });
 
+  it("sends an address for a delivery only (#741)", async () => {
+    await openPast();
+    await submit();
+    for (const part of ["streetAddress", "postalCode", "city"]) expect(sent[0].body).not.toHaveProperty(part);
+
+    await openPast();
+    await choose("Handover", "Delivery");
+    await type("City", "Ulvila");
+    await type("Delivery fee", "0");
+    await submit();
+    expect(sent[0].body).toMatchObject({ fulfillmentMethod: "DELIVERY", city: "Ulvila" });
+  });
+
   it("sends no payment for an unpaid order, whatever was typed before", async () => {
     await openPast();
     await type("Amount", "0");

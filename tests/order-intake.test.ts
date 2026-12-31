@@ -258,6 +258,31 @@ describe("the postcode of a delivery (#1172)", () => {
   });
 });
 
+describe("the address of a pickup and of a delivery (#741)", () => {
+  const address = { streetAddress: "Street 1", postalCode: "28100", city: "Ulvila" };
+  const past = (key: string, method: "PICKUP" | "DELIVERY", where = {}) => createHistoricalOrder(database, {
+    ...defaultPickupInput(key, "2026-07-01"), fulfillmentMethod: method, source: "PHONE", completedStatus: method === "PICKUP" ? "PICKED_UP" : "DELIVERED",
+    completedAt: "2026-07-01T10:00:00.000Z", reason: "Paper record", deliveryFeeCents: 0, ...where,
+  });
+  const none = { streetAddress: null, postalCode: null, city: null };
+
+  it("saves none on a past pickup, also when a request sends one", async () => {
+    expect(await past("past-pickup-with-address", "PICKUP", address)).toMatchObject(none);
+    expect(await past("past-pickup-without-one", "PICKUP")).toMatchObject(none);
+  });
+
+  it("keeps what staff wrote on a past delivery, and adds nothing", async () => {
+    expect(await past("past-delivery-with-address", "DELIVERY", address)).toMatchObject(address);
+    expect(await past("past-delivery-without-one", "DELIVERY")).toMatchObject(none);
+  });
+
+  it("adds none when a pickup is edited", async () => {
+    await submitOrder(database, defaultPickupInput("edited-pickup-order"));
+    const [order] = await database.select().from(orders);
+    expect(await updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", mobile: "040 555 1234" })).toMatchObject({ ...none, mobile: "+358405551234" });
+  });
+});
+
 describe("a wrong number that was saved before the rule (#1157)", () => {
   it("does not stop a staff order for that customer with the right one, or a change of another detail", async () => {
     await submitOrder(database, defaultPickupInput("customer-of-old-number"));
