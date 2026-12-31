@@ -18,6 +18,8 @@
 .ui-review-choices p { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
 
 /* Dialogs */
+.ui-review-agreed { display: grid; justify-items: start; gap: 8px; padding: 12px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-sunk); }
+.ui-review-agreed > p:not(#_) { margin: 0; color: var(--ui-ink); font-size: inherit; }
 .ui-review-quote:not(#_) { display: grid; gap: 6px; margin: 0; padding: 14px 16px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-sunk); overflow-wrap: anywhere; }
 .ui-review-quote > p:not(#_) { margin: 0; color: var(--ui-ink); font-size: 16px; line-height: 1.45; white-space: pre-line; }
 .ui-review-quote > footer { color: var(--ui-ink-quiet); font-size: 13px; }

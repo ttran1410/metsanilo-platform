@@ -17,7 +17,7 @@ import type { CustomerRow } from "./types/customer-row";
 /** What the person may open or do from a customer. */
 export type CustomerPermissions = {
   canEdit: boolean; canWriteConsent: boolean; canResolveIdentity: boolean; canErase: boolean; canRetain: boolean;
-  canCreateOrder: boolean; canReadOrders: boolean; canReadReviews: boolean;
+  canCreateOrder: boolean; canReadOrders: boolean; canReadReviews: boolean; /** `orders.update` and `reviews.create` (#1219). */ canAskForReview: boolean;
 };
 
 export const countOrders = (count: number) => `${count} ${count === 1 ? "order" : "orders"}`;

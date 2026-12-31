@@ -151,6 +151,7 @@ A private link is an address with a secret, for somebody without an account ([AD
 - `PrivateLinkToken.make()` and `.read(value)`: 128 random bits. `read` gives `null` for anything of another shape, so the database is not asked.
 - The token prints as `[private link]`. It comes out only through `inQuery` (one query; its error is replaced, because it would name the secret) and `path` (the address to give away).
 - `privateLinkEnd(days, months, timezone)`: the end of the day `months` after the latest of `days`.
+- Admin screens put a `path` into a message with `withPrivateLink` (`src/app/admin/shared/message-link.ts`), which replaces `[linkki]`, for order and picker links.
 
 Orders use `order_links` and `src/domain/order-links.ts` ([rules](../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217)). [Pickers](../product/pickers.md#the-pickers-own-page-1190) use the unique nullable `pickers.link_token` and `src/domain/picker-links.ts`. Only a `TEAM` member in this shop matches. The answer transaction checks the link again. Renewing replaces the secret and leaving clears it.
 

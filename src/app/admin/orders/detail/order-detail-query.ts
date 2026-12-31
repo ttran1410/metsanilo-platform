@@ -1,4 +1,5 @@
 import type { orders } from "@/db/schema";
+import type { CustomerLink } from "@/domain/order-links";
 import type { WaitingQuestion } from "@/domain/order-customer-identity-review";
 
 export type OrderDetailOrder = Omit<typeof orders.$inferSelect, "deliveryOriginSnapshotJson"> & { paidCents?: number; outstandingCents?: number | null; paymentStatus?: string; pendingIdentityReview?: boolean };
@@ -10,6 +11,8 @@ export type OrderDetail = {
   notes: Array<By & { id: string; body: string; createdAt: string }>;
   audit: Array<By & { id: string; action: string; createdAt: string; detailsJson: string }>;
   identityReview?: { reason: string; candidateIdsJson: string };
+  /** The private link to the order, and its review (#1217). */
+  customerLink: CustomerLink;
   /** What a website order waits for, for those who may confirm it (#1177). */
   whoOrders?: WaitingQuestion;
   /** The customer's own name when the order has another one. Left out without `customers.read`. */

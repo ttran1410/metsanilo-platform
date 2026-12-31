@@ -20,6 +20,7 @@ import { CustomerPage } from "@/app/admin/customers/[id]/customer-page";
 import type { CustomerPermissions } from "@/app/admin/customers/customer-presentation";
 import { CustomersWorkspace } from "@/app/admin/customers/customers-workspace";
 import type { CustomerProfile, OrderItem } from "@/app/admin/customers/types/customer-profile";
+import type { CustomerLink } from "@/domain/order-links";
 import type { CustomerRow } from "@/app/admin/customers/types/customer-row";
 import { CUSTOMERS_ADDRESS, customersRequestPath, movedCustomersUrl, nextCustomerSort } from "@/app/admin/customers/url-state";
 import { parseAdminListAddress } from "@/app/admin/shared/use-admin-list";
@@ -28,7 +29,7 @@ import { setShopLocation } from "@/app/admin/shared/shop-location";
 import { PORI } from "./shop-location-setup";
 import { shownText } from "./shown-text";
 
-const everything: CustomerPermissions = { canEdit: true, canWriteConsent: true, canResolveIdentity: true, canErase: true, canRetain: true, canCreateOrder: true, canReadOrders: true, canReadReviews: true };
+const everything: CustomerPermissions = { canEdit: true, canWriteConsent: true, canResolveIdentity: true, canErase: true, canRetain: true, canCreateOrder: true, canReadOrders: true, canReadReviews: true, canAskForReview: true };
 const nothing = Object.fromEntries(Object.keys(everything).map((name) => [name, false])) as CustomerPermissions;
 const LOADED = "2026-08-01T08:00:00.000Z";
 const levelRule = { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50000, regularMinOrders: 3 };
@@ -58,6 +59,7 @@ const profileOf = (customer: CustomerRow): CustomerProfile => ({
 });
 const refusal = (code: string, message = "Refused", status = 409, detail?: unknown, fieldErrors?: object) => Response.json({ code, message, detail, fieldErrors }, { status });
 
+const linkOf = (values: Partial<CustomerLink> = {}): CustomerLink => ({ link: { state: "NONE" }, review: null, reviewRejected: false, cannotAsk: null, ...values });
 async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input), "http://localhost");
   const path = url.pathname.replace("/api/admin/customers", "").slice(1);
@@ -963,4 +965,35 @@ it("on a phone opens the profile from the list, and compares duplicates in the p
   await tick("One person");
   await press("Join profiles");
   expect(writes[0]).toMatchObject({ request: "PATCH aino", body: { duplicateId: "other" } });
+});
+
+describe("the Review column (#1219)", () => {
+  const history = (orders: Array<OrderItem & { customerLink?: CustomerLink }>): Partial<CustomerProfile> => ({ orders, timelineBySeason: [{ sharedSeasonId: "s1", nameFi: "Kesä", nameEn: "Summer", startDate: "2026-06-01", endDate: "2026-08-31", archivedAt: null, orderCount: orders.length, fulfilledMl: 1000, orders }] });
+  const asked = linkOf({ link: { state: "OPEN", path: "/fi/order/secret", endsAt: "2026-11-02T22:00:00.000Z", reviewAskedAt: "2026-08-02T10:00:00.000Z", formClosed: false } });
+  const rows = () => [
+    { ...order("1"), customerLink: linkOf() }, { ...order("2"), customerLink: asked },
+    { ...order("3"), customerLink: linkOf({ review: { id: "r", rating: 4, status: "APPROVED" }, cannotAsk: "HAS_REVIEW" }) },
+    { ...order("4", { status: "READY" }), customerLink: linkOf({ cannotAsk: "NOT_HANDED_OVER" }) },
+    { ...order("5", { status: "NO_SHOW" }), customerLink: linkOf({ cannotAsk: "NOT_HANDED_OVER" }) },
+    { ...order("6", { status: "REFUNDED" }), customerLink: linkOf({ cannotAsk: "REFUNDED" }) },
+  ];
+  const cells = () => [...document.querySelectorAll(".ui-customer-orders tbody tr:not(.ui-customer-season)")].map((row) => clean(shownText(row.children[4])));
+
+  it("shows the review of each order, or the button that asks for one", async () => {
+    more.aino = history(rows());
+    await openProfile();
+    expect(text(".ui-customer-orders thead")).toContain("Review");
+    expect(cells()).toEqual(["Ask for a review", "Ask again", expect.stringContaining("Published"), "After the handover", "", ""]);
+  });
+
+  it("has no button without the permission, and no column when there is nothing to show", async () => {
+    more.aino = history(rows());
+    await openProfile("aino", { ...everything, canAskForReview: false });
+    expect(cells()).toEqual(["", "", expect.stringContaining("Published"), "After the handover", "", ""]);
+    more.aino = history(rows().map((row) => ({ ...row, customerLink: linkOf({ cannotAsk: "PAGE_OFF" }) })));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await openProfile();
+    expect(text(".ui-customer-orders thead")).not.toContain("Review");
+  });
 });

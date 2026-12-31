@@ -16,6 +16,9 @@
 .ui-order-line > :first-child { min-width: 0; margin-right: auto !important; }
 .ui-order-line > .ui-account-initials:first-child { margin-right: 2px !important; }
 .ui-order-line > .ui-account-initials + p { min-width: 0; margin-right: auto !important; }
+.ui-order-link-actions { display: flex; gap: 8px; }
+.ui-order-link-actions > .ui-button { min-width: 0; flex: 1; }
+.ui-order-link-answer { justify-self: start; }
 .ui-order-quiet { color: var(--ui-ink-quiet); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .ui-order-page .ui-order-due:not(#_) { color: var(--ui-needs); }
 .ui-order-profile { margin-right: -10px; }

@@ -5,7 +5,7 @@ code:
   - src/app/admin/orders/detail
   - src/app/admin/reviews
   - src/app/[locale]
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Private order link: compare after building
@@ -26,7 +26,7 @@ Open the [prototype](README.md), choose the moment, and put the built page besid
 
 | ✓ | Case in the prototype | What we agreed | Picture | Step |
 |---|---|---|---|---|
-| | Just reserved | The card says that Päivi got the link with the reservation | [computer](screens/staff-order-new-computer.webp), [phone](screens/staff-order-new-phone.webp) | #1219 |
+| | Just reserved | The card says that Päivi got the link with the reservation | [computer](screens/staff-order-new-computer.webp), [phone](screens/staff-order-new-phone.webp) | #1219, #1220 |
 | | Confirmed, press the three dots | Open the page, Copy the link, Turn off the link | [computer](screens/staff-link-menu-computer.webp), [phone](screens/staff-link-menu-phone.webp) | #1219 |
 | | Confirmed, Turn off the link | Asks first. The old address stops at once | [computer](screens/staff-turn-off-computer.webp), [phone](screens/staff-turn-off-phone.webp) | #1219 |
 | | Link turned off | No link, and a button that makes a new one with a new address | [computer](screens/staff-link-off-computer.webp), [phone](screens/staff-link-off-phone.webp) | #1219 |
@@ -42,6 +42,15 @@ Open the [prototype](README.md), choose the moment, and put the built page besid
 | | Customer’s data erased | No link and no button |  | #1219 |
 | | Reviews hidden in Settings | No question about a review |  | #1219 |
 | | Settings | One tick for the order page, with what “off” means | [computer](screens/staff-settings-computer.webp), [phone](screens/staff-settings-phone.webp) | #1218 |
+
+### Built differently in #1219
+
+- Add their answer shows the order as a fixed "Who bought the berries?".
+- After the handover, a turned-off link is replaced by pressing Ask for a review. There is no separate Make a link.
+- A delivery that failed has its own words.
+- The message window stays open after a press.
+- The question to copy also asks for stars.
+- After a rejection the card says so and offers Ask again.
 
 ## Customer
 

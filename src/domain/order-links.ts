@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customers, orderCustomerIdentityReviews, orderLinks, orders, shops } from "@/db/schema";
+import { auditEntries, customers, orderCustomerIdentityReviews, orderLinks, orders, reviews, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { dateKeyInTimezone } from "@/lib/format";
 import { PrivateLinkToken, privateLinkEnd } from "@/lib/private-link";
 import { shortName } from "@/lib/short-name";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
+import { ORDER_LINK_MONTHS } from "./order-link-values";
 import { isClosedOrderStatus, type OrderStatus } from "./order-transitions";
 import { withBusyRetry } from "./payment-retry";
 import { handoverDay, isHandedOver, reviewsOfOrders } from "./review-matching";
@@ -20,18 +21,18 @@ import { handoverDay, isHandedOver, reviewsOfOrders } from "./review-matching";
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type LinkDatabase = Database | Transaction;
 
-/** How long a link works after the customer got the berries, after staff made it, or after they last asked for a review. */
-export const ORDER_LINK_MONTHS = 3;
-
 /** What the order page and the customer's history show for one order. */
 export type CustomerLink = {
   link:
     | { state: "NONE" }
     /** `path` is null without `orders.update`. `endsAt` is null as long as the order is open. */
-    | { state: "OPEN"; path: string | null; endsAt: string | null; reviewAskedAt: string | null }
-    | { state: "ENDED"; endedAt: string };
+    | { state: "OPEN"; path: string | null; endsAt: string | null; reviewAskedAt: string | null; /** The customer sent a review and staff rejected or deleted it, so the form waits until they ask again. */ formClosed: boolean }
+    /** With `path`, so a message can be ready before asking for a review opens the link again. */
+    | { state: "ENDED"; path: string | null; endedAt: string };
   /** Null when the order has no review that counts, and without `reviews.read`. */
   review: LinkedOrder["review"];
+  /** A review of the order was rejected. False without `reviews.read`. */
+  reviewRejected: boolean;
   /** Null when staff may ask for a review now. */
   cannotAsk: CannotAsk | null;
 };
@@ -83,6 +84,7 @@ async function loadOrders(database: LinkDatabase, condition: SQL) {
     link: { id: orderLinks.id, token: orderLinks.token, createdAt: orderLinks.createdAt, reviewAskedAt: orderLinks.reviewAskedAt, reviewSentAt: orderLinks.reviewSentAt },
     customer: { mobile: customers.mobile },
     customerUnclear: sql<number>`${orderCustomerIdentityReviews.id} is not null`,
+    reviewRejected: sql<number>`exists (select 1 from ${reviews} where ${reviews.shopId} = ${orders.shopId} and ${reviews.orderId} = ${orders.id} and ${reviews.status} = 'REJECTED')`,
     shop: { timezone: shops.timezone, orderPageVisible: shops.orderPageVisible, reviewsVisible: shops.reviewsVisible },
   }).from(orders)
     .innerJoin(shops, eq(shops.id, orders.shopId))
@@ -91,12 +93,13 @@ async function loadOrders(database: LinkDatabase, condition: SQL) {
     .leftJoin(orderCustomerIdentityReviews, and(eq(orderCustomerIdentityReviews.shopId, orders.shopId), eq(orderCustomerIdentityReviews.orderId, orders.id), eq(orderCustomerIdentityReviews.status, "PENDING")))
     .where(and(eq(orders.shopId, env().SHOP_ID), condition));
   const taken = await reviewsOfOrders(database, env().SHOP_ID, rows.map(({ order }) => order.id));
-  return rows.map(({ link, customer, customerUnclear, ...row }) => ({
+  return rows.map(({ link, customer, customerUnclear, reviewRejected, ...row }) => ({
     ...row,
     link: link && { ...link, token: PrivateLinkToken.read(link.token)! },
     erased: Boolean(customer && !isCustomerLinkEligible(customer)),
     customerUnclear: Boolean(customerUnclear),
     review: taken.get(row.order.id) ?? null,
+    reviewRejected: Boolean(reviewRejected),
   }));
 }
 type LinkedOrder = Awaited<ReturnType<typeof loadOrders>>[number];
@@ -122,10 +125,11 @@ function customerLink(row: LinkedOrder, { canUpdate, canReadReviews }: LinkAcces
   const state = (): CustomerLink["link"] => {
     if (!row.link) return { state: "NONE" };
     const end = linkEnd({ ...row, link: row.link });
-    if (end && end <= now) return { state: "ENDED", endedAt: end.toISOString() };
-    return { state: "OPEN", path: canUpdate ? row.link.token.path(`/${row.order.locale}/order`) : null, endsAt: end?.toISOString() ?? null, reviewAskedAt: row.link.reviewAskedAt };
+    const path = canUpdate ? row.link.token.path(`/${row.order.locale}/order`) : null;
+    if (end && end <= now) return { state: "ENDED", path, endedAt: end.toISOString() };
+    return { state: "OPEN", path, endsAt: end?.toISOString() ?? null, reviewAskedAt: row.link.reviewAskedAt, formClosed: Boolean(row.link.reviewSentAt) && !row.review };
   };
-  return { link: state(), review: canReadReviews ? row.review : null, cannotAsk: whyNotAsk(row) };
+  return { link: state(), review: canReadReviews ? row.review : null, reviewRejected: canReadReviews && row.reviewRejected, cannotAsk: whyNotAsk(row) };
 }
 
 /** Many orders at once, so a customer with 80 orders costs one set of queries. */

@@ -66,7 +66,7 @@ function answer({ rows = everybody, change = {}, fails = false, waits = false }:
   };
 }
 
-const everything: CustomerPermissions = { canEdit: true, canWriteConsent: true, canResolveIdentity: true, canErase: true, canRetain: true, canCreateOrder: true, canReadOrders: true, canReadReviews: true };
+const everything: CustomerPermissions = { canEdit: true, canWriteConsent: true, canResolveIdentity: true, canErase: true, canRetain: true, canCreateOrder: true, canReadOrders: true, canReadReviews: true, canAskForReview: true };
 const viewOnly: CustomerPermissions = { ...everything, canEdit: false, canWriteConsent: false, canResolveIdentity: false, canErase: false, canRetain: false, canCreateOrder: false };
 // Storybook does not follow changes of the address, so what is open comes from the story.
 const address = (query: Record<string, string> = { open: "" }) => ({ nextjs: { appDirectory: true, navigation: { pathname: "/admin/customers", query } } });

@@ -8,6 +8,8 @@ code:
   - src/domain/review-matching.ts
   - src/domain/review-buyers.ts
   - src/domain/order-links.ts
+  - src/domain/order-message.ts
+  - src/app/admin/orders/detail/customer-link.tsx
   - src/lib/short-name.ts
   - src/domain/customer-link-eligibility.ts
   - src/domain/order-customer-change.ts
@@ -57,6 +59,7 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 - The public `POST` answers only `{ id, status }`, so it never tells whether an order or a customer was found.
 - The public form without a link saves the contact (a phone number in its international form, an order number in capitals) and, when the contact belongs to exactly one customer, that customer. It never saves an order or a verified buyer: see below.
 - Staff send the order they chose as `orderId` (its ID or number), or a saved customer without one as `customerId`. A phone number or an email is not accepted there: `NOT_FOUND`.
+- **Add their answer** (#1219), on the [card of an order](orders.md#the-card-on-the-order-1219), is **Add a review** for a customer who answered in a message or by phone. The order is fixed as the buyer, the short name is filled in and **Came through** starts at WhatsApp when the shop has that source. Above the fields it asks "Did they agree to publish it?", with a question to copy, in the order's language, that also asks for stars (`publishQuestion`). An answer only for the shop goes to the order's Notes.
 - **Private link** ([orders](orders.md#the-customers-private-link-srcdomainorder-linksts-1217)): one review for each order, saved in one transaction with closing the form, so two presses save one. Refused with `ORDER_LINK_NOT_FOUND` (404), `ORDER_LINK_ENDED` (410), `ORDER_NOT_HANDED_OVER`, `REVIEWS_HIDDEN` or `ORDER_LINK_REVIEW_SENT` (409).
 - **Limits of `POST /api/public/reviews`:** a body of at most 16 KB (`413`), and 10 reviews an hour from one connection, with and without a link together (`429`, [request limits](../architecture/system.md#request-limits); owner, 31 December 2026). A request that fails the field schema is not counted; its `422` names the fields. With Reviews hidden, a request without a link answers `404`.
 

@@ -87,7 +87,7 @@
 .ui-customer-orders:not(#_) { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .ui-customer-orders :is(th, td):not(#_) { height: 44px; padding: 4px 12px; border: 0; border-bottom: 1px solid var(--ui-line); background: none; color: inherit; font-size: var(--ui-text-body); font-weight: 400; letter-spacing: 0; text-align: left; text-transform: none; }
 .ui-customer-orders thead th:not(#_) { height: 34px; background: #fafbfa; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; }
-.ui-customer-orders tr:not(.ui-customer-season) > :nth-child(5):not(#_) { text-align: right; white-space: nowrap; }
+.ui-customer-orders tr:not(.ui-customer-season) > :last-child:not(:first-child, #_) { text-align: right; white-space: nowrap; }
 .ui-customer-orders tbody:last-child tr:last-child > *:not(#_) { border-bottom: 0; }
 .ui-customer-orders a { color: inherit; font-weight: 600; text-decoration: none; }
 .ui-customer-orders a:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -100,6 +100,17 @@
 .ui-customer-page .ui-customer-season-phone > h3:not(#_) { margin: 0; font-family: inherit; font-size: inherit; font-weight: 400; letter-spacing: 0; }
 .ui-customer-season-phone small { display: inline; }
 .ui-customer-season-phone li > a, .ui-customer-season-phone li:not(:has(a)) { min-height: 44px; }
+
+/* The review of an order, or the button that asks for one. */
+.ui-customer-reviewed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ui-customer-review-cell { padding-bottom: 10px; }
+.ui-customer-orders-box { container-type: inline-size; }
+.ui-customer-review-under { display: none; margin-top: 6px; }
+@container (max-width: 719px) {
+  .ui-customer-review-column { display: none; }
+  .ui-customer-review-under { display: block; }
+  .ui-customer-orders tr:has(.ui-customer-review-under) > td:not(#_) { padding-block: 8px; }
+}
 
 /* The cards of the page before their facts: the history, then contact, note and what they buy. */
 .ui-customer-loading i { height: 130px; border-radius: var(--ui-radius-card); background: #e6eae6; }

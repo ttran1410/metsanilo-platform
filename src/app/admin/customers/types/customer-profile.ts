@@ -1,6 +1,7 @@
 import type { CustomerDataEnd } from "@/domain/customer-data-periods";
 import type { DuplicateReason } from "@/domain/customer-duplicates";
 import type { CustomerLevelRule } from "@/domain/customer-levels";
+import type { CustomerLink } from "@/domain/order-links";
 import type { OrderStatus } from "@/domain/order-transitions";
 import type { CustomerRow } from "./customer-row";
 
@@ -18,7 +19,8 @@ export type CustomerProfile = {
   erasableReviewCount: number;
   /** Only with `customers.retention.manage`. Null for an erased customer, and while an order is open. */
   dataEnd?: CustomerDataEnd | null;
-  orders: OrderItem[];
+  /** The link of each order only with `orders.read` (#1217). */
+  orders: Array<OrderItem & { customerLink?: CustomerLink }>;
   /** Only with `reviews.read`. */
   reviews?: ReviewItem[];
   timelineBySeason: SeasonTimelineGroup[];

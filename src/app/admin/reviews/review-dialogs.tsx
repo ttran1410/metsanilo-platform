@@ -1,9 +1,12 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { Copy } from "lucide-react";
+import { publishQuestion } from "@/domain/order-message";
+import type { Locale } from "@/lib/format";
 import { shortName } from "@/lib/short-name";
 import { AdminButton, AdminField, AdminRadioCards, AdminSelect } from "../ui/admin-controls";
-import { AdminNote } from "../ui/admin-messages";
+import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
 import { BuyerField, BuyerPicker, boughtText, buyerFields, matchedBy, type Buyer } from "./review-buyer";
 import { reviewerName, type Review } from "./review-preview";
@@ -37,7 +40,7 @@ type Errors = Record<string, string | false | undefined>;
 const takeLatest = <Draft extends object>(typed: Draft, before: Draft, now: Draft) => Object.fromEntries(Object.entries(typed).map(([field, value]) => [field, value === before[field as keyof Draft] ? now[field as keyof Draft] : value])) as Draft;
 
 /** A form about one review. A refused save keeps what was typed. After a conflict the next save is made on the latest version. */
-function ReviewForm({ title, description, submitLabel, wrong, send, base, onLatest, onRefused, onClose, onSaved, children }: { title: string; description?: string; submitLabel: string; wrong: Errors; send: () => ReturnType<typeof sendReview>; /** The review as the form read it; a new review has none. */ base?: Review; onLatest?: (latest: Review) => void; onRefused?: () => void; onClose: () => void; onSaved: (review: Review) => void; /** The errors are empty until the first try. */ children: (errors: Record<string, string | undefined>) => ReactNode }) {
+function ReviewForm({ title, description, intro, submitLabel, wrong, send, base, onLatest, onRefused, onClose, onSaved, children }: { title: string; description?: string; /** Above the fields. */ intro?: ReactNode; submitLabel: string; wrong: Errors; send: () => ReturnType<typeof sendReview>; /** The review as the form read it; a new review has none. */ base?: Review; onLatest?: (latest: Review) => void; onRefused?: () => void; onClose: () => void; onSaved: (review: Review) => void; /** The errors are empty until the first try. */ children: (errors: Record<string, string | undefined>) => ReactNode }) {
   const fields = useRef<HTMLDivElement>(null);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -60,6 +63,7 @@ function ReviewForm({ title, description, submitLabel, wrong, send, base, onLate
   }
   return <AdminDialog title={title} description={description} busy={saving} onClose={onClose} onSubmit={() => void submit()} actions={<AdminButton type="submit" kind="main" saving={saving}>{submitLabel}</AdminButton>}>
     {failure && <AdminNote kind="blocking-error" title="Not saved." text={failure} />}
+    {intro}
     <div ref={fields} className="ui-review-fields">{children(tried ? Object.fromEntries(Object.entries(wrong).map(([name, error]) => [name, error || undefined])) : {})}</div>
   </AdminDialog>;
 }
@@ -86,22 +90,34 @@ function NoteField({ value, error, onChange }: { value: string; error?: string; 
   return <AdminField label="Note about the agreement" hint={NOTE_HINT} error={error}>{(control) => <textarea {...control} rows={2} maxLength={500} value={value} onChange={(event) => onChange(event.target.value)} />}</AdminField>;
 }
 
-/** A review that came by message, by phone or on paper. */
-export function AddReviewDialog({ sources, canChooseBuyer = false, onClose, onSaved }: { sources: ReviewSource[]; /** Orders and customers are only for people who may read them. */ canChooseBuyer?: boolean; onClose: () => void; onSaved: (review: Review) => void }) {
-  const [draft, setDraft] = useState({ name: "", anonymous: false, rating: 0, source: sources[0]?.key ?? "WHATSAPP", buyer: null as Buyer | null, note: "", text: "" });
+/** Asks first, because what a customer writes to the shop is not yet for everybody. */
+function AgreedBox({ question }: { question: string }) {
+  return <div className="ui-review-agreed">
+    <p><strong>Did they agree to publish it?</strong> If not yet, ask: “{question}”</p>
+    <AdminButton size="small" icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(question).then(() => showAdminToast("Question copied"), () => showAdminToast("The question was not copied. Try again."))}>Copy the question</AdminButton>
+    <p>If it is only for the shop, close this and write it in Notes on the order.</p>
+  </div>;
+}
+
+/** A review that came by message, by phone or on paper. With `answer` it is what the customer of one order answered (#1219). */
+export function AddReviewDialog({ sources, canChooseBuyer = false, answer, onClose, onSaved }: { sources: ReviewSource[]; /** Orders and customers are only for people who may read them. */ canChooseBuyer?: boolean; answer?: { order: NonNullable<Buyer["order"]> & { customerName: string }; language: Locale }; onClose: () => void; onSaved: (review: Review) => void }) {
+  const [draft, setDraft] = useState(() => ({
+    name: answer ? shortName(answer.order.customerName) : "", anonymous: false, rating: 0, source: answer && sources.some(({ key }) => key === "WHATSAPP") ? "WHATSAPP" : sources[0]?.key ?? "WHATSAPP",
+    buyer: (answer ? { order: answer.order } : null) as Buyer | null, note: "", text: "",
+  }));
   const set = (change: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...change }));
   const nameOf = (buyer: Buyer | null) => shortName((buyer?.order ? buyer.order.customerName : buyer?.customer.name) ?? "");
   // The shop shows the name, so it starts short. A name that somebody wrote stays.
   const choose = (buyer: Buyer | null) => setDraft((current) => ({ ...current, buyer, ...((!current.name.trim() || current.name === nameOf(current.buyer)) && { name: nameOf(buyer) }) }));
-  return <ReviewForm title="Add a review" description="It waits under To decide until somebody publishes it." submitLabel="Add review" onClose={onClose} onSaved={onSaved}
+  return <ReviewForm title={answer ? "Add their answer" : "Add a review"} description={answer ? "For a customer who answered by message or phone. It waits under To decide." : "It waits under To decide until somebody publishes it."} intro={answer && <AgreedBox question={publishQuestion(answer.language, shortName(answer.order.customerName))} />} submitLabel="Add review" onClose={onClose} onSaved={onSaved}
     wrong={{ name: draft.name.trim().length < 2 && NAME_WRONG, rating: draft.rating === 0 && "Choose the stars.", text: draft.text.trim().length < 10 && "Write at least 10 letters.", note: draft.note.trim().length < 2 && NOTE_WRONG }}
     send={() => sendReview("POST", { displayName: draft.name.trim(), reviewerName: draft.name.trim(), isAnonymous: draft.anonymous, rating: draft.rating, originalText: draft.text.trim(), ...(draft.buyer && buyerFields(draft.buyer)), acknowledgementSource: draft.source, publicationConsentNote: draft.note.trim() })}>
     {(errors) => <>
-      {canChooseBuyer ? <BuyerField buyer={draft.buyer} hint={NO_BUYER} onChange={choose} /> : <AdminNote kind="information" id="review-buyer-permission" text="Somebody who may see orders and customers can choose later who bought the berries." />}
+      {answer ? <BuyerField buyer={draft.buyer} hint="" /> : canChooseBuyer ? <BuyerField buyer={draft.buyer} hint={NO_BUYER} onChange={choose} /> : <AdminNote kind="information" id="review-buyer-permission" text="Somebody who may see orders and customers can choose later who bought the berries." />}
       <AdminField label="Reviewer" error={errors.name}>{(control) => <input {...control} autoComplete="off" maxLength={80} value={draft.name} onChange={(event) => set({ name: event.target.value })} />}</AdminField>
       <RatingField value={draft.rating} error={errors.rating} onChange={(rating) => set({ rating })} />
       <Check checked={draft.anonymous} onChange={(anonymous) => set({ anonymous })}>Show as anonymous. Only staff see the name.</Check>
-      <AdminField label="What the reviewer wrote" hint="It cannot be changed later. The published text can." error={errors.text}>{(control) => <textarea {...control} rows={4} maxLength={2000} value={draft.text} onChange={(event) => set({ text: event.target.value })} />}</AdminField>
+      <AdminField label={answer ? "What the customer wrote" : "What the reviewer wrote"} hint="It cannot be changed later. The published text can." error={errors.text}>{(control) => <textarea {...control} rows={4} maxLength={2000} value={draft.text} onChange={(event) => set({ text: event.target.value })} />}</AdminField>
       <SourceField label="Came through" value={draft.source} sources={sources} onChange={(source) => set({ source })} />
       <NoteField value={draft.note} error={errors.note} onChange={(note) => set({ note })} />
     </>}

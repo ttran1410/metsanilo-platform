@@ -64,7 +64,7 @@ export function CustomerView({ profile, products, permissions, reload }: { profi
   const note = !anonymized && <section className="ui-order-card ui-order-box"><CustomerNote key={customer.id} customer={customer} canEdit={canEdit} draft={draft} onDraft={setDraft} onSaved={reload} /></section>;
   const contact = <ContactCard profile={profile} phone={phone} />;
   const buying = <BuyingCard profile={profile} phone={phone} />;
-  const history = <HistoryCard profile={profile} products={products} permissions={permissions} phone={phone} />;
+  const history = <HistoryCard profile={profile} products={products} permissions={permissions} phone={phone} onChanged={reload} />;
   const personal = <PersonalDataCard profile={profile} permissions={permissions} onChanged={reload} />;
   return <>
     <main className="ui-order-page ui-customer-page" data-bar={(phone && orders) || undefined}>

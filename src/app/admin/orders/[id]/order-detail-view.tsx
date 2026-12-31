@@ -16,6 +16,7 @@ import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-acti
 import { NOBODY_HOME } from "../actions/order-admin-actions";
 import { describeFailure, sendOrderRequest, type OrderFailure, type OrderRequest } from "../actions/order-page-requests";
 import { writeToCustomer } from "../detail/contact-customer";
+import { CustomerLinkCard } from "../detail/customer-link";
 import { BerriesCard, copyToClipboard, CustomerCard, MessageCard, NotesCard, OrderProgress, PaymentCard } from "../detail/order-cards";
 import { orderEditLabel, type OrderDetailCapabilities } from "../detail/order-detail-capabilities";
 import type { OrderDetail } from "../detail/order-detail-query";
@@ -24,12 +25,13 @@ import { orderFacts, waitingFor, type OrderDialog } from "../detail/order-facts"
 import { WhoIsOrdering } from "../detail/who-is-ordering";
 import { BatchPackingSlip } from "../list/batch-packing-slip";
 import { orderDay, orderLitres, OrderStatusBadge, orderMoney, OrderStatusIcon, STEPS, type ProductLabel } from "../list/order-presentation";
+import { AddReviewDialog } from "../../reviews/review-dialogs";
 import { whoCanGetThem } from "../../waiting-list/waiting-list-requests";
 import "../detail/order-page.css";
 
 type OpenDialog = { kind: OrderDialog; retryKey: string };
 
-export function OrderDetailView({ initial, updated = false, products = [], capabilities, canChangeCustomers = false, canReadCustomers = false, canReadWaitingList = false }: {
+export function OrderDetailView({ initial, updated = false, products = [], capabilities, canChangeCustomers = false, canReadCustomers = false, canCreateReviews = false, canReadWaitingList = false }: {
   initial: OrderDetail;
   /** The edit form saved and came back here. */
   updated?: boolean;
@@ -38,6 +40,8 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   /** Offers the answers about who is ordering that change a saved customer. */
   canChangeCustomers?: boolean;
   canReadCustomers?: boolean;
+  /** Asking for a review, and adding what the customer answered (#1219). */
+  canCreateReviews?: boolean;
   /** After litres came free, says who on the waiting list can get them (#1197). */
   canReadWaitingList?: boolean;
 }) {
@@ -49,6 +53,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   const [saving, setSaving] = useState<OrderRequest["kind"] | null>(null);
   const running = useRef(false);
   const [failure, setFailure] = useState<(OrderFailure & { kind: OrderRequest["kind"] }) | null>(null);
+  const [answering, setAnswering] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
 
@@ -172,6 +177,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   const message = <MessageCard detail={detail} />;
   const berries = <BerriesCard detail={detail} products={products} source={sources.find(({ key }) => key === order.orderSource)?.labelEn ?? order.orderSource} phone={phone} />;
   const payment = <PaymentCard detail={detail} facts={facts} phone={phone} mainDialog={mainDialog} onOpen={open} />;
+  const link = <CustomerLinkCard detail={detail} row={facts.row} access={{ canUpdate, canCreateReviews, canReadCustomers }} onLink={(customerLink) => setDetail((current) => ({ ...current, customerLink }))} onChanged={() => void reload().catch(() => undefined)} onAddAnswer={() => setAnswering(true)} />;
   const notes = <NotesCard detail={detail} canUpdate={canUpdate} saving={saving === "notes"} failure={failure?.kind === "notes" ? failure : null} onAdd={(body) => send({ kind: "notes", payload: { body } }, "Note added")} />;
 
   return (
@@ -196,7 +202,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
         {!canTransition && !canUpdate && <AdminNote kind="information" id="orders-view-only" title="You can look, but not change orders." text={`Ask an admin for the permission “${permissionLabel("orders.transition")}”.`} />}
 
         {progress}
-        {phone ? <>{customer}{message}{berries}{payment}{notes}</> : <div className="ui-order-columns"><div>{message}{berries}{notes}</div><div>{payment}{customer}</div></div>}
+        {phone ? <>{customer}{message}{berries}{payment}{link}{notes}</> : <div className="ui-order-columns"><div>{message}{berries}{notes}</div><div>{payment}{link}{customer}</div></div>}
         {phone && (mainButton || nobodyHome) && <div className="ui-order-bar">{nobodyHome}{mainButton}</div>}
       </main>
 
@@ -204,6 +210,12 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
         <ul className="ui-order-more">{more.map((item) => <li key={item.id} data-danger={item.danger || undefined}><button type="button" onClick={() => { setOpened(null); item.onClick(); }}>{item.icon}{item.label}</button></li>)}</ul>
       </AdminDialog>}
       {dialog && dialog.kind !== "more" && <OrderDialogs key={dialog.retryKey} kind={dialog.kind} detail={detail} facts={facts} capabilities={capabilities} retryKey={dialog.retryKey} saving={saving !== null} failure={failure} onSend={(request, done) => void send(request, done)} onClose={() => { setOpened(null); setFailure(null); }} />}
+      {answering && <AddReviewDialog sources={sources} canChooseBuyer answer={{ order, language: order.locale }} onClose={() => setAnswering(false)} onSaved={() => {
+        setAnswering(false);
+        showAdminToast("Review added. It waits under To decide.");
+        window.dispatchEvent(new Event("metsanilo:reviews-updated"));
+        void reload().catch(() => undefined);
+      }} />}
       {printing && <BatchPackingSlip orders={[facts.row]} date={order.fulfillmentDate} onClose={() => setPrinting(false)} />}
     </>
   );

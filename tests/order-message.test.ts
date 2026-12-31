@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { orderMessage, waitingMessage, type MessageMoment, type MessageOrder, type MessagePlace } from "@/domain/order-message";
+import { orderMessage, publishQuestion, waitingMessage, type MessageMoment, type MessageOrder, type MessagePlace } from "@/domain/order-message";
 
 const order = (values: Partial<MessageOrder> = {}): MessageOrder => ({
-  locale: "fi", customerName: "Aino Maria Korhonen", productNameFi: "Mustikka", productNameEn: "Blueberry", volumeMl: 10_000, fulfillmentDate: "2027-08-12",
+  publicReference: "R-1001", locale: "fi", customerName: "Aino Maria Korhonen", productNameFi: "Mustikka", productNameEn: "Blueberry", volumeMl: 10_000, fulfillmentDate: "2027-08-12",
   fulfillmentMethod: "PICKUP", pickupName: "Metsätori", pickupTime: "20:00", itemSubtotalCents: 7500, finalTotalCents: 7500, ...values,
 });
 const delivery = { fulfillmentMethod: "DELIVERY", finalTotalCents: 8250 } as const;
@@ -26,6 +26,26 @@ describe("the ready messages to a customer (#925)", () => {
     ["on the way, in English", { ...delivery, ...en }, "OUT_FOR_DELIVERY", "2027-08-12", "Hello Aino! Your berries are on the way: Blueberry 10 l.\nBest regards, Metsänilo"],
   ])("%s", (_case, values, moment, today, expected) => {
     expect(orderMessage(order(values), moment, today)).toBe(expected);
+  });
+
+  const TODAY = "2027-08-10";
+  it.each<[string, Partial<MessageOrder>, MessageMoment, string]>([
+    ["received", {}, "NEW", "Hei Aino! Saimme varauksesi: Mustikka 10 l, torstai 12.8. Vahvistamme sen pian. Tiedot löydät täältä: [linkki]\nTerveisin Metsänilo"],
+    ["received, in English", en, "NEW", "Hello Aino! We received your reservation: Blueberry 10 l, Thursday 12 August. We will confirm it soon. You can find the details here: [linkki]\nBest regards, Metsänilo"],
+    ["confirmed", {}, "CONFIRMED", "Hei Aino! Varauksesi on vahvistettu: Mustikka 10 l, torstai 12.8. klo 20.00 mennessä, Metsätori. Hinta 75 €. Tiedot löydät täältä: [linkki]\nTerveisin Metsänilo"],
+    ["cancelled", {}, "CANCELLED", "Hei Aino! Varauksesi R-1001 on peruttu. Tiedot löydät täältä: [linkki]\nTerveisin Metsänilo"],
+    ["cancelled, in English", en, "CANCELLED", "Hello Aino! Your reservation R-1001 is cancelled. You can find the details here: [linkki]\nBest regards, Metsänilo"],
+    ["not collected", {}, "NO_SHOW", "Hei Aino! Varaustasi R-1001 ei noudettu. Soita tai vastaa tähän viestiin, jos haluat vielä marjoja. Tiedot löydät täältä: [linkki]\nTerveisin Metsänilo"],
+    ["not delivered, in English", { ...delivery, ...en }, "NO_SHOW", "Hello Aino! We could not deliver your reservation R-1001. Call us or answer this message if you still want berries. You can find the details here: [linkki]\nBest regards, Metsänilo"],
+    ["asking for a review", {}, "REVIEW", "Hei Aino! Kiitos tilauksesta: Mustikka 10 l. Millainen kokemus oli? Voit kirjoittaa arvostelun täällä: [linkki]\nVoit myös vain vastata tähän viestiin.\nTerveisin Metsänilo"],
+    ["asking for a review, in English", en, "REVIEW", "Hello Aino! Thank you for your order: Blueberry 10 l. How was it? You can write a review here: [linkki]\nYou can also just answer this message.\nBest regards, Metsänilo"],
+  ])("with the link to the order's page (#1219): %s", (_case, values, moment, expected) => {
+    expect(orderMessage(order(values), moment, TODAY, { withLink: true })).toBe(expected);
+  });
+
+  it("asks if an answer may be published, and for the stars", () => {
+    expect(publishQuestion("fi", "Aino K.")).toBe("Kiitos palautteesta! Saammeko julkaista sen sivullamme nimellä Aino K.? Montako tähteä antaisit, 1–5?");
+    expect(publishQuestion("en", "Aino K.")).toBe("Thank you for your feedback! May we publish it on our website with the name Aino K.? How many stars would you give, 1–5?");
   });
 });
 

@@ -18,6 +18,7 @@ code:
   - src/domain/order-transitions.ts
   - src/domain/order-message.ts
   - src/domain/order-links.ts
+  - src/domain/order-link-values.ts
   - src/lib/private-link.ts
   - src/domain/refund-window.ts
   - src/domain/shop-time.ts
@@ -360,7 +361,7 @@ Any saved order can move to another customer, also a finished one. The order's r
 
 ## The customer's private link (`src/domain/order-links.ts`, #1217)
 
-One link for each order, for the reservation and later the review ([ADR-0028](../decisions/0028-private-links.md)). The customer opens it as [their page](#the-customers-page-1218). No admin screen makes or shows a link yet (the card on the order is #1219), and a reservation does not make one (#1220). Links work only with `shops.orderPageVisible`: Settings, Storefront, **Customer's order page**, off by default.
+One link for each order, for the reservation and later the review ([ADR-0028](../decisions/0028-private-links.md)). The customer opens it as [their page](#the-customers-page-1218). Staff make and send it from [the card on the order](#the-card-on-the-order-1219); a reservation does not make one yet (#1220). Links work only with `shops.orderPageVisible`: Settings, Storefront, **Customer's order page**, off by default.
 
 | Call | Does | Permission |
 |---|---|---|
@@ -369,8 +370,9 @@ One link for each order, for the reservation and later the review ([ADR-0028](..
 
 Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each order in `GET /api/admin/customers/{id}` (with `orders.read`) also carry:
 
-- `link.state`: `NONE`, `OPEN` or `ENDED`. `path` is `null` without `orders.update`; `endsAt` is `null` while the order is open.
+- `link.state`: `NONE`, `OPEN` or `ENDED`. `OPEN` and `ENDED` carry `path`, which is `null` without `orders.update`. `endsAt` is `null` while the order is open. `formClosed` (`OPEN`): a review was sent through the link and then rejected or deleted.
 - `review`: the order's review that is not rejected (`id`, `rating`, `status`), or `null`; always `null` without `reviews.read`.
+- `reviewRejected`: a review of the order was rejected; always `false` without `reviews.read`.
 - `cannotAsk`: why staff cannot ask for a review, or `null`.
 
 | `cannotAsk` | Refusal (`409`) | Also stops the link |
@@ -388,6 +390,30 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 - **The page's data** (`readOrderLink`) has the first name, the short name, the order number, berry, size, quantity, day, method and, after the handover, the day of the handover. Never the full name, phone, email, address or note. A wrong or turned-off link, another shop's, an erased customer's and a switched-off page all answer `NOT_FOUND`.
 - Erasing the customer and deleting the order delete the link.
 - Audit: `order.link_created`, `order.link_turned_off`, `order.review_asked`, with the order number and never the link's secret.
+
+### The card on the order (#1219)
+
+**Customer's link** (`detail/customer-link.tsx`) stands under Payment, on a phone after it.
+
+| The order | The card says | Button |
+|---|---|---|
+| Page off in Settings | **Off** | None, also no menu |
+| Customer erased | **No link** | None |
+| Has a review | Stars and state; without `reviews.read` only that there is one | **Open the review** (`reviews.read`) |
+| Not handed over, cancelled or not collected | What the page says now | **Write to** the customer. After the link was turned off: **Make a link**. Link ended: none |
+| Handed over, staff cannot ask (refunded, Reviews hidden, who is ordering open) | Why | **Copy the link** while the link is open, else none |
+| Handed over, staff can ask | **Not asked**, **Asked** (who and when), **Rejected**, **Ended** or **No link** | **Ask for a review**, or **Ask again** after asking or a rejection |
+
+- **Write to** and **Make a link** need `orders.update`; asking also needs `reviews.create`.
+- With an open link and `orders.update`, a menu has **Open the page**, **Copy the link** and, until there is a review, **Turn off the link**, which asks first.
+- **Add their answer** stands under the button when staff can ask (`reviews.create`, `customers.read`): see [reviews](reviews.md#submission).
+
+**The message window** (**Write to**, **Ask for a review**) has a ready message in the order's language for the order's state. It goes by text message or WhatsApp, or by email or Facebook when the order has no phone number, or is copied.
+
+- Staff see `[linkki]` where the address goes. The window warns when it is deleted.
+- Opening the window makes the link if there is none. That is not yet asking.
+- **Asked** means that staff pressed a send button or **Copy the message** in the review window (owner, 31 December 2026): the call with `askForReview`. The system cannot know if the message was sent. A failed call is said, with **Try again**.
+- The window stays open after a press. On a phone the first send button that takes text is the main one, on a computer **Copy the message**.
 
 ### The customer's page (#1218)
 
@@ -429,7 +455,7 @@ The order page, the orders list and the dashboard open the same window before Co
 - Every choice except Phone shows a ready message in the order's language (`src/domain/order-message.ts`): berries, day, pickup place and time or delivery, and the price, or that the delivery fee comes later. Staff can change it, copy it, or open it in the chosen app. Facebook takes no text, so there staff copy it first, and **Open Facebook** shows only when the order has a profile. The text is not stored.
 - The dashboard loads the order before it asks. When it is no longer new, or waits for the answer to who is ordering, no window opens and the list loads again.
 - Several orders get one question and no message.
-- After **Mark ready** and **Send out**, from the order page, the list or the boards, the success message offers **Write to** the customer, which opens a ready message for that step, by text message or WhatsApp, or by email or Facebook when the order has no phone number. Nothing opens by itself, and several orders at once do not offer it. After the planned day every message leaves out the day and the time.
+- After **Mark ready** and **Send out**, from the order page, the list or the boards, the success message offers **Write to** the customer, which opens a ready message for that step, by text message or WhatsApp, or by email or Facebook when the order has no phone number. Nothing opens by itself, and several orders at once do not offer it. After the planned day every message leaves out the day and the time. The messages of this section do not include the order's private link yet (#1220).
 
 ## Message from the customer
 

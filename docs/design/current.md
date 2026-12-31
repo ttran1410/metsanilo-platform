@@ -35,6 +35,7 @@ code:
   - src/app/admin/shared/use-list-draft.ts
   - src/app/admin/ui/admin-menu.css
   - src/app/admin/ui/admin-font.ts
+  - src/app/admin/orders/detail/customer-link.tsx
   - src/app/admin/orders/form
   - src/app/admin/orders/list/order-boards.css
   - src/app/admin/orders/list/order-day-board.tsx
@@ -216,6 +217,16 @@ New order, Edit order and Record a past order, in `src/app/admin/orders/form/` a
 | `CustomerAbout` | Below the name in the three order forms (#1176, #1178). The question who is ordering, or what saving will do: a warning note with one button per answer, stacked on a phone; it stays in the page so a screen reader hears it (`QuestionBox` in `question-box.tsx`, which the order page uses too for a website order, `detail/who-is-ordering.tsx`, #1177). Then which of the customer's names goes on the order: segmented, or `Choices` on a phone and for more than three names |
 | `ChangeCustomerDialog` | On the order page (`detail/change-customer-dialog.tsx`, #1178). It shares the customer search with `CustomerFields` (`form/saved-customer-search.tsx`) |
 
+### Customer's link (#1219)
+
+In `src/app/admin/orders/detail/customer-link.tsx`. [orders.md](../product/orders.md#the-card-on-the-order-1219) says how it behaves.
+
+| Part | Use |
+|---|---|
+| `CustomerLinkCard` | The card on the order page |
+| `LinkMessageDialog` | The ready message with the link. It draws `ReadyMessage` of `contact-customer.tsx` with `page`, which puts the address where staff see `[linkki]` |
+| `AskForReviewDialog`, `reviewCell` | The same window and the Review column on a customer's page |
+
 ### Dashboard (#949)
 
 In `src/app/admin/dashboard/`, styled by `dashboard.css`. [reports-and-dashboard.md](../product/reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) says what each card counts. Stories are under Admin / Dashboard. From 1100 × 640 px everything fits the window, and a long list scrolls in its card; smaller windows scroll the page. Under 640 px, "Needs you now" shows four rows until "Show all", and the week is left out. A finished day turns "Needs you now" green, with `AdminListState` in it (#1116).
@@ -244,7 +255,7 @@ In `src/app/admin/products/`, styled by `products.css`; the page of one product 
 
 ### Reviews (#955)
 
-In `src/app/admin/reviews/`, styled by `reviews.css`. [reviews.md](../product/reviews.md#admin-list) says how it behaves. `review-dialogs.tsx` holds every dialog, and `ReviewForm` in it keeps what was typed after a refusal and moves the focus to the first wrong field. An `AdminList` whose view is empty because the work is finished passes `empty.done` for the green check. Stories are under Admin / Reviews.
+In `src/app/admin/reviews/`, styled by `reviews.css`. [reviews.md](../product/reviews.md#admin-list) says how it behaves. `review-dialogs.tsx` holds every dialog, and `ReviewForm` in it keeps what was typed after a refusal and moves the focus to the first wrong field. `AddReviewDialog` with `answer` is **Add their answer** on an order, where `BuyerField` without `onChange` shows a fixed buyer. An `AdminList` whose view is empty because the work is finished passes `empty.done` for the green check. Stories are under Admin / Reviews.
 
 ### Users (#958)
 

@@ -1,19 +1,21 @@
 import type { orders } from "@/db/schema";
 import { formatShortEuros as euros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 
-/** What staff tell the customer about: the order is confirmed, ready, or on its way. */
-export type MessageMoment = "CONFIRMED" | "READY" | "OUT_FOR_DELIVERY";
-export type MessageOrder = Pick<typeof orders.$inferSelect, "locale" | "customerName" | "productNameFi" | "productNameEn" | "volumeMl" | "fulfillmentDate" | "fulfillmentMethod" | "pickupName" | "pickupTime" | "itemSubtotalCents" | "finalTotalCents">;
+/** What staff write to the customer about. */
+export type MessageMoment = "NEW" | "CONFIRMED" | "READY" | "OUT_FOR_DELIVERY" | "CANCELLED" | "NO_SHOW" | "REVIEW";
+export type MessageOrder = Pick<typeof orders.$inferSelect, "publicReference" | "locale" | "customerName" | "productNameFi" | "productNameEn" | "volumeMl" | "fulfillmentDate" | "fulfillmentMethod" | "pickupName" | "pickupTime" | "itemSubtotalCents" | "finalTotalCents">;
 
 /** One sentence of parts, with one full stop, also after "12.8.". */
 const sentence = (start: string, ...parts: Array<string | null | undefined>) => `${start} ${parts.filter(Boolean).join(", ")}`.trim().replace(/\.?$/, ".");
+/** Where the private link goes in a message. Staff see this and not the long address, and may move it (#1190, #1219). */
+export const LINK_PLACE = "[linkki]";
 export const firstName = (name: string) => name.trim().split(/\s+/)[0];
 
 /**
  * The message staff can send, in the order's language (#925). The berry stands in its basic form, because the code
- * cannot bend Finnish words. `today` is the shop's day.
+ * cannot bend Finnish words. `today` is the shop's day. `withLink` names the order's page (#1219); asking for a review always does.
  */
-export function orderMessage(order: MessageOrder, moment: MessageMoment, today: string) {
+export function orderMessage(order: MessageOrder, moment: MessageMoment, today: string, { withLink = false } = {}) {
   const { locale, fulfillmentDate: day } = order;
   const fi = locale === "fi";
   const pickup = order.fulfillmentMethod === "PICKUP";
@@ -27,7 +29,17 @@ export function orderMessage(order: MessageOrder, moment: MessageMoment, today: 
   const late = day < today;
 
   const lines: string[] = [];
-  if (moment === "CONFIRMED") {
+  if (moment === "NEW") {
+    lines.push(sentence(fi ? "Saimme varauksesi:" : "We received your reservation:", berries, late ? null : `${weekday} ${date}`), fi ? "Vahvistamme sen pian." : "We will confirm it soon.");
+  } else if (moment === "CANCELLED") {
+    lines.push(fi ? `Varauksesi ${order.publicReference} on peruttu.` : `Your reservation ${order.publicReference} is cancelled.`);
+  } else if (moment === "NO_SHOW") {
+    if (fi) lines.push(pickup ? `Varaustasi ${order.publicReference} ei noudettu.` : `Emme saaneet toimitettua varaustasi ${order.publicReference}.`, "Soita tai vastaa tähän viestiin, jos haluat vielä marjoja.");
+    else lines.push(pickup ? `Your reservation ${order.publicReference} was not collected.` : `We could not deliver your reservation ${order.publicReference}.`, "Call us or answer this message if you still want berries.");
+  } else if (moment === "REVIEW") {
+    // Neutral words, no reward and no offer (owner, 31 December 2026).
+    lines.push(sentence(fi ? "Kiitos tilauksesta:" : "Thank you for your order:", berries), fi ? `Millainen kokemus oli? Voit kirjoittaa arvostelun täällä: ${LINK_PLACE}\nVoit myös vain vastata tähän viestiin.` : `How was it? You can write a review here: ${LINK_PLACE}\nYou can also just answer this message.`);
+  } else if (moment === "CONFIRMED") {
     lines.push(sentence(fi ? "Varauksesi on vahvistettu:" : "Your reservation is confirmed:", berries,
       late ? null : pickup ? `${weekday} ${date}${by}` : fi ? `kotiinkuljetus ${weekday}na ${date}` : `delivery on ${weekday} ${date}`, pickup ? order.pickupName : null));
     if (order.finalTotalCents === null) lines.push(fi ? `Marjojen hinta ${euros(order.itemSubtotalCents, locale)}. Ilmoitamme kuljetusmaksun erikseen.` : `The berries cost ${euros(order.itemSubtotalCents, locale)}. We will tell you the delivery fee separately.`);
@@ -42,9 +54,15 @@ export function orderMessage(order: MessageOrder, moment: MessageMoment, today: 
     lines.push(sentence(fi ? "Marjasi on pakattu:" : "Your berries are packed:", berries));
     if (!late) lines.push(sentence(fi ? "Tuomme ne" : "We will bring them", onDay));
   }
+  if (withLink && moment !== "REVIEW") lines.push(`${fi ? "Tiedot löydät täältä:" : "You can find the details here:"} ${LINK_PLACE}`);
   // A text message with a no-break space is sent as a longer kind of message.
   return `${fi ? "Hei" : "Hello"} ${firstName(order.customerName)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`.replace(/[\u00a0\u202f]/g, " ");
 }
+
+/** For a customer who answered in a message: may the shop publish it, and how many stars. Staff do not guess either (#1219). */
+export const publishQuestion = (locale: Locale, name: string) => locale === "fi"
+  ? `Kiitos palautteesta! Saammeko julkaista sen sivullamme nimellä ${name}? Montako tähteä antaisit, 1–5?`
+  : `Thank you for your feedback! May we publish it on our website with the name ${name}? How many stars would you give, 1–5?`;
 
 export type MessagePlace = { language: Locale; name: string; productName: Record<Locale, string>; wantedMl: number; fulfillmentDate: string | null; /** For any new day: the day found (#1209). */ suggestedDate?: string | null; /** The day takes orders now. */ dayOpen: boolean; freeMl: number };
 
