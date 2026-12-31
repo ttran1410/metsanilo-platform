@@ -12,8 +12,8 @@ import { AdminButton, AdminField, AdminProductName, AdminRadioCards } from "../u
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
 import { count, litresPayload, litresPlan, litresSummary, tooManyLitres, weekdaysText } from "./harvest-litres";
-import { BerryRow, DaysField, harvestPayload, harvestValues, missingForBerry, newHarvest, NotesField, optionName, refusedDays, showFirst, wrongDays, type NewHarvest, type ProductOption } from "./season-dialogs";
-import { gapReasons, harvestDates, harvestLimits, litres, loadedOf, names, nextYear, productName, sendSeasonCommand, seasonDates, toFormFailure, withFittingDays, type DateRange, type FormFailure, type Loaded, type SeasonDetail, type SharedSeason } from "./season-model";
+import { berryFailure, BerryList, BerryRow, DaysField, harvestPayload, harvestValues, missingForBerry, newHarvest, NotesField, optionName, refusedDays, showFirst, wrongDays, type BerryFailure, type NewHarvest, type ProductOption } from "./season-dialogs";
+import { gapReasons, harvestDates, harvestLimits, litres, loadedOf, names, nextYear, productName, sendSeasonCommand, seasonDates, toFormFailure, withFittingDays, type DateRange, type Loaded, type SeasonDetail, type SharedSeason } from "./season-model";
 import { harvestState, StateBadge } from "./season-parts";
 
 /** A new season in three steps, from its name to on sale (#830). Offered only while seasons control sales. */
@@ -62,7 +62,7 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
   const [openId, setOpenId] = useState("");
   const [tried, setTried] = useState([false, false]);
   const [touched, setTouched] = useState(false);
-  const [failure, setFailure] = useState<FormFailure & { title: string; /** The one berry the server refused. */ productId?: string } | null>(null);
+  const [failure, setFailure] = useState<BerryFailure | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [startFailure, setStartFailure] = useState("");
   /** Stays on after success, because the dialog then closes and must not save twice. */
@@ -167,16 +167,12 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
         });
         setSaved(made);
       } catch (error) {
-        const productId = error instanceof AdminRequestError ? (error.detail as { productId?: string } | null | undefined)?.productId : undefined;
-        const known = chosen.some((product) => product.id === productId) ? productId : undefined;
         // Without an answer the season may be saved; the same ID makes trying again safe.
-        const unknown = !(error instanceof AdminRequestError) || error.status >= 500;
-        const reference = error instanceof AdminRequestError && error.correlationId ? ` (Reference: ${error.correlationId})` : "";
-        const refused = {
-          ...toFormFailure(error), productId: known,
-          title: unknown ? "It is not known if this was saved." : error.code === "IDEMPOTENCY_CONFLICT" ? "A season from this form is already saved." : "Nothing was saved.",
-          ...(unknown && { message: `The shop did not answer. Trying again is safe.${reference}` }),
-        };
+        const refused = berryFailure(error, chosen, {
+          refused: error instanceof AdminRequestError && error.code === "IDEMPOTENCY_CONFLICT" ? "A season from this form is already saved." : "Nothing was saved.",
+          unknown: "It is not known if this was saved.", next: "Trying again is safe.",
+        });
+        const known = refused.productId;
         setFailure(refused);
         setSaving(null);
         // The reason goes to the step with its field. Someone may have taken the refused berry's days since step 2.
@@ -217,7 +213,7 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
     </>}>
     <ol className="ui-season-setup-steps" aria-label="Steps">{STEPS.map((label, index) => <li key={label} aria-current={index === step ? "step" : undefined} data-done={index < step || undefined}>{index + 1}. {label}</li>)}</ol>
     <p className="sr-only" role="status">Step {step + 1} of {STEPS.length}: {STEPS[step]}</p>
-    {failure && step < 2 && <AdminNote kind="blocking-error" title={failure.title} text={failure.productId ? "See the reason below, then try again." : failure.message} />}
+    {failure && step < 2 && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
 
     {step === 0 && <div className="ui-season-form">
       {source && <AdminRadioCards label="Start from" value={mode} onChange={choose} options={[
@@ -236,11 +232,10 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
       {failed && <AdminNote kind="blocking-error" title="The berries did not load." text={formatAdminQueryError(failed, "The berries did not load")} action={<AdminButton size="small" onClick={() => { options.retry(); copied.retry(); }}>Try again</AdminButton>} />}
       {!loaded && !failed && <p role="status">Loading the berries</p>}
       {loaded && products.length === 0 && <p>There is no berry to add. Save the season now, and add berries on the season page when there are products.</p>}
-      {loaded && products.length > 0 && <div className="ui-season-add" data-litres={canPlanLitres || undefined}>
-        <div className="ui-season-add-head" aria-hidden="true"><span>Berry</span><span>Days</span>{canPlanLitres && <><span>Litres / day</span><span>On</span></>}</div>
+      {loaded && products.length > 0 && <BerryList canPlanLitres={canPlanLitres}>
         {products.map((product) => <BerryRow key={product.id} product={product} values={shown(product)} limits={limitsOf(product)} plan={planOf(product)} canPlanLitres={canPlanLitres} problem={selected?.[product.id] && problem(product)} note={movedNote(product)} disabled={busy} open={openId === product.id}
           onToggle={() => setOpenId(openId === product.id ? "" : product.id)} onChange={(berry) => pick(product.id, berry)} onSeasonDays={back} />)}
-      </div>}
+      </BerryList>}
       {leftOut.length > 0 && <p className="ui-field-hint">Left out: {names(leftOut)}, {leftOut.length === 1 ? "its product is" : "their products are"} archived.</p>}
       {tooMany && <AdminNote kind="blocking-error" title="Too many for one save." text={tooMany} />}
     </>}
