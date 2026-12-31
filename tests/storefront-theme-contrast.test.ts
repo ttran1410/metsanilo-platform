@@ -3,7 +3,8 @@ import { Window } from "happy-dom";
 import { afterAll, describe, expect, it } from "vitest";
 import { STOREFRONT_THEME_KEYS } from "@/domain/storefront-themes";
 
-const classic = (file: string) => readFileSync(`src/app/[locale]/_looks/classic/${file}`, "utf8");
+// happy-dom drops the rule after an at-rule it does not know, so the lines for Tailwind go.
+const classic = (file: string) => readFileSync(`src/app/[locale]/_looks/classic/${file}`, "utf8").replace('@reference "tailwindcss";', "");
 const window = new Window();
 window.document.head.innerHTML = `<style>${readFileSync("src/app/globals.css", "utf8").replace('@import "tailwindcss";', "")}${classic("themes.css")}${classic("classic.css")}</style>`;
 afterAll(() => window.happyDOM.close());

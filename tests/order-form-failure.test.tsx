@@ -78,6 +78,15 @@ describe("a refused reservation (#729)", () => {
     expect(await refusedOrder("en", async () => { throw new TypeError("Failed to fetch"); })).toBe("The reservation request could not be sent.");
   });
 
+  it("sends the same key again after a lost connection, so one reservation is never made twice", async () => {
+    await refusedOrder("en", async () => { throw new TypeError("Failed to fetch"); });
+    await act(async () => {
+      container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init!.body)).idempotencyKey)).toEqual(["key-1234567890123456", "key-1234567890123456"]);
+  });
+
   it("sends the number with the shop's code, so a move of the shop cannot change it (#1172)", async () => {
     await refusedOrder("en", refusal("SOLD_OUT"));
     expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]!.body))).toMatchObject({ mobile: "+358401234567" });

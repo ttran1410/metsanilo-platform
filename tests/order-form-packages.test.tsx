@@ -53,4 +53,19 @@ describe("a package that cannot be ordered (#1092)", () => {
     expect(card("five").classList).toContain("selected");
     expect(card("five").textContent).not.toContain(reason);
   });
+
+  it("starts again from one when another package is chosen", async () => {
+    await act(async () => root.render(createElement(OrderForm, {
+      locale: "en", products: [{ ...berry, dates: [{ date: "2099-08-10", remainingMl: 50000, acceptsOrders: true, soldOut: false }] }], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456",
+      contact: { phone: "", email: "", hours: "" }, country: "FI", usualCity: "Pori", today: "2099-08-01",
+    })));
+    const quantity = () => container.querySelector<HTMLInputElement>('input[name="quantity"]');
+    const choose = (id: string) => act(async () => container.querySelector<HTMLInputElement>(`input[name="packageId"][value="${id}"]`)!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Increase quantity"]')!.click());
+    expect(quantity()!.value).toBe("2");
+    await choose("five");
+    expect(quantity()).toBeNull();
+    await choose("ten");
+    expect(quantity()!.value).toBe("1");
+  });
 });

@@ -63,7 +63,7 @@ describe("one private folder for each look", () => {
   });
 
   it("lets nothing import from inside a look, except the two files that choose one", () => {
-    const allowed = [`${LOOKS}/show-look.tsx → ${LOOKS}/classic`, `${LOOKS}/look-styles.tsx → ${LOOKS}/classic/styles`,
+    const allowed = [...STOREFRONT_LOOK_KEYS.flatMap((key) => [`${LOOKS}/show-look.tsx → ${LOOKS}/${key}`, `${LOOKS}/look-styles.tsx → ${LOOKS}/${key}/styles`]),
       // The theme page of the admin shows the colours that the shop has.
       `${APP}/admin/theme/storefront-theme.tsx → ${LOOKS}/classic/themes.css`];
     expect(sources.flatMap(({ file, code }) => intoLooks(file, code)).sort()).toEqual(allowed.sort());
@@ -74,12 +74,25 @@ describe("one private folder for each look", () => {
     expect(new Set(loaded)).toEqual(new Set(STOREFRONT_LOOK_KEYS.map((key) => `${LOOKS}/${key}/styles.tsx`)));
   });
 
+  it("loads those styles only when the look is on show", () => {
+    // Any other way of importing sends the styles of every look to every page (Next.js 16.3).
+    const code = readFileSync(`${LOOKS}/look-styles.tsx`, "utf8");
+    expect(code).toMatch(/^"use client";/);
+    for (const key of STOREFRONT_LOOK_KEYS) {
+      expect(code).toContain(`${key}: dynamic(() => import("./${key}/styles")),`);
+      expect(code).not.toContain(`from "./${key}`);
+      expect(readFileSync(`${LOOKS}/${key}/styles.tsx`, "utf8")).toMatch(/^"use client";/);
+      // Or the build leaves out what older browsers need.
+      for (const file of filesIn(`${LOOKS}/${key}`).filter((name) => name.endsWith(".css"))) expect(readFileSync(file, "utf8"), file).toContain('@reference "tailwindcss";');
+    }
+  });
+
   it("keeps the shared part free of looks", () => {
     expect(filesIn(SHOP).flatMap((file) => importsOf(file, readFileSync(file, "utf8")).filter((path) => path.startsWith(LOOKS)))).toEqual([]);
   });
 
   it("lets no page choose a look or a theme", () => {
-    const pages = [...filesIn(`${APP}/[locale]`).filter((file) => !file.startsWith(LOOKS) && !file.startsWith(SHOP)), ...filesIn(`${APP}/fi`), ...filesIn(`${APP}/en`), `${APP}/not-found.tsx`];
+    const pages = [...filesIn(`${APP}/[locale]`).filter((file) => !file.startsWith(LOOKS) && !file.startsWith(SHOP)), ...filesIn(`${APP}/fi`), ...filesIn(`${APP}/en`), `${APP}/not-found.tsx`, `${APP}/privacy-notice.tsx`, `${APP}/cookies-page.tsx`];
     expect(pages.length).toBeGreaterThan(10);
     for (const file of pages) expect(readFileSync(file, "utf8"), file).not.toMatch(/data-theme|resolveStorefront|storefrontAppearance|storefrontTheme|className="storefront/);
   });

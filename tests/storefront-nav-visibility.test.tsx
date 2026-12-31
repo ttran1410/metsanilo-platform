@@ -6,9 +6,10 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { shops } from "@/db/schema";
+import { reviews, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import ShopPage from "@/app/[locale]/page";
+import { loadHome, loadReserve } from "@/app/[locale]/_shop/load";
 import { classic } from "@/app/[locale]/_looks/classic";
 import { OrderForm } from "@/app/[locale]/_looks/classic/order-form";
 import ReservePage from "@/app/[locale]/reserve/page";
@@ -105,6 +106,26 @@ describe.each([{ active: true }, { active: false }])("storefront pages follow pa
       expect(html.slice(html.indexOf("<footer")), label).toMatch(/href="\/en\/privacy".*href="\/en\/cookies"/);
     }
   });
+});
+
+it("shows the chosen reviews on the home and reservation pages only while the shop shows its reviews", async () => {
+  const setVisible = (reviewsVisible: boolean) => database.update(shops).set({ reviewsVisible }).where(eq(shops.id, "shop-main"));
+  await database.insert(reviews).values({ id: "chosen", shopId: "shop-main", displayName: "Aino E.", rating: 5, originalText: "Fresh berries", status: "APPROVED", featured: true, createdAt: "2026-07-01T09:00:00.000Z", updatedAt: "2026-07-01T09:00:00.000Z" });
+  try {
+    for (const visible of [true, false]) {
+      await setVisible(visible);
+      for (const page of ["home", "reserve"] as const) expect(renderToStaticMarkup(await pages[page]()).includes("Fresh berries"), `${page}, visible ${visible}`).toBe(visible);
+    }
+  } finally {
+    await setVisible(true);
+    await database.delete(reviews).where(eq(reviews.id, "chosen"));
+  }
+});
+
+it("gives a look only the settings it may show, because a look can pass them to the browser", async () => {
+  const shown = ["aboutUsVisible", "contactEmail", "contactPhone", "howItWorksVisible", "logoUrl", "reviewsVisible", "storefrontTheme"];
+  expect(Object.keys((await loadHome("en"))!.shop).sort()).toEqual(shown);
+  expect(Object.keys((await loadReserve("en", {}))!.shop).sort()).toEqual(shown);
 });
 
 describe("a paused web shop (#917)", () => {

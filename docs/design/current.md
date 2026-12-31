@@ -75,7 +75,9 @@ The admin follows the rules in [admin-redesign/](admin-redesign/README.md). The 
 
 `body` defaults to `background: var(--cream)` and `font-family: var(--sans)`.
 
-## Token families in `globals.css`
+## Token families
+
+The `:root` values are in `src/app/globals.css`; the `.storefront` and per-theme values are in `src/app/[locale]/_looks/classic/themes.css`.
 
 | Family | Defined | Consumers | Notes |
 |---|---|---|---|
