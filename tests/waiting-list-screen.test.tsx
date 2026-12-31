@@ -142,6 +142,27 @@ describe("the waiting list (#1197)", () => {
     expect(writes.at(-1)).toEqual({ request: "PATCH kaisa", body: { action: "KEEP_WAITING", expectedVersion: 2 } });
   });
 
+  it("shows the day found for any new day apart from the wish, and writes about it (#1209)", async () => {
+    places = [place("aino", "Aino Esimerkki", { fulfillmentDate: null, suggestedDate: `${YEAR}-08-07` })];
+    await openList("?open=aino");
+    expect(text(".ui-list-preview")).toContain("Bilberry is free on 7 Aug.");
+    expect(text(".ui-list-preview dl")).toMatch(/DayAny new daySuggested day.*7 Aug/);
+    expect(text("table")).toMatch(/7 Aug.*Suggested day/);
+    await press("Write");
+    expect(document.querySelector<HTMLTextAreaElement>(".ui-dialog textarea")!.value).toMatch(/^Hello Aino! We now have Bilberry 10 l free on .+ 7 August\./);
+  });
+
+  it("never calls a day full or closed for somebody without one, and offers no day while none fits (#1209)", async () => {
+    places = [place("aino", "Aino Esimerkki", { view: "waiting", fulfillmentDate: null, fits: false, dayOpen: false, freeMl: 0, passedOver: [] })];
+    await openList("?view=waiting&open=aino");
+    const preview = text(".ui-list-preview");
+    expect(preview).toContain("Aino waits for any new day, and moves to “To contact” when a day has 10 L free.");
+    expect(preview).toContain("no day yet");
+    expect(preview).not.toMatch(/closed|full/i);
+    expect(control("Offer another day")).toBeUndefined();
+    expect(control("Archive")).toBeDefined();
+  });
+
   it("says so in the preview when the question was not saved, though the message opened", async () => {
     instead["PATCH kaisa"] = refusal("STALE_VERSION");
     await openList("?open=kaisa");

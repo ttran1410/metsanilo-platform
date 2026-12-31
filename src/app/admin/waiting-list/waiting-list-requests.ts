@@ -1,5 +1,6 @@
 import type { WaitingPlace, waitingDays } from "@/domain/waiting-list";
 import type { WAITING_LIST_ASKED_VIA, WAITING_LIST_STAFF_SOURCES, WaitingListAction } from "@/domain/waiting-list-values";
+import { addCalendarDays } from "@/lib/calendar-date";
 import { orderLitres } from "../orders/list/order-presentation";
 import { AdminRequestError, adminRequest } from "../shared/admin-response";
 
@@ -19,11 +20,14 @@ export type NewPlace = { productId: string; packageId: string; quantity: number;
 export const addPlace = (place: NewPlace) => send<Place>("/api/admin/waiting-list", "POST", place);
 
 /** Who waits for a berry on a day, and how many of them can get it now. */
-export type WaitingDay = Awaited<ReturnType<typeof waitingDays>>["days"][number];
+export type WaitingDays = Awaited<ReturnType<typeof waitingDays>>;
+export type WaitingDay = WaitingDays["days"][number];
 export const waitingDaysPath = (from: string, to: string, productId?: string) => `/api/admin/waiting-list/days?${new URLSearchParams({ from, to, ...(productId && { productId }) })}`;
-export const waitingHref = ({ productId, toContact }: Pick<WaitingDay, "productId" | "toContact">) => `/admin/waiting-list?${new URLSearchParams({ view: toContact ? "to_contact" : "waiting", productId })}`;
+export const waitingHref = ({ productId, toContact }: { productId?: string; toContact: number }) => `/admin/waiting-list?${new URLSearchParams({ view: toContact ? "to_contact" : "waiting", ...(productId && { productId }) })}`;
 /** "1 person, 20 L" */
 export const waitingPeople = ({ people, wantedMl }: Pick<WaitingDay, "people" | "wantedMl">) => `${people === 1 ? "1 person" : `${people} people`}, ${orderLitres(wantedMl)}`;
+
+const canGetThem = (people: number) => `${people === 1 ? "1 person who waits" : `${people} people who wait`} can get them`;
 
 /**
  * Said after litres came free on a day: "1 person who waits can get them", with the way to them.
@@ -33,7 +37,28 @@ export async function whoCanGetThem(productId: string, date: string) {
   try {
     const [day] = (await adminRequest<{ days: WaitingDay[] }>(waitingDaysPath(date, date, productId), { cache: "no-store" })).days;
     if (!day?.toContact) return null;
-    return { text: `${day.toContact === 1 ? "1 person who waits" : `${day.toContact} people who wait`} can get them`, next: { label: "See who", href: waitingHref(day) } };
+    return { text: canGetThem(day.toContact), next: { label: "See who", href: waitingHref(day) } };
+  } catch {
+    return null;
+  }
+}
+
+/** `days` allows this many in one request. */
+const MOST_DAYS = 62;
+/**
+ * Said once after a plan (#1209): how many wait for these berries in all, also when no day fits them yet, and apart from
+ * that how many can get the planned litres. Null when nobody waits or the answer does not come.
+ */
+export async function whoWaits(productIds: string[], from: string, to: string) {
+  try {
+    const last = addCalendarDays(from, MOST_DAYS);
+    const only = productIds.length === 1 ? productIds[0] : undefined;
+    const { days, waiting } = await adminRequest<WaitingDays>(waitingDaysPath(from, to < last ? to : last, only), { cache: "no-store" });
+    const people = waiting.reduce((sum, berry) => productIds.includes(berry.productId) ? sum + berry.people : sum, 0);
+    const toContact = days.reduce((sum, day) => productIds.includes(day.productId) ? sum + day.toContact : sum, 0);
+    if (!people) return null;
+    const text = [people > toContact && (people === 1 ? "1 person is waiting" : `${people} people are waiting`), toContact > 0 && canGetThem(toContact)].filter(Boolean).join(". ");
+    return { text, next: { label: "See who", href: waitingHref({ productId: only, toContact }) } };
   } catch {
     return null;
   }

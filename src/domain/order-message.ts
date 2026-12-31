@@ -46,10 +46,11 @@ export function orderMessage(order: MessageOrder, moment: MessageMoment, today: 
   return `${fi ? "Hei" : "Hello"} ${firstName(order.customerName)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`.replace(/[\u00a0\u202f]/g, " ");
 }
 
-export type MessagePlace = { language: Locale; name: string; productName: Record<Locale, string>; wantedMl: number; fulfillmentDate: string | null; /** The day takes orders now. */ dayOpen: boolean; freeMl: number };
+export type MessagePlace = { language: Locale; name: string; productName: Record<Locale, string>; wantedMl: number; fulfillmentDate: string | null; /** For any new day: the day found (#1209). */ suggestedDate?: string | null; /** The day takes orders now. */ dayOpen: boolean; freeMl: number };
 
 /**
- * The message to somebody on the waiting list (#1197), in their language: the day they wanted has litres, or, with `days`,
+ * The message to somebody on the waiting list (#1197), in their language: the day they wanted, or the one found for any new
+ * day, has litres, or, with `days`,
  * which other days have enough now. Nothing is held for them, so it asks for an answer soon.
  */
 export function waitingMessage(place: MessagePlace, { days }: { days?: string[] } = {}) {
@@ -62,6 +63,7 @@ export function waitingMessage(place: MessagePlace, { days }: { days?: string[] 
     const weekday = formatStorefrontDate(day, locale, { weekday: "long" });
     return fi ? `${weekday}na ${date}` : `on ${weekday} ${date}`;
   };
+  const free = place.fulfillmentDate ?? place.suggestedDate;
   const lines: string[] = [];
   if (days) {
     const named = days.map(onDay);
@@ -72,8 +74,8 @@ export function waitingMessage(place: MessagePlace, { days }: { days?: string[] 
     lines.push(named.length > 1
       ? fi ? "Sopisiko jokin näistä päivistä? Kerro päivä, niin teemme varauksen." : "Would one of these days suit you? Tell us the day, and we will make the reservation."
       : fi ? "Sopisiko se? Vastaa kyllä, niin teemme varauksen." : "Would that suit you? Answer yes, and we will make the reservation.");
-  } else if (place.fulfillmentDate) {
-    lines.push(sentence(fi ? `Meillä on nyt vapaana ${berries}` : `We now have ${berries} free`, onDay(place.fulfillmentDate)));
+  } else if (free) {
+    lines.push(sentence(fi ? `Meillä on nyt vapaana ${berries}` : `We now have ${berries} free`, onDay(free)));
     lines.push(fi ? "Haluatko ne vielä? Vastaathan pian, koska marjoja voi varata myös verkkokaupasta." : "Do you still want them? Please answer soon, because the berries can also be reserved online.");
   }
   return `${fi ? "Hei" : "Hello"} ${firstName(place.name)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`.replace(/[\u00a0\u202f]/g, " ");

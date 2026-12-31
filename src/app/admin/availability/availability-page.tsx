@@ -10,7 +10,7 @@ import { shortDay } from "../orders/form/order-form-parts";
 import { orderLitres, type ProductLabel } from "../orders/list/order-presentation";
 import { AdminConfirmDialog } from "../presentation";
 import { useAdminListData } from "../shared/use-admin-list";
-import { waitingDaysPath, waitingPeople, whoCanGetThem, type WaitingDay } from "../waiting-list/waiting-list-requests";
+import { waitingDaysPath, waitingPeople, whoWaits, type WaitingDay } from "../waiting-list/waiting-list-requests";
 import { useLeavingPage } from "../shared/use-leaving-page";
 import { checkAdminConnection } from "../ui/admin-connection-bar";
 import { AdminButton, AdminButtonLink, AdminIconButton, AdminProductName } from "../ui/admin-controls";
@@ -140,10 +140,10 @@ export function Availability({ products, today, permissions }: { products: Produ
     go({ reopen: false });
   }
 
-  /** Says what was saved, and who on the waiting list can get the litres now. */
-  async function say(text: string, more?: Parameters<typeof showAdminToast>[1]) {
-    showAdminToast(text, more);
-    const who = permissions.canReadWaitingList && !more ? await whoCanGetThem(berry.id, date) : null;
+  /** Says what was saved, how many wait for the berries, and who can get the litres now. */
+  async function say(text: string, planned = { productIds: [berry.id], from: date, to: date }) {
+    showAdminToast(text);
+    const who = permissions.canReadWaitingList ? await whoWaits(planned.productIds, planned.from, planned.to) : null;
     if (who) showAdminToast(`${text}. ${who.text}`, who.next);
   }
   const sayLitres = (capacityMl: number) => void say(`${berry.nameEn} ${onDay(date, today)} is now ${orderLitres(capacityMl)}`);
@@ -226,7 +226,7 @@ export function Availability({ products, today, permissions }: { products: Produ
 
   const heading = <AdminHeading>{phone && planOpen ? "Plan many days" : "Availability"}</AdminHeading>;
   const plan = planOpen && data && berry && <PlanCapacity data={data} berries={berries} phone={phone} initial={planStart(berry, dates, today)} onClose={() => go({ plan: false })} onChanged={reload}
-    onApplied={(count) => { go({ plan: false }); showAdminToast(`Plan applied to ${count} ${count === 1 ? "day" : "days"}`); reload(); }} />;
+    onApplied={(count, planned) => { go({ plan: false }); void say(`Plan applied to ${count} ${count === 1 ? "day" : "days"}`, planned); reload(); waitingList.reload(); }} />;
   if (phone && plan) return <>{heading}{plan}</>;
 
   const ahead = berries.flatMap(({ days }) => days).filter(({ past }) => !past);

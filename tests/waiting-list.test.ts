@@ -563,8 +563,8 @@ describe("when litres come free for somebody in line (#1197)", () => {
     await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, `blue-${ROOM}`));
     // 5 L free: Timo's 10 L do not fit, Kaisa's 5 L do.
     expect(await days(`from=${ROOM}&to=${ROOM}`)).toMatchObject({ status: 200, body: { data: { days: [{ productId: "blue", date: ROOM, people: 2, wantedMl: 15000, toContact: 1, freeMl: 5000 }] } } });
-    expect((await days(`from=${NONE_LEFT}&to=${FIVE_LEFT}`)).body.data).toEqual({ days: [], anyDay: [] });
-    expect((await days(`from=${ROOM}&to=${ROOM}&productId=staff-only`)).body.data).toEqual({ days: [], anyDay: [] });
+    expect((await days(`from=${NONE_LEFT}&to=${FIVE_LEFT}`)).body.data).toEqual({ days: [], waiting: [{ productId: "blue", people: 2 }] });
+    expect((await days(`from=${ROOM}&to=${ROOM}&productId=staff-only`)).body.data).toEqual({ days: [], waiting: [] });
     expect((await days(`from=${ROOM}&to=${ROOM}`, "")).status).toBe(401);
     expect((await days(`from=${ROOM}&to=${ROOM}`, cookies.content)).status).toBe(403);
     expect((await days(`from=${ROOM}&to=${NONE_LEFT}`)).status).toBe(422);
@@ -629,7 +629,7 @@ describe("any new day of one harvest (#1209)", () => {
     await twoHarvests();
     await joinList({ ...anyDay, waitWindow: "harvest:early" });
     const days = async (from: string, to: string) => (await answer(await DAYS(new Request(`${base}/days?from=${from}&to=${to}`, { headers: { cookie: cookies.staff } })))).body.data;
-    expect(await days(ROOM, ROOM)).toEqual({ days: [], anyDay: [{ productId: "blue", people: 1 }] });
+    expect(await days(ROOM, ROOM)).toEqual({ days: [], waiting: [{ productId: "blue", people: 1 }] });
     const plan = async (date: string, capacityMl: number) => {
       const [day] = await database.select().from(availability).where(eq(availability.id, `blue-${date}`));
       await updateAvailability(database, { id: day.id, operation: "CAPACITY", capacityMl, expectedVersion: day.version, actor: "admin" });
@@ -638,7 +638,7 @@ describe("any new day of one harvest (#1209)", () => {
     expect(await alerts()).toEqual([]);
     await plan(ROOM, 30000);
     expect((await alerts()).map(({ body }) => body)).toEqual(["1 person on the waiting list can get bilberry for Thu 13 Aug."]);
-    expect(await days(ROOM, ROOM)).toEqual({ days: [{ productId: "blue", date: ROOM, people: 1, wantedMl: 5000, toContact: 1, freeMl: 10000 }], anyDay: [{ productId: "blue", people: 1 }] });
+    expect(await days(ROOM, ROOM)).toEqual({ days: [{ productId: "blue", date: ROOM, people: 1, wantedMl: 5000, toContact: 1, freeMl: 10000 }], waiting: [{ productId: "blue", people: 1 }] });
     expect((await days(NONE_LEFT, FIVE_LEFT)).days).toEqual([]);
     expect((await getDashboard(database, { canReadOrders: true, canReadPayments: true, canReadWaitingList: true })).waitingList).toMatchObject([{ fulfillmentDate: ROOM }]);
     expect((await list(`?date=${ROOM}`)).body.data.total).toBe(1);

@@ -12,7 +12,7 @@ import { AdminButton, AdminField, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
 import { addPlace, deletePlace, loadOtherDays, placeFailure, type AskedVia, type NewPlace, type Place, type PlaceFailure } from "./waiting-list-requests";
-import { firstName, placeDay, STAFF_SOURCES } from "./waiting-presentation";
+import { firstName, STAFF_SOURCES, wantedDay } from "./waiting-presentation";
 
 /** The most days one message names. */
 const DAYS_IN_MESSAGE = 3;
@@ -48,7 +48,7 @@ export function WriteDialog({ place, otherDay, onSent, onClose }: { place: Place
       </>}>
       {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
       {otherDay && days === null && !failure && <p>Finding days with {orderLitres(place.wantedMl)} free…</p>}
-      {otherDay && days?.length === 0 && <AdminNote kind="blocking-warning" title={`No day in the next two weeks has ${orderLitres(place.wantedMl)} free.`} text={`${name} keeps the place in line for ${placeDay(place)}.`} />}
+      {otherDay && days?.length === 0 && <AdminNote kind="blocking-warning" title={`No day in the next two weeks has ${orderLitres(place.wantedMl)} free.`} text={`${name} keeps the place in line for ${wantedDay(place)}.`} />}
       {ready && <AdminField label={`Message, in ${place.language === "fi" ? "Finnish" : "English"}`} hint={otherDay ? "Only days with enough litres now are named. Nothing is held for them." : undefined}>{(control) => <textarea {...control} rows={5} lang={place.language} value={text} onChange={(event) => setTyped(event.target.value)} />}</AdminField>}
       {/* Copying alone saves nothing: nobody knows if it was sent. */}
       {ready && <div className="ui-contact-ways"><AdminButton icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(text), () => undefined)}>{copied && copied === text ? "Copied" : "Copy the message"}</AdminButton></div>}

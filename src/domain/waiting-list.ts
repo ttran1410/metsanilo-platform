@@ -563,17 +563,18 @@ export async function noteHarvestStatus(tx: Transaction, shopId: string, harvest
 /**
  * The people who wait for each berry and day in the range, for Availability and the toast after litres came free:
  * how many wait, the litres they want, and how many could get them now. Somebody without a day counts on the day found for
- * them. `anyDay` counts everybody without a day, for each berry, also those no day fits yet (#1209).
+ * them. `waiting` counts everybody in line for each berry, on any day and without one, also those no day fits yet (#1209).
  */
 export async function waitingDays(database: Database, context: AdminActionContext, range: { from: string; to: string; productId?: string }) {
   assertAdminActionContext(context);
   const shopId = context.shop.id;
   const { today } = await shopClock(database, shopId);
   const open = await readWaiting(database, and(openPlaces(shopId, today), range.productId ? eq(waitingListEntries.productId, range.productId) : undefined));
-  const anyDay = new Map<string, number>();
-  for (const { productId, fulfillmentDate } of open) if (!fulfillmentDate) anyDay.set(productId, (anyDay.get(productId) ?? 0) + 1);
+  const waiting = new Map<string, number>();
+  for (const { productId } of open) waiting.set(productId, (waiting.get(productId) ?? 0) + 1);
+  const whole = new Set(open.filter(({ fulfillmentDate }) => !fulfillmentDate).map(({ productId }) => productId));
   const inRange = (date: string | null) => !!date && date >= range.from && date <= range.to;
-  const rows = open.filter(({ productId, fulfillmentDate }) => anyDay.has(productId) || inRange(fulfillmentDate));
+  const rows = open.filter(({ productId, fulfillmentDate }) => whole.has(productId) || inRange(fulfillmentDate));
   const { of } = await walkLines(database, shopId, rows);
   const days = new Map<string, { productId: string; date: string; people: number; wantedMl: number; toContact: number; freeMl: number }>();
   for (const entry of rows) {
@@ -589,7 +590,7 @@ export async function waitingDays(database: Database, context: AdminActionContex
   }
   return {
     days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date) || a.productId.localeCompare(b.productId)),
-    anyDay: [...anyDay].map(([productId, people]) => ({ productId, people })),
+    waiting: [...waiting].map(([productId, people]) => ({ productId, people })),
   };
 }
 
@@ -625,8 +626,8 @@ export async function changeWaitingPlace(database: Database, context: AdminActio
         if (!open) throw notNow("This place is in the Archive. Put it back first.");
         if (!change.via) throw new DomainError("VALIDATION_ERROR", "Say how the person was asked", 422, { via: "REQUIRED" });
         // Without a day no day is another one, and an offer of "another" would come back to To contact at once.
-        values = { askedAt: now, askedVia: change.via, askedOtherDay: change.otherDay === true && before.fulfillmentDate !== null, noAnswerAt: null };
-        details = { via: change.via, otherDay: change.otherDay === true };
+        details = { via: change.via, otherDay: change.otherDay === true && before.fulfillmentDate !== null };
+        values = { askedAt: now, askedVia: change.via, askedOtherDay: details.otherDay === true, noAnswerAt: null };
         break;
       case "NO_ANSWER":
         if (!open || !before.askedAt) throw notNow("Only a person who was asked can be marked as not answering.");

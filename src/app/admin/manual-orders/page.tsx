@@ -21,7 +21,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
   const place = typeof waitingId === "string" && await hasAdminPermission("waiting_list.write")
     ? await getWaitingPlace(db(), { actor, shop: { id: actor.shopId } }, waitingId).catch(() => null)
     : null;
-  const fromWaiting = place && place.view !== "archive" ? { id: place.id, version: place.version, productId: place.productId, packageId: place.packageId, quantity: place.quantity, fulfillmentDate: place.fulfillmentDate, name: place.name, phone: place.phone, language: place.language, source: place.source } : undefined;
+  const fromWaiting = place && place.view !== "archive" ? { id: place.id, version: place.version, productId: place.productId, packageId: place.packageId, quantity: place.quantity, fulfillmentDate: place.fulfillmentDate ?? place.suggestedDate, name: place.name, phone: place.phone, language: place.language, source: place.source } : undefined;
   const back = fromWaiting ? { href: `/admin/waiting-list?open=${encodeURIComponent(fromWaiting.id)}`, label: "Back to the waiting list" } : canReadOrders ? { href: "/admin/orders", label: "Back to orders" } : { href: "/admin", label: "Back" };
   return (
     <AdminRouteFrame permission="orders.create" title="New order" back={back}>
