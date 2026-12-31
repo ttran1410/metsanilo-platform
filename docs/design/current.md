@@ -71,7 +71,7 @@ The admin follows the rules in [admin-redesign/](admin-redesign/README.md). The 
 |---|---|---|
 | `:root` | `globals.css` top | Legacy palette, semantic colours, form tokens, fonts, plus both `--ops-*` and `--admin-*` sets |
 | `.storefront[data-theme="<key>"]` | Every page that `classic` draws, also the two not-found pages: `showLook` gives it the published theme, or the one that staff try, from `storefrontAppearance` in `src/domain/storefront-looks.ts` | Sets `--store-*` and overrides the legacy palette per theme |
-| `.sato[data-theme="forest-harvest"]` | The home and reserve pages in Sato (`_looks/sato/sato.css`) | Sets Sato's own `--sato-*` colours |
+| `.sato[data-theme="forest-harvest"]` | The home, reserve and not-found pages in Sato (`_looks/sato/sato.css`) | Sets Sato's own `--sato-*` colours |
 | `.admin-app[data-theme="operations"]` | `src/app/admin/route-frame.tsx` (`AdminRouteFrame`) | `data-theme="operations"` has no CSS selector of its own; styling hangs off `.admin-app` |
 | `.ui-theme-swatch.storefront[data-theme]` | `src/app/admin/theme/storefront-theme.tsx` | Colour samples of a storefront theme in Admin, with the real theme variables. The preview (`.ui-theme-preview`) is a frame with the shop's own front page |
 
@@ -292,7 +292,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 | Pages of `classic` | `_looks/classic/`: `home-page.tsx` (includes `.harvest-band`), `reserve-page.tsx`, `reviews-page.tsx`, `info-page.tsx`, `legal-page.tsx`, `not-found-page.tsx`, `no-shop-page.tsx` |
 | Reservation form of `classic` | `_looks/classic/`: `order-form.tsx`, `reservation-date-picker.tsx`, `customer-address-fields.tsx`, `field-error.tsx` |
 | Other parts of `classic` | `_looks/classic/`: `product-gallery.tsx`, `mobile-nav.tsx`, `paused-notice.tsx` (home, reserve and a refused form while the web shop is paused), `review-form.tsx`, `reviews-hub.tsx`, `review-modal.tsx`, `highlight-reviews.tsx` |
-| Sato | `_looks/sato/`: `home-page.tsx`, `reserve-page.tsx`, `frame.tsx`, `reservation.tsx` and its steps (`berry-list.tsx`, `day-step.tsx`, `details-step.tsx`, `sent-step.tsx`); its other pages are those of `classic` |
+| Sato | `_looks/sato/`: `home-page.tsx`, `reserve-page.tsx`, `frame.tsx`, `reservation.tsx` and its steps (`berry-list.tsx`, `day-step.tsx`, `details-step.tsx`, `sent-step.tsx`), `not-found-page.tsx` and `contact.tsx` (contact buttons and the messages of the shop); its other pages are those of `classic` |
 | Text of the privacy notice and Cookies | `src/app/privacy-notice.tsx`, `src/app/cookies-page.tsx`; the look gives the frame |
 | Copy and formatting | `src/lib/i18n.ts` (fi/en strings), `src/lib/format.ts` |
 

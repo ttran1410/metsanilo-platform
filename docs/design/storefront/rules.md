@@ -6,6 +6,7 @@ code:
   - src/app/[locale]/_shop
   - src/domain/storefront-looks.ts
   - src/domain/order-intake.ts
+  - src/app/api/public/catalog/route.ts
 last_verified: 2026-12-31
 ---
 
@@ -150,10 +151,11 @@ The same in every look. No look and no page has its own year, area or slogan.
 - Shared, in `src/app/[locale]/_shop/`: data loading (`load.ts`), what can be ordered and the next pickup day (`catalog.ts`), form checks and their texts, sending (`send-reservation.ts`).
 - The reservation of every new look is `_shop/use-reservation-steps.ts`, with the days (`days.ts`) and the words (`reservation-words.ts`). The look draws the steps. `use-reservation.ts` is the one-page form of `classic`.
 - What the hook needs from a look: one `ref` around all steps, `tabIndex={-1}` on each `h1`, `aria-invalid` on a wrong field and `data-refusal` on the refusal message, so the focus finds them. The reservation gets `key={reservation.idempotencyKey}`. The language link calls `keepStepForOtherLanguage`, keeps `product` and `package` in the address and replaces the history entry.
-- A look exports the pages of the `Look` type (`_looks/look.ts`). They get their data and never load it. The text of the privacy notice and Cookies is shared; the look gives the frame around it.
+- A look exports the pages of the `Look` type (`_looks/look.ts`). They get their data and never load it. `NotFoundPage` gets no `shop` when the shop could not be read.
+- A look draws the berries from the hook's `products`, not from `setup.products`: after a refusal they are newer. `problem` says why nothing was sent, and `lost` why the day or berry is asked again. The text of the privacy notice and Cookies is shared; the look gives the frame around it.
 - `storefrontAppearance` (`src/domain/storefront-looks.ts`) decides the look and the theme of a shop, and an unknown look gives `classic`. Pages draw through `showLook`, which puts the look that staff try in its place, so no page chooses for itself.
 - To add a look: its key, name, one line about it and its themes in `STOREFRONT_LOOKS` (`src/domain/storefront-look-registry.ts`), its folder, and one line each in `show-look.tsx` and `look-styles.tsx`. **Staff can publish whatever is on that list, so mark a look `unfinished: true` until it is finished.**
-- An unfinished look: staff can choose and try it, the admin shows "Not finished", and the server refuses to publish it (422). It may lack pages: `show-look.tsx` takes those from `classic` and loads the styles of `classic` too. Remove the mark in the pull request that finishes the look. `sato` is unfinished until [#1142](https://github.com/ttran1410/metsanilo-platform/issues/1142) and [#1143](https://github.com/ttran1410/metsanilo-platform/issues/1143).
+- An unfinished look: staff can choose and try it, the admin shows "Not finished", and the server refuses to publish it (422). It may lack pages: `show-look.tsx` takes those from `classic` and loads the styles of `classic` too. Remove the mark in the pull request that finishes the look. `sato` is unfinished until [#1143](https://github.com/ttran1410/metsanilo-platform/issues/1143).
 - The admin lists a look by itself. History calls `classic` "The shop before the redesign" once a look can be published. By hand: give the colour samples in the admin the colours of a new theme key (`src/app/admin/theme/storefront-theme.tsx`).
 - The bar for trying a look is shared (`_shop/trying-bar.tsx`), so a look does not draw it.
 - The styles and fonts of a look are loaded by its `styles.tsx`, through `next/dynamic` in the client component `look-styles.tsx`. A normal import sends the styles of every look to every page. The small client scripts of the other looks still load.

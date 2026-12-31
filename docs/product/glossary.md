@@ -10,6 +10,7 @@ code:
   - src/app/api/response.ts
   - src/lib/permissions.ts
   - src/domain/storefront-looks.ts
+  - src/domain/season-setup.ts
 last_verified: 2026-12-31
 ---
 
@@ -107,6 +108,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Unfinished look | A look that staff can try but not publish. |
 | Theme | The colours of a look. Each look has its own. |
 | Try-out | A look that staff see in the shop before it is published. Customers do not see it. |
+| Season over | The last season has ended and none goes on or is planned. The seasons and dates that staff set decide it, never the calendar year. |
 | Theme version | Draft or published look and theme, always together (`storefront_theme_versions`). |
 
 ## Statuses
@@ -192,7 +194,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Order change | `INVALID_TRANSITION`, `CONTACT_REQUIRED` (confirm without how the customer was contacted), `ORDER_LOCKED` (closed order), `INVALID_ORDER`, `SEASON_MISMATCH` (day or product outside the order's harvest) |
 | Money | `DELIVERY_FEE_PENDING`, `PAYMENT_EXCEEDS_TOTAL`, `PAYMENT_METHOD_DISABLED`, `PAYMENT_EXISTS` (cannot delete), `PAYMENT_DUE` (cannot archive), `REFUND_EXCEEDS_PAID`, `REFUND_WINDOW_CLOSED`, `IDEMPOTENCY_CONFLICT` (same retry key, other amount or method) |
 | Capacity | `BELOW_RESERVED`, `HISTORICAL_DATE` (past day), `OUTSIDE_PRODUCT_WINDOW`, `PLANNING_BLOCKED`, `AMBIGUOUS_AVAILABILITY`, `NO_AVAILABILITY` (the new day has no row) |
-| Season, harvest | `SEASON_WINDOW_CONFLICT` (dates overlap), `SEASON_OUTSIDE_PARENT`, `SEASON_ASSIGNMENT_EXISTS`, `SEASON_REQUIRED`, `SEASON_IN_USE`, `SEASON_HAS_UNFINISHED_ORDERS`, `SEASON_NOT_COMPLETED`, `SEASON_WINDOWS_OPEN`, `SEASON_ARCHIVED` |
+| Season, harvest | `SEASON_WINDOW_CONFLICT` (dates overlap), `SEASON_OUTSIDE_PARENT`, `SEASON_ASSIGNMENT_EXISTS`, `SEASON_REQUIRED`, `SEASON_IN_USE`, `SEASON_HAS_UNFINISHED_ORDERS`, `SEASON_NOT_COMPLETED`, `SEASON_WINDOWS_OPEN`, `SEASON_ARCHIVED`, `IDEMPOTENCY_CONFLICT` (same form ID, other season details) |
 | Product | `DUPLICATE_PRODUCT`, `PRODUCT_IN_USE`, `PRODUCT_WINDOW_CONFLICT`, `PRODUCT_DATES_MANAGED` (harvests set the dates), `DEFAULT_PACKAGE_REQUIRED`, `PACKAGE_IN_USE`, `MEDIA_LIMIT`, `PRIMARY_MEDIA_REQUIRED` |
 | Customer, review | `CUSTOMER_ALREADY_EXISTS`, `CUSTOMER_IDENTITY_AMBIGUOUS`, `CUSTOMER_IDENTITY_PENDING`, `CUSTOMER_MERGE_REVIEW_REQUIRED`, `CONFLICT_REVIEW` (records do not match), `CUSTOMER_RETENTION_HOLD_ACTIVE` and `CUSTOMER_HAS_OPEN_ORDERS` (cannot anonymize yet), `IDENTITY_REVIEW_NOT_PENDING`, `IDENTITY_REVIEW_BUSY`, `STALE_CONSENT`, `REVIEW_ORDER_AMBIGUOUS` |
 | Picker | `PICKER_PHONE_TAKEN` (another picker has the number; `detail.pickerId`) |

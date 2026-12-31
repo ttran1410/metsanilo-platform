@@ -56,7 +56,7 @@ This section describes the look `classic`, which customers see. Staff can also t
 - The shop stores nothing in a customer's browser. `BROWSER_STORAGE` in `src/lib/browser-storage.ts` lists everything that is stored for staff, with its purpose and time; Cookies and Settings show it. `tests/browser-storage.test.ts` fails when the code stores anything else, when a sign-in sets another cookie, or when a page loads something from another company. Before customers get any storage, change the list and the texts that say "nothing".
 - The privacy notice (`src/app/privacy-notice.tsx`) has one part for each subject, with what, why, how long and the day its words last changed; the page shows the newest day. A new feature adds its own part when it goes live, not before. The owner approves the words in both languages (#730).
 
-An address that does not exist answers 404 in the shop's theme (#1139). A page hidden in settings answers 404 too, and no menu or footer links to it. How it works, About us and Reviews read these settings and the shop's phone and email through `getStorefrontShop` (`src/domain/availability.ts`), so they behave the same while the web shop is paused (#1158).
+An address that does not exist answers 404 in the shop's theme (#1139). In Sato that page also has the menu and the shop's contact. A page hidden in settings answers 404 too, and no menu or footer links to it. How it works, About us and Reviews read these settings and the shop's phone and email through `getStorefrontShop` (`src/domain/availability.ts`), so they behave the same while the web shop is paused (#1158).
 
 While the web shop is paused, the home and reserve pages keep their menu, reviews and contact details, and show at the top that online reservations are paused, with buttons to call and to send a text message, or to write an email when the shop has no phone number (`src/app/[locale]/_looks/classic/paused-notice.tsx`). The home page keeps the products with photos, all their sizes (otherwise at most three and a link to the rest) and prices, because staff still take orders by phone, but marks each one as paused and links none of them; it hides the next pickup, the litres left and the reserve button. On the reserve page the message replaces the form (#917, [design](../design/paused-shop/README.md)). "Shop is not configured" means that the shop does not exist.
 
@@ -88,6 +88,7 @@ While the web shop is paused, the home and reserve pages keep their menu, review
 | Group | Notes |
 | --- | --- |
 | `/api/public/orders`, `/api/public/reviews` | Unauthenticated submission |
+| `/api/public/catalog` | Unauthenticated, read-only: what the reserve page shows ([public catalog](catalog-and-media.md)) |
 | `/api/auth/better/*`, `/api/auth/session`, `/api/auth/change-password` | Better Auth sign-in and session |
 | `/api/admin/*` | One folder per area above; every route runs through `executeAdminRoute` (`src/app/api/admin/module.ts`) with a server-side permission check |
 | `/api/health` | Env parsing and DB connectivity only |

@@ -1,5 +1,6 @@
 import type { OrderReceipt } from "@/domain/orders";
 import type { Locale } from "@/lib/format";
+import type { PublicProduct } from "./catalog";
 import { copy } from "@/lib/i18n";
 
 /** What the customer can do after a refusal, by server code. The server's own message can be meant for staff. */
@@ -22,6 +23,16 @@ const refusalCopy = {
 
 /** An unknown code, or no answer at all, says only that it could not be sent. */
 export const refusalText = (code: string | undefined, locale: Locale) => (refusalCopy[locale] as Record<string, string>)[code ?? ""] ?? copy[locale].error;
+
+/** The berries and days as they are now. Nothing when they cannot be read, or not soon: what the shop just said matters more. */
+export async function loadProductsNow(locale: Locale): Promise<PublicProduct[] | undefined> {
+  try {
+    const response = await fetch(`/api/public/catalog?locale=${locale}`, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+    return response.ok ? (await response.json()).data.products : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Without a `code` the shop did not answer, so it is not known whether the reservation arrived. */
 type Answer = { receipt: OrderReceipt } | { receipt?: undefined; code?: string; fieldErrors?: Record<string, string> };

@@ -25,7 +25,7 @@ export const STOREFRONT_LOOKS = {
   sato: {
     name: "Sato",
     about: "Today's design, with larger text and a reservation in steps.",
-    // Until #1142 (every refusal) and #1143 (the other pages) are done.
+    // Until #1143 (the other pages) is done.
     unfinished: true,
     themes: [{ key: "forest-harvest", name: "Forest harvest" }],
   },

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
-import { availabilityStatus, canOrderVolume, canTakeSeveral, isBestPrice, packageSizes, photosOf, type HomeProduct } from "../../_shop/catalog";
+import { availabilityStatus, canOrderVolume, canTakeSeveral, isBestPrice, isFull, packageSizes, photosOf, type HomeProduct } from "../../_shop/catalog";
 import { price, pricePerLitre, reservationWords } from "../../_shop/reservation-words";
 import { Photos } from "./photos";
 
@@ -23,13 +23,12 @@ export function BerryCard({ product, locale, today, paused, contact }: { product
   const shared = reservationWords[locale];
   const { status, from } = availabilityStatus(product, today, paused);
   const { main, smaller } = packageSizes(product);
-  const planned = product.dates.length > 0;
   const state = {
     available: { badge: t.available, text: "" },
     paused: { badge: t.paused, text: "" },
     ask: { badge: t.ask, text: t.askText },
     upcoming: { badge: t.coming, text: from ? t.starts(formatStorefrontDate(from, locale, { day: "numeric", month: locale === "fi" ? "numeric" : "short" })) : "" },
-    batches_updating: planned ? { badge: t.full, text: t.fullText } : { badge: t.coming, text: t.comingText },
+    batches_updating: isFull(product) ? { badge: t.full, text: t.fullText } : { badge: t.coming, text: t.comingText },
     season_ended: { badge: t.ended, text: "" },
   }[status];
   const askHref = contact.phone ? `sms:${contact.phone}` : contact.email ? `mailto:${contact.email}` : "";
