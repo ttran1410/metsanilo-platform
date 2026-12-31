@@ -138,6 +138,15 @@ describe("questions the chat did not understand (#1199)", () => {
 });
 
 describe("what the chat refuses (#1199)", () => {
+  it("reaches no step of an order, because no shop has orders in the chat yet (#1210)", async () => {
+    for (const body of [{ draft: {} }, { question: "yes", draft: { volumeMl: 10_000 } }]) {
+      const { status, body: reply } = await ask({ locale: "en", ...body });
+      expect([status, reply.code]).toEqual([409, "CHAT_OFF"]);
+    }
+    expect((await ask({ locale: "en", question: "I would like 10 litres" })).body.data.order).toBeUndefined();
+    expect((await ask({ locale: "en", draft: { mobile: "0401234567" } })).status).toBe(422);
+  });
+
   it("answers 409 CHAT_OFF on every route while the chat is off, and counts nothing", async () => {
     await database.update(shops).set({ chatEnabled: false });
     for (const { status, cache, body } of [await start(), await ask({ locale: "fi", topic: "pay" }), await rate({ locale: "fi", topic: "pay", helped: true })]) {

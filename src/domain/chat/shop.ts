@@ -33,7 +33,10 @@ export async function readShop(database: Database, locale: Locale) {
     staffAnswers: new Map(staff.map((topic) => [topic.key, topic])),
   };
   const berries = catalog.rows.map(({ product }) => product).filter((product, index, all) => all.findIndex((other) => other.id === product.id) === index).map(berryWords);
-  return { shopId: shop.id, chatOn: shop.chatEnabled, writeToStaff: shop.chatStaffEnabled === true, promise: { fi: shop.chatPromiseFi, en: shop.chatPromiseEn }, country: countryOf(shop), today, facts, berries, staffWords: staffWordsOf(staff) };
+  return { shopId: shop.id, chatOn: shop.chatEnabled, writeToStaff: shop.chatStaffEnabled === true,
+    /** Off for every shop until #1210 adds its switch in Settings. */
+    ordersOn: false as boolean,
+    promise: { fi: shop.chatPromiseFi, en: shop.chatPromiseEn }, country: countryOf(shop), today, facts, berries, staffWords: staffWordsOf(staff) };
 }
 
 export type ChatShop = Awaited<ReturnType<typeof readShop>>;

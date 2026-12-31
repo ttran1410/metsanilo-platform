@@ -71,7 +71,7 @@ When online reservations are paused or the season is over, the bot says so first
 ### How it understands a typed question
 
 1. It looks for a word that must go to a person, such as “home” (mould) or “allergia”. If it finds one, it stops there.
-2. It looks for a berry and a day. “Lauantaina” and “tomorrow” become dates.
+2. It looks for a berry and a day. “Lauantaina”, “tomorrow”, “5.8.”, “5. elokuuta” and “5 August” become dates.
 3. It gives each topic points for the words it finds. Finnish endings are covered: `puhd*` finds puhdas and puhdistettu. Small typing mistakes in long words are accepted.
 4. One clear winner gives the answer. Two equal topics give “Do you mean one of these?” with buttons.
 5. No winner gives “I cannot answer that”, what the bot can answer, three common questions and the way to staff. It never asks the customer to try again and again.
@@ -127,7 +127,7 @@ An order from the chat makes a customer, or joins the one with that number, as w
 
 | Part | Detail |
 | --- | --- |
-| Reading the facts | `POST /questions` also takes the draft: berry, litres, day, pickup or delivery. It returns the draft and the next question. The draft stays in the browser |
+| Reading the facts | `POST /questions` also takes the draft: berry, litres, day, pickup or delivery. It returns the draft and the next question. The draft stays in the browser. The server side is built ([system](../../architecture/system.md#website-chat-answers)) and off for every shop until the switch exists |
 | Name, phone and address | Sent only with Confirm, never with a question |
 | Making the order | `POST /api/public/chat/orders` checks the switch and the limit, then calls `submitOrder` |
 | One order only | One `idempotencyKey` for each summary. A changed summary gets a new key |

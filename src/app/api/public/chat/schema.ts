@@ -20,9 +20,19 @@ const topicOf = (keys: readonly string[]) => z.enum(keys as [string, ...string[]
 /** Staff trying a look (#1200). Only a session with `theme.manage` may send it. */
 const preview = z.literal(true).optional();
 
+/** An open order (#1210). It is strict, so a name, a phone number or an address is refused here. */
+const draft = z.object({
+  productId: z.string().min(1).max(100).optional(),
+  volumeMl: z.number().int().min(1).max(10_000_000).optional(),
+  date: z.iso.date().optional(),
+  method: z.enum(["PICKUP", "DELIVERY"]).optional(),
+  missedDate: z.iso.date().optional(),
+}).strict();
+
 export const questionInput = z.union([
-  z.object({ locale, question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), preview }).strict(),
-  z.object({ locale, topic: topicOf(MATCH_KEYS), productId: z.string().min(1).max(100).optional(), preview }).strict(),
+  z.object({ locale, question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), draft: draft.optional(), preview }).strict(),
+  z.object({ locale, topic: topicOf(MATCH_KEYS), productId: z.string().min(1).max(100).optional(), draft: draft.optional(), preview }).strict(),
+  z.object({ locale, draft, preview }).strict(),
 ]);
 
 export const feedbackInput = z.object({ locale, topic: topicOf(ANSWER_TOPICS), helped: z.boolean() }).strict();

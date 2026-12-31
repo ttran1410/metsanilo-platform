@@ -4,6 +4,7 @@ import type { PaymentMethod } from "../payment-methods";
 import { availabilityStatus, isFull, newDaysOffer, packageSizes, shopDays, type HomeProduct, type ShopDay } from "../storefront-offer";
 import type { PhoneCountry } from "../phone-number";
 import type { Match } from "./match";
+import type { OrderDraft, OrderTurn } from "./order";
 import { TOPICS, type MatchKey, type TopicKey } from "./words";
 
 /** How a berry stands now, as the shop pages say it. "ask": only staff take orders for it. */
@@ -21,6 +22,8 @@ export type ChatBlock =
 export type ChatButton =
   | { kind: "topic"; topic: MatchKey; productId?: string; label: string }
   | { kind: "link"; page: "reserve" | "how" | "about"; productId?: string; label: string }
+  /** "Reserve here" (#1210): starts an order with the berry and the free day that the question named. */
+  | { kind: "order"; draft: OrderDraft; label: string }
   /**
    * "Tell me if Friday frees up" (#1196): opens the waiting list form for that day and the berry's main size. The look
    * words it. `date` is null for "Tell me when there are new days", or "when the harvest starts" while it is `coming` (#1209).
@@ -36,6 +39,10 @@ export type ChatAnswer = {
   /** The answer offers to write to staff and to call, beside the next steps. */
   staff: boolean;
   askHelped: boolean;
+  /** The open order, after this answer (#1210). An answer to a draft without it ends the order. */
+  order?: OrderTurn;
+  /** The customer asked to stop. Nothing was saved. */
+  orderStopped?: true;
 };
 
 /** The shop as it is at the moment of the question. */
@@ -51,6 +58,8 @@ export type ChatFacts = {
   paymentMethods: PaymentMethod[];
   /** Settings has the tick "Waiting list" (#1196). */
   waitingList: boolean;
+  /** Answers offer "Reserve here" (#1210). */
+  orders?: boolean;
   /** What staff changed or added, by topic (#1206). */
   staffAnswers?: ReadonlyMap<string, StaffAnswer>;
 };
@@ -74,6 +83,8 @@ const SAY = {
   noDays: { fi: "Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti, niin autamme.", en: "There are no free days right now. Call or send a message and we will help." },
   whichBerry: { fi: "Mitä marjaa haluat?", en: "Which berry would you like?" },
   reserve: { fi: "Varaa marjoja", en: "Reserve berries" },
+  reserveHere: { fi: "Varaa tässä", en: "Reserve here" },
+  reservePage: { fi: "Avaa varaussivu", en: "Open the reservation page" },
 } as const;
 
 const longDay = (date: string, locale: Locale) => formatStorefrontDate(date, locale, { weekday: "long", day: "numeric", month: locale === "fi" ? "numeric" : "long" });
@@ -113,7 +124,7 @@ export function buildStart({ locale, paused, seasonOver, contact, staffAnswers }
 export const LIVE_TOPICS: ReadonlySet<string> = new Set<TopicKey>([...TOPICS.filter((topic) => !topic.text).map((topic) => topic.key as TopicKey), "berry"]);
 
 /**
- * The answer to a matched question, from the shop's data as it is now. Never starts an order. Staff's sentence is one more
+ * The answer to a matched question, from the shop's data as it is now. Never starts an order (`reply.ts` does). Staff's sentence is one more
  * line after the facts. It is left out where no fact is told: the shop is paused, the season is over, or the chat asks which berry.
  */
 export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
@@ -188,7 +199,13 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
     const label = TOPICS.find((item) => item.key === key)?.question[locale] ?? staffAnswer(key)?.question[locale];
     return label && staffAnswer(key)?.enabled !== false ? { kind: "topic", topic: key, productId, label } : null;
   };
-  const reserve = (productId?: string): ChatButton | null => !open.length ? null : { kind: "link", page: "reserve", productId: open.some((product) => product.id === productId) ? productId : undefined, label: SAY.reserve[locale] };
+  // "Open the reservation page" is always beside "Reserve here" (#1210).
+  const reserve = (productId?: string, date?: string): ChatButton[] => {
+    if (!open.length) return [];
+    const known = open.some((product) => product.id === productId) ? productId : undefined;
+    const page: ChatButton = { kind: "link", page: "reserve", productId: known, label: SAY[facts.orders ? "reservePage" : "reserve"][locale] };
+    return facts.orders ? [{ kind: "order", draft: { ...(known && { productId: known }), ...(date && { date }) }, label: SAY.reserveHere[locale] }, page] : [page];
+  };
   // A text that asks the customer to call or write always comes with the way to do it.
   const asksToCall = (block: ChatBlock | null | false | undefined) => !!block && ((facts.paused && !facts.seasonOver && block === shut) || (callUs && block === nothingOpen[0]));
   const out = (key: TopicKey | null, blocks: (ChatBlock | null | false | undefined)[], next: (ChatButton | null | false | undefined)[] = [], { staff = false, askHelped = true, most = 3 } = {}): ChatAnswer =>
@@ -217,7 +234,7 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
     const now = state(berry);
     if (now === "upcoming") return out("berry", [soon(berry), prices([berry])], [newDays(berry), topic("now")]);
     if (now !== "available") return out("berry", [noDays(berry), prices([berry])], [newDays(berry), topic("now")]);
-    return out("berry", [prices([berry]), daysOf(berry)], [reserve(berry.id), topic("pickup"), topic("delivery")]);
+    return out("berry", [prices([berry]), daysOf(berry)], [...reserve(berry.id), topic("pickup"), topic("delivery")]);
   }
 
   const definition = TOPICS.find((item) => item.key === match.key);
@@ -231,7 +248,7 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
         : out("now", [...(nothingOpen.length ? nothingOpen : [say(SAY.now)]), { kind: "berries", items: products.map((product) => {
           const main = packageSizes(product).main;
           return { productId: product.id, name: product.name, imageUrl: (product.media.find((image) => image.isPrimary) ?? product.media[0])?.url ?? null, priceCents: main?.priceCents ?? 0, volumeMl: main?.volumeMl ?? 0, state: state(product), from: product.availableFrom };
-        }) }], [reserve(), topic("days"), topic("price")]);
+        }) }], [...reserve(), topic("days"), topic("price")]);
     case "price":
       return facts.seasonOver
         ? out("price", [say(SAY.over)], [topic("season")])
@@ -245,11 +262,11 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
       if (date) {
         const list = berry ? [berry] : open;
         const free = list.filter((product) => shopDays(product, smallest(product)).some((day) => day.date === date && !day.reason));
-        if (free.length) return out("days", [text(fi ? `Kyllä, ${longDay(date, locale)} on vielä vapaata:` : `Yes, there are free litres on ${longDay(date, locale)}:`), ...free.map((product) => daysOf(product, { date }))], [reserve(berry?.id), topic("pickup"), topic("price", berry?.id)]);
-        return out("days", [text(fi ? `${capital(longDay(date, locale))} ei ole vapaata. Nämä päivät ovat vapaana:` : `Nothing is free on ${longDay(date, locale)}. These days are free:`), ...list.map((product) => daysOf(product, { free: true })).filter((block) => block.kind === "days" && block.items.length > 0)], [waitFor(date, berry), reserve(berry?.id), topic("pickup")]);
+        if (free.length) return out("days", [text(fi ? `Kyllä, ${longDay(date, locale)} on vielä vapaata:` : `Yes, there are free litres on ${longDay(date, locale)}:`), ...free.map((product) => daysOf(product, { date }))], [...reserve(berry?.id, date), topic("pickup"), topic("price", berry?.id)]);
+        return out("days", [text(fi ? `${capital(longDay(date, locale))} ei ole vapaata. Nämä päivät ovat vapaana:` : `Nothing is free on ${longDay(date, locale)}. These days are free:`), ...list.map((product) => daysOf(product, { free: true })).filter((block) => block.kind === "days" && block.items.length > 0)], [waitFor(date, berry), ...reserve(berry?.id), topic("pickup")]);
       }
       if (!berry) return out("days", [say(SAY.whichBerry)], open.map((product) => ({ kind: "topic", topic: "days", productId: product.id, label: product.name })), { askHelped: false, most: Infinity });
-      return out("days", [daysOf(berry)], [reserve(berry.id), topic("pickup"), topic("price", berry.id)]);
+      return out("days", [daysOf(berry)], [...reserve(berry.id), topic("pickup"), topic("price", berry.id)]);
     }
     case "pickup":
       return out("pickup", [{ kind: "place", name: facts.pickup.name, address: facts.pickup.address, time: facts.pickup.time, note: facts.pickup.instructions || null }], [topic("days"), topic("delivery"), topic("pay")]);
@@ -268,5 +285,5 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
   }
   const followUps: Partial<Record<MatchKey, MatchKey[]>> = { delivery: ["price", "days"], reserve: ["days", "pay"], clean: ["origin", "price"], origin: ["clean", "now"], large: ["days"], change: [] };
   const linked = match.key === "reserve" || match.key === "large";
-  return out(definition.key as TopicKey, [written, ...(linked ? (shut ? [shut] : nothingOpen) : [])], [linked && reserve(), ...(followUps[match.key] ?? []).map((key) => topic(key))], { staff: !!definition.staff });
+  return out(definition.key as TopicKey, [written, ...(linked ? (shut ? [shut] : nothingOpen) : [])], [...(linked ? reserve() : []), ...(followUps[match.key] ?? []).map((key) => topic(key))], { staff: !!definition.staff });
 }

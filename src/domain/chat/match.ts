@@ -1,4 +1,5 @@
 import { addCalendarDays } from "@/lib/calendar-date";
+import { isMonth, readNumbers } from "./read-numbers";
 import { BERRY_SYNONYMS, CAREFUL, HELLO, OFF, OTHER_BERRIES, PERSON, PLAIN, RECIPE, THANKS, TODAY_WORDS, TOMORROW_WORDS, TOPICS, VAGUE, WEEKDAYS, type MatchKey, type TopicWords } from "./words";
 
 const NOW = TOPICS.find(({ key }) => key === "now")!.words;
@@ -65,8 +66,10 @@ export function berryWords(product: { id: string; nameFi: string; nameEn: string
   return { productId: product.id, words: [...new Set([...stems.map((stem) => `${stem}*`), ...stems.flatMap((stem) => BERRY_SYNONYMS[stem] ?? [])])] };
 }
 
-/** "lauantaina" and "tomorrow" become dates, counted from `today` in the shop's time zone. */
-function findDay(words: string[], today: string) {
+/** The day of a question: "5.8.", "lauantaina" or "tomorrow", counted from `today` in the shop's time zone. The first one when it names several. */
+const findDay = (question: string, words: string[], today: string) => readNumbers(question, today).day ?? namedDay(words, today);
+
+function namedDay(words: string[], today: string) {
   if (words.some((word) => TODAY_WORDS.includes(word))) return today;
   if (words.some((word) => TOMORROW_WORDS.includes(word))) return addCalendarDays(today, 1);
   const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
@@ -101,7 +104,7 @@ export function matchQuestion(question: string, berries: BerryWords[], today: st
   const others: MatchKey[] = base.kind === "which" ? base.options : base.kind === "topic" ? [base.key] : base.kind === "berry" && any(NOW, text, words) ? ["days"] : [];
   if (others.some((key) => taught.includes(key))) return base;
   const options = [...taught, ...others].slice(0, 3);
-  const about = { productId: berry?.productId, date: findDay(words, today), found: [...best.flatMap(({ found }) => found), ...base.found] };
+  const about = { productId: berry?.productId, date: findDay(question, words, today), found: [...best.flatMap(({ found }) => found), ...base.found] };
   return options.length === 1 ? { kind: "topic", key: options[0], ...about } : { kind: "which", options, ...about, taught, base };
 }
 
@@ -111,7 +114,7 @@ function matchBuiltIn(question: string, berries: BerryWords[], today: string): M
   const careful = any(CAREFUL, text, words);
   if (careful) return { kind: "careful", found: [careful] };
   const berry = berries.find((item) => item.words.some((pattern) => hit(pattern, text, words)));
-  const date = findDay(words, today);
+  const date = findDay(question, words, today);
   const scores: Score[] = TOPICS.map((topic) => {
     const found: string[] = [];
     let score = 0, strong = false;
@@ -142,7 +145,7 @@ function matchBuiltIn(question: string, berries: BerryWords[], today: string): M
   }
   if (first.score >= 2) {
     // "How much is a car?" has price words, but a car is nothing we know. Then say so and offer the topic as a button.
-    const known = (word: string) => PLAIN.has(word) || /^\d+$/.test(word) || !!findDay([word], today)
+    const known = (word: string) => PLAIN.has(word) || /^\d+$/.test(word) || !!namedDay([word], today) || isMonth(word)
       || scores.some((item) => item.found.some((found) => found === word || (found.includes(" ") && found.split(" ").includes(word))));
     if (!berry && first.found.every((found) => VAGUE.test(found)) && words.some((word) => !known(word))) return { kind: "none", guess: first.topic.key, found: [] };
     // "I want to cancel my reservation" is about cancelling, never a choice between two answers.
