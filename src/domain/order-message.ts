@@ -1,5 +1,5 @@
 import type { orders } from "@/db/schema";
-import { formatShortEuros as euros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
+import { formatShortEuros as euros, formatLitres, formatStorefrontDate } from "@/lib/format";
 
 /** What staff tell the customer about: the order is confirmed, ready, or on its way. */
 export type MessageMoment = "CONFIRMED" | "READY" | "OUT_FOR_DELIVERY";
