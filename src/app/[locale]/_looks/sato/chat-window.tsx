@@ -33,7 +33,17 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
     if (!element) return;
     if (open && !element.open) {
       if (window.matchMedia(PHONE).matches) element.showModal();
-      else element.show();
+      else {
+        // `show()` moves the focus into the panel. Drawn again on a new page, it must leave the customer where they are.
+        const before = document.activeElement;
+        const header = document.querySelector(".sato-header")?.getBoundingClientRect().bottom ?? 0;
+        element.style.setProperty("--sato-chat-header", `${Math.max(0, Math.round(header))}px`);
+        element.show();
+        if (!focus && document.activeElement !== before) {
+          if (before instanceof HTMLElement && before !== document.body) before.focus({ preventScroll: true });
+          else (document.activeElement as HTMLElement | null)?.blur();
+        }
+      }
     }
     if (!open) {
       if (element.open) element.close();

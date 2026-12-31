@@ -7,7 +7,8 @@ import { ChatPlace, ChatPreview, forgetChatForTests } from "@/app/[locale]/_shop
 import { forgetChatMemoryForTests } from "@/app/[locale]/_shop/use-chat";
 import type { ChatAnswer, ChatStart } from "@/domain/chat";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/en", useRouter: () => ({ push: vi.fn() }) }));
+const page = vi.hoisted(() => ({ path: "/en", search: "" }));
+vi.mock("next/navigation", () => ({ usePathname: () => page.path, useSearchParams: () => new URLSearchParams(page.search), useRouter: () => ({ push: vi.fn() }) }));
 
 const START: ChatStart = {
   greeting: "Hello! I am an automatic assistant, not a person.", notice: null, contact: { phone: "+358401234567", email: null },
@@ -23,6 +24,7 @@ const refused = (code: string, status: number) => Response.json({ code, message:
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(page, { path: "/en", search: "" });
   sent = [];
   reply = (url) => Response.json({ data: url.includes("/start") ? START : url.includes("/feedback") ? {} : PAY });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (address, init) => {
@@ -212,6 +214,32 @@ describe("the window (#1200)", () => {
     await act(async () => link.click());
     expect(dialog()!.open).toBe(false);
     expect(document.activeElement).not.toBe(opener());
+  });
+
+  it("gives the heading the focus for a link to the page the customer is on, also when only the query changes", async () => {
+    const heading = () => document.querySelector("main h1");
+    const follow = async (name: string) => {
+      const link = button(name)!;
+      link.addEventListener("click", (event) => event.preventDefault());
+      await act(async () => link.click());
+      await settle();
+    };
+    window.history.replaceState(null, "", "/en/reserve");
+    page.path = "/en/reserve";
+    await draw();
+    await openChat();
+    await press("Ask pay");
+    await follow("Reserve berries");
+    expect([dialog()!.open, document.activeElement === heading()]).toEqual([false, true]);
+
+    reply = (url) => Response.json({ data: url.includes("/start") ? START : { ...PAY, next: [{ kind: "link", page: "reserve", productId: "blue", label: "Reserve bilberries" }] } });
+    await openChat();
+    await press("Ask pay");
+    await follow("Reserve bilberries");
+    expect(document.activeElement === heading()).toBe(false);
+    page.search = "product=blue";
+    await draw();
+    expect(document.activeElement === heading()).toBe(true);
   });
 
   it("answers in a preview without saving anything: questions say so, and Did this help sends nothing", async () => {

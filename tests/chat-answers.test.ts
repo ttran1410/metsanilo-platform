@@ -192,7 +192,9 @@ describe("the answer comes from the shop's data", () => {
     const monday = await ask("fi", "Onko mustikkaa maanantaina?");
     expect(texts(monday)).toEqual(["Kyllä, maanantaina 12.7. on vielä vapaata:"]);
     expect(monday.blocks[1]).toMatchObject({ kind: "days", items: [{ date: "2027-07-12", remainingMl: 30_000 }] });
-    for (const question of ["Is there bilberry on Tuesday?", "Is there bilberry on Thursday?"]) {
+    // A berry and a day are about that day, also when the words could ask for the whole list (#1200).
+    expect(texts(await ask("fi", "Onko teillä mustikoita tiistaina?"))[0]).toBe("Tiistaina 13.7. ei ole vapaata. Nämä päivät ovat vapaana:");
+    for (const question of ["Is there bilberry on Tuesday?", "Do you have bilberries on Tuesday?", "Is there bilberry on Thursday?"]) {
       const answer = await ask("en", question);
       expect(texts(answer)[0]).toMatch(/^Nothing is free on (Tuesday 13|Thursday 15) July\. These days are free:$/);
       // Only the free days follow "These days are free" (#1200).

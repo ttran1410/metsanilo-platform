@@ -554,7 +554,9 @@ html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: cal
   .sato:has(.sato-chat-bar):not(:has(.sato-chat-line)) { padding-bottom: 0; }
   html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: 0; }
   .sato .sato-chat {
-    inset: 5.25rem 1.25rem auto auto; width: min(28rem, 100vw - 2.5rem); height: min(44rem, 100dvh - 6.5rem);
+    /* Under the header, also when the bar for trying a look pushes it down (`--sato-chat-header`, set on opening). */
+    --sato-chat-top: max(5.25rem, var(--sato-chat-header, 0px) + .5rem);
+    inset: var(--sato-chat-top) 1.25rem auto auto; width: min(28rem, 100vw - 2.5rem); height: min(44rem, 100dvh - var(--sato-chat-top) - 1.25rem);
     border: 1px solid var(--sato-line); border-radius: 1rem; box-shadow: 0 1rem 3rem rgb(0 0 0 / 22%);
   }
 }

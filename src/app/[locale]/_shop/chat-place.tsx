@@ -43,6 +43,8 @@ export const useChatState = () => useSyncExternalStore((listener) => { listeners
 
 export function openChat(from: HTMLElement) {
   opener = from;
+  headingNext = false;
+  samePage = false;
   set({ open: true, focus: true, failed: false });
 }
 
@@ -58,6 +60,11 @@ let restoring = false;
 
 /** Called by the window once its dialog is closed: before that the page behind a full-screen chat cannot take the focus. */
 export function restoreChatFocus() {
+  // A link to the page the customer is on: nothing changes, so its heading takes the focus now.
+  if (samePage) {
+    samePage = false;
+    return takeHeadingFocus();
+  }
   if (!restoring) return;
   restoring = false;
   const back = shown(opener) ? opener : [...document.querySelectorAll<HTMLElement>("[data-chat-opener]")].find(shown);
@@ -66,7 +73,10 @@ export function restoreChatFocus() {
 
 /** A link in an answer: the chat closes, and the new page's heading takes the focus (`takeHeadingFocus`). */
 let headingNext = false;
-export function leaveChatForPage() {
+let samePage = false;
+export function leaveChatForPage({ currentTarget }: { currentTarget: HTMLAnchorElement }) {
+  const to = new URL(currentTarget.href, location.href);
+  samePage = to.pathname + to.search === location.pathname + location.search;
   headingNext = true;
   closeChat({ restore: false });
 }
@@ -82,4 +92,4 @@ export function takeHeadingFocus() {
 export const tookFocus = () => set({ focus: false });
 export const loadingChat = (loading: boolean, failed = false) => set(failed ? { loading, failed, open: false, focus: false } : { loading });
 
-export function forgetChatForTests() { state = CLOSED; opener = null; headingNext = false; restoring = false; }
+export function forgetChatForTests() { state = CLOSED; opener = null; headingNext = false; samePage = false; restoring = false; }

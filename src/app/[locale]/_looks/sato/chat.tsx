@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
-import { usePathname } from "next/navigation";
+import { Suspense, useEffect, useState, type ComponentType } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { chatWords } from "../../_shop/chat-words";
 import { loadingChat, openChat, takeHeadingFocus, useChatSetup, useChatState, type ChatSetup } from "../../_shop/chat-place";
 
@@ -30,7 +30,6 @@ export function ChatHost() {
   const setup = useChatSetup();
   const { open, focus } = useChatState();
   const [, loaded] = useState(0);
-  const pathname = usePathname();
 
   useEffect(() => {
     if (!open || ChatWindow) return;
@@ -42,8 +41,17 @@ export function ChatHost() {
     }, () => loadingChat(false, true));
   }, [open]);
 
-  useEffect(takeHeadingFocus, [pathname]);
+  if (!setup) return null;
+  return <>
+    <Suspense fallback={null}><NewPage /></Suspense>
+    {ChatWindow && <ChatWindow setup={setup} open={open} focus={focus} />}
+  </>;
+}
 
-  if (!setup || !ChatWindow) return null;
-  return <ChatWindow setup={setup} open={open} focus={focus} />;
+/** After a link in an answer, also one that changes only the query, such as "Reserve berries" on the reservation page. */
+function NewPage() {
+  const pathname = usePathname();
+  const search = useSearchParams()?.toString();
+  useEffect(takeHeadingFocus, [pathname, search]);
+  return null;
 }
