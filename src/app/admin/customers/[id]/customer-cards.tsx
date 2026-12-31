@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Copy, Mail } from "lucide-react";
 import { secondNamesText } from "@/domain/customer-search";
+import { formatPhone } from "@/domain/phone-number";
 import { Entry, copyToClipboard } from "../../orders/detail/order-cards";
 import { facebookLink } from "../../orders/list/order-presentation";
 import { orderDay, orderLitres, orderMoment, orderMoney, OrderStatusBadge, type ProductLabel } from "../../orders/list/order-presentation";
@@ -30,7 +31,7 @@ export function ContactCard({ profile: { customer, metrics, anonymized, audit },
     <section className="ui-order-card ui-order-box">
       <div className="ui-order-line"><h2>Contact</h2>{!phone && <ContactButtons customer={customer} />}</div>
       <dl className="ui-order-money ui-customer-facts">
-        {!phone && <Fact label="Phone">{customer.mobile ? <>{customer.mobile}<AdminIconButton kind="quiet" size="small" label="Copy the phone number" icon={<Copy aria-hidden="true" />} onClick={() => copyToClipboard(customer.mobile!)} /></> : "None"}</Fact>}
+        {!phone && <Fact label="Phone">{customer.mobile ? <>{formatPhone(customer.mobile)}<AdminIconButton kind="quiet" size="small" label="Copy the phone number" icon={<Copy aria-hidden="true" />} onClick={() => copyToClipboard(customer.mobile!)} /></> : "None"}</Fact>}
         {!phone && secondNames && <Fact label="Also orders">{secondNames}</Fact>}
         <Fact label="Email">{customer.email ? <a href={`mailto:${customer.email}`}>{customer.email}</a> : "None"}</Fact>
         {customer.facebookProfile && <Fact label="Facebook">{facebook ? <a href={facebook} target="_blank" rel="noreferrer">{customer.facebookProfile}</a> : customer.facebookProfile}</Fact>}
@@ -52,7 +53,7 @@ export function BuyingCard({ profile: { customer, metrics, levelRule, anonymized
       {!phone && <h2>In total</h2>}
       <dl className="ui-order-money ui-customer-facts">
         {phone && metrics.level && <Fact label="Level"><LevelBadge level={metrics.level} rule={levelRule} /></Fact>}
-        {phone && !anonymized && <Fact label="Phone">{customer.mobile || "None"}</Fact>}
+        {phone && !anonymized && <Fact label="Phone">{customer.mobile ? formatPhone(customer.mobile) : "None"}</Fact>}
         {phone && secondNamesText(customer) && <Fact label="Also orders">{secondNamesText(customer)}</Fact>}
         <Fact label="Orders">{metrics.totalOrders}</Fact>
         <Fact label={phone ? "In total" : "Litres"}>{orderLitres(metrics.lifetimeLitres)}</Fact>

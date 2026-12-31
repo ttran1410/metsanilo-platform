@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
+import { formatPhone } from "@/domain/phone-number";
 import { foundByName } from "../customers/customer-presentation";
 import type { CustomerRow } from "../customers/types/customer-row";
 import { orderDay, orderLitres } from "../orders/list/order-presentation";
@@ -222,7 +223,7 @@ export function LinkBuyerDialog({ review: opened, onRefused, onClose, onLinked }
       <p role="status">{!asks ? "Write at least 2 letters." : answer ? "" : "Searching…"}</p>
       {answer && <>
         {group("Orders", "order", answer.orders, (order) => ({ name: order.publicReference, facts: [order.customerName, `${order.productNameEn} ${orderLitres(order.volumeMl)}`, orderDay(order.fulfillmentDate, { names: false })], target: { orderId: order.id } }))}
-        {group("Customers", "customer", answer.customers, (customer) => ({ name: customer.name, facts: [customer.mobile ?? customer.email ?? customer.facebookProfile, customer.city, foundByName(term, customer)], target: { customerId: customer.id } }))}
+        {group("Customers", "customer", answer.customers, (customer) => ({ name: customer.name, facts: [customer.mobile ? formatPhone(customer.mobile) : customer.email ?? customer.facebookProfile, customer.city, foundByName(term, customer)], target: { customerId: customer.id } }))}
       </>}
     </div>
   </AdminDialog>;

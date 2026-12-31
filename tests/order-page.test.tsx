@@ -667,6 +667,7 @@ describe("who is ordering (#1177)", () => {
     expect(shown(document.querySelector(".ui-toast"))).toContain(toast);
     expect(answers()).toEqual([]);
     expect(shown(section("Customer"))).toContain("Saved underMatti Virtanen");
+    expect(shown(section("Customer"))).toContain("+358 40 123 4567");
     // Now it can be confirmed.
     await click("Confirm");
     expect(dialog()).not.toBeNull();

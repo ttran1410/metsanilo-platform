@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { isClosedOrderStatus, type OrderStatus } from "@/domain/order-transitions";
+import { formatPhone } from "@/domain/phone-number";
 import { adminRequest } from "@/app/admin/shared/admin-response";
 import { shopCountry } from "@/app/admin/shared/shop-location";
 import { formatStorefrontDate, subtractCalendarDays } from "@/lib/format";
@@ -16,7 +17,7 @@ import { AdminNote } from "../../../ui/admin-messages";
 import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, mustKeepDeliveryFee, pickupLockedReason } from "../../detail/order-detail-capabilities";
 import { euroText, parseEuros } from "../../detail/order-facts";
 import { AgreedPriceDialog, PriceQuestion, useAgreedPrice } from "../../form/agreed-price";
-import { contactErrors, deliveryErrors, findPackage, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderDraft, type OrderFieldErrors } from "../../form/order-form-model";
+import { contactErrors, deliveryErrors, findPackage, itemKey, packagesText, savedMobile, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderDraft, type OrderFieldErrors } from "../../form/order-form-model";
 import { CustomerAbout } from "../../form/customer-question";
 import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, type FormBanner, type SummaryRow } from "../../form/order-form-parts";
 import { useOrderCustomer } from "../../form/use-order-customer";
@@ -124,7 +125,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
   const changes: SummaryRow[] = [
     ...(who.movesTo === undefined ? [] : [{ label: "Customer", old: savedCustomer?.name, value: customer?.name ?? "Somebody else" }]),
     ...compare("Name", changed("customerName"), (values) => values.customerName),
-    ...compare("Phone", changed("mobile"), (values) => values.mobile),
+    ...compare("Phone", changed("mobile"), ({ mobile }) => formatPhone(savedMobile(mobile) ?? mobile)),
     ...compare("Email", changed("email"), (values) => values.email),
     ...compare("Facebook", changed("facebookProfile"), (values) => values.facebookProfile),
     ...compare("Came in by", changed("orderSource"), (values) => sourceName(values.orderSource)),

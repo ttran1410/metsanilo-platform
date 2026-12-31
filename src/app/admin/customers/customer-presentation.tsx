@@ -5,7 +5,7 @@ import type { CustomerLevel, CustomerLevelRule } from "@/domain/customer-levels"
 import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import { isCapacityReleasingStatus } from "@/domain/order-transitions";
 import { isSameName, searchedName } from "@/domain/customer-search";
-import { phoneDigits } from "@/domain/phone-number";
+import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import { AdminBadge, AdminProductName, AdminTooltip } from "../ui/admin-controls";
 import { orderDay, orderLitres, orderMoney, orderStatusLabel, type ProductLabel } from "../orders/list/order-presentation";
 import { shopCountry } from "../shared/shop-location";
@@ -52,7 +52,7 @@ export function foundByName(query: string, customer: CustomerRow) {
 export const orderedBy = (order: OrderItem, customer: CustomerRow) => order.customerName && !isSameName(order.customerName, customer.name) ? order.customerName : "";
 
 /** The line under a name. The number of an erased customer is a placeholder. */
-export const contactLine = (customer: CustomerRow) => isCustomerLinkEligible(customer) ? customer.mobile || customer.email || customer.facebookProfile || "No contact" : "Personal data erased";
+export const contactLine = (customer: CustomerRow) => isCustomerLinkEligible(customer) ? (customer.mobile && formatPhone(customer.mobile)) || customer.email || customer.facebookProfile || "No contact" : "Personal data erased";
 export const addressText = ({ streetAddress, postalCode, city }: Pick<CustomerRow, "streetAddress" | "postalCode" | "city">) => [streetAddress, [postalCode, city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 export const methodText = (method: CustomerRow["preferredFulfillmentMethod"]) => method === "PICKUP" ? "Pickup" : method === "DELIVERY" ? "Delivery" : "";
 export const languageText = (language: CustomerRow["preferredLanguage"]) => language === "fi" ? "Finnish" : language === "en" ? "English" : "";

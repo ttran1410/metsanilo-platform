@@ -441,7 +441,7 @@ describe("one order", () => {
   it("shows what the order is and takes the next step from the preview", async () => {
     orders = [order("a")];
     await open("open=a");
-    for (const fact of ["R-a", "New", "Customer a", "+358400000000", "Blueberry 5 L", "Pickup, today"]) expect(preview()!.textContent).toContain(fact);
+    for (const fact of ["R-a", "New", "Customer a", "+358 40 000 0000", "Blueberry 5 L", "Pickup, today"]) expect(preview()!.textContent).toContain(fact);
     expect(preview()!.textContent!.replace(/\s/g, " ")).toContain("40 € due");
     await press("Confirm", preview()!);
     await press("Confirm order", dialog()!);

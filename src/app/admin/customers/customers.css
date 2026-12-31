@@ -58,7 +58,7 @@
 .ui-customer-join thead :is(th, td):not(#_) { height: 34px; background: #fafbfa; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; }
 .ui-customer-join tr > :first-child:not(#_) { width: 22%; }
 .ui-customer-swap { justify-self: start; }
-.ui-dialog .ui-customer-swap { margin-left: -10px; }
+.ui-dialog .ui-customer-swap.ui-button-quiet { margin-left: -10px; }
 .ui-customer-erase { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .ui-customer-erase ul:not(#_) { margin: 4px 0 0; padding: 0; list-style: none; }
 

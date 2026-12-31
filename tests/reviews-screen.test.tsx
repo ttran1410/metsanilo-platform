@@ -237,7 +237,7 @@ describe("linking a review to a buyer (#808)", () => {
     await settle(300);
     await search("Fast");
     await settle(400);
-    expect(text()).toContain("Fast");
+    expect(text()).toContain("Fast+358 40 555 0101");
     await settle(6000);
     expect(text()).toContain("Fast");
     expect(text()).not.toContain("Slow");
