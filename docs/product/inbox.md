@@ -5,6 +5,7 @@ code:
   - src/domain/inbox/conversations.ts
   - src/domain/inbox/views.ts
   - src/domain/inbox/contacts.ts
+  - src/domain/inbox/watch.ts
   - src/app/api/admin/inbox
   - src/domain/inbox/inbox-values.ts
   - src/domain/inbox/retention.ts
@@ -14,7 +15,7 @@ last_verified: 2026-12-31
 
 # Inbox
 
-Conversations between customers and staff (#1201). **The base and the staff API are built** ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202), without "I'm watching today", which comes next). Nobody sees it yet: the screen is [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203), and writing to staff from the website [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+Conversations between customers and staff (#1201). **The base and the staff API are built** ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)). Nobody sees it yet: the screen is [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203), and writing to staff from the website [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## Who sees it
 
@@ -72,6 +73,12 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 
 - Blocking closes the conversation, so the visitor leaves Needs reply and the menu count. It is found under Closed, and opening it again, setting it for later and replying are refused with `CONTACT_BLOCKED`. A call can still be written down, and the conversation stays closed. Unblocking leaves it closed until the visitor writes.
 - Deleting (`deleteConversation`) takes a reason of 2 to 500 characters, kept in the audit entry `conversation.deleted`. It removes the messages, marks, order links and the contact, **so a block ends too**, as when the visitor clears the browser. Places in line lose the link; the customer and orders stay. It is refused with `CUSTOMER_RETENTION_HOLD_ACTIVE` while the linked customer has a hold.
+
+## Watching today (`watch.ts`)
+
+- One person watches the chat on each day of the shop, by the shop's date, so the name is gone the next morning without a timer. The person is the one logged in; the page sends only who it showed (`shown`: nobody, or the colleague for Take over), never a name.
+- "I'm watching today" counts only while nobody watches, so of two presses the first counts. Take over counts only while the colleague shown still watches. Otherwise nothing changes, and `WATCH_CHANGED` names who watches now. Stop ends only your own watch.
+- It needs `inbox.reply`. Everybody in the inbox sees the name in the list (`watcher`), and `/updates` brings a change. Watching locks nothing. It writes no audit entry, and a press forgets earlier days.
 
 ## The list (`listConversations`, `views.ts`)
 

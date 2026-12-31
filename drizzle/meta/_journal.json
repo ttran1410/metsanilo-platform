@@ -512,6 +512,13 @@
       "when": 1798731169965,
       "tag": "0072_picking_trips",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1798732074987,
+      "tag": "0073_inbox_watch",
+      "breakpoints": true
     }
   ]
 }

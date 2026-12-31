@@ -14,6 +14,7 @@ import { shopToday } from "../shop-time";
 import { matchesText } from "../text-search";
 import { cameAfter, holdActive, isAnswer, isProduction, messagesAs, oldestKeptMessageTime, wakeSnoozed } from "./conversations";
 import { ANSWER_NOT_SEEN_MINUTES, type InboxView } from "./inbox-values";
+import { todaysWatcher } from "./watch";
 
 /**
  * What staff read in the inbox (#1202): the list, one conversation, its messages and what changed. Read models only,
@@ -132,7 +133,7 @@ async function searchOf(database: Database, clock: Clock, rights: ReadRights, q:
   )!;
 }
 
-/** The conversations staff see, with a count for each view over the whole shop and the reader's own number of new messages. */
+/** The conversations staff see, with a count for each view over the whole shop, the reader's own number of new messages and who watches today. */
 export async function listConversations(database: Database, context: AdminActionContext, query: AdminListQuery, view: InboxView = "needs_reply", rights: ReadRights = { canReadCustomers: false }, now = new Date()) {
   const clock = await inboxClock(database, context, now);
   const sum = (condition: SQL) => sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.mapWith(Number);
@@ -150,7 +151,8 @@ export async function listConversations(database: Database, context: AdminAction
   // The person who has waited longest comes first; elsewhere the newest.
   const order = view === "needs_reply" ? [asc(sql`coalesce(${conversations.waitingSince}, ${conversations.lastMessageAt})`)] : [desc(conversations.lastMessageAt)];
   const rows = await readRows(database, clock, rights, where, order, query.pageSize, effective.offset);
-  return { ...paged(rows.map(({ item }) => item), total, effective), summary };
+  // Who watches today, for everybody in the inbox; so `inboxUpdates` sees a change too.
+  return { ...paged(rows.map(({ item }) => item), total, effective), summary, watcher: await todaysWatcher(database, clock.shopId, clock.today) };
 }
 
 /** For the menu: people who wait for a reply, never the number of new messages. */

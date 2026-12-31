@@ -8,6 +8,8 @@ import { CUSTOMER_RECORDS } from "@/domain/customer-records";
 const NOTHING_ABOUT_A_CUSTOMER = [
   "shops", "storefront_theme_versions", "order_sources", "fulfillment_locations", "shop_payment_methods",
   "users", "auth_users", "auth_sessions", "auth_accounts", "auth_verifications", "user_permissions",
+  // Which colleague watches the chat on a day (#1202).
+  "inbox_watch",
   "products", "seasons", "harvest_seasons", "media_assets", "media_attachments", "packages", "availability",
   // Usual prices of a berry, with no person (#1188).
   "picker_prices",

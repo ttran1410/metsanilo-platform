@@ -60,7 +60,7 @@ interface ChannelAdapter {
 
 IDs are text and times are ISO text, as in `src/db/schema.ts`. Every table has `shop_id`. Tables that staff edit have `version`.
 
-**Built** ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)): `channel_accounts` (without the three columns for a quiet channel), `channel_contacts`, `conversations`, `messages`, `conversation_orders` and `conversation_reads`. `channel` and `provider` have no CHECK, so Messenger can add values without rebuilding a table; the other fixed lists have one. `linked_by` says who decided the link last, so `system` means that nobody has checked it, and a contact that staff unlinked is told apart from one the system could not link. The rest comes with the issue that uses it: `quick_replies` with #1204, `inbox_watch` with #1203, `message_attachments` and `webhook_events` with Messenger, `orders.entry_point` with #1210. What it does today: [inbox](../../product/inbox.md).
+**Built** ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)): `channel_accounts` (without the three columns for a quiet channel), `channel_contacts`, `conversations`, `messages`, `conversation_orders` and `conversation_reads`; `inbox_watch` ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202), migration 0073). `channel` and `provider` have no CHECK, so Messenger can add values without rebuilding a table; the other fixed lists have one. `linked_by` says who decided the link last, so `system` means that nobody has checked it, and a contact that staff unlinked is told apart from one the system could not link. The rest comes with the issue that uses it: `quick_replies` with #1204, `message_attachments` and `webhook_events` with Messenger, `orders.entry_point` with #1210. What it does today: [inbox](../../product/inbox.md).
 
 ### `channel_accounts`
 
@@ -296,7 +296,7 @@ Everything is under `/api/admin/inbox`, uses `success` and `failure`, and is nev
 | `POST`, `PATCH`, `DELETE /quick-replies` | `inbox.manage` | Edit them |
 | `GET /channels` | `inbox.read` | State without keys |
 | `PATCH /channels/{id}` | `inbox.channels.manage` | Pause or resume |
-| PUT, DELETE /watch | inbox.reply | “I’m watching today”, Take over, Stop. The person is the one logged in, never a name from the page. Take over sends who was shown; if that has changed, 409 |
+| PUT, DELETE /watch | inbox.reply | “I’m watching today”, Take over, Stop. The person is the one logged in, never a name from the page. Take over sends who was shown (`{ shown }`: null or a user ID); if that has changed, 409 `WATCH_CHANGED` with who watches now. The list carries `watcher` |
 
 What the screen receives. These are read models; database rows are never sent.
 

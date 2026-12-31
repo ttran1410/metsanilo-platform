@@ -1120,3 +1120,19 @@ export const conversationReads = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.conversationId, table.userId] })],
 );
+
+/**
+ * Who watches the chat on one day of the shop (#1202): one person, from the login. No row means nobody. The date is the
+ * shop's, so the name is gone the next morning without a timer. Watching locks nothing.
+ */
+export const inboxWatch = sqliteTable(
+  "inbox_watch",
+  {
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    date: text("date").notNull(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Since when this person watches; a take-over starts it again. */
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.shopId, table.date] })],
+);
