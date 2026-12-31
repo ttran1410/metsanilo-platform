@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customers, orderCustomerIdentityReviews, orders, products, reviews, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { lookupCustomerIdentity, stableFacebookId } from "./customer-identity";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
-import { normalizeEmail } from "./order-input";
-import { readPhone, type PhoneCountry } from "./phone-number";
+import { savedReviewContact } from "./review-contact";
+import { describeMatch, isHandedOver, isMatchedOnRead, matchReviews, reviewsOfOrders } from "./review-matching";
 import { loadOrderSeasons } from "./season-reporting";
 import { settingsConflict } from "./settings-conflict";
 import { shopCountry } from "./shop-location";
@@ -174,34 +173,11 @@ export async function createPublicReview(
   }
 
   const { SHOP_ID } = env();
-  const contact = input.contact?.trim() || "";
   const timestamp = now();
   const id = randomUUID();
-  let association: ReviewAssociation = NO_ASSOCIATION;
-  let verificationType: ReviewVerificationType = "UNVERIFIED";
-
-  if (contact.length > 2) {
-    // The reviewer gets only the links staff could make: an exact order reference, or a contact
-    // matching exactly one linkable order. Anything else (no order, several orders, an anonymized
-    // profile, an order awaiting identity review) falls back to customer identity matching.
-    const orderLink = await resolveReviewAssociation(database, NO_ASSOCIATION, { orderTerm: contact, matchOrderContact: true })
-      .catch((error: unknown) => {
-        if (error instanceof DomainError) return null;
-        throw error;
-      });
-    const identity = orderLink ? null : reviewContactIdentity(contact, await shopCountry(database, SHOP_ID));
-    if (orderLink) {
-      association = orderLink;
-      verificationType = "DIGITAL_ORDER";
-    } else if (identity) {
-      const lookup = await lookupCustomerIdentity(database, { shopId: SHOP_ID, ...identity });
-      // Someone new stays unlinked, because a review never makes a customer (#1143). A conflict waits for staff.
-      if (lookup.kind === "MATCH") {
-        association = { ...NO_ASSOCIATION, customerId: lookup.customer.id };
-        if (await customerHasOrder(database, lookup.customer.id)) verificationType = "HISTORICAL_MATCH";
-      }
-    }
-  }
+  const contact = savedReviewContact(input.contact, await shopCountry(database, SHOP_ID));
+  // Only the customer is saved, so that erasing them clears this review too. The order waits until staff publish (#1216).
+  const { customerId } = (await matchReviews(database, SHOP_ID, [{ id, contact, createdAt: timestamp }])).get(id)!;
 
   await database.insert(reviews).values({
     id,
@@ -213,7 +189,7 @@ export async function createPublicReview(
     publicNameConsentSource: "PUBLIC_FORM",
     publicNameConsentNote: isAnonymous ? "Anonymous publication selected." : "Named publication selected.",
     publicNameConsentBy: null,
-    contact: input.contact?.trim() || null,
+    contact,
     rating: input.rating,
     originalText,
     displayText: null,
@@ -222,8 +198,8 @@ export async function createPublicReview(
     publicationAcknowledgement: true,
     acknowledgementSource: "PUBLIC_FORM",
     acknowledgedAt: timestamp,
-    verifiedBuyer: verificationType !== "UNVERIFIED",
-    verificationType,
+    verifiedBuyer: false,
+    verificationType: "UNVERIFIED",
     featured: false,
     moderationReason: null,
     rejectionReason: null,
@@ -233,12 +209,12 @@ export async function createPublicReview(
     sellerRepliedAt: null,
     sellerRepliedBy: null,
     productId: input.productId || null,
-    ...association,
+    customerId,
     createdAt: timestamp,
     updatedAt: timestamp,
   });
 
-  return { id, status: "PENDING" as const, verifiedBuyer: verificationType !== "UNVERIFIED", verificationType, isAnonymous };
+  return { id, status: "PENDING" as const };
 }
 
 export async function listManagerReviews(database: Database) {
@@ -261,7 +237,7 @@ export async function getManagerReviewDetail(database: Database, reviewId: strin
   });
   if (!review) throw new DomainError("NOT_FOUND", "Review not found", 404);
 
-  const [customer, order, product, season] = await Promise.all([
+  const [customer, order, product, season, match] = await Promise.all([
     review.customerId && canRead.customers
       ? database.query.customers.findFirst({ where: and(eq(customers.id, review.customerId), eq(customers.shopId, SHOP_ID)), columns: { id: true, name: true } })
       : Promise.resolve(null),
@@ -272,9 +248,10 @@ export async function getManagerReviewDetail(database: Database, reviewId: strin
       ? database.query.products.findFirst({ where: and(eq(products.id, review.productId), eq(products.shopId, SHOP_ID)) })
       : Promise.resolve(null),
     review.orderId ? loadOrderSeasons(database, [review.orderId]).then((byOrder) => byOrder.get(review.orderId!) ?? null) : null,
+    isMatchedOnRead(review) ? matchReviews(database, SHOP_ID, [review]).then((found) => describeMatch(found.get(review.id)!.match, canRead)) : null,
   ]);
 
-  return { review, customer, order, product, season };
+  return { review, customer, order, product, season, match };
 }
 
 export async function createManualReview(
@@ -285,7 +262,10 @@ export async function createManualReview(
     reviewerName?: string;
     rating: number;
     originalText: string;
+    /** The order that staff chose: its ID or its number. */
     orderId?: string;
+    /** A saved customer who bought before the website. */
+    customerId?: string;
     productId?: string;
     verifiedBuyer?: boolean;
     acknowledgementSource?: string;
@@ -300,16 +280,10 @@ export async function createManualReview(
   const isAnonymous = Boolean(input.isAnonymous);
   const reviewerName = input.reviewerName?.trim() || input.displayName.trim();
   return database.transaction(async (tx) => {
-    const orderTerm = input.orderId?.trim();
-    const association = orderTerm
-      ? await resolveReviewAssociation(tx, NO_ASSOCIATION, { orderTerm, matchOrderContact: true, matchCustomerContact: true })
-      : NO_ASSOCIATION;
-    // A customer matched by contact is the starting basis for the shared verification rule only
-    // when the customer has an order; a profile alone does not prove a purchase.
-    const historicalMatch = !association.orderId && association.customerId !== null && await customerHasOrder(tx, association.customerId);
+    const association = await resolveReviewAssociation(tx, NO_ASSOCIATION, input);
     const { verifiedBuyer, verificationType } = reviewVerification(
-      { verifiedBuyer: false, orderId: null, customerId: association.customerId, verificationType: historicalMatch ? "HISTORICAL_MATCH" : "UNVERIFIED" },
-      { verified: input.verifiedBuyer ?? Boolean(association.orderId || historicalMatch), orderId: association.orderId, customerId: association.customerId },
+      { verifiedBuyer: false, orderId: null, customerId: null, verificationType: "UNVERIFIED" },
+      { verified: input.verifiedBuyer ?? Boolean(association.orderId || association.customerId), orderId: association.orderId, customerId: association.customerId },
     );
 
     await tx.insert(reviews).values({
@@ -394,7 +368,10 @@ type ReviewModerationInput = ReadReview & {
   reason?: string;
   rejectionReason?: "SPAM" | "PROFANITY" | "UNRELATED" | "COMPETITOR" | "OTHER";
   featured?: boolean;
+  /** `false` while publishing leaves out the badge, also when an order was found: a typed number does not prove who writes. */
   verifiedBuyer?: boolean;
+  /** The order that was found for the review when the person decided, or `null` for none. Another one by now refuses the publishing (#1216). */
+  foundOrderId?: string | null;
   actor: string;
 };
 
@@ -417,9 +394,16 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
     throw new DomainError("VALIDATION_ERROR", "Only approved reviews can be featured on homepage", 422);
   }
 
-  const verification = input.verifiedBuyer === undefined
+  // A rejected review gave its order back, and another one may have it now.
+  if (current.status === "REJECTED" && targetStatus !== "REJECTED" && current.orderId && (await reviewsOfOrders(database, SHOP_ID, [current.orderId])).size) {
+    throw new DomainError("ORDER_ALREADY_REVIEWED", "Another review has this order now, and one order verifies one review. Choose another buyer under Edit review first.", 409);
+  }
+  const found = targetStatus === "APPROVED" ? await takeFoundOrder(database, current, input) : null;
+  const { orderId, customerId, fulfillmentDate } = found ?? current;
+  const verified = found ? true : input.verifiedBuyer;
+  const verification = verified === undefined
     ? { verifiedBuyer: current.verifiedBuyer, verificationType: current.verificationType }
-    : reviewVerification(current, { verified: input.verifiedBuyer, orderId: current.orderId, customerId: current.customerId });
+    : reviewVerification(current, { verified, orderId, customerId });
   const rejectionReason = targetStatus === "REJECTED" ? input.rejectionReason ?? current.rejectionReason ?? "OTHER" : null;
   const isFeatured = targetStatus === "APPROVED" ? (input.featured !== undefined ? Boolean(input.featured) : current.featured) : false;
 
@@ -428,6 +412,7 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
     displayText: input.displayText !== undefined ? input.displayText.trim() : current.displayText,
     moderationReason: input.reason?.trim() || current.moderationReason,
     rejectionReason,
+    orderId, customerId, fulfillmentDate,
     ...verification,
     moderatedBy: input.actor,
     moderatedAt: timestamp,
@@ -458,6 +443,22 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
   await recalculateReviewRollup(database);
 
   return (await database.query.reviews.findFirst({ where: and(eq(reviews.id, input.id), eq(reviews.shopId, SHOP_ID)) }))!;
+}
+
+/**
+ * Publishing gives the review the order that its contact finds, looked up once more in the same transaction: two waiting
+ * reviews can find one order, and only the first one that is published gets it (#1216).
+ */
+async function takeFoundOrder(database: ReviewDatabase, current: ReviewRow, input: Pick<ReviewModerationInput, "verifiedBuyer" | "foundOrderId">): Promise<ReviewAssociation | null> {
+  if (!isMatchedOnRead(current)) return null;
+  const { match } = (await matchReviews(database, env().SHOP_ID, [current])).get(current.id)!;
+  const order = match.kind === "FOUND" ? match.order : null;
+  if (input.foundOrderId !== undefined && input.foundOrderId !== (order?.id ?? null)) {
+    throw new DomainError("REVIEW_BUYER_CHANGED", match.kind === "TAKEN"
+      ? "Another review got this order meanwhile, and one order verifies one review. Check the buyer, then publish again."
+      : "The order found for this review changed meanwhile. Check the buyer, then publish again.", 409);
+  }
+  return order && input.verifiedBuyer !== false ? { orderId: order.id, customerId: order.customerId ?? current.customerId, fulfillmentDate: order.fulfillmentDate } : null;
 }
 
 export async function bulkModerateReviews(
@@ -579,103 +580,23 @@ type ReviewAssociation = Pick<typeof reviews.$inferSelect, "orderId" | "customer
 const NO_ASSOCIATION: ReviewAssociation = { orderId: null, customerId: null, fulfillmentDate: null };
 
 /**
- * The strong identifier in a contact a reviewer or staff entered: a phone number, an email, or a
- * numeric Facebook account ID. Names and other Facebook values never match automatically.
- */
-function reviewContactIdentity(term: string, country: PhoneCountry) {
-  if (term.includes("@")) {
-    const email = normalizeEmail(term);
-    return email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? { mobile: null, email, facebookProfile: null } : null;
-  }
-  if (/^[+\d\s().-]+$/.test(term)) {
-    const mobile = readPhone(term, country).saved;
-    return mobile ? { mobile, email: null, facebookProfile: null } : null;
-  }
-  return stableFacebookId(term) ? { mobile: null, email: null, facebookProfile: term } : null;
-}
-
-/**
- * Finds the order a term names. An exact order ID or reference resolves directly. A contact
- * resolves only when it matches exactly one order; several matches need staff to choose by
- * reference. Orders of anonymized profiles keep their snapshot but never match a contact.
- */
-async function findReviewOrder(database: ReviewDatabase, term: string, matchContact: boolean) {
-  const { SHOP_ID } = env();
-  const exact = await database.query.orders.findFirst({
-    where: and(
-      eq(orders.shopId, SHOP_ID),
-      or(eq(orders.id, term), eq(orders.publicReference, term), eq(orders.publicReference, term.replace(/^#/, ""))),
-    ),
-  });
-  const identity = matchContact && !exact ? reviewContactIdentity(term, await shopCountry(database, SHOP_ID)) : null;
-  if (!identity) return exact;
-
-  const facebookId = stableFacebookId(identity.facebookProfile);
-  const rows = await database
-    .select({ order: orders, customerId: customers.id, customerMobile: customers.mobile })
-    .from(orders)
-    .leftJoin(customers, and(eq(customers.id, orders.customerId), eq(customers.shopId, orders.shopId)))
-    .where(and(
-      eq(orders.shopId, SHOP_ID),
-      identity.mobile ? or(eq(orders.mobile, identity.mobile), eq(orders.mobile, term))
-        : identity.email ? sql`lower(trim(${orders.email})) = ${identity.email}`
-          : isNotNull(orders.facebookProfile),
-    ));
-  const candidates = rows.filter((row) =>
-    (!facebookId || stableFacebookId(row.order.facebookProfile) === facebookId) &&
-    (!row.order.customerId || isCustomerLinkEligible(row.customerId ? { mobile: row.customerMobile } : undefined)));
-  if (candidates.length > 1) {
-    throw new DomainError("REVIEW_ORDER_AMBIGUOUS", "Several orders match this contact. Enter the order reference to choose one.", 409, { orderId: "AMBIGUOUS" });
-  }
-  return candidates[0]?.order;
-}
-
-/** Whether the customer has an order in this shop, the evidence a contact match needs to verify a buyer. */
-async function customerHasOrder(database: ReviewDatabase, customerId: string) {
-  const { SHOP_ID } = env();
-  return Boolean(await database.query.orders.findFirst({
-    columns: { id: true },
-    where: and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId)),
-  }));
-}
-
-/**
- * Resolves the order and customer a review should reference. Creation, editing, and identity
- * linking share these rules: shop isolation, known orders, unambiguous contact matches, no order
+ * Resolves the order and customer that staff chose for a review. Creation, editing, and linking share these rules:
+ * shop isolation, known orders, a newly chosen order that is handed over and has no other review (#1216), no order
  * awaiting customer identity resolution, eligible customers, and matching customer/order pairs.
- * With matchCustomerContact, a term that names no order may name one customer by a strong
- * identifier through the shared CRM identity lookup.
+ * An empty `orderId` takes the order away; without one it stays.
  */
-async function resolveReviewAssociation(
-  database: ReviewDatabase,
-  review: ReviewAssociation,
-  input: { orderTerm?: string; customerId?: string; matchOrderContact?: boolean; matchCustomerContact?: boolean },
-): Promise<ReviewAssociation> {
+async function resolveReviewAssociation(database: ReviewDatabase, review: ReviewAssociation, input: { orderId?: string; customerId?: string }): Promise<ReviewAssociation> {
   const { SHOP_ID } = env();
-  const orderTerm = input.orderTerm?.trim();
-  const order = orderTerm
-    ? await findReviewOrder(database, orderTerm, Boolean(input.matchOrderContact))
-    : input.orderTerm === undefined && review.orderId
-      ? await database.query.orders.findFirst({ where: and(eq(orders.id, review.orderId), eq(orders.shopId, SHOP_ID)) })
-      : undefined;
-  let contactCustomerId: string | null = null;
-  if (orderTerm && !order) {
-    const identity = input.matchCustomerContact ? reviewContactIdentity(orderTerm, await shopCountry(database, SHOP_ID)) : null;
-    const lookup = identity ? await lookupCustomerIdentity(database, { shopId: SHOP_ID, ...identity }) : null;
-    if (lookup?.kind === "CONFLICT") {
-      throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "The contact matches more than one customer. Link the review to the right customer.", 409);
-    }
-    if (lookup?.kind !== "MATCH") {
-      throw new DomainError("NOT_FOUND", input.matchCustomerContact
-        ? "No order or customer matches this reference or contact. Check the order reference (e.g. H-A1B2C), phone number, email, or numeric Facebook profile URL, or leave it blank."
-        : "Order not found", 404);
-    }
-    contactCustomerId = lookup.customer.id;
-  }
+  const chosen = input.orderId === undefined ? review.orderId : input.orderId.trim().replace(/^#/, "");
+  const order = chosen
+    ? await database.query.orders.findFirst({ where: and(eq(orders.shopId, SHOP_ID), or(eq(orders.id, chosen), eq(orders.publicReference, chosen))) })
+    : undefined;
+  if (input.orderId?.trim() && !order) throw new DomainError("NOT_FOUND", "Order not found", 404);
 
   const orderChanged = Boolean(order) && order!.id !== review.orderId;
+  if (orderChanged) await assertOrderCanVerify(database, order!);
   // A newly linked order brings its own customer unless staff chose one explicitly.
-  const explicitCustomerId = input.customerId?.trim() || contactCustomerId;
+  const explicitCustomerId = input.customerId?.trim() || undefined;
   const customerId = explicitCustomerId ?? ((orderChanged && order!.customerId) || review.customerId || order?.customerId || null);
   const associationChanged = Boolean(explicitCustomerId) || orderChanged || customerId !== review.customerId;
   // Either side of a link to an order awaiting identity resolution may change only after staff resolve it.
@@ -684,7 +605,7 @@ async function resolveReviewAssociation(
     const pending = await database.query.orderCustomerIdentityReviews.findFirst({
       where: and(
         eq(orderCustomerIdentityReviews.shopId, SHOP_ID),
-        eq(orderCustomerIdentityReviews.orderId, order!.id),
+        eq(orderCustomerIdentityReviews.orderId, order.id),
         eq(orderCustomerIdentityReviews.status, "PENDING"),
       ),
     });
@@ -707,6 +628,12 @@ async function resolveReviewAssociation(
   // recorded without an order (historical import) stays.
   const fulfillmentDate = order ? order.fulfillmentDate : review.orderId ? null : review.fulfillmentDate;
   return { orderId: order?.id ?? null, customerId, fulfillmentDate };
+}
+
+/** Only an order that the customer really got makes a verified buyer, and it verifies one review (#1216). */
+async function assertOrderCanVerify(database: ReviewDatabase, order: Pick<typeof orders.$inferSelect, "id" | "status">) {
+  if (!isHandedOver(order)) throw new DomainError("ORDER_NOT_HANDED_OVER", "This order is not handed over to the customer. Only a picked up or delivered order makes a verified buyer.", 409, { orderId: "NOT_HANDED_OVER" });
+  if ((await reviewsOfOrders(database, env().SHOP_ID, [order.id])).size) throw new DomainError("ORDER_ALREADY_REVIEWED", "This order already has a review. One order verifies one review.", 409, { orderId: "ALREADY_REVIEWED" });
 }
 
 type ReviewVerificationType = (typeof reviews.$inferSelect)["verificationType"];
@@ -750,7 +677,7 @@ export async function linkReviewToCustomerOrOrder(
   return database.transaction(async (tx) => {
     const { current: review, timestamp } = await readReviewToChange(tx, input.reviewId, input.expectedUpdatedAt);
 
-    const { orderId: targetOrderId, customerId: targetCustomerId, fulfillmentDate } = await resolveReviewAssociation(tx, review, { orderTerm: input.orderId?.trim() || undefined, customerId: input.customerId });
+    const { orderId: targetOrderId, customerId: targetCustomerId, fulfillmentDate } = await resolveReviewAssociation(tx, review, input);
     const { verifiedBuyer: verified, verificationType } = reviewVerification(review, {
       verified: input.verifiedBuyer ?? Boolean(targetOrderId || targetCustomerId), orderId: targetOrderId, customerId: targetCustomerId,
     });
@@ -794,6 +721,7 @@ export async function updateFullReview(
     acknowledgementSource?: string;
     displayText?: string;
     orderId?: string;
+    customerId?: string;
     verifiedBuyer?: boolean;
     publicationIdentity?: ReviewPublicationIdentityInput;
     actor: string;
@@ -821,8 +749,8 @@ export async function updateFullReview(
     if (input.acknowledgementSource !== undefined) payload.acknowledgementSource = input.acknowledgementSource?.trim() || null;
     if (input.displayText !== undefined) payload.displayText = input.displayText ? input.displayText.trim() : null;
 
-    const association = input.orderId !== undefined
-      ? await resolveReviewAssociation(tx, current, { orderTerm: input.orderId, matchOrderContact: true })
+    const association = input.orderId !== undefined || input.customerId !== undefined
+      ? await resolveReviewAssociation(tx, current, input)
       : { orderId: current.orderId, customerId: current.customerId, fulfillmentDate: current.fulfillmentDate };
     const verification = reviewVerification(current, {
       verified: input.verifiedBuyer ?? current.verifiedBuyer, orderId: association.orderId, customerId: association.customerId,

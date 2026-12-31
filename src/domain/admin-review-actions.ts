@@ -3,6 +3,7 @@ import { hasUserPermission } from "./access";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { bulkModerateReviews, confirmManualReview, createManualReview, deleteReview, getReviewsVisibility, getManagerReviewDetail, linkReviewToCustomerOrOrder, listManagerReviews, moderateReview, replyToReview, updateFullReview, updateReviewPublicationIdentity } from "./reviews";
 import { searchManagerReviews } from "./admin-search";
+import { searchReviewBuyers } from "./review-buyers";
 import { updateAdminSettings } from "./admin-settings-actions";
 import { withoutFields } from "./without-fields";
 import type { AdminListQuery } from "@/lib/admin-list-query";
@@ -19,7 +20,8 @@ export type AdminReviewsQueryFilters = { status?: string; rating?: number; verif
 export async function getAdminReviews(database: Database, context: AdminActionContext, query?: { list?: AdminListQuery; filters?: AdminReviewsQueryFilters }) {
   assertAdminActionContext(context);
   if (!query?.list) return (await listManagerReviews(database)).map(visibleReview);
-  const result = await searchManagerReviews(database, query.list, query.filters, { orders: await hasUserPermission(database, context.actor, "orders.read") });
+  const [customers, orders] = await Promise.all([hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.read")]);
+  const result = await searchManagerReviews(database, query.list, query.filters, { customers, orders });
   return { ...result, items: result.items.map(visibleReview) };
 }
 
@@ -28,6 +30,11 @@ export async function getAdminReviewDetail(database: Database, context: AdminAct
   const [canReadCustomers, canReadOrders] = await Promise.all([hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.read")]);
   const detail = await getManagerReviewDetail(database, reviewId, { customers: canReadCustomers, orders: canReadOrders });
   return { ...detail, review: visibleReview(detail.review) };
+}
+
+export async function searchAdminReviewBuyers(database: Database, context: AdminActionContext, query: string) {
+  assertAdminActionContext(context);
+  return searchReviewBuyers(database, context.shop.id, query);
 }
 
 /** A change made on a copy of the review: without its `updatedAt` the change could replace somebody else's (#1112). */

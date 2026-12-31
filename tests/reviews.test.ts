@@ -74,7 +74,7 @@ describe("Review Engine & Social Proof Trust System", () => {
   });
 
 
-  it("auto-matches public review with digital order for verified buyer status", async () => {
+  it("verifies a public review with its order when staff publish it, not before (#1216)", async () => {
     // Seed product, package & order
     await database.insert(products).values({
       id: "prod-1",
@@ -131,13 +131,8 @@ describe("Review Engine & Social Proof Trust System", () => {
       locale: "fi",
     });
 
-    expect(result.verifiedBuyer).toBe(true);
-    expect(result.verificationType).toBe("DIGITAL_ORDER");
-
-    const created = await database.query.reviews.findFirst({
-      where: (tbl, { eq }) => eq(tbl.id, result.id),
-    });
-    expect(created?.orderId).toBe("ord-1001");
+    expect(await storedReview(result.id)).toMatchObject({ orderId: null, verifiedBuyer: false });
+    expect(await moderateReview(database, { id: result.id, status: "APPROVED", actor: "admin@test.fi" })).toMatchObject({ orderId: "ord-1001", fulfillmentDate: "2026-08-20", verifiedBuyer: true, verificationType: "DIGITAL_ORDER" });
   });
 
   it("calculates rating rollups accurately on review moderation", async () => {
@@ -428,82 +423,42 @@ describe("Review Engine & Social Proof Trust System", () => {
   it("saves a review from an unknown phone or email without a customer, and creates none (#1143)", async () => {
     await seedIdentityFixtures();
     const before = [await customerCount(), (await database.select().from(customerIdentityKeys)).length];
-    for (const contact of ["+358409998877", "040 999 8877", "new.person@test.fi"]) {
+    for (const [contact, kept] of [["+358409998877", "+358409998877"], ["040 999 8877", "+358409998877"], ["new.person@test.fi", "new.person@test.fi"]]) {
       const review = await submitPublic(contact, { displayName: "Matti Meikäläinen" });
-      expect(await storedReview(review.id)).toMatchObject({ contact, reviewerName: "Matti Meikäläinen", customerId: null, orderId: null, verifiedBuyer: false, verificationType: "UNVERIFIED" });
+      expect(await storedReview(review.id)).toMatchObject({ contact: kept, reviewerName: "Matti Meikäläinen", customerId: null, orderId: null, verifiedBuyer: false, verificationType: "UNVERIFIED" });
     }
     expect([await customerCount(), (await database.select().from(customerIdentityKeys)).length]).toEqual(before);
   });
 
-  it("matches public reviewers only by strong identifiers and resolves orders only when unambiguous", async () => {
+  it("saves the customer that the contact belongs to, and leaves the order and the badge for the publishing (#1216)", async () => {
     await seedIdentityFixtures();
     const before = await customerCount();
-
-    // Names and weak Facebook values never match or create a profile.
-    for (const contact of ["Maija Profiili", "facebook.com/maija.marja", "@maija.marja"]) {
+    for (const [contact, customerId] of [
+      ["Maija Profiili", null], ["0404444444", null],
+      ["facebook.com/maija.marja", "cust-weak-fb"], ["@Maija.Marja", "cust-weak-fb"], ["facebook.com/profile.php?id=100012345", "cust-profile-only"], ["PROFILE@test.fi", "cust-profile-only"],
+      ["0403333333", "cust-buyer"], ["unique.order@test.fi", "cust-buyer"], ["#R-ord-buyer-2", "cust-buyer"],
+      // The order of an erased customer keeps its old phone number (ADR-0019), and never leads back to them.
+      ["R-ord-gone", null], ["+358405555555", null],
+    ] as const) {
       const review = await submitPublic(contact);
-      expect(await storedReview(review.id)).toMatchObject({ customerId: null, orderId: null, verifiedBuyer: false });
+      expect(review, contact).toEqual({ id: expect.any(String), status: "PENDING" });
+      expect(await storedReview(review.id), contact).toMatchObject({ customerId, orderId: null, verifiedBuyer: false, verificationType: "UNVERIFIED" });
     }
-    // Conflicting profiles stay unlinked for staff instead of picking one or creating another.
-    const conflict = await submitPublic("0404444444");
-    expect(await storedReview(conflict.id)).toMatchObject({ customerId: null, orderId: null, verifiedBuyer: false });
     expect(await customerCount()).toBe(before);
-
-    // A numeric Facebook ID or email identifies the profile; without an order it is not a verified buyer.
-    for (const contact of ["facebook.com/profile.php?id=100012345", "PROFILE@test.fi"]) {
-      const review = await submitPublic(contact);
-      expect(await storedReview(review.id)).toMatchObject({ customerId: "cust-profile-only", verifiedBuyer: false, verificationType: "UNVERIFIED" });
-    }
-
-    // Several orders for one phone: no order is chosen, but the buyer's profile and history verify the review.
-    const several = await submitPublic("0403333333");
-    expect(await storedReview(several.id)).toMatchObject({ orderId: null, customerId: "cust-buyer", verifiedBuyer: true, verificationType: "HISTORICAL_MATCH" });
-    // A contact matching exactly one order, or an exact reference, links that order.
-    const unique = await submitPublic("unique.order@test.fi");
-    expect(await storedReview(unique.id)).toMatchObject({ orderId: "ord-unique", customerId: "cust-buyer", fulfillmentDate: "2026-08-23", verificationType: "DIGITAL_ORDER" });
-    const facebook = await submitPublic("https://m.facebook.com/profile.php?id=100099");
-    expect(await storedReview(facebook.id)).toMatchObject({ orderId: "ord-fb", verificationType: "DIGITAL_ORDER" });
-    const reference = await submitPublic("#R-ord-buyer-2");
-    expect(await storedReview(reference.id)).toMatchObject({ orderId: "ord-buyer-2", customerId: "cust-buyer", verificationType: "DIGITAL_ORDER" });
-  });
-
-  it("never reconnects a new public review to an anonymized profile through its old order data", async () => {
-    await seedIdentityFixtures();
-
-    const byReference = await submitPublic("R-ord-gone");
-    expect(await storedReview(byReference.id)).toMatchObject({ customerId: null, orderId: null, verifiedBuyer: false });
-
-    // The old snapshot phone never counts as a match: the live order is the unique match, not an ambiguous one.
-    const byPhone = await submitPublic("+358405555555");
-    expect(await storedReview(byPhone.id)).toMatchObject({ customerId: null, orderId: "ord-live", verificationType: "DIGITAL_ORDER" });
     expect(await database.query.customers.findFirst({ where: eq(customers.id, "cust-gone") })).toMatchObject({ mobile: "ANONYMIZED-cust-gon", email: null });
   });
 
-  it("requires staff to choose among several contact-matched orders and applies identity rules to manual reviews", async () => {
+  it("takes only a chosen order or customer for a review that staff add, never a contact (#1216)", async () => {
     await seedIdentityFixtures();
-    const manual = (orderId: string) => createManualReview(database, {
-      displayName: "Imported", rating: 5, originalText: "Tuotu arvostelu puhelimesta.", orderId, acknowledgementSource: "PHONE", actor: "staff@test.fi",
-    });
-    const reviewCount = async () => (await database.select().from(reviews)).length;
+    const manual = (buyer: { orderId?: string; customerId?: string }) => createManualReview(database, { displayName: "Imported", rating: 5, originalText: "Tuotu arvostelu puhelimesta.", ...buyer, acknowledgementSource: "PHONE", actor: "staff@test.fi" });
+    for (const orderId of ["0403333333", "profile@test.fi", "Maija Profiili", "R-ord-gone"]) await expect(manual({ orderId }), orderId).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await database.select().from(reviews)).toEqual([]);
 
-    await expect(manual("0403333333")).rejects.toMatchObject({ code: "REVIEW_ORDER_AMBIGUOUS", status: 409 });
-    await expect(manual("0404444444")).rejects.toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS" });
-    for (const term of ["Maija Profiili", "facebook.com/maija.marja", "R-ord-gone"]) {
-      await expect(manual(term)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    }
-    expect(await reviewCount()).toBe(0);
-
-    expect(await manual("R-ord-buyer-1")).toMatchObject({ orderId: "ord-buyer-1", customerId: "cust-buyer", verificationType: "DIGITAL_ORDER" });
-    expect(await manual("UNIQUE.ORDER@test.fi")).toMatchObject({ orderId: "ord-unique", verificationType: "DIGITAL_ORDER" });
-    expect(await manual("+358405555555")).toMatchObject({ orderId: "ord-live", customerId: null });
-    expect(await manual("profile@test.fi")).toMatchObject({ orderId: null, customerId: "cust-profile-only", verifiedBuyer: false, verificationType: "UNVERIFIED" });
-    const audit = await database.query.auditEntries.findFirst({ where: eq(auditEntries.action, "review.manual_created"), orderBy: (entries, { desc }) => desc(entries.createdAt) });
-    expect(audit?.detailsJson).not.toContain("profile@test.fi");
-
-    await database.insert(reviews).values({ id: "rev-ambiguous", shopId: "shop-main", displayName: "E.", rating: 4, originalText: "Hyvää marjaa", status: "PENDING", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
-    await expect(updateFullReview(database, { id: "rev-ambiguous", orderId: "+358403333333", actor: "admin@test.fi" }))
-      .rejects.toMatchObject({ code: "REVIEW_ORDER_AMBIGUOUS" });
-    expect(await storedReview("rev-ambiguous")).toMatchObject({ orderId: null, customerId: null });
+    expect(await manual({ orderId: "R-ord-buyer-1" })).toMatchObject({ orderId: "ord-buyer-1", customerId: "cust-buyer", fulfillmentDate: "2026-08-23", verifiedBuyer: true, verificationType: "DIGITAL_ORDER" });
+    expect(await manual({ orderId: "ord-live" })).toMatchObject({ orderId: "ord-live", customerId: null });
+    // Somebody who bought before the website has no order.
+    expect(await manual({ customerId: "cust-profile-only" })).toMatchObject({ orderId: null, customerId: "cust-profile-only", verifiedBuyer: true, verificationType: "STAFF_MANUAL" });
+    expect(await manual({})).toMatchObject({ orderId: null, customerId: null, verifiedBuyer: false, verificationType: "UNVERIFIED" });
   });
 
   it("keeps anonymous publication separate from verification and CRM consent", async () => {
@@ -517,8 +472,7 @@ describe("Review Engine & Social Proof Trust System", () => {
       locale: "fi",
     });
 
-    expect(rev.isAnonymous).toBe(true);
-    expect(rev.verifiedBuyer).toBe(false);
+    expect(await storedReview(rev.id)).toMatchObject({ isAnonymous: true, verifiedBuyer: false });
     expect(await database.query.customers.findFirst({ where: eq(customers.mobile, "+358409998876") })).toBeUndefined();
 
     await moderateReview(database, { id: rev.id, status: "APPROVED", actor: "admin@test.fi" });

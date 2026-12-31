@@ -353,7 +353,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 11. Reviews
 
-**UI** `/{locale}/reviews`, `/{locale}/reviews/write`, `/admin/reviews` · **API** `/api/public/reviews`, `/reviews`, `/reviews/visibility` · **Permissions** `reviews.*` · **Rules** [reviews](../product/reviews.md) · **Tests** `reviews`, `reviews-api`, `review-conflicts`, `review-detail-permissions`, `reviews-screen`, `admin-list`
+**UI** `/{locale}/reviews`, `/{locale}/reviews/write`, `/admin/reviews` · **API** `/api/public/reviews`, `/reviews`, `/reviews/visibility` · **Permissions** `reviews.*` · **Rules** [reviews](../product/reviews.md) · **Tests** `reviews`, `review-matching`, `reviews-api`, `review-conflicts`, `review-detail-permissions`, `reviews-screen`, `admin-list`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -362,12 +362,13 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Rating | 0, 1, 5, 6 | 1 to 5 | — |
 | Consent to publish | Missing | `422` | — |
 | Public answer | A contact of a buyer, then an unknown one | Both answer only `id` and `status`; the unknown one creates no customer | — |
-| Verified buyer | Order reference, or a contact with exactly one order; contact of a buyer with several orders; unknown | `DIGITAL_ORDER`; `HISTORICAL_MATCH`; `UNVERIFIED` | PRV-04 |
+| Which order | Order number, phone, email, Facebook username in each way to write it; order new, ready, picked up, delivered, refunded, cancelled; handed over 3 months ago, and a day more; two orders; a second review for one order; a contact of two customers; a person's name; an erased customer | Verified buyer only for a handed over order without a review, within 3 months (an order number: always). Otherwise Older order, Choose buyer or Not matched, with the reason | PRV-04 |
+| Publish with an order | Two waiting reviews find one order: publish both; publish one from an old tab after its order was taken; take the tick away | The first gets it; `409 REVIEW_BUYER_CHANGED` and the list loads again; published without the badge and the order stays free | PRV-04 |
 | Publish | Pending, approved, rejected, hidden | Only approved is public | RM-01, RM-03 |
 | Feature | Staff; Manager on a pending review | `403`; refused | RM-02 |
 | Decide | Publish or reject the first, a middle and the last review; the only one; on a phone | The next opens, else the one before; "All reviews are decided"; back to the list | — |
 | Reject | Without a reason; with one, then edit the text | Asks for it; the reason stays | — |
-| Link to a buyer | A customer after the first 150; "Ä", "&", "+", "040…"; fast typing; an API error | Found; only the last search shows; says it could not search | — |
+| Choose the buyer (Link, Add, Edit) | "Ä", "&", "+", "040…", a Facebook address; fast typing; an API error; an order with a review or not handed over; a customer without an order; a content creator | Found; only the last search shows; says it did not work; cannot be chosen (`409` through the API); chosen; no search, and `403` through the API | CI-11 |
 | Two people on one review | Open it in two sessions; reject it, or change its text, rating, name or buyer in the first; then publish, save, link or delete in the second | Nothing is overwritten: `409 STALE_VERSION`, who changed what, and the latest version; typed text stays | RM-11 |
 | Show or hide reviews | Turn off, then open the audit log | One entry with the person, before and after | — |
 

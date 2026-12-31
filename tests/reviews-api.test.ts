@@ -51,7 +51,7 @@ it("saves a review without a name, and asks for none", async () => {
 it("ignores the old question about the customer register, and never makes a customer (#1143)", async () => {
   const { status, body } = await send({ ...complete, contact: "040 999 8877", crmConsent: true });
   expect(status).toBe(201);
-  expect(await saved(body.data.id)).toMatchObject({ contact: "040 999 8877", customerId: null, verifiedBuyer: false });
+  expect(await saved(body.data.id)).toMatchObject({ contact: "+358409998877", customerId: null, verifiedBuyer: false });
   expect(await database.select({ id: customers.id }).from(customers)).toEqual([{ id: "known" }]);
 });
 

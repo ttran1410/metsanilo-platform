@@ -1,8 +1,9 @@
 ---
-status: future
+status: current
 area: design
 code:
   - src/domain/reviews.ts
+  - src/domain/review-matching.ts
   - src/app/api/public/reviews
   - src/app/admin/reviews
   - src/app/[locale]/reviews
@@ -14,7 +15,7 @@ last_verified: 2026-12-31
 
 # How a review finds its order
 
-**Not built yet.** For a review that does not come through the private link: the shop's own form, or a review that staff write down. Agreed with the owner on 30 December 2026. Issue: #1216. The form itself is built for the new looks (`_shop/review-form.tsx`, #1143). Until #1216, the words under its contact field name only the reservation number.
+**Built in #1216** (31 December 2026). [reviews.md](../../product/reviews.md#which-order-a-review-belongs-to-srcdomainreview-matchingts-1216) says how it works now. For a review that does not come through the private link: the shop's own form, or a review that staff write down. Agreed with the owner on 30 December 2026. Issue: #1216. The form itself is built for the new looks (`_shop/review-form.tsx`, #1143).
 
 Try it: open the [prototype](README.md) and choose **The shop's review form** at the top. The rules really run there, so anything can be typed.
 
@@ -65,17 +66,27 @@ One field, last in the form, optional. The phone number comes first, because few
 
 The form checks only how it is written. A phone number that is right but unknown is sent like any other.
 
-## Suggested in the prototype, for the owner to check
+## Decided before building (owner, 31 December 2026)
 
-- In **Add a review** the list "Who bought the berries?" replaces the tick "Verified buyer". Choosing a buyer gives the badge, choosing nobody gives none.
-- Choosing a buyer fills in the short name, "Riitta A.". It can be changed.
+- An order that was refunded after the handover still counts.
+- The Publish window has a tick, on at first, to publish without the badge when an order was found.
+- In **Add a review** the list "Who bought the berries?" replaces the tick "Verified buyer". Choosing a buyer fills in the short name, "Riitta A.", which can be changed. **Edit review** uses the same list.
+- A content creator can add and publish, but sees no names or orders and cannot choose a buyer.
+- Erasing a customer also removes their contact from reviews without a buyer.
+- The sentence under the reviews in the shop: "Vahvistettu ostaja tarkoittaa, että henkilö on ostanut meiltä marjoja." / "Verified buyer means that the person has bought berries from us."
 - The Finnish texts above.
 
-## For the person who builds it
+## Differences from the prototype, for #1215
 
-- No migration. The review keeps the contact as today; a phone number is saved in its international form.
-- When exactly one customer matches, save the customer with the review at once, also when no order counts. Erasing a customer clears the reviews that are linked to them, so without this the contact would stay.
-- Save the order when staff publish, connect or choose. Until then work out the match on each read, with one function for the list, the filter "Buyer", the preview and the publishing. Count the 3 months from the day the review was sent, not from today.
-- Publishing checks once more, in the same transaction. If the order got a review meanwhile, answer with a conflict and show the review again.
-- A list of 25 waiting reviews costs one set of queries, not 25.
-- Two customers with one username: the review has no customer, so erasing one of them does not clear its contact. Decide this together with #730.
+- **Connected by** is not shown: the review does not keep who connected the order. The audit log does.
+- The Publish window has the tick above, which the prototype does not have.
+- A review with an older order or two customers shows its yellow label only while it waits, not after a rejection.
+- Edit review has "Who bought the berries?" too.
+
+## How it is built
+
+- No migration.
+- When exactly one customer matches, the customer is saved with the review at once, also when no order counts, so that erasing them clears it.
+- The order is saved when staff publish, connect or choose. Until then one function works out the match on each read, for the list, the filter "Buyer", the preview and the publishing. The 3 months count to the day the review was sent, not to today.
+- Publishing checks once more, in the same transaction. If the order got a review meanwhile, the answer is a conflict and the review loads again.
+- A page of waiting reviews costs one set of queries.

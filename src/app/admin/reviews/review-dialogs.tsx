@@ -1,23 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Search } from "lucide-react";
-import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
-import { formatPhone } from "@/domain/phone-number";
-import { foundByName } from "../customers/customer-presentation";
-import type { CustomerRow } from "../customers/types/customer-row";
-import { orderDay, orderLitres } from "../orders/list/order-presentation";
-import { adminRequest } from "../shared/admin-response";
+import { useRef, useState, type ReactNode } from "react";
+import { shortName } from "@/lib/short-name";
 import { AdminButton, AdminField, AdminRadioCards, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
-import { reviewerName, type Review, type ReviewOrder } from "./review-preview";
+import { BuyerField, BuyerPicker, boughtText, buyerFields, matchedBy, type Buyer } from "./review-buyer";
+import { reviewerName, type Review } from "./review-preview";
 import { REJECTION_REASONS, loadReview, readCopy, sendReview, sourceName, type RejectionReason, type ReviewSource } from "./review-requests";
 
-/** Shows exactly what visitors will see. */
-export function PublishDialog({ review, hidden, busy, onClose, onPublish }: { review: Review; /** Reviews are turned off in the shop. */ hidden: boolean; busy: boolean; onClose: () => void; onPublish: () => void }) {
-  return <AdminDialog title="Publish this review?" busy={busy} cancelLabel="Not yet" onClose={onClose} onSubmit={onPublish} actions={<AdminButton type="submit" kind="main" data-first-focus saving={busy}>Publish</AdminButton>}>
-    <blockquote className="ui-review-quote"><p>{review.displayText || review.originalText}</p><footer>{review.isAnonymous ? "Anonymous customer" : reviewerName(review)}, {review.verifiedBuyer ? "verified buyer" : "public review"}, {review.rating} of 5 stars</footer></blockquote>
+/** Shows exactly what visitors will see. `onPublish` tells if the review becomes a verified buyer's. */
+export function PublishDialog({ review, hidden, busy, onClose, onPublish }: { review: Review; /** Reviews are turned off in the shop. */ hidden: boolean; busy: boolean; onClose: () => void; onPublish: (verified: boolean) => void }) {
+  const match = review.match?.kind === "FOUND" ? review.match : null;
+  // A typed number does not prove who writes, so staff can publish without the words.
+  const [verified, setVerified] = useState(true);
+  const isVerified = match ? verified : review.verifiedBuyer;
+  return <AdminDialog title="Publish this review?" busy={busy} cancelLabel="Not yet" onClose={onClose} onSubmit={() => onPublish(isVerified)} actions={<AdminButton type="submit" kind="main" data-first-focus saving={busy}>Publish</AdminButton>}>
+    <blockquote className="ui-review-quote"><p>{review.displayText || review.originalText}</p><footer>{review.isAnonymous ? "Anonymous customer" : reviewerName(review)}, {isVerified ? "verified buyer" : "public review"}, {review.rating} of 5 stars</footer></blockquote>
+    {match && <Check checked={verified} onChange={setVerified}>Show as a verified buyer<small>{match.order ? `${match.order.customerName} bought ${boughtText(match.order)}.` : `An order was found by the ${matchedBy(match)}.`} Take the tick away if somebody else wrote the review.</small></Check>}
+    {review.match?.kind === "OLDER" && <AdminNote kind="blocking-warning" title="An older order was found." text="Connect it first, if this buyer should show as verified." />}
     {hidden && <p>Reviews are hidden in the shop now. It shows when they are turned on again.</p>}
   </AdminDialog>;
 }
@@ -66,8 +67,9 @@ function ReviewForm({ title, description, submitLabel, wrong, send, base, onLate
 const Check = ({ checked, onChange, children }: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }) =>
   <label className="ui-review-check"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>{children}</span></label>;
 
-function RatingField({ value, onChange }: { value: number; onChange: (rating: number) => void }) {
-  return <AdminField label="Rating">{(control) => <AdminSelect {...control} value={value} onChange={(event) => onChange(Number(event.target.value))}>{[5, 4, 3, 2, 1].map((stars) => <option key={stars} value={stars}>{stars === 1 ? "1 star" : `${stars} stars`}</option>)}</AdminSelect>}</AdminField>;
+/** `0` until somebody chooses: five stars that nobody gave are easy to save by accident. */
+function RatingField({ value, error, onChange }: { value: number; error?: string; onChange: (rating: number) => void }) {
+  return <AdminField label="Rating" error={error}>{(control) => <AdminSelect {...control} value={value} onChange={(event) => onChange(Number(event.target.value))}>{value === 0 && <option value={0}>What did they say?</option>}{[5, 4, 3, 2, 1].map((stars) => <option key={stars} value={stars}>{stars === 1 ? "1 star" : `${stars} stars`}</option>)}</AdminSelect>}</AdminField>;
 }
 
 /** The review's own source stays a choice when the shop no longer has it. */
@@ -77,32 +79,30 @@ function SourceField({ label, value, sources, onChange }: { label: string; value
 
 const NOTE_HINT = "How the reviewer agreed. Only staff see it.";
 const NOTE_WRONG = "Write how the reviewer agreed.";
+const NO_BUYER = "Without a choice the review has no “Verified buyer”.";
 const NAME_WRONG = "Write a name of at least 2 letters.";
-const ORDER_WRONG = "A verified buyer needs an order. Write its number, or the phone or email it was made with.";
 
 function NoteField({ value, error, onChange }: { value: string; error?: string; onChange: (note: string) => void }) {
   return <AdminField label="Note about the agreement" hint={NOTE_HINT} error={error}>{(control) => <textarea {...control} rows={2} maxLength={500} value={value} onChange={(event) => onChange(event.target.value)} />}</AdminField>;
 }
 
-function OrderField({ value, error, optional, onChange }: { value: string; error?: string; optional: boolean; onChange: (order: string) => void }) {
-  return <AdminField label="Order number, phone or email" optional={optional} error={error}>{(control) => <input {...control} autoComplete="off" value={value} onChange={(event) => onChange(event.target.value)} />}</AdminField>;
-}
-
 /** A review that came by message, by phone or on paper. */
-export function AddReviewDialog({ sources, onClose, onSaved }: { sources: ReviewSource[]; onClose: () => void; onSaved: (review: Review) => void }) {
-  const [draft, setDraft] = useState({ name: "", anonymous: false, rating: 5, source: sources[0]?.key ?? "WHATSAPP", order: "", note: "", text: "", verified: true });
+export function AddReviewDialog({ sources, canChooseBuyer = false, onClose, onSaved }: { sources: ReviewSource[]; /** Orders and customers are only for people who may read them. */ canChooseBuyer?: boolean; onClose: () => void; onSaved: (review: Review) => void }) {
+  const [draft, setDraft] = useState({ name: "", anonymous: false, rating: 0, source: sources[0]?.key ?? "WHATSAPP", buyer: null as Buyer | null, note: "", text: "" });
   const set = (change: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...change }));
+  const nameOf = (buyer: Buyer | null) => shortName((buyer?.order ? buyer.order.customerName : buyer?.customer.name) ?? "");
+  // The shop shows the name, so it starts short. A name that somebody wrote stays.
+  const choose = (buyer: Buyer | null) => setDraft((current) => ({ ...current, buyer, ...((!current.name.trim() || current.name === nameOf(current.buyer)) && { name: nameOf(buyer) }) }));
   return <ReviewForm title="Add a review" description="It waits under To decide until somebody publishes it." submitLabel="Add review" onClose={onClose} onSaved={onSaved}
-    wrong={{ name: draft.name.trim().length < 2 && NAME_WRONG, text: draft.text.trim().length < 10 && "Write at least 10 letters.", order: draft.verified && !draft.order.trim() && ORDER_WRONG, note: draft.note.trim().length < 2 && NOTE_WRONG }}
-    send={() => sendReview("POST", { displayName: draft.name.trim(), reviewerName: draft.name.trim(), isAnonymous: draft.anonymous, rating: draft.rating, originalText: draft.text.trim(), orderId: draft.order.trim() || undefined, verifiedBuyer: draft.verified, acknowledgementSource: draft.source, publicationConsentNote: draft.note.trim() })}>
+    wrong={{ name: draft.name.trim().length < 2 && NAME_WRONG, rating: draft.rating === 0 && "Choose the stars.", text: draft.text.trim().length < 10 && "Write at least 10 letters.", note: draft.note.trim().length < 2 && NOTE_WRONG }}
+    send={() => sendReview("POST", { displayName: draft.name.trim(), reviewerName: draft.name.trim(), isAnonymous: draft.anonymous, rating: draft.rating, originalText: draft.text.trim(), ...(draft.buyer && buyerFields(draft.buyer)), acknowledgementSource: draft.source, publicationConsentNote: draft.note.trim() })}>
     {(errors) => <>
+      {canChooseBuyer ? <BuyerField buyer={draft.buyer} hint={NO_BUYER} onChange={choose} /> : <AdminNote kind="information" id="review-buyer-permission" text="Somebody who may see orders and customers can choose later who bought the berries." />}
       <AdminField label="Reviewer" error={errors.name}>{(control) => <input {...control} autoComplete="off" maxLength={80} value={draft.name} onChange={(event) => set({ name: event.target.value })} />}</AdminField>
-      <RatingField value={draft.rating} onChange={(rating) => set({ rating })} />
+      <RatingField value={draft.rating} error={errors.rating} onChange={(rating) => set({ rating })} />
       <Check checked={draft.anonymous} onChange={(anonymous) => set({ anonymous })}>Show as anonymous. Only staff see the name.</Check>
       <AdminField label="What the reviewer wrote" hint="It cannot be changed later. The published text can." error={errors.text}>{(control) => <textarea {...control} rows={4} maxLength={2000} value={draft.text} onChange={(event) => set({ text: event.target.value })} />}</AdminField>
-      <OrderField value={draft.order} error={errors.order} optional={!draft.verified} onChange={(order) => set({ order })} />
       <SourceField label="Came through" value={draft.source} sources={sources} onChange={(source) => set({ source })} />
-      <Check checked={draft.verified} onChange={(verified) => set({ verified })}>Verified buyer</Check>
       <NoteField value={draft.note} error={errors.note} onChange={(note) => set({ note })} />
     </>}
   </ReviewForm>;
@@ -112,24 +112,30 @@ export function AddReviewDialog({ sources, onClose, onSaved }: { sources: Review
 const knownSource = (review: Review) => review.acknowledgementSource || (review.source === "PUBLIC_FORM" ? "PUBLIC_FORM" : "");
 
 const savedNameOf = (review: Review) => review.reviewerName || (review.isAnonymous ? "" : review.displayName);
-const editDraft = (review: Review) => ({ name: savedNameOf(review), anonymous: review.isAnonymous ?? false, rating: review.rating, source: knownSource(review), order: review.order?.publicReference ?? review.orderId ?? "", verified: review.verifiedBuyer, note: "" });
+const editDraft = (review: Review) => ({ name: savedNameOf(review), anonymous: review.isAnonymous ?? false, rating: review.rating, source: knownSource(review), /** Not there until somebody changes it. */ buyer: undefined as Buyer | null | undefined, note: "" });
+/** The one that the review has now, or that is found for it. */
+function buyerOf(review: Review): Buyer | "LEGACY" | null {
+  const order = review.order ?? (review.match?.kind === "FOUND" ? review.match.order : null);
+  if (order) return { order: { customerName: review.customer?.name, ...order } };
+  if (!review.verifiedBuyer) return null;
+  return review.customer ? { customer: review.customer } : "LEGACY";
+}
 
 /** Everything but the text, which the preview edits. */
-export function EditReviewDialog({ review: opened, sources, onRefused, onClose, onSaved }: { review: Review; sources: ReviewSource[]; onRefused?: () => void; onClose: () => void; onSaved: () => void }) {
+export function EditReviewDialog({ review: opened, sources, canChooseBuyer = false, onRefused, onClose, onSaved }: { review: Review; sources: ReviewSource[]; canChooseBuyer?: boolean; onRefused?: () => void; onClose: () => void; onSaved: () => void }) {
   const [review, setReview] = useState(opened);
   const savedName = savedNameOf(review);
   const [draft, setDraft] = useState(() => editDraft(review));
   const set = (change: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...change }));
   const name = draft.name.trim();
-  const order = draft.order.trim();
+  const foundBy = review.match?.kind === "FOUND" ? matchedBy(review.match) : undefined;
   const identityChanged = draft.anonymous !== (review.isAnonymous ?? false) || name !== savedName;
-  // Mirrors the server rule (reviewVerification): a verified buyer without an order needs a linked customer, except
-  // a review already verified without any order, which keeps its basis through unrelated edits.
-  const needsOrder = draft.verified && !order && !review.customerId && !(review.verifiedBuyer && !review.orderId);
   return <ReviewForm title="Edit review" submitLabel="Save" base={review} onLatest={(latest) => { setDraft((typed) => takeLatest(typed, editDraft(review), editDraft(latest))); setReview(latest); }} onRefused={onRefused} onClose={onClose} onSaved={onSaved}
-    wrong={{ name: !draft.anonymous && name.length < 2 && NAME_WRONG, order: needsOrder && ORDER_WRONG, note: identityChanged && draft.note.trim().length < 2 && NOTE_WRONG }}
+    wrong={{ name: !draft.anonymous && name.length < 2 && NAME_WRONG, note: identityChanged && draft.note.trim().length < 2 && NOTE_WRONG }}
     send={() => sendReview("PUT", {
-      ...readCopy(review), rating: draft.rating, ...(draft.source && { acknowledgementSource: draft.source }), orderId: order, verifiedBuyer: draft.verified, ...(name && { displayName: name }),
+      ...readCopy(review), rating: draft.rating, ...(draft.source && { acknowledgementSource: draft.source }), ...(name && { displayName: name }),
+      // Nothing is saved yet for an order that was only found, so there is nothing to take away.
+      ...(draft.buyer ? { ...buyerFields(draft.buyer), verifiedBuyer: true } : draft.buyer === null && !foundBy && { orderId: "", verifiedBuyer: false }),
       ...(identityChanged && { action: "publication_identity", isAnonymous: draft.anonymous, reviewerName: name || undefined, consentSource: draft.source || "OTHER", consentNote: draft.note.trim() }),
     })}>
     {(errors) => <>
@@ -140,9 +146,8 @@ export function EditReviewDialog({ review: opened, sources, onRefused, onClose, 
         {!draft.anonymous && <AdminNote kind="blocking-warning" title="The review goes back to To decide." text="It leaves the shop until somebody publishes it with the new name." />}
         <NoteField value={draft.note} error={errors.note} onChange={(note) => set({ note })} />
       </>}
-      <OrderField value={draft.order} error={errors.order} optional={!needsOrder} onChange={(next) => set({ order: next })} />
       <SourceField label="Came through" value={draft.source} sources={sources} onChange={(source) => set({ source })} />
-      <Check checked={draft.verified} onChange={(verified) => set({ verified })}>Verified buyer</Check>
+      {canChooseBuyer && <BuyerField buyer={draft.buyer === undefined ? buyerOf(review) : draft.buyer} foundBy={draft.buyer === undefined ? foundBy : undefined} hint={foundBy ? `Without a choice, the order found by the ${foundBy} stays.` : NO_BUYER} onChange={(buyer) => set({ buyer })} />}
     </>}
   </ReviewForm>;
 }
@@ -169,62 +174,26 @@ export function PublicNameDialog({ review: opened, sources, onRefused, onClose, 
   </ReviewForm>;
 }
 
-const FOUND = 5;
-type FoundOrder = ReviewOrder & { customerName: string; mobile: string | null; email: string | null };
-/** `null` when that search failed. */
-type Found = { term: string; orders: FoundOrder[] | null; customers: CustomerRow[] | null };
-
-/** Orders and customers are searched on the server, a few at a time (#808). */
 export function LinkBuyerDialog({ review: opened, onRefused, onClose, onLinked }: { review: Review; onRefused?: () => void; onClose: () => void; onLinked: () => void }) {
   const [review, setReview] = useState(opened);
-  const [typed, setTyped] = useState(review.contact || review.reviewerName || (review.isAnonymous ? "" : review.displayName));
-  const [found, setFound] = useState<Found | null>(null);
-  const [tries, setTries] = useState(0);
   const [saving, setSaving] = useState("");
   const [failure, setFailure] = useState("");
-  const term = typed.trim();
-  const asks = term.length >= 2;
-  useEffect(() => {
-    if (!asks) return;
-    const request = new AbortController();
-    const search = <Item,>(path: string, query: Record<string, string>) => adminRequest<{ items: Item[] }>(`${path}?${new URLSearchParams({ q: term, ...query })}`, { signal: request.signal }).then(({ items }) => items, () => null);
-    const timer = window.setTimeout(() => {
-      void Promise.all([search<FoundOrder>("/api/admin/orders", { page: "1", pageSize: String(FOUND) }), search<CustomerRow>("/api/admin/customers", { limit: String(FOUND) })])
-        .then(([orders, customers]) => { if (!request.signal.aborted) setFound({ term, orders, customers: customers && customers.filter(isCustomerLinkEligible) }); });
-    }, 300);
-    return () => { window.clearTimeout(timer); request.abort(); };
-  }, [asks, term, tries]);
-  const answer = asks && found?.term === term ? found : null;
-
-  async function link(id: string, target: { orderId: string } | { customerId: string }) {
-    setSaving(id);
+  const [refusals, setRefusals] = useState(0);
+  async function link(buyer: Buyer) {
+    setSaving(buyer.order?.id ?? buyer.customer!.id);
     setFailure("");
-    const answer = await sendReview("PATCH", { ...readCopy(review), action: "link_identity", ...target, verifiedBuyer: true });
+    const answer = await sendReview("PATCH", { ...readCopy(review), action: "link_identity", ...buyerFields(buyer), verifiedBuyer: true });
     if (answer.data) return onLinked();
     const latest = answer.conflict ? await loadReview(review.id) : null;
     if (latest) setReview(latest);
     onRefused?.();
-    setFailure(latest ? `${answer.failure} ${latest.order ? `It is linked to order ${latest.order.publicReference} now.` : latest.orderId || latest.customerId ? "It is linked to a buyer now." : "It is not linked now."} Link again if it is still right.` : answer.failure);
+    // Another review can have the order now, so the list is searched again.
+    setRefusals((count) => count + 1);
+    setFailure(latest ? `${answer.failure} ${latest.order ? `It is linked to order ${latest.order.publicReference} now.` : latest.orderId || latest.verifiedBuyer ? "It is linked to a buyer now." : "It is not linked now."} Choose again if it is still right.` : answer.failure);
     setSaving("");
   }
-  const group = <Item extends { id: string }>(title: string, one: string, items: Item[] | null, row: (item: Item) => { name: string; facts: Array<string | null | undefined>; target: Parameters<typeof link>[1] }) => (
-    <section aria-label={title}>
-      <h3>{title}</h3>
-      {items === null ? <AdminNote kind="blocking-error" text={`${title} could not be searched.`} action={<AdminButton size="small" onClick={() => { setFound(null); setTries(tries + 1); }}>Try again</AdminButton>} />
-        : items.length === 0 ? <p>No {one} matches.</p>
-        : <ul>{items.map((item) => { const { name, facts, target } = row(item); return <li key={item.id}><span><strong>{name}</strong><small>{facts.filter(Boolean).join(", ")}</small></span><AdminButton size="small" aria-label={`Link ${name}`} saving={saving === item.id} disabled={saving !== "" && saving !== item.id} onClick={() => void link(item.id, target)}>Link</AdminButton></li>; })}</ul>}
-      {items && items.length === FOUND && <p>Only the first {FOUND} show. Write more to narrow the search.</p>}
-    </section>
-  );
   return <AdminDialog title="Link to a buyer" description="The review then shows as from a verified buyer." busy={saving !== ""} onClose={onClose} onSubmit={() => undefined}>
     {failure && <AdminNote kind="blocking-error" title="Not linked." text={failure} />}
-    <label className="ui-list-search ui-review-search"><span><Search aria-hidden="true" /></span><input type="search" aria-label="Order number, name, phone or email" placeholder="Order number, name, phone or email" maxLength={160} value={typed} onChange={(event) => setTyped(event.target.value)} /></label>
-    <div className="ui-review-found" aria-busy={(asks && !answer) || undefined}>
-      <p role="status">{!asks ? "Write at least 2 letters." : answer ? "" : "Searching…"}</p>
-      {answer && <>
-        {group("Orders", "order", answer.orders, (order) => ({ name: order.publicReference, facts: [order.customerName, `${order.productNameEn} ${orderLitres(order.volumeMl)}`, orderDay(order.fulfillmentDate, { names: false })], target: { orderId: order.id } }))}
-        {group("Customers", "customer", answer.customers, (customer) => ({ name: customer.name, facts: [customer.mobile ? formatPhone(customer.mobile) : customer.email ?? customer.facebookProfile, customer.city, foundByName(term, customer)], target: { customerId: customer.id } }))}
-      </>}
-    </div>
+    <BuyerPicker start={review.contact || review.reviewerName || (review.isAnonymous ? "" : review.displayName)} saving={saving} refresh={refusals} onChoose={(buyer) => void link(buyer)} />
   </AdminDialog>;
 }

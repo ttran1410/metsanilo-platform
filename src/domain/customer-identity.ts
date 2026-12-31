@@ -113,6 +113,10 @@ function identifierHash(identifierType: IdentityType, value: string) {
   return createHash("sha256").update(`${identifierType}\0${value.toLowerCase()}`).digest("hex");
 }
 
+/** How the claims of a phone number, an email and a numeric Facebook ID are kept: also the ones a customer took over when two were joined. */
+export const claimHashes = ({ mobile, email, facebookId }: { mobile: string | null; email: string | null; facebookId: string | null }) =>
+  ([["MOBILE", mobile], ["EMAIL", email], ["FACEBOOK", facebookId]] as const).flatMap(([type, value]) => value ? [identifierHash(type, value)] : []);
+
 function identityConditions(normalized: NormalizedIdentity) {
   return [
     ...(normalized.mobile ? [eq(customers.mobile, normalized.mobile)] : []),
