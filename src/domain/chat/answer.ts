@@ -104,7 +104,7 @@ export type ChatStart = {
   contact: { phone: string | null; email: string | null };
 };
 /** What the window shows first. */
-export type ChatOpening = ChatStart & { /** The country of a number without a code. Null while customers cannot write to staff (#1205). */ writeToStaff: { country: PhoneCountry; /** When staff usually answer, in both languages: the page may change language (#1206). */ promise: { fi: string; en: string } } | null; };
+export type ChatOpening = ChatStart & { /** The country of a number without a code. Null while customers cannot write to staff (#1205). */ writeToStaff: { country: PhoneCountry; /** When staff usually answer, in both languages: the page may change language (#1206). */ promise: { fi: string; en: string } } | null };
 
 const GREETING = {
   fi: "Hei! Olen automaattinen avustaja, en ihminen. Vastaan kysymyksiin marjoista, hinnoista, vapaista päivistä, noudosta ja maksamisesta.",

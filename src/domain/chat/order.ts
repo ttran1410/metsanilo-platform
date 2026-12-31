@@ -24,7 +24,7 @@ export type OrderNote =
   | { kind: "two-berries" }
   | { kind: "berry-gone" }
   | { kind: "sizes"; volumesMl: number[]; /** The size that a customer can take many of. */ severalMl?: number }
-  | { kind: "too-much" }
+  | { kind: "too-much"; volumeMl: number }
   /** `again`: the customer asked for the same day once more. */
   | { kind: "day"; date: string; remainingMl: number; reason: "full" | "few" | "closed"; again: boolean }
   | { kind: "press-button" }
@@ -97,7 +97,7 @@ export function orderTurn(before: OrderDraft, facts: ChatFacts, read = NOTHING_R
     notes.push({ kind: "sizes", volumesMl: product.packages.map((item) => item.volumeMl).sort((a, b) => a - b), severalMl: product.packages.find(canTakeSeveral)?.volumeMl });
     volumeMl = undefined;
   } else if (volumeMl !== undefined && !orderableDays(product, volumeMl).length) {
-    notes.push({ kind: "too-much" });
+    notes.push({ kind: "too-much", volumeMl });
     volumeMl = size = undefined;
   }
 

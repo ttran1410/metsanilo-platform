@@ -168,9 +168,14 @@ describe("a reservation in the chat window (#1210)", () => {
     expect(sentOrders()[2].idempotencyKey).not.toBe(first.idempotencyKey);
   });
 
-  it.each([["the button", () => press("Stop reserving")], ["a complaint", async () => {
+  it.each([["the button", () => press("Stop reserving")], ["a typed “stop”", async () => {
     const before = steps;
-    steps = () => ({ ...NOTHING, topic: null, orderStopped: true });
+    steps = () => ({ ...NOTHING, orderStopped: true });
+    await say("stop");
+    steps = before;
+  }], ["a complaint", async () => {
+    const before = steps;
+    steps = () => ({ ...NOTHING, blocks: [{ kind: "text", text: "Our staff will help you." }], staff: true });
     await say("The berries were mouldy");
     steps = before;
   }]])("does not say that nothing was saved when %s stops it after a lost answer, and the next one keeps the key", async (_, stop) => {
@@ -259,6 +264,62 @@ describe("a reservation in the chat window (#1210)", () => {
     await press(SEND);
     const [first, second] = sentOrders();
     expect(second).toEqual({ ...first, quantity: 1, shownSubtotalCents: 4000, shownVolumeMl: 8_000 });
+  });
+
+  it("treats a failure inside the shop as a lost answer: it may have come after the reservation was saved", async () => {
+    await open();
+    await toSummary();
+    orders = () => refused("INTERNAL_ERROR", 500);
+    await press(SEND);
+    await press("Stop reserving");
+    expect(log()).toContain("We may already have your reservation");
+    expect(log()).not.toContain("Nothing was saved");
+    await toSummary();
+    await press(SEND);
+    expect(new Set(sentOrders().map(({ idempotencyKey }) => idempotencyKey)).size).toBe(1);
+  });
+
+  it.each(["CAPACITY_CHANGED", "PACKAGE_CHANGED"])("says that nothing was sent when the last litres of the shop are gone (%s)", async (code) => {
+    await open();
+    await toSummary();
+    orders = () => refused(code, 409);
+    steps = () => ({ ...NOTHING, blocks: [{ kind: "text", text: "There are no free days right now." }] });
+    await press(SEND);
+    expect(document.activeElement?.textContent).toContain("Your reservation was not sent.");
+    expect(document.activeElement?.textContent).toContain("There are no free days right now.");
+  });
+
+  it("does not lead to the page, which has another key, after a lost answer", async () => {
+    await open();
+    await toSummary();
+    orders = () => { throw new TypeError("offline"); };
+    steps = ({ draft = {} }) => ({ ...NOTHING, order: { ...turnFor(draft), more: true } as OrderTurn });
+    await press("Change: Day");
+    expect(named("Open the reservation page")).toBeDefined();
+    await press("Sat 7 Aug");
+    await press(SEND);
+    await press("Change: Day");
+    expect(named("Open the reservation page")).toBeUndefined();
+  });
+
+  it("keeps the focus in the chat when what was used is gone", async () => {
+    await open();
+    await act(async () => questionField()!.focus());
+    await say("20 litres of bilberries for Thursday, I collect");
+    expect(document.activeElement?.textContent).toBe("Who is it for?");
+    await act(async () => named("Stop reserving")!.focus());
+    await press("Stop reserving");
+    expect(document.activeElement?.textContent).toContain("Nothing was saved.");
+  });
+
+  it("sends and confirms in the language the reservation was made in, also after the page changes language", async () => {
+    await open();
+    await toSummary();
+    await act(async () => root.render(<ChatVisitor preview={false}><ChatPlace on locale="fi" phone="+358401234567" email=""><ChatButton place="bar" /><ChatHost /></ChatPlace></ChatVisitor>));
+    await settle();
+    await press(SEND);
+    expect(sentOrders()[0].locale).toBe("en");
+    expect(log()).toContain("Your request has been sent");
   });
 
   it("still says the new price after another day had to be chosen", async () => {

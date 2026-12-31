@@ -17,7 +17,7 @@ import { isChangedSize } from "./send-reservation";
 export type ChatEntry =
   | { id: number; kind: "start"; start: ChatOpening }
   | { id: number; kind: "me"; text: string }
-  | { id: number; kind: "answer"; answer: ChatAnswer; locale: Locale; helped?: boolean; /** The shop refused the last button for this reason. */ lost?: OrderLost; /** Stopped after a lost answer, so the shop may have the reservation. */ received?: boolean }
+  | { id: number; kind: "answer"; answer: ChatAnswer; locale: Locale; helped?: boolean; /** The shop refused the last button for this reason. */ lost?: OrderLost; /** Stopped after a lost answer, so the shop may have the reservation. */ received?: boolean; /** The shop refused the last button and has nothing more to reserve. */ refused?: boolean }
   | { id: number; kind: "sent"; sent: SentFromChat; locale: Locale };
 
 /** A reservation made here. The receipt has no quantity and no phone number. */
@@ -121,16 +121,16 @@ export function useChat({ locale, preview }: ChatSetup) {
       set({ sending: false, problem: { kind: reply.problem, order: reply.problem === "off" && "draft" in body } });
       return false;
     }
-    const entry = memory.next + 1;
+    const entry = memory.next + 1, refused = !!lost || wasCents !== undefined;
     const said: ChatEntry[] = [
       ...silent ? [] : [{ id: memory.next, kind: "me" as const, text: "question" in asked ? question : asked.label }],
-      { id: entry, kind: "answer", answer: reply.data, locale, lost, received: !!reply.data.orderStopped && open?.unsure },
+      { id: entry, kind: "answer", answer: reply.data, locale, lost, refused: refused && !reply.data.order, received: !refused && !reply.data.order && open?.unsure },
     ];
     const turn = reply.data.order;
-    // Kept until the summary shows it, also when another day must be chosen first. Other litres have their own price.
+    // Kept until the summary shows it, also when another day must be chosen first. Other litres have their own price, and one that came back is no news.
     const sameBerries = turn?.draft.productId === open?.turn.draft.productId && turn?.draft.volumeMl === open?.turn.draft.volumeMl;
     const next: OpenOrder | undefined = turn && {
-      wasCents: sameBerries ? wasCents ?? open?.wasCents : undefined,
+      wasCents: !sameBerries ? undefined : wasCents ?? (open?.wasCents === turn.berry?.size?.priceCents ? undefined : open?.wasCents),
       key: open?.key ?? memory.unsureKey ?? crypto.randomUUID(), unsure: open?.unsure ?? !!memory.unsureKey, named: open?.named ?? Object.values(memory.who).some(Boolean),
       turn, entry, locale, errors: {}, focus: !focus ? undefined : wasCents !== undefined && turn.step === "details" ? "problem" : "step",
     };
@@ -143,7 +143,7 @@ export function useChat({ locale, preview }: ChatSetup) {
   }
 
   /** Says something without asking the shop. */
-  const say = (text: string, answer: { id?: number } & (Omit<Extract<ChatEntry, { kind: "answer" }>, "id"> | Omit<Extract<ChatEntry, { kind: "sent" }>, "id">)) =>
+  const say = (text: string, answer: Omit<Extract<ChatEntry, { kind: "answer" }>, "id"> | Omit<Extract<ChatEntry, { kind: "sent" }>, "id">) =>
     ({ entries: [...memory.entries, { id: memory.next, kind: "me", text }, { ...answer, id: memory.next + 1 }] as ChatEntry[], next: memory.next + 2 });
 
   function stopOrder() {
@@ -153,7 +153,8 @@ export function useChat({ locale, preview }: ChatSetup) {
   }
 
   const typeWho = (field: OrderField, value: string) => { set({ who: { ...memory.who, [field]: value } }); setOrder({ errors: { ...memory.order?.errors, [field]: undefined } }); };
-  const changeWho = () => setOrder({ named: false, before: memory.who, problem: undefined, focus: "step" });
+  /** Not while an answer is on its way: it would close the form again. */
+  const changeWho = () => { if (!memory.sending) setOrder({ named: false, before: memory.who, problem: undefined, focus: "step" }); };
   /** From the form to the summary. */
   function confirmWho() {
     if (!memory.order) return;
@@ -193,8 +194,9 @@ export function useChat({ locale, preview }: ChatSetup) {
     if ((why || otherSize) && await ask({ draft, label: "" }, { focus: true, silent: true, lost: why && { why, date: draft.date! }, wasCents: otherSize ? size.priceCents : undefined })) return;
     const errors = Object.fromEntries(Object.entries(localizeServerFieldErrors(reply.fieldErrors, open.locale, country)).filter(([field]) => field in { ...NOBODY, city: "" }));
     if (Object.keys(errors).length) return setOrder({ named: false, errors, focus: "wrong" });
-    const problem: OrderProblem = reply.problem === "offline" ? "no answer" : reply.problem === "busy" ? "limit" : reply.problem === "off" ? "off" : reply.code === "SHOP_PAUSED" ? "paused" : reply.code === "IDEMPOTENCY_CONFLICT" ? "received" : "other";
-    setOrder({ problem, focus: "problem", ...problem === "no answer" && { unsure: true } });
+    // A failure inside the shop can come after the reservation was saved.
+    const problem: OrderProblem = reply.problem === "offline" || !reply.code || reply.code === "INTERNAL_ERROR" ? "no answer" : reply.problem === "busy" ? "limit" : reply.problem === "off" ? "off" : reply.code === "SHOP_PAUSED" ? "paused" : reply.code === "IDEMPOTENCY_CONFLICT" ? "received" : "other";
+    setOrder({ problem, focus: "problem", ...(problem === "no answer" || problem === "received") && { unsure: true } });
   }
 
   /** "Did this help?" Only counted, so a failure says nothing. A preview of a look sends nothing (#1200). */

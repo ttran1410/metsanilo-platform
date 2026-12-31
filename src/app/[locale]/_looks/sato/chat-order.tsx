@@ -54,7 +54,8 @@ export function OrderWords({ turn, locale, lost, canWrite, open }: { turn: Order
   return <>
     {refusal && <Note bad title={refusal.title(capital(longDay(lost.date, locale)))} text={refusal.text} />}
     {notes.map((note) => <p key={note.kind}>{noteText(note, locale, canWrite)}</p>)}
-    {!open && asked && <p>{asked}</p>}
+    {/* Said already, when it was the open step: not read aloud again. */}
+    {!open && asked && <p aria-live="off">{asked}</p>}
   </>;
 }
 
@@ -74,7 +75,8 @@ export function OrderStep({ chat, order, contact, write }: { chat: Chat; order: 
   const choose = (patch: Partial<typeof draft>, label: string) => void chat.ask({ draft: { ...draft, ...patch }, label }, { focus: true });
   const choice = (key: string, label: string, patch: Partial<typeof draft>, short = false) => <li key={key} className={short ? "sato-chat-short" : undefined}><button type="button" className="sato-button sato-quiet" onClick={() => choose(patch, label)}>{label}</button></li>;
   const day = turn.notes.find((note) => note.kind === "day");
-  const staff = write && berry && (day || turn.notes.some(({ kind }) => kind === "too-much")) && <li key="staff"><button type="button" className="sato-button sato-quiet" onClick={() => write(askStaffText({ name: berry.name, volumeMl: draft.volumeMl, date: day?.date ?? draft.date, full: day?.reason === "full" }, locale))}>{chatWords[locale].write}</button></li>;
+  const tooMuch = turn.notes.find((note) => note.kind === "too-much");
+  const staff = write && berry && (day || tooMuch) && <li key="staff"><button type="button" className="sato-button sato-quiet" onClick={() => write(askStaffText({ name: berry.name, volumeMl: draft.volumeMl ?? tooMuch?.volumeMl, date: day?.date ?? draft.date, full: day?.reason === "full" }, locale))}>{chatWords[locale].write}</button></li>;
 
   let choices: ReactNode[] = [];
   if (turn.step === "berry") choices = turn.berries.map(({ productId, name }) => choice(productId, name, { productId }));
@@ -85,7 +87,9 @@ export function OrderStep({ chat, order, contact, write }: { chat: Chat; order: 
       turn.wait && <li key="wait"><Link className="sato-button sato-quiet" href={waitHref(locale, turn.wait)} prefetch={false} onClick={leaveChatForPage}>{waitingWords[locale].ask(wishDay(turn.wait.date, locale))}</Link></li>, staff,
     ];
     // Asked for the same full day again: what helps with that day comes first.
-    choices = [...day?.again ? [...others, ...days] : [...days, ...others], turn.more && <li key="more"><Link className="sato-button sato-quiet" href={reserveHref(locale, { productId: draft.productId, packageId: berry?.size?.packageId })} prefetch={false} onClick={leaveChatForPage}>{o.page}</Link></li>];
+    choices = [...day?.again ? [...others, ...days] : [...days, ...others],
+      // The page has another key: after a lost answer it could make a second reservation.
+      turn.more && !order.unsure && <li key="more"><Link className="sato-button sato-quiet" href={reserveHref(locale, { productId: draft.productId, packageId: berry?.size?.packageId })} prefetch={false} onClick={leaveChatForPage}>{o.page}</Link></li>];
   }
   if (turn.step === "method") choices = [choice("pickup", o.collect, { method: "PICKUP" }), choice("delivery", o.bring, { method: "DELIVERY" })];
 

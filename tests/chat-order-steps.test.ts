@@ -187,7 +187,7 @@ describe("the steps of an order", () => {
 
   it("explains an amount that is not sold or that no day has", () => {
     expect(start("I want 7 litres of bilberries")).toMatchObject({ step: "amount", notes: [{ kind: "sizes", volumesMl: [2_000, 5_000, 10_000], severalMl: 10_000 }], draft: { productId: "mu" } });
-    expect(start("I want 50 litres of bilberries")).toMatchObject({ step: "amount", notes: [{ kind: "too-much" }] });
+    expect(start("I want 50 litres of bilberries")).toMatchObject({ step: "amount", notes: [{ kind: "too-much", volumeMl: 50_000 }] });
     // 1,010 litres is more buckets than one reservation takes.
     expect(start("I want 1010 litres of bilberries")).toMatchObject({ step: "amount", notes: [{ kind: "sizes" }] });
   });
