@@ -258,11 +258,24 @@ describe("sending", () => {
     expect(sent[0]).not.toHaveProperty("city");
     expect(heading()).toBe("Varauspyyntö on lähetetty");
     expect(document.querySelector(".sato-number")!.textContent).toBe("R-1234");
+    expect(document.querySelector(".sato-own-page")).toBeNull();
     // The one payment sentence of Settings, and said once (#1198).
     expect(text().split("Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä, kun noudat marjat tai kun tuomme ne sinulle.")).toHaveLength(2);
     // Back must not bring back a form that was already sent.
     await browser(-1);
     expect(heading()).toBe("Varauspyyntö on lähetetty");
+  });
+
+  it("gives the reservation's own page right under it, and says nothing about one without a link (#1220)", async () => {
+    await open();
+    await fill();
+    answer = () => Response.json({ data: { ...receipt, linkPath: "/fi/order/0123456789abcdef0123456789abcdef" } }, { status: 201 });
+    await send();
+    const page = document.querySelector(".sato-receipt + .sato-own-page")!;
+    expect(page.querySelector("h2")!.textContent).toBe("Varauksesi oma sivu");
+    expect(page.querySelector("a")!.getAttribute("href")).toBe("/fi/order/0123456789abcdef0123456789abcdef");
+    // The secret is in no address of the browser's history and in nothing that the page keeps.
+    expect(JSON.stringify([entries, { ...localStorage }, { ...sessionStorage }])).not.toContain("0123456789abcdef");
   });
 
   it("shows the next reservation, not an empty page, for Back to the last step of an earlier one", async () => {

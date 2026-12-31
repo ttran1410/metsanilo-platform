@@ -7,7 +7,7 @@ const Page: Look["order"]["Page"] = (frame) => <InfoPage {...frame} paymentMetho
 export const order: Look["order"] = {
   Page,
   parts: {
-    main: "classic-order", lead: "classic-order-lead", facts: "classic-order-facts", number: "classic-order-number", contact: "classic-order-contact", contactButtons: "classic-order-buttons", button: "btn btn-secondary classic-order-button",
+    main: "classic-order", lead: "classic-order-lead", steps: "classic-order-steps", facts: "classic-order-facts", number: "classic-order-number", contact: "classic-order-contact", contactButtons: "classic-order-buttons", button: "btn btn-secondary classic-order-button", mainButton: "btn btn-accent classic-order-button classic-order-again",
     form: {
       form: "classic-order-form", rating: "classic-order-field classic-order-rating", field: "classic-order-field", wrongField: "classic-order-wrong", label: "classic-order-label", help: "classic-order-help", error: "classic-order-error",
       fixedName: "classic-order-fixed-name", check: "classic-order-check", permission: "classic-order-permission", button: "btn btn-accent classic-order-button", refusal: "classic-order-refusal", privacy: "classic-order-privacy",

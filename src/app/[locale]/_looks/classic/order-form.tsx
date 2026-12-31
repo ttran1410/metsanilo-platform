@@ -8,6 +8,7 @@ import { paymentText } from "@/domain/payment-method-names";
 import { copy } from "@/lib/i18n";
 import { canOrderProduct, canOrderVolume } from "../../_shop/catalog";
 import { customerValidationCopy } from "../../_shop/customer-form-validation";
+import { OwnPage } from "../../_shop/own-page";
 import { useReservation, type ReservationSetup } from "../../_shop/use-reservation";
 import { CustomerAddressFields } from "./customer-address-fields";
 import { CustomerFieldError } from "./field-error";
@@ -48,6 +49,8 @@ export function OrderForm(setup: ReservationSetup) {
             {locale === "fi" ? "Odottaa vahvistusta" : "Pending confirmation"}
           </span>
         </div>
+
+        {receipt.linkPath && <OwnPage locale={locale} path={receipt.linkPath} styles={{ main: "classic-own-page", button: "btn btn-accent", second: "btn btn-secondary", status: "classic-own-page-status" }} />}
 
         <div className="space-y-2 text-sm text-[var(--store-ink)]">
           <p className="font-semibold text-base">

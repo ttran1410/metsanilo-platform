@@ -16,6 +16,7 @@ import type { AdminActionActor } from "./admin-action-context";
 import { shopCountry } from "./shop-location";
 import { linkNewOrder } from "./inbox/conversation-orders";
 import { closeWaitingPlace } from "./waiting-list";
+import { createOrderLink } from "./order-links";
 
 export const nowIso = () => new Date().toISOString();
 export const publicReference = () => `R-${randomBytes(5).toString("hex").toUpperCase()}`;
@@ -726,6 +727,9 @@ async function intakeOrder(
     if (normalizedInput.channel === "EXTERNAL" && normalizedInput.conversationId) {
       await linkNewOrder(tx, { shopId: normalizedInput.shopId, conversationId: normalizedInput.conversationId, orderId, customerId, actor: canonicalActor, now: createdAt });
     }
+
+    // The customer's own reservation gets its private link at once (#1220). Staff make one when they first write to the customer.
+    if (isPublic && row.shop.orderPageVisible) await createOrderLink(tx, { orderId, publicReference: reference, actor: canonicalActor, now: new Date(createdAt) });
 
     return {
       receipt: toReceipt(createdOrder),
