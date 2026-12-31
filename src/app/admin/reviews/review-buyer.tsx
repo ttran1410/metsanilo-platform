@@ -110,7 +110,7 @@ export function BuyerPicker({ start = "", saving, refresh = 0, onChoose }: { /**
 }
 
 /** "Who bought the berries?" in a form: the chosen one, or the list to choose from. */
-export function BuyerField({ buyer, foundBy, hint, onChange }: { /** `LEGACY` is verified from before the rule, without an order or a customer. */ buyer: Buyer | "LEGACY" | null; /** The contact that found it, when nobody chose it. */ foundBy?: string; /** What happens without a choice. */ hint: string; /** Without it the buyer is fixed. */ onChange?: (buyer: Buyer | null) => void }) {
+export function BuyerField({ buyer, foundBy, hint, onChange }: { /** `LEGACY` is verified from before the rule, without an order or a customer. */ buyer: Buyer | "LEGACY" | null; /** The contact that found it, when nobody chose it. */ foundBy?: string; /** What happens without a choice. */ hint?: string; /** Without it the buyer is fixed. */ onChange?: (buyer: Buyer | null) => void }) {
   const [name, about] = !buyer ? [] : buyer === "LEGACY" ? ["A buyer from before the website", "No order or customer is linked"]
     : buyer.order ? [boughtText(buyer.order), [buyer.order.customerName, buyer.order.publicReference].filter(Boolean).join(", ")] : [buyer.customer.name, "Saved customer without an order"];
   const aboutId = useId();

@@ -113,7 +113,7 @@ export function AddReviewDialog({ sources, canChooseBuyer = false, answer, onClo
     wrong={{ name: draft.name.trim().length < 2 && NAME_WRONG, rating: draft.rating === 0 && "Choose the stars.", text: draft.text.trim().length < 10 && "Write at least 10 letters.", note: draft.note.trim().length < 2 && NOTE_WRONG }}
     send={() => sendReview("POST", { displayName: draft.name.trim(), reviewerName: draft.name.trim(), isAnonymous: draft.anonymous, rating: draft.rating, originalText: draft.text.trim(), ...(draft.buyer && buyerFields(draft.buyer)), acknowledgementSource: draft.source, publicationConsentNote: draft.note.trim() })}>
     {(errors) => <>
-      {answer ? <BuyerField buyer={draft.buyer} hint="" /> : canChooseBuyer ? <BuyerField buyer={draft.buyer} hint={NO_BUYER} onChange={choose} /> : <AdminNote kind="information" id="review-buyer-permission" text="Somebody who may see orders and customers can choose later who bought the berries." />}
+      {answer ? <BuyerField buyer={draft.buyer} /> : canChooseBuyer ? <BuyerField buyer={draft.buyer} hint={NO_BUYER} onChange={choose} /> : <AdminNote kind="information" id="review-buyer-permission" text="Somebody who may see orders and customers can choose later who bought the berries." />}
       <AdminField label="Reviewer" error={errors.name}>{(control) => <input {...control} autoComplete="off" maxLength={80} value={draft.name} onChange={(event) => set({ name: event.target.value })} />}</AdminField>
       <RatingField value={draft.rating} error={errors.rating} onChange={(rating) => set({ rating })} />
       <Check checked={draft.anonymous} onChange={(anonymous) => set({ anonymous })}>Show as anonymous. Only staff see the name.</Check>

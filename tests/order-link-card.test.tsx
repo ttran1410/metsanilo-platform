@@ -153,12 +153,34 @@ describe("the card for each order", () => {
   });
 });
 
+describe("writing about the order", () => {
+  it.each<[OrderDetail["order"]["status"], string]>([
+    ["NEW", "Saimme varauksesi"], ["CONFIRMED", "Varauksesi on vahvistettu"], ["PICKING", "Varauksesi on vahvistettu"], ["READY", "Marjasi ovat valmiina"], ["OUT_FOR_DELIVERY", "Marjasi ovat matkalla"],
+    ["CUSTOMER_DECLINED", "on peruttu"], ["CANCELLED", "on peruttu"], ["CANCELLED_BY_CUSTOMER", "on peruttu"], ["REJECTED", "on peruttu"], ["NO_SHOW", "ei noudettu"],
+  ])("has the message that fits an order that is %s", async (status, words) => {
+    await open(makeDetail(linkOf(works({ endsAt: null }), notYet), { status }));
+    await press("Write to Aino", card());
+    expect(field("Message").value).toContain(words);
+  });
+
+  it("makes a new link after the old one was turned off", async () => {
+    await open(makeDetail(linkOf(NONE, notYet), { status: "CONFIRMED" }, [entry("order.link_turned_off")]));
+    await press("Make a link", card());
+    expect(linkWrites()).toEqual(["POST false"]);
+    expect(document.body.textContent).toContain("New link made");
+    expect(names(card())).toEqual(["Write to Aino", MORE]);
+  });
+});
+
 describe("asking for a review", () => {
   it("has a ready message, and counts as asked only when it is copied or opened", async () => {
     await open(makeDetail(linkOf(works())));
     await press("Ask for a review", card());
     expect(shownText(dialog()!)).toContain("To Aino Korhonen, +358 40 555 0116. In Finnish, like the order.");
     expect(field("Message").value).toContain("Voit kirjoittaa arvostelun täällä: [linkki]");
+    // On a computer the main button copies.
+    expect(find("Copy the message", dialog()!)!.className).toContain("ui-button-main");
+    expect(find("Open text message", dialog()!)!.className).not.toContain("ui-button-main");
     expect(linkWrites()).toEqual([]);
 
     await press("Copy the message");
@@ -179,6 +201,7 @@ describe("asking for a review", () => {
     await press("Ask for a review", card());
     const sms = find("Open text message", dialog()!) as HTMLAnchorElement;
     expect(sms.className).toContain("ui-button-main");
+    expect(find("Copy the message", dialog()!)!.className).not.toContain("ui-button-main");
     expect(decodeURIComponent(sms.getAttribute("href")!)).toBe(`sms:+358405550116?&body=${field("Message").value.replace("[linkki]", `${window.location.origin}${PATH}`)}`);
     await press("Open text message");
     expect(linkWrites()).toEqual(["POST true"]);
@@ -200,13 +223,27 @@ describe("asking for a review", () => {
     expect(shownText(dialog()!)).toContain("The message has no link now. Write [linkki] where it should be.");
   });
 
+  it("can try again when the link was not made", async () => {
+    await open(makeDetail(linkOf(NONE)));
+    const answer = onLink;
+    onLink = () => Response.json({ code: "INTERNAL_ERROR", message: "Something failed", correlationId: "support-1" }, { status: 500 });
+    await press("Ask for a review", card());
+    expect(shownText(dialog()!)).toContain("The link is not ready.");
+    expect(dialog()!.textContent).toContain("support-1");
+    expect(names(dialog()!)).not.toContain("Copy the message");
+    onLink = answer;
+    await press("Try again");
+    expect(names(dialog()!)).toContain("Copy the message");
+    expect(linkWrites()).toEqual(["POST false", "POST false"]);
+  });
+
   it("says when it was not saved, and can try again", async () => {
     await open(makeDetail(linkOf(ENDED)));
     const answer = onLink;
     onLink = () => { throw new TypeError("Failed to fetch"); };
     await press("Ask for a review", card());
     await press("Copy the message");
-    expect(shownText(dialog()!)).toContain("Not saved as asked, so the link may not open the review form.");
+    expect(shownText(dialog()!)).toContain("It is not known if this was saved as asked.");
     onLink = answer;
     await press("Try again");
     expect(shownText(dialog()!)).toContain("Saved as asked.");
@@ -241,6 +278,18 @@ describe("asking for a review", () => {
   });
 });
 
+it.each([["HAS_REVIEW", "This order has a review."], ["REFUNDED", "The money was returned"]] as const)("offers no message from the customer's page when the order is %s by now", async (cannotAsk, words) => {
+  server = makeDetail(linkOf(works(), { cannotAsk }));
+  const onAsked = vi.fn();
+  await act(async () => root.render(createElement(AskForReviewDialog, { orderId: "order-1", onAsked, onClose() {} })));
+  await act(async () => { await new Promise((done) => setTimeout(done)); });
+  expect(shownText(dialog()!)).toContain(words);
+  expect(document.querySelector("textarea")).toBeNull();
+  expect(names(dialog()!)).not.toContain("Copy the message");
+  // The list behind it was old.
+  expect(onAsked).toHaveBeenCalledOnce();
+});
+
 describe("the menu of the link", () => {
   it("opens the page and copies the address, without showing it", async () => {
     await open(makeDetail(linkOf(works())));
@@ -265,6 +314,20 @@ describe("the menu of the link", () => {
     await press("Turn off the link");
     expect(linkWrites()).toEqual(["DELETE"]);
     expect(names(card())).toEqual(["Make a link"]);
+  });
+
+  it.each([
+    ["the connection is lost", () => { throw new TypeError("Failed to fetch"); }, "It is not known if this was changed."],
+    ["the shop fails", () => Response.json({ code: "INTERNAL_ERROR", message: "x", correlationId: "support-1" }, { status: 500 }), "It is not known if this was changed."],
+    ["the shop refuses", () => Response.json({ code: "FORBIDDEN", message: "You may not do this", correlationId: "support-1" }, { status: 403 }), "Not changed."],
+  ])("says what is known when %s", async (_case, answer: () => Response, title) => {
+    await open(makeDetail(linkOf(works())));
+    await press(MORE, card());
+    await press("Turn off the link");
+    onLink = answer;
+    await press("Turn off the link");
+    expect(shownText(card())).toContain(title);
+    if (title === "Not changed.") expect(card().textContent).toContain("support-1");
   });
 
   it("keeps the link after a review", async () => {

@@ -96,6 +96,9 @@ function setWriting(next: typeof writing) {
 }
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
+/** A dialog of something inside the page. Outside it, so that the styles of the page do not reach the dialog. */
+export const overPage = (dialog: ReactNode) => createPortal(dialog, document.querySelector(".admin-app") ?? document.body);
+
 /** For the message that a step worked: a button that opens a ready message for the customer. Nothing opens by itself. */
 export function writeToCustomer(order: AdminOrder, step: OrderStatus) {
   if ((step !== "READY" && step !== "OUT_FOR_DELIVERY") || !contactOf(order)) return undefined;
@@ -107,7 +110,7 @@ export function CustomerMessageRegion() {
   const open = useSyncExternalStore(subscribe, () => writing, () => null);
   const path = usePathname();
   useEffect(() => () => setWriting(null), [path]);
-  return open && createPortal(<WriteDialog {...open} onClose={() => setWriting(null)} />, document.querySelector(".admin-app") ?? document.body);
+  return open && overPage(<WriteDialog {...open} onClose={() => setWriting(null)} />);
 }
 
 function WriteDialog({ order, moment, onClose }: { order: AdminOrder; moment: MessageMoment; onClose: () => void }) {

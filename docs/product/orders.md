@@ -399,7 +399,7 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 |---|---|---|
 | Page off in Settings | **Off** | None, also no menu |
 | Customer erased | **No link** | None |
-| Has a review | Stars and state; without `reviews.read` only that there is one | **Open the review** (`reviews.read`) |
+| Has a review | Stars and state; without `reviews.read` only that there is one, or why staff cannot ask | **Open the review** (`reviews.read`) |
 | Not handed over, cancelled or not collected | What the page says now | **Write to** the customer. After the link was turned off: **Make a link**. Link ended: none |
 | Handed over, staff cannot ask (refunded, Reviews hidden, who is ordering open) | Why | **Copy the link** while the link is open, else none |
 | Handed over, staff can ask | **Not asked**, **Asked** (who and when), **Rejected**, **Ended** or **No link** | **Ask for a review**, or **Ask again** after asking or a rejection |
@@ -412,7 +412,8 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 
 - Staff see `[linkki]` where the address goes. The window warns when it is deleted.
 - Opening the window makes the link if there is none. That is not yet asking.
-- **Asked** means that staff pressed a send button or **Copy the message** in the review window (owner, 31 December 2026): the call with `askForReview`. The system cannot know if the message was sent. A failed call is said, with **Try again**.
+- **Asked** means that staff pressed a send button or **Copy the message** in the review window (owner, 31 December 2026): the call with `askForReview`. The system cannot know if the message was sent. A failed call is said, with **Try again**; without an answer from the server the window and the card say that the result is not known.
+- From the customer's page the window reads the order first. When nobody may ask any more (a review came, the money was returned), it says why and offers no message.
 - The window stays open after a press. On a phone the first send button that takes text is the main one, on a computer **Copy the message**.
 
 ### The customer's page (#1218)

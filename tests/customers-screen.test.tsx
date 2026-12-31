@@ -1005,4 +1005,22 @@ describe("the Review column (#1219)", () => {
     await openProfile();
     expect(text(".ui-customer-orders thead")).not.toContain("Review");
   });
+
+  it.each([["a computer", false], ["a phone", true]])("opens the message of that order on %s, and shows afterwards that somebody asked", async (_place, onPhone) => {
+    phone = onPhone;
+    const first = rows()[0];
+    more.aino = history([first]);
+    await openProfile();
+    const { id, publicReference } = first;
+    const detail = { order: { ...first, locale: "fi", customerName: "Aino Laine", mobile: "+358405550116", productNameFi: "Mustikka", fulfillmentMethod: "PICKUP" }, customerLink: linkOf({ link: { ...asked.link, reviewAskedAt: null } as CustomerLink["link"] }) };
+    instead[`GET api/admin/orders/${id}`] = Response.json({ data: detail });
+    await press(`Ask for a review, ${publicReference}`);
+    expect(text("[role=dialog]")).toContain("To Aino Laine");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
+    instead[`POST api/admin/orders/${id}/link`] = Response.json({ data: asked });
+    more.aino = history([{ ...first, customerLink: asked }]);
+    await press("Copy the message");
+    expect(writes).toEqual([{ request: `POST api/admin/orders/${id}/link`, body: { askForReview: true } }]);
+    expect(control(`Ask again, ${publicReference}`)).toBeDefined();
+  });
 });

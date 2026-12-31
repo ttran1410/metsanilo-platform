@@ -503,6 +503,8 @@ describe("the calls for staff", () => {
     const noOrders = await signIn("STAFF", { "orders.read": false });
     await database.update(reviews).set({ status: "REJECTED" });
     expect((await read(boss.cookie)).order).toMatchObject({ link: { formClosed: true }, review: null, reviewRejected: true, cannotAsk: null });
+    // Only the order of that review.
+    expect((await read(boss.cookie)).customer).toMatchObject({ one: { reviewRejected: true }, two: { reviewRejected: false } });
     expect((await read(noReviews.cookie)).order).toMatchObject({ link: { formClosed: true }, reviewRejected: false });
     expect((await ask(boss.cookie, { askForReview: true })).data).toMatchObject({ link: { formClosed: false }, reviewRejected: true });
     const { data } = await call(customerRoute, "GET", noOrders.cookie, "aino");

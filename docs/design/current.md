@@ -225,7 +225,8 @@ In `src/app/admin/orders/detail/customer-link.tsx`. [orders.md](../product/order
 |---|---|
 | `CustomerLinkCard` | The card on the order page |
 | `LinkMessageDialog` | The ready message with the link. It draws `ReadyMessage` of `contact-customer.tsx` with `page`, which puts the address where staff see `[linkki]` |
-| `AskForReviewDialog`, `reviewCell` | The same window and the Review column on a customer's page |
+| `AskForReviewDialog` | The same window from a customer's page. `reviewCell` in `customer-cards.tsx` draws the Review column |
+| `overPage` (`contact-customer.tsx`) | Puts a dialog of a card outside the page, so that the page's styles do not reach it |
 
 ### Dashboard (#949)
 

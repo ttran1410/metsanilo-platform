@@ -210,7 +210,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
         <ul className="ui-order-more">{more.map((item) => <li key={item.id} data-danger={item.danger || undefined}><button type="button" onClick={() => { setOpened(null); item.onClick(); }}>{item.icon}{item.label}</button></li>)}</ul>
       </AdminDialog>}
       {dialog && dialog.kind !== "more" && <OrderDialogs key={dialog.retryKey} kind={dialog.kind} detail={detail} facts={facts} capabilities={capabilities} retryKey={dialog.retryKey} saving={saving !== null} failure={failure} onSend={(request, done) => void send(request, done)} onClose={() => { setOpened(null); setFailure(null); }} />}
-      {answering && <AddReviewDialog sources={sources} canChooseBuyer answer={{ order, language: order.locale }} onClose={() => setAnswering(false)} onSaved={() => {
+      {answering && <AddReviewDialog sources={sources} answer={{ order, language: order.locale }} onClose={() => setAnswering(false)} onSaved={() => {
         setAnswering(false);
         showAdminToast("Review added. It waits under To decide.");
         window.dispatchEvent(new Event("metsanilo:reviews-updated"));
