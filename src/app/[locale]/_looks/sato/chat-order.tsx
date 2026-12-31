@@ -148,6 +148,7 @@ function Summary({ chat, order, turn, contact }: Details & { contact: Contact })
   // The litres are the same as before, or the amount would have been asked again.
   const volumeMl = draft.volumeMl ?? 0, priceCents = berry?.size?.priceCents ?? 0;
   const changed = wasCents === undefined ? undefined : changedSizeText({ volumeMl, priceCents: wasCents, quantity: 1 }, { volumeMl, priceCents, quantity: 1 }, locale);
+  const total = `${price(priceCents, locale)}${delivery ? `, ${t.withoutDelivery}` : ""}`;
   const closed = problem === "paused" || problem === "received" || problem === "off";
   return <>
     <h3 data-step tabIndex={-1}>{o.summary}</h3>
@@ -157,7 +158,7 @@ function Summary({ chat, order, turn, contact }: Details & { contact: Contact })
       {row(o.how, delivery ? t.delivery : [pickup.name, pickup.address, pickup.time].filter(Boolean).join(", "), again(o.how, "method"))}
       {row(o.who, <>{customerName.trim()}<br />{formatPhone(mobile)}</>, chat.changeWho)}
       {delivery && row(o.address, [streetAddress.trim(), [postalCode.trim(), city.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", "), chat.changeWho)}
-      {row(o.price, `${price(priceCents, locale)}${delivery ? `, ${t.withoutDelivery}` : ""}`)}
+      {closed && row(o.price, total)}
     </dl>
     <p>{delivery && `${t.deliveryAgreed} `}{paymentText(paymentMethods, locale)} {t.validOnceConfirmed}</p>
     <p className="sato-fine">{t.dataUse} <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"} className="sato-text-link" prefetch={false} target="_blank">{t.privacy}</Link></p>
@@ -168,7 +169,11 @@ function Summary({ chat, order, turn, contact }: Details & { contact: Contact })
       : problem ? <Note bad title={t.notSentNow} text={t.notSentNowText} />
       : changed && <Note bad title={changed.title} text={[changed.before, changed.next].filter(Boolean).join(" ")} />}</div>
     {(problem === "limit" || problem === "off") && <Link className="sato-button sato-quiet" href={reserveHref(locale, { productId: draft.productId, packageId: berry?.size?.packageId })} prefetch={false} onClick={leaveChatForPage}>{o.page}</Link>}
-    {!closed && <div className="sato-chat-last"><button type="button" className="sato-button" aria-disabled={chat.sending || undefined} onClick={() => void chat.sendOrder()}>{chat.sending ? t.sending : problem === "no answer" || changed ? t.sendAgain : t.send}</button></div>}
+    {!closed && <div className="sato-chat-last">
+      {/* In view with the button, so nobody sends without seeing it. */}
+      <p className="sato-chat-price"><span>{o.price}</span> <strong>{total}</strong></p>
+      <button type="button" className="sato-button" aria-disabled={chat.sending || undefined} onClick={() => void chat.sendOrder()}>{chat.sending ? t.sending : problem === "no answer" || changed ? t.sendAgain : t.send}</button>
+    </div>}
   </>;
 }
 

@@ -102,7 +102,7 @@ Built. The differences that stay are in [#1211](https://github.com/ttran1410/met
 | In the prototype | What we agreed | Picture |
 |---|---|---|
 | Customer reserves in the chat | It reads the words and asks only for what is missing | [PhOrder1](screens/PhOrder1.webp) |
-| The summary | Every line can be changed, and Confirm is always in view | [PhOrder2](screens/PhOrder2.webp) |
+| The summary | Every fact can be changed, and the price and Confirm are always in view | [PhOrder2](screens/PhOrder2.webp) |
 | Confirm | The same confirmation as on the website, with the private link | [PhOrder3](screens/PhOrder3.webp) [PhOrder4](screens/PhOrder4.webp) |
 | The day fills before they confirm | No order. Other days, the waiting list, or staff | [PhOrder5](screens/PhOrder5.webp) |
 | For staff | "To confirm, from the chat" | [Today1](screens/Today1.webp) |
