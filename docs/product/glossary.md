@@ -209,7 +209,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Picker | `PICKER_PHONE_TAKEN` (another picker has the number; `detail.pickerId`), `PICKER_HAS_PURCHASES` (cannot delete), `TRIP_HAS_PURCHASES` (only its places can change) |
 | Purchase | `TRIP_NOT_YET`, `PURCHASE_EXISTS`, `PURCHASE_PAID`, `PURCHASE_CANCELLED`, `PRICE_MISSING` |
 | Private link | `ORDER_LINK_NOT_FOUND`, `ORDER_LINK_ENDED`, `ORDER_LINK_REVIEW_SENT`, `ORDER_PAGE_OFF`, `REVIEWS_HIDDEN`, `ORDER_REFUNDED`, `CUSTOMER_ERASED` |
-| Website chat | `CHAT_OFF` (`409`: staff turned the chat off in Settings, Website chat) |
+| Website chat | `CHAT_OFF` (`409`: staff turned the chat, or messages to staff, off in Settings, Website chat), `CONVERSATION_ENDED` (`404`: this browser has no conversation with staff any more), `CONVERSATION_OPEN` (`409`: it has one already) |
 | Users | `PERMISSION_REVIEW_REQUIRED`; reason `PASSWORD_CHANGE_REQUIRED` |
 
 Reasons with `DATE_CLOSED`: `SEASON_NOT_ACTIVE`, `ASSIGNMENT_NOT_ACTIVE` (harvest), `NO_ASSIGNMENT` (no harvest, switch on), `ARCHIVED` (harvest or season), `MISSING_PARENT` (harvest without a season), `NO_LEGACY_AVAILABILITY`, `CLOSED_AT_CUTOVER`. With `SEASON_MISMATCH`: `DIFFERENT_ASSIGNMENT`, `AMBIGUOUS_ASSIGNMENT`.

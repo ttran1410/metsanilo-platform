@@ -586,6 +586,12 @@ describe("the dashboard and the bell (#1203)", () => {
     const answered = await write("eeva", "Kiitos", { name: "Eeva Aho" });
     await closeConversation(database, as("staff"), answered.conversationId, { expectedVersion: (await conversation(answered.conversationId)).version });
 
+    // While customers cannot write, nobody has to watch, but those who wrote still wait (#1205).
+    for (const off of [{ chatEnabled: false, chatStaffEnabled: false }, { chatEnabled: true, chatStaffEnabled: false }, { chatEnabled: false, chatStaffEnabled: true }]) {
+      await database.update(shops).set(off).where(eq(shops.id, "shop-main"));
+      expect((await dashboard("staff")).inbox).toMatchObject({ total: 3, nobodyWatches: false });
+    }
+    await database.update(shops).set({ chatEnabled: true, chatStaffEnabled: true }).where(eq(shops.id, "shop-main"));
     const { inbox } = await dashboard("staff");
     expect(inbox).toMatchObject({ total: 3, nobodyWatches: true });
     expect(inbox.items.find(({ id }: { id: string }) => id === sari.conversationId)).toEqual({ id: sari.conversationId, name: "Sari Anneli Niemi", answerNotSeen: false });

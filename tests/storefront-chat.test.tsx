@@ -3,16 +3,16 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatButton, ChatHost } from "@/app/[locale]/_looks/sato/chat";
-import { ChatPlace, ChatPreview, forgetChatForTests } from "@/app/[locale]/_shop/chat-place";
+import { ChatPlace, ChatVisitor, forgetChatForTests } from "@/app/[locale]/_shop/chat-place";
 import { forgetChatMemoryForTests } from "@/app/[locale]/_shop/use-chat";
-import type { ChatAnswer, ChatStart } from "@/domain/chat";
+import type { ChatAnswer, ChatOpening } from "@/domain/chat";
 
 const page = vi.hoisted(() => ({ path: "/en", search: "" }));
 vi.mock("next/navigation", () => ({ usePathname: () => page.path, useSearchParams: () => new URLSearchParams(page.search), useRouter: () => ({ push: vi.fn() }) }));
 
-const START: ChatStart = {
-  greeting: "Hello! I am an automatic assistant, not a person.", notice: null, contact: { phone: "+358401234567", email: null },
-  questions: ["now", "price", "days", "pickup", "pay", "delivery"].map((topic) => ({ kind: "topic", topic, label: `Ask ${topic}` })) as ChatStart["questions"],
+const START: ChatOpening = {
+  greeting: "Hello! I am an automatic assistant, not a person.", notice: null, contact: { phone: "+358401234567", email: null }, writeToStaff: null,
+  questions: ["now", "price", "days", "pickup", "pay", "delivery"].map((topic) => ({ kind: "topic", topic, label: `Ask ${topic}` })) as ChatOpening["questions"],
 };
 const PAY: ChatAnswer = { topic: "pay", blocks: [{ kind: "text", text: "You don’t need to pay anything in advance." }], next: [{ kind: "link", page: "reserve", label: "Reserve berries" }], staff: false, askHelped: true };
 const CAREFUL: ChatAnswer = { topic: null, blocks: [{ kind: "text", text: "A person always answers this." }], next: [], staff: true, askHelped: false };
@@ -47,9 +47,9 @@ afterEach(async () => {
 
 const settle = () => act(async () => { for (let round = 0; round < 5; round++) await new Promise((resolve) => setTimeout(resolve, 5)); });
 async function draw({ on = true, preview = false, locale = "en" as "fi" | "en", phone = "+358401234567" } = {}) {
-  await act(async () => root.render(<ChatPreview preview={preview}><ChatPlace on={on} locale={locale} phone={phone} email="">
+  await act(async () => root.render(<ChatVisitor preview={preview}><ChatPlace on={on} locale={locale} phone={phone} email="">
     <main><h1>Page</h1></main><ChatButton place="bar" /><ChatHost />
-  </ChatPlace></ChatPreview>));
+  </ChatPlace></ChatVisitor>));
   await settle();
 }
 const opener = () => document.querySelector<HTMLButtonElement>("[data-chat-opener]");

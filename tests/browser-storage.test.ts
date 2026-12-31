@@ -7,7 +7,7 @@ import { POST } from "@/app/api/auth/better/[...all]/route";
 import { createDatabaseConnection, resetDatabaseForTests } from "@/db/client";
 import { shops } from "@/db/schema";
 import { resetBetterAuthForTests } from "@/lib/better-auth";
-import { BROWSER_STORAGE, TRY_LOOK_COOKIE } from "@/lib/browser-storage";
+import { BROWSER_STORAGE, CHAT_COOKIE, TRY_LOOK_COOKIE } from "@/lib/browser-storage";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -30,7 +30,7 @@ it("a sign-in sets only the cookies on the list", async () => {
     }));
     expect(response.status).toBe(200);
     const names = response.headers.getSetCookie().map((cookie) => cookie.split("=")[0].replace(/^__Secure-/, ""));
-    expect(names.toSorted()).toEqual(BROWSER_STORAGE.filter(({ kind, key }) => kind === "cookie" && key !== TRY_LOOK_COOKIE).map(({ key }) => key).toSorted());
+    expect(names.toSorted()).toEqual(BROWSER_STORAGE.filter(({ kind, key, who }) => kind === "cookie" && who === "staff" && key !== TRY_LOOK_COOKIE).map(({ key }) => key).toSorted());
   } finally {
     resetDatabaseForTests(); resetBetterAuthForTests(); close();
     rmSync(directory, { recursive: true, force: true });
@@ -44,11 +44,13 @@ it("only the list's own file uses browser storage, so every key is on the list",
   expect(filesWith(/\b(?:localStorage|sessionStorage|indexedDB|cookieStore)\b|document\.cookie|\bcaches\.(?:open|match)|serviceWorker/)).toEqual(["lib/browser-storage.ts"]);
 });
 
-it("one route sets a cookie itself, for staff who try a look; the sign-in cookies come from Better Auth", () => {
+it("two places set a cookie themselves, for staff who try a look and for customers who write to staff; the sign-in cookies come from Better Auth", () => {
   expect(filesWith(/\bcookies(?:\(\))?\)?\.set\(|\bcookies\b[^;]*\bfrom\s*["']next\/headers["']/)).toEqual([]);
   // The wrapper copies the headers of Better Auth. What the route sets is in tests/storefront-try-look.test.tsx.
-  expect(filesWith(/set-cookie/i).toSorted()).toEqual(["app/api/admin/storefront-theme/try/route.ts", "lib/better-auth-wrapper.ts"]);
+  expect(filesWith(/set-cookie/i).toSorted()).toEqual(["app/api/admin/storefront-theme/try/route.ts", "app/api/public/chat/visitor.ts", "lib/better-auth-wrapper.ts"]);
   expect(readFileSync("src/app/api/admin/storefront-theme/try/route.ts", "utf8").match(/set-cookie.*/gi)).toEqual([expect.stringContaining('`${TRY_LOOK_COOKIE}=')]);
+  // What it sets is in tests/chat-staff-api.test.ts.
+  expect(readFileSync("src/app/api/public/chat/visitor.ts", "utf8").match(/`\$\{\w+\}=\$\{key/g)).toEqual(["`${CHAT_COOKIE}=${key"]);
 });
 
 it("no page loads a script, frame, picture or style from another company", () => {
@@ -67,6 +69,6 @@ it("a new package is checked for what it stores and loads before it is added her
   expect(Object.keys(dependencies).toSorted()).toEqual(["@better-auth/drizzle-adapter", "@libsql/client", "@vercel/blob", "better-auth", "drizzle-orm", "lucide-react", "next", "react", "react-dom", "zod"]);
 });
 
-it("nothing is stored for customers, as the Cookies page, the privacy notice and Settings say", () => {
-  expect(BROWSER_STORAGE.filter(({ who }) => who !== "staff")).toEqual([]);
+it("one cookie is all that is stored for customers, as the Cookies page, the privacy notice and Settings say", () => {
+  expect(BROWSER_STORAGE.filter(({ who }) => who !== "staff").map(({ key, kind }) => [key, kind])).toEqual([[CHAT_COOKIE, "cookie"]]);
 });

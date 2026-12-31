@@ -60,7 +60,7 @@ interface ChannelAdapter {
 
 IDs are text and times are ISO text, as in `src/db/schema.ts`. Every table has `shop_id`. Tables that staff edit have `version`.
 
-**Built** ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)): `channel_accounts` (without the three columns for a quiet channel), `channel_contacts`, `conversations`, `messages`, `conversation_orders` and `conversation_reads`; `inbox_watch` ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202), migration 0073). `channel` and `provider` have no CHECK, so Messenger can add values without rebuilding a table; the other fixed lists have one. `linked_by` says who decided the link last, so `system` means that nobody has checked it, and a contact that staff unlinked is told apart from one the system could not link. The rest comes with the issue that uses it: `quick_replies` with #1204, `message_attachments` and `webhook_events` with Messenger, `orders.entry_point` with #1210. What it does today: [inbox](../../product/inbox.md).
+**Built** ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)): `channel_accounts` (without the three columns for a quiet channel), `channel_contacts`, `conversations`, `messages`, `conversation_orders` and `conversation_reads`; `inbox_watch` ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202), migration 0073); `shops.chat_staff_enabled`, the switch for messages to staff ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)). `channel` and `provider` have no CHECK, so Messenger can add values without rebuilding a table; the other fixed lists have one. `linked_by` says who decided the link last, so `system` means that nobody has checked it, and a contact that staff unlinked is told apart from one the system could not link. The rest comes with the issue that uses it: `quick_replies` with #1204, `message_attachments` and `webhook_events` with Messenger, `orders.entry_point` with #1210. What it does today: [inbox](../../product/inbox.md).
 
 ### `channel_accounts`
 
@@ -80,7 +80,7 @@ Unique: shop + channel + external ID. Keys stay in environment variables, never 
 | Column | Type | Note |
 | --- | --- | --- |
 | `channel_account_id` | reference |  |
-| `external_id` | text, null | Hash of the website visitor’s key, WhatsApp user ID, Messenger page-scoped ID, or the phone number for SMS |
+| `external_id` | text, null | Hash of the website visitor’s key (emptied when they end the chat on their device), WhatsApp user ID, Messenger page-scoped ID, or the phone number for SMS |
 | `phone` | text, null | Normalized with `normalizeMobile`. WhatsApp can leave it out |
 | `display_name` | text, null | From the provider or typed by staff |
 | `customer_id` | reference, null |  |
@@ -112,7 +112,7 @@ Indexes: shop + status + waiting since, and shop + status + last message.
 | `direction` | `IN`, `OUT`, `INTERNAL` |  |
 | `type` | `TEXT`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `CONTACT`, `NOTE`, `CALL`, BOT_SUMMARY, `UNSUPPORTED` |  |
 | `body` | text, null | Up to 4,000 characters |
-| `meta_json` | text, null | Location, contact card, reactions. Validated with Zod |
+| `meta_json` | text, null | Location, contact card, reactions. Validated with Zod. **Built:** what the customer asked the bot, on their first message: `{ asked: [{ question, topic }] }` (#1205) |
 | `reply_to_message_id` | text, null |  |
 | `provider_message_id` | text, null |  |
 | `idempotency_key` | text, null | From the client, for sending |

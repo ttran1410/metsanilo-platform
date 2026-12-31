@@ -6,6 +6,7 @@ import type { AdminActionContext } from "./admin-action-context";
 import { cleanUpOnce } from "./data-cleanup";
 import { loadDailyStock } from "./daily-stock";
 import { hasConversations, listConversations, type ReadRights } from "./inbox/views";
+import { staffChat } from "./inbox/visitor";
 import { pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { orderRefundedCentsSql, orderRevenueCentsSql } from "./order-payment-summary";
 import { FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
@@ -72,8 +73,11 @@ async function part<Result>(name: string, load: Promise<Result>): Promise<Result
 /** The people under Needs reply, the longest wait first. An inbox without conversations stays out, as in the menu. */
 async function loadInbox(database: Database, { context, ...rights }: NonNullable<DashboardAccess["inbox"]>) {
   if (!(await hasConversations(database, context.shop.id))) return undefined;
-  const { items, total, watcher } = await listConversations(database, context, { q: "", page: 1, pageSize: NEEDS_ACTION_LIMIT, offset: 0 }, "needs_reply", rights);
-  return { total, items: items.map(({ id, name, answerNotSeen }) => ({ id, name, answerNotSeen })), nobodyWatches: watcher === null };
+  const [{ items, total, watcher }, canWrite] = await Promise.all([
+    listConversations(database, context, { q: "", page: 1, pageSize: NEEDS_ACTION_LIMIT, offset: 0 }, "needs_reply", rights),
+    staffChat(database),
+  ]);
+  return { total, items: items.map(({ id, name, answerNotSeen }) => ({ id, name, answerNotSeen })), /** Only while customers can write (#1205): in the winter nobody needs to watch. */ nobodyWatches: canWrite && watcher === null };
 }
 
 const paidCentsSql = sql<number>`coalesce((select sum("order_payments"."amount_cents") from "order_payments"

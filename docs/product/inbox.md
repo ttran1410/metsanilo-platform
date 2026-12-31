@@ -6,6 +6,8 @@ code:
   - src/domain/inbox/views.ts
   - src/domain/inbox/contacts.ts
   - src/domain/inbox/watch.ts
+  - src/domain/inbox/visitor.ts
+  - src/app/api/public/chat
   - src/app/api/admin/inbox
   - src/app/admin/inbox
   - src/lib/browser-storage.ts
@@ -17,7 +19,7 @@ last_verified: 2026-12-31
 
 # Inbox
 
-Conversations between customers and staff (#1201). The base, the staff API ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)) and [the screen](#the-screen-admininbox-1203) are built. **Staff see it when the first conversation exists**, and customers can write only from [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205) on. [The dashboard and the bell](#the-dashboard-and-the-bell-1203) say when somebody waits. Staff write notes and calls there too. Ready texts, orders, blocking and deleting come to the screen in [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+Conversations between customers and staff (#1201). The base, the staff API ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)) and [the screen](#the-screen-admininbox-1203) are built. **Staff see it when the first conversation exists**, and customers can write while Settings, Website chat has both boxes on ([the customer's side](#the-customers-side-1205)). [The dashboard and the bell](#the-dashboard-and-the-bell-1203) say when somebody waits. Staff write notes and calls there too. Ready texts, orders, blocking and deleting come to the screen in [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## Who sees it
 
@@ -38,6 +40,19 @@ Content creators get none. Only somebody with `inbox.reply` can be given a conve
 - A contact with a number always has a customer, found by `resolveCustomerIdentity` as for website orders, with `preserveExistingProfile`: a new number makes a customer without marketing consent (`customer.created` with `source: WEB_CHAT`), and a saved number joins that customer without changing the profile. When several customers fit, nobody is linked (`SUGGESTED`) and staff choose. A contact without a number is `UNLINKED`.
 - `linked_by` says who decided the link last: `system`, or the user who checked it. So a link the system made is "nobody has checked it", and the list says whether the typed name fits the saved one (`nameFits`, #1176). A contact that staff unlinked is another person.
 - A blocked contact's message is refused with `CONTACT_BLOCKED`, and the customer sees the shop's number.
+
+## The customer's side (#1205)
+
+A customer writes from the [website chat](../design/inbox-chat-waiting-list/chatbot.md) of the new looks: a message, a phone number and a name, all required. `src/domain/inbox/visitor.ts` is the only way in, and it takes the visitor's key, never a conversation's ID.
+
+- **The key.** The browser makes 32 random bytes and sends them with the first message. The server puts them in the cookie `metsanilo-chat`, which page scripts cannot read, and saves only a hash. The key works for 30 days after the customer's last message (`VISITOR_KEY_DAYS`).
+- **Same answer for everybody.** No key, a wrong one, an old one and one from another shop all get `404 CONVERSATION_ENDED`. The answer to the first message never says whether the number is saved.
+- **One conversation per device.** A browser that has one gets `409 CONVERSATION_OPEN` for a second first message. A key that is in use refuses any other first message. The same message sent again after a lost answer is saved once.
+- **What they see.** Their own messages and staff's answers, the newest 100, as "Our staff". Never notes, calls or who answered. An answer shown on the screen is marked `READ`.
+- **What they asked the bot** comes with the first message: at most ten questions and the topic each reached, in `meta_json`. The bot's answers are not taken from the browser. The inbox shows them in the second part of [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205).
+- **End the chat on this device** empties the contact's `external_id`, so also a copy of the key stops working. Staff keep the conversation, and an answer the customer never saw comes back under Needs reply after 10 minutes.
+- **Turned off, or blocked.** Customers read what they have and cannot write (`canWrite`); they see the shop's number. Staff can still answer. The switch is `shops.chat_staff_enabled`.
+- **Asking for answers.** Every 5 seconds while the window is open and the page visible, 15 seconds after 2 minutes and 60 seconds after 10. A closed window asks once on each page, only with the cookie.
 
 ## Events
 
@@ -80,7 +95,7 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 
 Both need `inbox.read`, and like the menu they show nothing while the shop has no conversation.
 
-- **The dashboard** lists the people under Needs reply, the longest wait first, as "Wrote to you" or "Answer not seen", and as its last row "Nobody watches today" until somebody watches. **I'm watching** saves it from there; when a colleague was first, nothing changes and the row leaves. The rows are described with [Needs you now](reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard).
+- **The dashboard** lists the people under Needs reply, the longest wait first, as "Wrote to you" or "Answer not seen", and as its last row "Nobody watches today" until somebody watches, only while customers can write to staff. **I'm watching** saves it from there; when a colleague was first, nothing changes and the row leaves. The rows are described with [Needs you now](reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard).
 - **The bell** gets `NEW_CONVERSATION`, "Somebody wrote in the website chat.", saved with the message that starts a conversation or opens a closed one again. Further messages ring nothing. It never has the name, the number or the text, because notifications are not deleted, and it opens the inbox ([notifications](notifications-and-automation.md)).
 
 ## Watching today (`watch.ts`)

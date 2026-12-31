@@ -7,18 +7,18 @@ import type { Locale } from "@/lib/format";
  * Where the website chat can open (#1200), and whether it is open. Small on purpose: every page of a new look loads it,
  * and the window itself only after the first press (`_looks/<look>/chat-window.tsx`).
  */
-export type ChatSetup = { locale: Locale; phone: string | null; email: string | null; /** Staff trying a look: the chat answers and saves nothing. */ preview: boolean };
+export type ChatSetup = { locale: Locale; phone: string | null; email: string | null; /** Staff trying a look: the chat answers and saves nothing. */ preview: boolean; /** This browser has written to staff (#1205). */ wrote: boolean };
 
-const Preview = createContext(false);
+const Visitor = createContext({ preview: false, wrote: false });
 const Place = createContext<ChatSetup | null>(null);
 
-/** Put around a page by `showLook` while staff try a look, so the chat shows there also while it is off. */
-export const ChatPreview = ({ preview, children }: { preview: boolean; children: ReactNode }) => <Preview.Provider value={preview}>{children}</Preview.Provider>;
+/** Put around a page by `showLook` for every visitor. While staff try a look, the chat shows also while it is off. */
+export const ChatVisitor = ({ preview, wrote = false, children }: { preview: boolean; /** The browser has the chat's cookie; staff trying a look never use it. */ wrote?: boolean; children: ReactNode }) => <Visitor.Provider value={{ preview, wrote: wrote && !preview }}>{children}</Visitor.Provider>;
 
 /** Put around a page by a look that has the chat. Without `on` and outside a preview there is no chat on it. */
 export function ChatPlace({ on, locale, phone, email, children }: { on: boolean; locale: Locale; phone: string | null; email: string | null; children: ReactNode }) {
-  const preview = useContext(Preview);
-  return <Place.Provider value={on || preview ? { locale, phone: phone || null, email: email || null, preview } : null}>{children}</Place.Provider>;
+  const { preview, wrote } = useContext(Visitor);
+  return <Place.Provider value={on || preview ? { locale, phone: phone || null, email: email || null, preview, wrote } : null}>{children}</Place.Provider>;
 }
 
 /** Null where the chat is not shown. */
@@ -40,6 +40,8 @@ const listeners = new Set<() => void>();
 const set = (patch: Partial<ChatState>) => { state = { ...state, ...patch }; listeners.forEach((listener) => listener()); };
 
 export const useChatState = () => useSyncExternalStore((listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => state, () => CLOSED);
+
+export const isChatOpen = () => state.open;
 
 export function openChat(from: HTMLElement) {
   opener = from;

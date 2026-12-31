@@ -15,7 +15,7 @@ Accepted on 2026-12-30 by the repository owner ([#1252](https://github.com/ttran
 
 ## Context
 
-The owner wants to know how often the shop is opened, from where and for which berry, also to compare the shop before and after the redesign ([#1148](https://github.com/ttran1410/metsanilo-platform/issues/1148)). There are no ads. The shop stores nothing in a customer's browser and asks nothing with a cookie banner, and that must stay true.
+The owner wants to know how often the shop is opened, from where and for which berry, also to compare the shop before and after the redesign ([#1148](https://github.com/ttran1410/metsanilo-platform/issues/1148)). There are no ads. The shop stores nothing in a customer's browser and asks nothing with a cookie banner, and that must stay true. (Since #1205 a customer who writes to staff in the website chat gets one cookie. Visits are still counted without any.)
 
 ## Decision
 

@@ -73,7 +73,7 @@ Try each case at 1440 × 900 and 390 × 844. Try the shop in Finnish and English
 | Customer writes to staff | Message, number and name are required | [PhStaff1](screens/PhStaff1.webp) [PhStaff2](screens/PhStaff2.webp) |
 | Two people, one phone number | Four answers; nothing changes before one is given | [Inbox7](screens/Inbox7.webp) |
 | 10 minutes pass, answer not seen | Back under Needs reply, with Call and Sent as text | [Inbox10](screens/Inbox10.webp) |
-| Customer closes the page | The same, at once | only in the prototype |
+| Customer closes the page | The same, after 10 minutes. At once only after "End the chat on this device" | only in the prototype |
 
 ## Bot answers and settings ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206))
 
@@ -82,7 +82,7 @@ Try each case at 1440 × 900 and 390 × 844. Try the shop in Finnish and English
 | Bot answers | Where each answer comes from, how often it was asked and helped | [Bot1](screens/Bot1.webp) |
 | Not understood | Teach the bot with words from the question | [Bot2](screens/Bot2.webp) |
 | Try a question | Saves and counts nothing | [Bot3](screens/Bot3.webp) |
-| Settings, Website chat | Three switches and the promised reply time | [Set1](screens/Set1.webp) |
+| Settings, Website chat | Three switches and the promised reply time. The switches for the chat (#1199) and for messages to staff (#1205) are built | [Set1](screens/Set1.webp) |
 
 ## The list and the inbox together ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207))
 

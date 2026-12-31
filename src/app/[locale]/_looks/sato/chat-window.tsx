@@ -10,7 +10,9 @@ import { chatWords, type ChatWords } from "../../_shop/chat-words";
 import { closeChat, leaveChatForPage, restoreChatFocus, tookFocus, type ChatSetup } from "../../_shop/chat-place";
 import { price, pricePerLitre, shortDay } from "../../_shop/reservation-words";
 import { useChat, type ChatAsk, type ChatEntry } from "../../_shop/use-chat";
+import { showView, tookViewFocus, useAnswers, useConversation } from "../../_shop/use-conversation";
 import { newDaysLabel, waitingWords, wishDay } from "../../_shop/waiting-words";
+import { StaffForm, StaffMessages } from "./chat-staff";
 import { ContactButtons } from "./contact";
 
 /** Below 960 px the chat fills the screen and the page waits behind it; on a computer it is a panel beside the page. */
@@ -28,6 +30,21 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
   const lastId = chat.entries.at(-1)?.id;
   const seen = useRef(lastId);
   const contact = { phone: phone ?? "", email: email ?? "" };
+  const staff = useConversation();
+  useAnswers({ open, known: setup.wrote });
+  const hasConversation = staff.status === "open";
+  const country = chat.entries.findLast((entry) => entry.kind === "start")?.start.writeToStaff?.country;
+  /** Writing to staff is offered while it works: in the conversation, or in the form when there is none. */
+  const write = (hasConversation ? staff.conversation.canWrite : country) ? () => showView(hasConversation ? "messages" : "form") : undefined;
+  const view = staff.view === "messages" && hasConversation ? "messages" : staff.view === "form" && country ? "form" : "assistant";
+  const { focus: viewFocus } = staff;
+
+  // The form and the messages take the focus themselves.
+  useEffect(() => {
+    if (!viewFocus || view !== "assistant") return;
+    heading.current?.focus();
+    tookViewFocus();
+  }, [viewFocus, view]);
 
   useEffect(() => {
     const element = dialog.current;
@@ -69,6 +86,10 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
     }
     seen.current = lastId;
   }, [lastId]);
+  // The conversation with the assistant is drawn again after the other views: it opens at its last answer.
+  useEffect(() => {
+    if (view === "assistant" && log.current && latest.current) log.current.scrollTop = latest.current.offsetTop - 8;
+  }, [view]);
 
   const ask = (asked: ChatAsk) => void chat.ask(asked);
   const send = (event: FormEvent) => {
@@ -80,28 +101,43 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
   return <dialog ref={dialog} id="sato-chat" className="sato-chat" aria-labelledby="sato-chat-title" aria-describedby="sato-chat-greeting"
     onClose={() => closeChat()} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); closeChat(); } }}>
     <header className="sato-chat-top">
-      <div><h2 id="sato-chat-title" ref={heading} tabIndex={-1}>{t.title}</h2><p>{t.automatic}</p></div>
+      <div><h2 id="sato-chat-title" ref={heading} tabIndex={-1}>{t.title}</h2><p>{view === "assistant" ? t.automatic : t.staff}</p></div>
       {phone ? <a className="sato-chat-call" href={`tel:${phone}`}>{t.call}</a> : email && <a className="sato-chat-call" href={`mailto:${email}`}>{t.email}</a>}
       <button type="button" className="sato-chat-close" onClick={() => closeChat()}>{t.close}</button>
     </header>
-    <div ref={log} className="sato-chat-log" role="log" aria-live="polite" aria-relevant="additions">
-      {chat.entries.map((entry, index) => <Entry key={entry.id} entry={entry} first={chat.entries.findIndex((item) => item.kind === "start") === index}
-        latest={entry.id === lastAnswer ? latest : undefined} t={t} locale={locale} contact={contact} ask={ask} rate={chat.rate} />)}
-    </div>
-    <div role="alert" className="sato-chat-problem">{chat.problem && <Problem kind={chat.problem.kind} t={t} contact={contact} locale={locale} retry={chat.problem.start ? chat.retryStart : undefined} />}</div>
-    <form className="sato-chat-form" onSubmit={send}>
-      <label htmlFor="sato-chat-question" className="sr-only">{t.question}</label>
-      <input id="sato-chat-question" name="question" value={chat.typed} onChange={(event) => chat.setTyped(event.target.value)} placeholder={t.question} maxLength={500} autoComplete="off" enterKeyHint="send" aria-describedby="sato-chat-no-names" />
-      <button type="submit" className="sato-button" aria-disabled={chat.sending || undefined}>{chat.sending ? t.sending : t.send}</button>
-      <p id="sato-chat-no-names">{t.noNames}</p>
-    </form>
+    {hasConversation && <nav className="sato-chat-tabs" aria-label={t.tabs}>
+      <button type="button" aria-current={view === "assistant" ? "true" : undefined} onClick={() => showView("assistant")}>{t.tabAssistant}</button>
+      <button type="button" aria-current={view === "messages" ? "true" : undefined} onClick={() => showView("messages")}>{t.tabMessages}{staff.conversation.unseen > 0 && view !== "messages" && <em>{t.unseen(staff.conversation.unseen)}</em>}</button>
+    </nav>}
+    {view === "messages" && <StaffMessages setup={setup} />}
+    {view === "form" && country && <StaffForm setup={setup} country={country} asked={askedBot(chat.entries)} />}
+    {view === "assistant" && <>
+      <div ref={log} className="sato-chat-log" role="log" aria-live="polite" aria-relevant="additions">
+        {chat.entries.map((entry, index) => <Entry key={entry.id} entry={entry} first={chat.entries.findIndex((item) => item.kind === "start") === index}
+          latest={entry.id === lastAnswer ? latest : undefined} t={t} locale={locale} contact={contact} ask={ask} write={write} rate={chat.rate} />)}
+      </div>
+      <div role="alert" className="sato-chat-problem">{chat.problem && <Problem kind={chat.problem.kind} t={t} contact={contact} locale={locale} retry={chat.problem.start ? chat.retryStart : undefined} />}</div>
+      <form className="sato-chat-form" onSubmit={send}>
+        <label htmlFor="sato-chat-question" className="sr-only">{t.question}</label>
+        <input id="sato-chat-question" name="question" value={chat.typed} onChange={(event) => chat.setTyped(event.target.value)} placeholder={t.question} maxLength={500} autoComplete="off" enterKeyHint="send" aria-describedby="sato-chat-no-names" />
+        <button type="submit" className="sato-button" aria-disabled={chat.sending || undefined}>{chat.sending ? t.sending : t.send}</button>
+        <p id="sato-chat-no-names">{t.noNames}</p>
+      </form>
+      {write && <div className="sato-chat-end"><button type="button" className="sato-chat-link" onClick={write}>{t.write}</button></div>}
+    </>}
   </dialog>;
 }
 
-type EntryProps = { t: ChatWords; locale: Locale; contact: { phone: string; email: string }; ask: (asked: ChatAsk) => void };
+/** The last ten questions with the topic each one reached, for staff. What the bot answered is not sent: the shop does not take it from a browser. */
+const askedBot = (entries: ChatEntry[]) => entries.flatMap((entry, index) => {
+  const next = entries[index + 1];
+  return entry.kind === "me" && next?.kind === "answer" ? [{ question: entry.text.slice(0, 500), topic: next.answer.topic }] : [];
+}).slice(-10);
+
+type EntryProps = { /** Opens the form or the conversation with staff. Missing while nobody can write to them. */ write?: () => void; t: ChatWords; locale: Locale; contact: { phone: string; email: string }; ask: (asked: ChatAsk) => void };
 
 function Entry({ entry, first, latest, rate, ...props }: EntryProps & { entry: ChatEntry; first: boolean; latest?: RefObject<HTMLDivElement | null>; rate: (id: number, helped: boolean) => void }) {
-  const { t, contact, locale } = props;
+  const { t, contact } = props;
   if (entry.kind === "me") return <p className="sato-chat-me"><span className="sr-only">{t.you}: </span>{entry.text}</p>;
   if (entry.kind === "start") {
     const { greeting, notice, questions } = entry.start;
@@ -117,8 +153,17 @@ function Entry({ entry, first, latest, rate, ...props }: EntryProps & { entry: C
     <p className="sato-chat-who">{t.assistant}</p>
     {answer.blocks.map((block, index) => <Block key={index} block={block} t={t} locale={entry.locale} contact={contact} />)}
     <Next buttons={answer.next} {...props} />
-    {answer.staff && <ContactButtons locale={locale} {...contact} main />}
-    {answer.askHelped && <Helped answer={answer} helped={helped} rate={(value) => rate(entry.id, value)} t={t} locale={locale} contact={contact} />}
+    {answer.staff && <Person {...props} />}
+    {answer.askHelped && <Helped answer={answer} helped={helped} rate={(value) => rate(entry.id, value)} {...props} />}
+  </div>;
+}
+
+/** The ways to a person: write here when staff answer here, and call. */
+function Person({ write, t, locale, contact }: EntryProps) {
+  if (!write) return <ContactButtons locale={locale} {...contact} main />;
+  return <div className="sato-contact-buttons">
+    <button type="button" className="sato-button" onClick={write}>{t.write}</button>
+    {contact.phone && <a className="sato-button sato-quiet" href={`tel:${contact.phone}`}>{t.call} <span>{formatPhone(contact.phone)}</span></a>}
   </div>;
 }
 
@@ -139,9 +184,10 @@ function Next({ buttons, locale, ask }: EntryProps & { buttons: Button[] }) {
   </ul>;
 }
 
-function Helped({ answer, helped, rate, t, locale, contact }: { answer: ChatAnswer; helped?: boolean; rate: (helped: boolean) => void; t: ChatWords; locale: Locale; contact: { phone: string; email: string } }) {
+function Helped({ answer, helped, rate, ...props }: EntryProps & { answer: ChatAnswer; helped?: boolean; rate: (helped: boolean) => void }) {
+  const { t, contact, write } = props;
   if (helped === true) return <p className="sato-chat-helped">{t.thanks}</p>;
-  if (helped === false) return <div className="sato-chat-helped"><p>{contact.phone ? t.sorry : contact.email ? t.sorryEmail : t.sorryAlone}</p>{!answer.staff && <ContactButtons locale={locale} {...contact} main />}</div>;
+  if (helped === false) return <div className="sato-chat-helped"><p>{write ? t.sorryWrite : contact.phone ? t.sorry : contact.email ? t.sorryEmail : t.sorryAlone}</p>{!answer.staff && <Person {...props} />}</div>;
   return <div className="sato-chat-helped" role="group" aria-label={t.helped}>
     <p>{t.helped}</p>
     <div><button type="button" className="sato-button sato-quiet" onClick={() => rate(true)}>{t.yes}</button><button type="button" className="sato-button sato-quiet" onClick={() => rate(false)}>{t.no}</button></div>

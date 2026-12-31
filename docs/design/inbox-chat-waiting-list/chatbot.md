@@ -10,13 +10,15 @@ code:
   - src/domain/chat
   - src/app/api/public/chat
   - src/app/[locale]/_shop/use-chat.ts
+  - src/domain/inbox/visitor.ts
+  - src/app/[locale]/_shop/use-conversation.ts
   - src/domain/visits-report.ts
 last_verified: 2026-12-31
 ---
 
 # Website chatbot
 
-Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks, still off for customers until the privacy notice has its part ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200), [#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
+Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205), the customer's side). Both switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -235,7 +237,7 @@ The chat is a new channel, `WEB_CHAT`, in the tables of the Technical design tab
 
 | Table | Holds | Kept |
 | --- | --- | --- |
-| `chat_settings` | Messages to staff on or off, orders in the chat on or off, the promised reply time in both languages, version. Chat on or off is not here: it is `shops.chat_enabled` (#1199), saved with the shop's other settings | Always |
+| `chat_settings` | Orders in the chat on or off, the promised reply time in both languages, version. Two switches are not here: chat on or off is `shops.chat_enabled` (#1199) and messages to staff `shops.chat_staff_enabled` (#1205), saved with the shop's other settings | Always |
 | `chat_topics` | Only the answers staff changed or added: texts in both languages, extra words, on or off, version | Always |
 | `chat_daily_counts` | Number of questions per day and topic, and how many said it helped | 15 months |
 | `chat_unknown_questions` | The question without numbers, email and web addresses and words that look like names, language, how many times, the day it was first asked | 30 days from the first time |
@@ -272,9 +274,9 @@ type ChatButton =
   | { kind: "topic"; topic: TopicKey | "mine" | "list"; productId?: string; label: string }
   | { kind: "link"; page: "reserve" | "how" | "about"; productId?: string; label: string };
 
-type StartConversation = {
+type StartConversation = {      // built in #1205
+  visitorKey: string;           // 64 hex letters that the browser made; the server moves it to the cookie
   idempotencyKey: string;
-  locale: "fi" | "en";
   name: string;
   phone: string;
   message: string;              // 1,000 characters at most
@@ -290,11 +292,11 @@ The trail holds only the customer’s questions and topic names. The server writ
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /start?locale` | First message, a notice when the shop is paused or the season is over, six common questions and the shop's contact. Later also whether messages to staff are on |
+| `GET /start?locale` | First message, a notice when the shop is paused or the season is over, six common questions and the shop's contact. `writeToStaff` has the country of a phone number while customers can write to staff, else null |
 | `POST /questions` | A typed question or a chosen topic; returns `ChatAnswer` |
 | `POST /feedback` | “Did this help?” |
-| `POST /conversations` | Write to staff with a message, a name and a phone number, all required; creates the visitor’s key |
-| `GET /conversation?after` | New messages in the visitor’s own conversation |
+| `POST /conversations` | Write to staff with a message, a name and a phone number, all required; sets the cookie with the visitor’s key |
+| `GET /conversation` | The newest 100 messages of the visitor’s own conversation, how many answers are new, and whether they can write |
 | `POST /conversation/messages` | Write more |
 | `POST /conversation/seen` | The browser showed the replies |
 | `DELETE /conversation` | End the chat on this device; staff keep the messages |
@@ -306,10 +308,10 @@ No address holds a conversation ID. The server finds the conversation from the v
 
 | Method and path | Permission | Purpose |
 | --- | --- | --- |
-| `GET /settings` | `inbox.read` | Read the switches for messages to staff and orders |
+| `GET /settings` | `inbox.read` | Read the switch for orders and the promised reply time |
 | `PATCH /settings` | `inbox.manage` | Change them; needs `expectedVersion` |
 
-Chat on or off is not here. It is `chatEnabled` in `GET`/`PUT /api/admin/shop-settings` ([settings](../../product/settings-and-themes.md#shop-settings-getput-apiadminshop-settings)), read with `settings.read` and changed with `settings.operational` (#1199).
+Chat on or off and messages to staff are not here. They are `chatEnabled` and `chatStaffEnabled` in `GET`/`PUT /api/admin/shop-settings` ([settings](../../product/settings-and-themes.md#shop-settings-getput-apiadminshop-settings)), read with `settings.read` and changed with `settings.operational` (#1199, #1205).
 | `GET /topics` | `inbox.read` | All answers, also the original texts |
 | `POST, PATCH, DELETE /topics` | `inbox.manage` | Add, edit, or return to the original |
 | `POST /try` | `inbox.read` | Try a question; counts nothing |
@@ -322,6 +324,8 @@ Staff answer customers through the inbox API that is already planned.
 | --- | --- | --- |
 | `CHAT_OFF` | 409 | The chat, messages to staff or orders in the chat were turned off while the page was open |
 | `TOO_MANY_REQUESTS` | 429 | A limit below was reached; the customer sees the phone number |
+| `CONVERSATION_ENDED` | 404 | No key, or one that is wrong, older than 30 days, ended or from another shop. The same answer for all |
+| `CONVERSATION_OPEN` | 409 | A first message from a browser that has a conversation, for example in another tab. The page shows that one and keeps the text |
 
 ### Where the code goes
 
@@ -341,14 +345,14 @@ The shared limit is built ([request limits](../../architecture/system.md#request
 | --- | --- |
 | Questions to the bot | 30 a minute (built, #1199) |
 | “Did this help?” | 30 a minute (built, #1199) |
-| New conversations | 3 an hour |
-| Messages to staff | 20 in 10 minutes |
+| New conversations | 3 an hour (built, #1205) |
+| Messages to staff | 20 in 10 minutes (built, #1205). A wrong form and a repeat of a saved message do not count |
 | Orders in the chat | 3 an hour |
 | Content | Plain text only; no files or links that open by themselves |
 
 - **Asking for replies.** The page asks every 5 seconds, only while the chat is open, visible and waiting. It slows to 15 seconds after 2 minutes and to 60 seconds after 10 minutes. The free Vercel plan includes one million function calls a month.
-- **Cookie.** One cookie with a random key, set only when the customer writes to staff. It lasts 30 days and page scripts cannot read it. We believe it needs no consent banner, because the chat cannot work without it. The planned Cookies page must list it.
-- **Privacy notice.** It must say what the chat stores, why and for how long. Add this in the pull request that turns the chat on.
+- **Cookie.** One cookie with a random key, set only when the customer writes to staff. It lasts 30 days and page scripts cannot read it. We believe it needs no consent banner, because the chat cannot work without it. The Cookies page lists it (#1205).
+- **Privacy notice.** It must say what the chat stores, why and for how long. Written in #1205; the owner accepted the words on 31 December 2026.
 - **Bot questions.** They are not linked to a person, and only those the bot did not understand are kept. Before one is kept, `cleanQuestion` takes out numbers and words with digits, email and web addresses, @names, capitalised words the bot does not know, and up to two unknown words after “olen”, “nimeni on”, “terveisin”, “I am”, “my name is” and similar, or before “täällä”, “tässä” or “here”. When nothing is left, nothing is kept, but the question is still counted.
 - **Known limit.** A name typed in lowercase away from those words, as in “voiko maija hakea”, stays. No rule finds every name without a list of all names. That is why missed questions are removed 30 days after they were first asked, however often they come again.
 - **Automatic assistant.** The chat says at the start that it is not a person. It is clear for everybody, and EU rules ask for it from AI systems.

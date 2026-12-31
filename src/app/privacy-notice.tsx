@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ORDER_LINK_MONTHS } from "@/domain/order-link-values";
 import { formatPhone } from "@/domain/phone-number";
-import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
+import { CHAT_COUNTS_KEPT_MONTHS, CHAT_QUESTIONS_KEPT_DAYS, CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
+import { MESSAGES_KEPT_MONTHS } from "@/domain/inbox/inbox-values";
 import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS } from "@/domain/picker-values";
 import { ARCHIVE_DAYS } from "@/domain/waiting-list-values";
 import type { StorefrontThemeKey } from "@/domain/storefront-looks";
@@ -151,11 +152,35 @@ const parts: Part[] = [
     },
   },
   {
+    // The website chat (#1199, #1205). The owner accepted these words, and "use the chat on the website" below, on 31 December 2026. They say "when you write", so they are true also while the chat is off.
     updated: "2026-12-31",
-    // The request limits of the public pages (#1194, `src/domain/request-limits.ts`): the waiting list, the picker form, reviews and the picker's own page (#1190). The owner accepted the first sentence on 31 December 2026.
+    text: {
+      fi: {
+        heading: "Keskustelu verkkosivulla",
+        facts: {
+          what: "Kun kirjoitat henkilökunnalle: viestisi, nimesi, puhelinnumerosi, vastauksemme ja se, oletko nähnyt ne. Lisäksi se, mitä kysyit automaattiselta avustajalta ennen viestiä. Jos kysyt vain avustajalta, emme kysy nimeäsi emmekä numeroasi. Laskemme kysymysten aiheet. Jos avustaja ei ymmärrä kysymystä, tallennamme sen sanat. Poistamme niistä numerot ja osoitteet sekä nimet, jotka ohjelma tunnistaa.",
+          why: "Vastaamme sinulle. Peruste on pyyntösi. Yhdistämme viestin asiakastietoihisi puhelinnumeron perusteella, ja henkilökunta tarkistaa sen. Jos numero on uusi, teemme sinulle asiakastiedot. Avustajan kysymyksistä näemme, mitä vastauksia puuttuu. Sen peruste on oikeutettu etumme parantaa palvelua.",
+          time: `Jokaisen viestin ${MESSAGES_KEPT_MONTHS} kuukautta. Nimen ja numeron asiakastiedoissa ${PROFILE_KEPT_MONTHS} kuukautta viimeisestä viestistä tai päättyneestä varauksesta. Kysymykset, joita avustaja ei ymmärtänyt, ${CHAT_QUESTIONS_KEPT_DAYS} päivää. Aiheiden määrät, joista ei näe kysyjää, ${CHAT_COUNTS_KEPT_MONTHS} kuukautta. Poistamme tiedot silloin tai pian sen jälkeen. Pidempään vain, jos laki vaatii sitä tai asia on vielä kesken. Varmuuskopiossa poistetut tiedot voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.`,
+        },
+        paragraphs: ["Viestit näkevät ne henkilökunnan jäsenet, joilla on oikeus viesteihin. Kun kirjoitat henkilökunnalle, laitteellesi tallentuu yksi eväste, jotta näet vastauksen. Voit milloin vain pyytää nähdä tai poistaa viestisi."],
+      },
+      en: {
+        heading: "Chat on the website",
+        facts: {
+          what: "When you write to our staff: your message, name, phone number, our answers and whether you have seen them. Also what you asked the automatic assistant before the message. If you only ask the assistant, we do not ask for your name or number. We count the topics of questions. If the assistant does not understand a question, we store its words. We remove numbers and addresses, and the names that the program recognises.",
+          why: "We answer you. The basis is your request. We link the message to your customer details by the phone number, and staff check it. If the number is new, we make customer details for you. The assistant's questions show us which answers are missing. The basis for that is our legitimate interest in improving the service.",
+          time: `Each message for ${MESSAGES_KEPT_MONTHS} months. The name and number in the customer details for ${PROFILE_KEPT_MONTHS} months after the last message or finished reservation. Questions the assistant did not understand for ${CHAT_QUESTIONS_KEPT_DAYS} days. The counts of topics, which do not show who asked, for ${CHAT_COUNTS_KEPT_MONTHS} months. We delete the data then or soon after. Longer only if the law requires it or a matter is still open. A backup may keep deleted details for some time, until we destroy the backup.`,
+        },
+        paragraphs: ["Staff members who have access to messages see them. When you write to our staff, one cookie is stored on your device so that you can see the answer. You can ask at any time to see or delete your messages."],
+      },
+    },
+  },
+  {
+    updated: "2026-12-31",
+    // The request limits of the public pages (#1194, `src/domain/request-limits.ts`): the waiting list, the picker form, reviews, the chat (#1199, #1205) and the picker's own page (#1190). The owner accepted the first sentence on 31 December 2026.
     more: {
-      fi: "Kun lähetät lomakkeen odotuslistalle tai poimijaksi, kirjoitat arvostelun tai käytät poimijan omaa sivua, laskemme, montako pyyntöä yhteydestäsi tulee, jotta voimme estää väärinkäytön. Emme tallenna IP-osoitetta, vaan siitä päivän avaimella tehdyn tunnisteen. Poistamme laskurit ja avaimen seuraavana päivänä tai pian sen jälkeen. Varmuuskopiossa ne voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.",
-      en: "When you send the waiting list or the picker form, write a review or use a picker's own page, we count how many requests come from your connection, so we can stop misuse. We do not store the IP address, only a code made from it with a key of that day. We delete the counts and the key the next day or soon after. A backup may keep them for some time, until we destroy the backup.",
+      fi: "Kun lähetät lomakkeen odotuslistalle tai poimijaksi, kirjoitat arvostelun, käytät verkkosivun keskustelua tai käytät poimijan omaa sivua, laskemme, montako pyyntöä yhteydestäsi tulee, jotta voimme estää väärinkäytön. Emme tallenna IP-osoitetta, vaan siitä päivän avaimella tehdyn tunnisteen. Poistamme laskurit ja avaimen seuraavana päivänä tai pian sen jälkeen. Varmuuskopiossa ne voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.",
+      en: "When you send the waiting list or the picker form, write a review, use the chat on the website or use a picker's own page, we count how many requests come from your connection, so we can stop misuse. We do not store the IP address, only a code made from it with a key of that day. We delete the counts and the key the next day or soon after. A backup may keep them for some time, until we destroy the backup.",
     },
     whileCounting: {
       fi: "Laskemme myös, montako kertaa sivumme avataan, mistä niille tullaan ja mitä marjaa varauslinkki koskee. Tallennamme vain päivän summat. Niistä ei näe, kuka sivun avasi, eikä niitä yhdistetä varauksiin.",
@@ -259,7 +284,7 @@ export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section
         );
       })}
       <LegalSection id="cookies" heading={t.cookies}>
-        <p>{fi ? "Kauppa ei tallenna laitteellesi evästeitä. Lue lisää:" : "The shop stores no cookies on your device. Read more:"} <Link className={legalLink} href={cookies.href}>{cookies.label}</Link></p>
+        <p>{fi ? "Kauppa ei tallenna laitteellesi evästeitä, kun katselet ja varaat marjoja. Jos kirjoitat henkilökunnalle keskustelussa, tallennamme yhden evästeen. Lue lisää:" : "The shop stores no cookies on your device when you look around and reserve berries. If you write to our staff in the chat, we store one cookie. Read more:"} <Link className={legalLink} href={cookies.href}>{cookies.label}</Link></p>
       </LegalSection>
     </LegalPage>
   );

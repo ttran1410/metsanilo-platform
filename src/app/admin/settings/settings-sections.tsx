@@ -129,9 +129,14 @@ export function OrderSources({ form, onAdd, onDelete }: { form: SettingsForm; on
 
 export function WebsiteChat({ form }: { form: SettingsForm }) {
   const at = { form, part: "shop" as const, row: form.state.draft.shop![0] };
-  return <Block title="Chat on the website" help="Turn off to hide “Ask us” from every page at once. The Classic look never shows it.">
-    <Check {...at} field="chatEnabled">Show the chat on the website</Check>
-  </Block>;
+  return <>
+    <Block title="Chat on the website" help="Turn off to hide “Ask us” from every page at once. The Classic look never shows it.">
+      <Check {...at} field="chatEnabled">Show the chat on the website</Check>
+    </Block>
+    {at.row.chatEnabled && <Block title="Messages to staff" help="They come to the Inbox. After you turn this off, you can still answer the customers who have written.">
+      <Check {...at} field="chatStaffEnabled">Customers can write to staff</Check>
+    </Block>}
+  </>;
 }
 
 export function Limits({ form }: { form: SettingsForm }) {
@@ -167,8 +172,7 @@ export function StorefrontPages({ form, canReadMedia, canManageTheme }: { form: 
       </div>
     </Block>}
     <Block title="Stored in browsers" help="Customers read this on the Cookies page.">
-      <p className="ui-settings-wide">Customers: nothing. No cookies and no other storage.</p>
-      <div className="ui-settings-wide"><p>Staff who sign in:</p><ul className="ui-settings-stored">{BROWSER_STORAGE.map(({ key, kind, purpose, time }) => <li key={key}><b>{purpose.en}</b><small>{kind === "cookie" ? "Cookie" : "Browser storage"} {key}. {time.en}.</small></li>)}</ul></div>
+      {([["customer", "Customers: nothing until they write to staff in the chat. Then:"], ["staff", "Staff who sign in:"]] as const).map(([group, title]) => <div key={group} className="ui-settings-wide"><p>{title}</p><ul className="ui-settings-stored">{BROWSER_STORAGE.filter(({ who }) => who === group).map(({ key, kind, purpose, time }) => <li key={key}><b>{purpose.en}</b><small>{kind === "cookie" ? "Cookie" : "Browser storage"} {key}. {time.en}.</small></li>)}</ul></div>)}
       <div className="ui-settings-line"><AdminButtonLink href="/en/cookies" target="_blank" icon={<ExternalLink aria-hidden="true" />}>Open the Cookies page</AdminButtonLink></div>
     </Block>
     <Block title="Visits" help="Counts how many times shop pages are opened. Nothing is stored about the person.">

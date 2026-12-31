@@ -7,13 +7,14 @@ import { getPublicCatalog } from "../availability";
 import { DomainError } from "../errors";
 import { listPaymentMethods } from "../payment-methods";
 import { findDefaultLocation, pickupDetails } from "../pickup-details";
+import { countryOf } from "../shop-location";
 import { listedProducts } from "../storefront-offer";
-import { buildAnswer, buildStart, type ChatAnswer, type ChatFacts, type ChatStart } from "./answer";
+import { buildAnswer, buildStart, type ChatAnswer, type ChatFacts, type ChatOpening } from "./answer";
 import { cleanQuestion } from "./clean";
 import { berryWords, matchQuestion, type Match } from "./match";
 import { TOPICS, type MatchKey, type TopicKey } from "./words";
 
-export type { ChatAnswer, ChatBlock, ChatButton, BerryState, ChatStart } from "./answer";
+export type { ChatAnswer, ChatBlock, ChatButton, BerryState, ChatOpening } from "./answer";
 export type { TopicKey, MatchKey } from "./words";
 
 /** The topics a button can ask for. */
@@ -41,7 +42,7 @@ async function readShop(database: Database, locale: Locale) {
     waitingList: shop.waitingListVisible === true,
   };
   const berries = catalog.rows.map(({ product }) => product).filter((product, index, all) => all.findIndex((other) => other.id === product.id) === index).map(berryWords);
-  return { shopId: shop.id, chatOn: shop.chatEnabled, today, facts, berries };
+  return { shopId: shop.id, chatOn: shop.chatEnabled, writeToStaff: shop.chatStaffEnabled === true, country: countryOf(shop), today, facts, berries };
 }
 
 /** `preview`: staff trying a look see the chat also while it is off (#1200). */
@@ -67,8 +68,10 @@ export async function answerQuestion(database: Database, input: ChatQuestion): P
 }
 
 /** What the chat window shows first (#1199). Refused while the chat is off, except in a preview of a look (#1200). */
-export async function chatStart(database: Database, locale: Locale, { preview = false } = {}): Promise<ChatStart> {
-  return buildStart((await readOpenShop(database, locale, preview)).facts);
+export async function chatStart(database: Database, locale: Locale, { preview = false } = {}): Promise<ChatOpening> {
+  const { facts, writeToStaff, country } = await readOpenShop(database, locale, preview);
+  // Staff trying a look see the form too, and it sends nothing (#1205).
+  return { ...buildStart(facts), writeToStaff: writeToStaff || preview ? { country } : null };
 }
 
 /** What a question without a topic did: complaints and questions about one person all go to staff. */

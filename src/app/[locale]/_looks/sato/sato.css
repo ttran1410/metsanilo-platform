@@ -612,15 +612,34 @@ html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: cal
 .sato-chat-problem:empty { display: none; }
 .sato-chat-problem { padding: 0 1rem; }
 .sato-chat-problem .sato-note { display: grid; gap: .5rem; margin: .5rem 0 0; }
-.sato-chat-form { display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--sato-line); }
+.sato-chat-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--sato-line); }
 .sato .sato-chat-form input { flex: 1 1 10rem; min-width: 0; min-height: 3.25rem; padding: 0 .875rem; border: 1.5px solid var(--sato-edge); border-radius: var(--sato-radius); background: var(--sato-surface); color: var(--sato-ink); font-family: inherit; font-size: 1.25rem; }
 .sato .sato-chat-form .sato-button { flex: none; min-height: 3.25rem; }
 .sato-chat-form p { flex: 1 0 100%; color: var(--sato-quiet); font-size: var(--sato-small); }
 
+/* Writing to staff (#1205). */
+.sato-chat-tabs { display: flex; flex: none; flex-wrap: wrap; border-bottom: 1px solid var(--sato-line); }
+.sato .sato-chat-tabs button { flex: 1 1 6rem; min-width: 0; min-height: 3rem; padding: .25rem .5rem; border: 0; border-bottom: 3px solid transparent; background: none; color: inherit; font-family: inherit; font-size: 1.1875rem; font-weight: 700; }
+.sato .sato-chat-tabs [aria-current] { border-color: var(--sato-brand); color: var(--sato-brand); }
+.sato :is(.sato-chat-tabs button, [data-chat-opener]) em { display: inline-block; margin-left: .5rem; padding: 0 .625rem; border-radius: 99px; background: var(--sato-button); color: var(--sato-on-button); font-size: var(--sato-small); font-style: normal; text-decoration: none; }
+.sato-chat-staff { flex: 1 0 auto; padding: 1rem; }
+.sato .sato-chat-staff h3 { font: 700 1.3125rem/1.25 var(--sato-text); }
+.sato .sato-chat-staff h3:focus { outline: 0; }
+@container (min-height: 30rem) { .sato-chat-staff { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; } }
+.sato-chat-said .sato-note { display: grid; gap: .5rem; margin: .75rem 0 0; }
+.sato .sato-chat-staff textarea { min-height: 7rem; }
+.sato-chat-staff > .sato-fine { margin-top: 1rem; }
+.sato-chat-steps { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+.sato .sato-chat-steps > .sato-button { flex: 1 1 8rem; min-height: 3.25rem; padding-block: .375rem; }
+.sato-chat-words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sato .sato-chat-form textarea { flex: 1 1 10rem; min-width: 0; min-height: 3.25rem; padding: .75rem .875rem; border: 1.5px solid var(--sato-edge); border-radius: var(--sato-radius); background: var(--sato-surface); color: var(--sato-ink); font-family: inherit; font-size: 1.25rem; resize: none; }
+.sato-chat-end { flex: none; padding: 0 1rem calc(.5rem + env(safe-area-inset-bottom)); }
+.sato .sato-chat-link { min-height: 3rem; padding: 0; border: 0; background: none; color: var(--sato-brand); font-family: inherit; font-size: 1.1875rem; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+
 @media (max-width: 21.875rem) {
   .sato-chat-top, .sato-chat-form { padding-inline: .625rem; }
   .sato .sato-chat-form .sato-button { padding-inline: .75rem; }
-  .sato-chat-log { padding-inline: .625rem; }
+  .sato-chat-log, .sato-chat-staff, .sato-chat-end { padding-inline: .625rem; }
 }
 @media (min-width: 60rem) {
   .sato .sato-chat-menu { display: inline-grid; }

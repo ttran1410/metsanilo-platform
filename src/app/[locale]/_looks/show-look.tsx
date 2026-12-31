@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { appearanceName, isFinishedLook, storefrontAppearance, type StorefrontLookKey, type StorefrontThemeKey } from "@/domain/storefront-looks";
-import { ChatPreview } from "../_shop/chat-place";
+import { ChatVisitor } from "../_shop/chat-place";
 import { countOpening, type Opening } from "../_shop/count-opening";
+import { hasChatCookie } from "../_shop/chat-cookie";
 import { tryOut } from "../_shop/try-look";
 import { TryingBar } from "../_shop/trying-bar";
 import { classic } from "./classic";
@@ -30,6 +31,6 @@ export async function showLook(shop: Parameters<typeof storefrontAppearance>[0],
     {!isFinishedLook(lookKey) && <LookStyles look="classic" />}
     {trying?.bar && <TryingBar name={appearanceName(trying.appearance)} locale={trying.bar} />}
     {/* Staff trying a look see the website chat also while it is off, and it saves nothing (#1200). */}
-    <ChatPreview preview={!!trying}>{drawn}</ChatPreview>
+    <ChatVisitor preview={!!trying} wrote={await hasChatCookie()}>{drawn}</ChatVisitor>
   </>;
 }

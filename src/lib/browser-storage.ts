@@ -12,14 +12,19 @@ type StoredItem = {
 /** Set when staff press "Try in the shop". */
 export const TRY_LOOK_COOKIE = "metsanilo-try-look";
 
+/** Set when a customer writes to staff in the chat (#1205). It holds the random key of their conversation. */
+export const CHAT_COOKIE = "metsanilo-chat";
+
 const untilCleared = { fi: "Kunnes selaimen tiedot tyhjennetään", en: "Until the browser's data is cleared" };
 const draftsKey = "metsanilo-admin-inbox-drafts";
 
 /**
  * Everything the shop stores in a browser (#1251). The Cookies page and Settings show this list, and
- * `tests/browser-storage.test.ts` fails when the code stores anything else. Nothing is stored for customers.
+ * `tests/browser-storage.test.ts` fails when the code stores anything else. For customers
+ * there is one cookie, and only for those who write to staff in the chat (#1205).
  */
 export const BROWSER_STORAGE = [
+  { key: CHAT_COOKIE, kind: "cookie", who: "customer", purpose: { fi: "Näyttää sinulle viestisi ja vastauksemme, kun olet kirjoittanut henkilökunnalle", en: "Shows you your messages and our answers after you have written to our staff" }, time: { fi: "30 päivää viimeisestä viestistäsi tai kunnes lopetat keskustelun", en: "30 days after your last message, or until you end the chat" } },
   { key: "better-auth.session_token", kind: "cookie", who: "staff", purpose: { fi: "Muistaa kirjautumisen", en: "Remembers the sign-in" }, time: { fi: "Kunnes kirjaudutaan ulos tai selain suljetaan. Kirjautuminen on voimassa enintään 8 tuntia.", en: "Until sign-out or until the browser closes. The sign-in works for at most 8 hours." } },
   { key: "better-auth.dont_remember", kind: "cookie", who: "staff", purpose: { fi: "Kertoo, että kirjautumista ei muisteta selaimen sulkemisen jälkeen", en: "Says that the sign-in is not remembered after the browser closes" }, time: { fi: "Kunnes selain suljetaan", en: "Until the browser closes" } },
   { key: TRY_LOOK_COOKIE, kind: "cookie", who: "staff", purpose: { fi: "Näyttää kaupan ulkoasussa, jota henkilökunta kokeilee ennen julkaisua", en: "Shows the shop in the look that staff try before publishing it" }, time: { fi: "Kunnes kokeilu lopetetaan tai selain suljetaan", en: "Until the try-out is stopped or the browser closes" } },
