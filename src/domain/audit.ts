@@ -169,6 +169,8 @@ function auditTarget(row: AuditRow, targets: Map<string, AuditTarget>, details: 
   // A cleanup has no record of its own. The times it followed are in Settings (#1194).
   if (type === "data_cleanup") return { label: ENTITY_NAMES[type], href: "/admin/settings?section=data" };
   if (type === "picking_trip") return { label: ENTITY_NAMES[type], href: `/admin/pickers/trips?open=${encodeURIComponent(row.entityId)}` };
+  // These are about many purchases, so there is none to open.
+  if (row.action === "berry_purchase.list_downloaded" || row.action === "berry_purchase.old_deleted") return { label: "Purchases", href: "/admin/pickers/to-pay" };
   if (type === "berry_purchase") return { label: ENTITY_NAMES[type], href: `/admin/pickers/to-pay?open=${encodeURIComponent(row.entityId)}` };
   if (type === "picker_levels") return { label: ENTITY_NAMES[type], href: "/admin/settings?section=pickerPrices" };
   if (type === "picker_price") return { label: typeof details.nameEn === "string" && details.nameEn ? details.nameEn : ENTITY_NAMES[type], href: "/admin/settings?section=pickerPrices" };
@@ -211,6 +213,8 @@ export const AUDIT_ACTION_SEVERITY: Readonly<Record<string, Exclude<AuditSeverit
   "review.deleted": "HIGH",
   "picker.deleted": "HIGH",
   "picker.old_deleted": "HIGH",
+  "berry_purchase.list_downloaded": "HIGH",
+  "berry_purchase.old_deleted": "HIGH",
   "waiting_list.deleted": "HIGH",
   "conversation.deleted": "HIGH",
   "contact.blocked": "HIGH",

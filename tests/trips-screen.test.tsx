@@ -26,7 +26,7 @@ const person = (pickerId: string, name: string, answer: TripDetail["people"][num
 const trip = {
   id: "t1", productId: "blue", businessDate: "2027-08-07", startTime: "09:00", endTime: "13:00", meetingPlace: "Torin kulma", places: 3,
   cleanCents: 250, needsCleaningCents: 200, status: "PLANNED", cancelledAt: null, version: 4, createdAt: "", updatedAt: "",
-  berry: "Blueberry", berryFi: "Mustikka", color: "blue", usual: { cleanCents: 250, needsCleaningCents: 200 }, levels: { clean: "Ripe.", needsCleaning: "With leaves." }, today: TODAY,
+  berry: "Blueberry", berryFi: "Mustikka", color: "blue", usual: { cleanCents: 250, needsCleaningCents: 200 }, levels: { clean: "Ripe.", needsCleaning: "With leaves." }, today: TODAY, deletedSellers: [],
   people: [person("p1", "Juha Testi", "ASKED_AGAIN", true, true), person("p2", "Mari Testi", "COMING"), person("p3", "Pekka Testi", "COMING", false), person("p4", "Olli Testi", null), person("p5", "Sanna Testi", "NOT_COMING", true, true)],
 } as TripDetail;
 
@@ -156,10 +156,14 @@ it("records litres once when the first answer got lost, with what was typed and 
   expect(text()).toContain("15,5 L saved for Mari Testi");
 });
 
-it("changes only the places of a trip with litres (#1191)", async () => {
-  shown = { ...trip, people: trip.people.map((item) => item.pickerId === "p2" ? { ...item, litres: { cleanMl: 14_000, needsCleaningMl: 0 } } : item) };
+it.each<[string, Partial<TripDetail>, string]>([
+  ["litres", { people: trip.people.map((item) => item.pickerId === "p2" ? { ...item, litres: { cleanMl: 14_000, needsCleaningMl: 0 } } : item) }, "Mari Testi"],
+  ["litres of a deleted picker", { deletedSellers: [{ cleanMl: 14_000, needsCleaningMl: 0 }] }, "Deleted picker"],
+])("changes only the places of a trip with %s (#1191)", async (_, changes, seller) => {
+  shown = { ...trip, ...changes };
   answers = [() => Response.json({ data: { askedAgain: 0 } })];
   await open();
+  expect([...document.querySelectorAll(".ui-trip-people li")].find((row) => row.textContent?.includes(seller))?.textContent).toContain("14 L clean");
   await press("More actions for Blueberry, Saturday 7 August");
   expect(menuItems()).toEqual(["Change the trip"]);
   await press("Change the trip");
