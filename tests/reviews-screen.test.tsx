@@ -36,7 +36,7 @@ let phone: boolean;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: new Date("2026-12-20T10:00:00Z") });
   phone = false;
   sent = [];
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
