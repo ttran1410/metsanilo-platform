@@ -13,6 +13,7 @@ import { GET as listMembers, POST as assignMember } from "@/app/api/admin/season
 import { GET as listProductOptions } from "@/app/api/admin/seasons/[id]/product-options/route";
 import { GET as listDatedOptions } from "@/app/api/admin/seasons/product-options/route";
 import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
+import { createSeasonWithHarvests } from "@/domain/season-setup";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { todayInTimezone } from "@/lib/format";
 import { DELETE as deleteMember, PATCH as commandMember } from "@/app/api/admin/seasons/[id]/products/[productId]/route";
@@ -672,9 +673,18 @@ describe("guided season setup (#830)", () => {
     expect((await send(setup)).status).toBe(201);
     expect(await counts()).toEqual([1, 2, 3]);
 
+    const [blue, rasp] = setup.products;
     const other = [
       { ...setup, nameEn: "Summer 2027 B" },
+      { ...setup, startDate: "2027-05-31" },
+      { ...setup, endDate: "2027-09-01" },
+      { ...setup, notes: "Early" },
       { ...setup, products: [setup.products[0]] },
+      { ...setup, products: [blue, { ...rasp, productId: "strawberry" }] },
+      { ...setup, products: [blue, { ...rasp, startDate: "2027-06-16" }] },
+      { ...setup, products: [{ ...blue, targetVolumeMl: 40_000 }, rasp] },
+      { ...setup, products: [blue, { ...rasp, targetVolumeMl: 1000 }] },
+      { ...setup, products: [{ ...blue, notes: "Hill side" }, rasp] },
       { ...setup, products: [{ ...setup.products[0], litres: { ...litres, capacityMl: 30_000 } }, setup.products[1]] },
       { ...setup, products: [{ ...setup.products[0], litres: { ...litres, dates: litres.dates.slice(1) } }, setup.products[1]] },
       { ...setup, products: [setup.products[0], { ...setup.products[1], endDate: "2027-08-16" }] },
@@ -690,6 +700,21 @@ describe("guided season setup (#830)", () => {
     enforce();
     const answers = await Promise.all([send(setup), send(setup)]);
     expect(answers.map(({ status, body }) => [status, body.data?.id])).toEqual([[201, ID], [201, ID]]);
+    expect(await counts()).toEqual([1, 2, 3]);
+  });
+
+  it("returns the season another request saved while this one checked, and refuses it with other content", async () => {
+    enforce();
+    await send(setup);
+    // The other request commits between this one's check and its insert, so the insert meets the taken ID.
+    const racing = (raced = false) => new Proxy(database, { get(target, key) {
+      if (key === "transaction" && !raced) return () => { raced = true; return Promise.reject(new Error("Failed query", { cause: new Error("SQLITE_CONSTRAINT: UNIQUE constraint failed: seasons.id") })); };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const saved = await createSeasonWithHarvests(racing(), setup, "admin-user");
+    expect([saved.id, saved.assignments.map(({ productId }) => productId).sort()]).toEqual([ID, ["blueberry", "raspberry"]]);
+    await expect(createSeasonWithHarvests(racing(), { ...setup, nameEn: "Summer 2027 B" }, "admin-user")).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     expect(await counts()).toEqual([1, 2, 3]);
   });
 
@@ -769,6 +794,7 @@ describe("guided season setup (#830)", () => {
     expect(await optionsOn("startDate=2027-08-15&endDate=2027-08-01")).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
     expect(await optionsOn("startDate=2027-08-15")).toMatchObject({ status: 422 });
     expect(await optionsOn("startDate=2027-08-15&endDate=2027-10-31", viewerCookie)).toMatchObject({ status: 403 });
+    expect((await optionsOn("startDate=2027-08-15&endDate=2027-10-31", "")).status).toBe(401);
   });
 });
 

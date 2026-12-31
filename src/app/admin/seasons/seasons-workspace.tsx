@@ -13,7 +13,7 @@ import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { SeasonFormDialog } from "./season-dialogs";
 import { seasonDates, sendSeasonCommand, targetProgress, type SeasonListItem, type SharedSeason } from "./season-model";
 import { SeasonPanel, type SeasonAccess } from "./season-panel";
-import { latestSeason, SeasonSetupDialog } from "./season-setup";
+import { SeasonSetupDialog } from "./season-setup";
 import { seasonState, StateBadge } from "./season-parts";
 import { seasonUrl, type SeasonForm } from "./season-url";
 import "./seasons.css";
@@ -96,7 +96,10 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
             {phone && reviewLink}
           </div>
         </>}
-    {creating && enforced && seasons && <SeasonSetupDialog source={creating.sourceId ? seasons.find((season) => season.id === creating.sourceId) ?? null : latestSeason(seasons)} startsWith={creating.startsWith} berryId={creating.berryId} canPlanLitres={access.canPlanCapacity} today={today}
+    {/* Opens at once, empty while the list is missing; a copy of a named season waits for the list unless it failed. */}
+    {creating && enforced && (seasons || !creating.sourceId || list.failure) && <SeasonSetupDialog
+      // The list is newest first, so the latest season that is not archived is the first.
+      source={!seasons ? null : creating.sourceId ? seasons.find((season) => season.id === creating.sourceId) ?? null : seasons.find((season) => !season.archivedAt) ?? null} startsWith={creating.startsWith} berryId={creating.berryId} canPlanLitres={access.canPlanCapacity} today={today}
       onClose={() => setCreating(null)} onDone={(id, message) => {
         setCreating(null);
         if (message) showAdminToast(message);

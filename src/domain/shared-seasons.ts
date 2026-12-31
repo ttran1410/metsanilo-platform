@@ -264,7 +264,7 @@ export async function listProductOptions(database: Database, season: { id?: stri
   const { SHOP_ID } = env();
   const today = includeLitres ? await shopToday(database, SHOP_ID) : null;
   const [productRows, harvestRows, legacyRows, packaged, shop] = await Promise.all([
-    database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn, color: products.color, active: products.active, showOnReserve: products.showOnReserve }).from(products)
+    database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn, color: products.color, showOnReserve: products.showOnReserve }).from(products)
       .where(and(eq(products.shopId, SHOP_ID), eq(products.active, true))).orderBy(asc(products.sortOrder), asc(products.nameFi)),
     database.select({ harvest: harvestSeasons, season: seasons }).from(harvestSeasons)
       .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
@@ -276,12 +276,12 @@ export async function listProductOptions(database: Database, season: { id?: stri
   ]);
   // A member's harvest lies inside the season, so the date filter keeps it.
   const members = new Set(harvestRows.filter(({ harvest }) => season.id && harvest.sharedSeasonId === season.id).map(({ harvest }) => harvest.productId));
-  return productRows.filter((product) => !members.has(product.id)).map(({ active, showOnReserve, ...product }) => ({
+  return productRows.filter((product) => !members.has(product.id)).map(({ showOnReserve, ...product }) => ({
     ...product,
     harvests: harvestRows.filter(({ harvest }) => harvest.productId === product.id)
       .map(({ harvest, season: parent }) => heldDays(harvest, parent)),
     legacyReservations: legacyRows.filter(({ productId }) => productId === product.id).map(({ date, reservedMl, remainingMl }) => ({ date, reservedMl, remainingMl })),
-    saleGaps: productSaleGaps({ active, showOnReserve }, packaged.some(({ productId }) => productId === product.id), Boolean(shop?.active)),
+    saleGaps: productSaleGaps({ active: true, showOnReserve }, packaged.some(({ productId }) => productId === product.id), Boolean(shop?.active)),
   }));
 }
 

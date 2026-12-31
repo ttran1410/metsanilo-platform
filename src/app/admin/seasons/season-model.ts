@@ -104,6 +104,9 @@ export const formatRange = (range: DateRange) => formatDateRange(range, "en");
 /** 10 Jul – 31 Aug: the season says the year. */
 export const harvestDates = (range: DateRange) => shortRange(range.startDate, range.endDate);
 
+/** "A, B and C". */
+export const names = (items: string[]) => new Intl.ListFormat("en-GB").format(items);
+
 /** Seasons can share a name, so a filter choice also shows the dates. */
 export const seasonOptionLabel = (season: SeasonOption) => `${bilingualName(season)} · ${formatRange(season)}`;
 export const litres = (volumeMl: number) => `${formatLitres(volumeMl, "fi")} L`;

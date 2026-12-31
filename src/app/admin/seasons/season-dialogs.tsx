@@ -329,7 +329,7 @@ export function CloseHarvestDialog({ action, name, removal, harvest, enforced, o
 
 export type ProductOption = Awaited<ReturnType<typeof listSeasonProductOptions>>[number];
 
-const optionName = (product: ProductOption) => product.nameEn || product.nameFi;
+export const optionName = (product: ProductOption) => product.nameEn || product.nameFi;
 
 export type NewHarvest = ReturnType<typeof newHarvest>;
 /** What to fix before a berry can join, and at which of its fields. */
@@ -454,7 +454,7 @@ export function HowSeasonsWorkDialog({ enforced, onClose }: { enforced: boolean;
   const facts: Array<[string, string]> = [
     ["1. Name and dates", "Customers see nothing yet."],
     ["2. Berries", "Each berry has its own harvest days inside the season."],
-    ["3. Litres", "Plan them with each berry, or change single days in Availability. A day without litres cannot be ordered."],
+    ["3. Litres", `${enforced ? "Plan them with each berry, or change single days in Availability." : "Plan them for each day in Availability."} A day without litres cannot be ordered.`],
     ["4. Start", enforced ? "Customers can order a berry when both the season and its harvest have started." : "Seasons do not control sales yet: a day with litres sells before the season starts too."],
     ["Pause", "Stops every new order on its days, also by phone. Orders you already have go on."],
     ["Complete", enforced ? "Stops new orders and new plans. All its orders must be finished first." : "Does not stop orders yet. All its orders must be finished first."],
