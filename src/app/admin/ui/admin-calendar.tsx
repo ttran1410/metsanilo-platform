@@ -135,7 +135,8 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
       <strong aria-live="polite">{value.endDate ? rangeWithYear(value) : value.startDate ? `From ${formatStorefrontDate(value.startDate, "en")}` : "No days chosen"}</strong>
       {whole && (whole.startDate !== value.startDate || whole.endDate !== value.endDate) && <AdminButton kind="quiet" size="small" onClick={() => { moved.current = true; setAsked(null); setDay(whole.startDate); setMonth(monthOf(whole.startDate)); onChange(whole); }}>Use the whole season</AdminButton>}
     </div>
-    <div className="ui-calendar-months" data-count={count}>{months.map((one, index) => <div key={one}>
+    {/* The key is the place and not the month, so the arrow with the focus stays when the month changes (#1268). */}
+    <div className="ui-calendar-months" data-count={count}>{months.map((one, index) => <div key={index}>
       <div className="ui-calendar-month">{index === 0 && arrow("start")}<span aria-live={index === 0 ? "polite" : undefined}>{monthName(one)}</span>{index === count - 1 && arrow("end")}</div>
       <div role="grid" aria-label={monthName(one)} aria-multiselectable="true">
         <div role="row">{WEEKDAYS.map((weekday) => <span key={weekday} role="columnheader" aria-label={weekday}>{weekday.slice(0, 2)}</span>)}</div>

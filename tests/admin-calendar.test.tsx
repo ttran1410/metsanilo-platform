@@ -180,6 +180,20 @@ describe("the calendar (#1246)", () => {
     expect([months(), saidIn(days1()), button("Later month")!.getAttribute("aria-disabled")]).toEqual([["September 2027", "October 2027"], "The season ends in October.", "true"]);
   });
 
+  it.each([["two months", false], ["one month on a phone", true]])("keeps the focus on the arrow from the first month to the last and back, with %s (#1268)", async (_shown, onPhone) => {
+    phone = onPhone;
+    await show({ season: summer });
+    for (const [name, last] of [["Later month", "October 2027"], ["Earlier month", "July 2027"]]) {
+      const arrow = button(name)!;
+      arrow.focus();
+      for (let turns = 0; turns < 4; turns += 1) {
+        await press(arrow);
+        expect(document.activeElement).toBe(button(name));
+      }
+      expect([months().at(name === "Later month" ? -1 : 0), arrow.getAttribute("aria-disabled")]).toEqual([last, "true"]);
+    }
+  });
+
   it("shows one month on a phone, and one when the season has no more", async () => {
     await show({ season: { ...summer, startDate: "2027-07-05", endDate: "2027-07-25" } });
     expect(months()).toEqual(["July 2027"]);
