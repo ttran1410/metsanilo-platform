@@ -3,6 +3,7 @@ import { and, eq, inArray, lt } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, requestLimitKeys, requestLimits, waitingListEntries } from "@/db/schema";
 import { env } from "@/lib/env";
+import { countOldMessages, removeOldMessages } from "./inbox/retention";
 import { shopToday } from "./shop-time";
 import { expiredWaitingPlaces } from "./waiting-list";
 
@@ -35,6 +36,10 @@ const STEPS = {
       const ids = await expiredWaitingPlaces(tx, shopId, today);
       return ids.length ? (await tx.delete(waitingListEntries).where(and(eq(waitingListEntries.shopId, shopId), inArray(waitingListEntries.id, ids)))).rowsAffected : 0;
     },
+  },
+  inboxMessages: {
+    count: countOldMessages,
+    remove: removeOldMessages,
   },
 } satisfies Record<string, Step>;
 

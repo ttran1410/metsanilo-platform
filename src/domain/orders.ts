@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, reviews, shops, users } from "@/db/schema";
+import { auditEntries, availability, conversationOrders, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, reviews, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
 import { type ContactChannel, FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, isOrderOwed, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
@@ -818,6 +818,8 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
       .where(and(eq(reviews.shopId, SHOP_ID), eq(reviews.orderId, orderId))).run();
     await tx.delete(orderNotes).where(and(eq(orderNotes.shopId, SHOP_ID), eq(orderNotes.orderId, orderId))).run();
     await tx.delete(orderPayments).where(and(eq(orderPayments.shopId, SHOP_ID), eq(orderPayments.orderId, orderId))).run();
+    // The conversation stays without the link (#1201).
+    const unlinkedConversations = await tx.delete(conversationOrders).where(and(eq(conversationOrders.shopId, SHOP_ID), eq(conversationOrders.orderId, orderId))).run();
     await tx.delete(orders).where(and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID))).run();
 
     await tx.insert(auditEntries).values({
@@ -827,7 +829,7 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
       action: "order.permanently_deleted",
       entityType: "order",
       entityId: orderId,
-      detailsJson: JSON.stringify({ publicReference: current.publicReference, totalCents: current.finalTotalCents ?? current.itemSubtotalCents, reason, ...(unlinked.rowsAffected > 0 && { unlinkedReviews: unlinked.rowsAffected }) }),
+      detailsJson: JSON.stringify({ publicReference: current.publicReference, totalCents: current.finalTotalCents ?? current.itemSubtotalCents, reason, ...(unlinked.rowsAffected > 0 && { unlinkedReviews: unlinked.rowsAffected }), ...(unlinkedConversations.rowsAffected > 0 && { unlinkedConversations: unlinkedConversations.rowsAffected }) }),
       createdAt: now,
     });
 

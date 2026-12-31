@@ -4,6 +4,8 @@ area: customers
 code:
   - src/domain/customers.ts
   - src/domain/customer-records.ts
+  - src/domain/customer-data-periods.ts
+  - src/domain/inbox/retention.ts
   - src/domain/data-cleanup.ts
   - src/domain/customer-search.ts
   - src/domain/customer-second-names.ts
@@ -170,7 +172,7 @@ Other people who order as the same customer, such as a couple with one phone num
 
 ## One list for merge and anonymization (`src/domain/customer-records.ts`, #1194)
 
-`CUSTOMER_RECORDS` says for every table about a customer what an anonymization and a merge do with it: orders, reviews, second names, kept-apart pairs, places in line, identity keys and candidate lists. A place in line has no customer: an anonymization deletes the places with the profile's number or a number it holds a claim on, so that step runs before the identity keys are deleted ([waiting list](waiting-list.md)). `anonymizeCustomer` and `mergeCustomers` run it in their transaction. A new table is added there and nowhere else. `tests/customer-records.test.ts` knows every table of the schema and fails for one that nobody has sorted, also when the table has no customer ID.
+`CUSTOMER_RECORDS` says for every table about a customer what an anonymization and a merge do with it: orders, reviews, second names, kept-apart pairs, places in line, conversations, identity keys and candidate lists. A place in line has no customer: an anonymization deletes the places with the profile's number or a number it holds a claim on, so that step runs before the identity keys are deleted ([waiting list](waiting-list.md)). Conversations ([inbox](inbox.md)) follow their contact: an anonymization deletes the contacts linked to the customer with their conversations, messages, read marks and order links. It also deletes a conversation that only the system suggested for one of the customer's numbers, when no other customer has that number. A conversation that staff unlinked is another person's and stays. A merge moves the contacts to the customer who stays. `anonymizeCustomer` and `mergeCustomers` run it in their transaction. A new table is added there and nowhere else. `tests/customer-records.test.ts` knows every table of the schema and fails for one that nobody has sorted, also when the table has no customer ID.
 
 ## Retention and anonymization
 
@@ -183,11 +185,12 @@ Settings → Customer data tells staff these periods as text (#1120). Customers 
   | `because` | The last day |
   | --- | --- |
   | `ORDER` | 24 months after the day of the last order, however it ended. A cancelled or missed order counts by its planned day, and a refunded one by the day it was handed over, so archiving or refunding it later changes nothing |
-  | `ADDED` | 24 months after the profile was added, when there is no order |
+  | `MESSAGE` | 24 months after the last customer message, reply or written-down call in a conversation linked to the customer, when it is later than the last order (#1201). A note does not count |
+  | `ADDED` | 24 months after the profile was added, when there is no order and no message |
   | `CONTACT` | The day the contact confirmation ends |
   | `HOLD` | The day staff chose |
 
-  A shorter month ends on its last day: 24 months after 29 February is 28 February. While an order is open there is no end.
+  A shorter month ends on its last day: 24 months after 29 February is 28 February. While an order is open, or one of the customer's numbers has an active place in line ([waiting list](waiting-list.md)), there is no end.
 - The profile answers `dataEnd: { on, because, from }`, or `null` without an end, only with `customers.retention.manage`. Personal data on the customer's page shows it as **Kept until**, with the reason.
 - Retention eligible (`findRetentionEligibleCustomers`): the end is over, and the customer is not anonymized yet. The earliest end first, then customer ID (#731).
 - `scripts/customer-retention.ts` runs `--dry-run` or `--apply` (with `--batch-limit`, default 100) manually; nothing schedules it. Both modes select the same customers, and each `--apply` continues with the next ones. A remote database needs production mode (#792).
@@ -205,6 +208,7 @@ Settings → Customer data tells staff these periods as text (#1120). Customers 
 | --- | --- | --- |
 | Request counts and the key of their day ([request limits](../architecture/system.md#request-limits)) | From the next day, by the shop's date | #1194 |
 | Places in line ([waiting list](waiting-list.md)) | 7 days after they move to the Archive: after staff archived them, or after the day they waited for | #1195 |
+| Messages and notes ([inbox](inbox.md)) | 24 months after each one came, from the start of that day by the shop's date. A customer with an active hold keeps theirs. A conversation left without messages goes too, with the name and number the visitor typed | #1201 |
 
 - The deletion and one audit entry are one transaction, so a run that stops in the middle changes nothing and can be started again. The entry `data.cleaned_up` is by `system` and holds what started the run (`DASHBOARD` or `SCRIPT`) and the counts. A run that deletes nothing writes no entry.
 - A trial run (`dryRun`, or `--dry-run` in the script) only counts.

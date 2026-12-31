@@ -11,6 +11,7 @@ describe("role permission defaults (#603)", () => {
       "catalog.product.read",
       "customers.read", "customers.write",
       "dashboard.read",
+      "inbox.read", "inbox.reply",
       "media.read", "media.write", "notifications.read",
       "orders.create", "orders.payment.read", "orders.payment.write", "orders.read", "orders.transition", "orders.update",
       "reports.capacity.read",

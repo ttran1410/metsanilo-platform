@@ -20,7 +20,7 @@ import { Fact } from "./customer-cards";
 const day = (date: string) => orderDay(date, { names: false });
 const shopDay = (at: string) => day(dateKeyInTimezone(shopTimezone(), at));
 
-const KEPT_BECAUSE = { ORDER: `${PROFILE_KEPT_MONTHS} months after the last order`, ADDED: `${PROFILE_KEPT_MONTHS} months after the profile was added`, CONTACT: `${CONTACT_CONFIRMATION_MONTHS} months after the confirmed contact`, HOLD: "The hold ends" };
+const KEPT_BECAUSE = { ORDER: `${PROFILE_KEPT_MONTHS} months after the last order`, MESSAGE: `${PROFILE_KEPT_MONTHS} months after the last message`, ADDED: `${PROFILE_KEPT_MONTHS} months after the profile was added`, CONTACT: `${CONTACT_CONFIRMATION_MONTHS} months after the confirmed contact`, HOLD: "The hold ends" };
 
 /** Consent, how long the data may stay, and erasing it. */
 export function PersonalDataCard({ profile, permissions: { canErase, canRetain, canReadOrders }, onChanged }: { profile: CustomerProfile; permissions: CustomerPermissions; onChanged: () => void }) {

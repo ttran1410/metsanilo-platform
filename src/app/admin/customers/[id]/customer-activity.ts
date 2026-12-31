@@ -13,7 +13,7 @@ export function describeCustomerActivity({ action, detailsJson }: { action: stri
   try { details = (JSON.parse(detailsJson) ?? {}) as Values; } catch { /* The title still says what happened. */ }
   const reason = text(details.reason) ? [`Reason: ${text(details.reason)}`] : [];
   switch (action) {
-    case "customer.created": return { title: details.source === "ORDER_FORM" ? "Came with an order in the web shop" : "Added the customer", lines: [] };
+    case "customer.created": return { title: details.source === "ORDER_FORM" ? "Came with an order in the web shop" : details.source === "WEB_CHAT" ? "Wrote in the website chat" : "Added the customer", lines: [] };
     case "customer.profile_updated":
     case "customer.updated": { const fields = list(details.changedFields); return { title: fields.length ? `Changed the ${names(fields)}` : "Changed the profile", lines: [] }; }
     case "customer.marketing_consent_updated": return { title: details.to === "CONSENTED" ? "Agreed to offers" : "No longer agrees to offers", lines: [] };

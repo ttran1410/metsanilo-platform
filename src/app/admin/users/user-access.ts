@@ -37,6 +37,7 @@ const GROUP_LABELS: Record<PermissionGroup, string> = {
   availability: "Availability",
   products: "Products and photos",
   customers: "Customers",
+  inbox: "Inbox",
   pickers: "Pickers",
   storefront: "Reviews and storefront",
   reports: "Dashboard and reports",
