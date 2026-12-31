@@ -1665,8 +1665,9 @@ describe("order operations", () => {
     const secondRow = (await database.query.orders.findFirst({ where: eq(orders.publicReference, second.publicReference) }))!;
     expect(firstRow.customerId).toBe(secondRow.customerId);
     expect(await database.select().from(customers)).toHaveLength(1);
+    await database.update(availability).set({ capacityMl: 100_000 });
     // A new email with the same name and number is the same customer (#1177).
-    const newEmail = await submitOrder(database, { ...pickupInput("customer-new-email"), fulfillmentDate: "2099-08-14", email: "different@example.com" });
+    const newEmail = await submitOrder(database, { ...pickupInput("customer-new-email"), fulfillmentDate: "2099-08-13", email: "different@example.com" });
     expect((await database.query.orders.findFirst({ where: eq(orders.publicReference, newEmail.publicReference) }))!).toMatchObject({ customerId: firstRow.customerId, email: "different@example.com" });
     const conflict = await submitOrder(database, { ...pickupInput("customer-conflict"), fulfillmentDate: "2099-08-14", customerName: "Somebody Else" });
     const conflictRow = (await database.query.orders.findFirst({ where: eq(orders.publicReference, conflict.publicReference) }))!;

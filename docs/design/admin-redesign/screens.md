@@ -472,7 +472,7 @@ Issue: [#1229](https://github.com/ttran1410/metsanilo-platform/issues/1229). Cli
 
 ## Customer suggestions
 
-Issue: [#1173](https://github.com/ttran1410/metsanilo-platform/issues/1173). The suggestions while typing ([#1174](https://github.com/ttran1410/metsanilo-platform/issues/1174)), second names ([#1175](https://github.com/ttran1410/metsanilo-platform/issues/1175)) and the question who is ordering ([#1176](https://github.com/ttran1410/metsanilo-platform/issues/1176)) are built, the rest is not. The pictures and the clickable prototype are in [customer-suggestions/](customer-suggestions/README.md).
+Issue: [#1173](https://github.com/ttran1410/metsanilo-platform/issues/1173). The suggestions while typing ([#1174](https://github.com/ttran1410/metsanilo-platform/issues/1174)), second names ([#1175](https://github.com/ttran1410/metsanilo-platform/issues/1175)), the question who is ordering ([#1176](https://github.com/ttran1410/metsanilo-platform/issues/1176)) and that question on a website order ([#1177](https://github.com/ttran1410/metsanilo-platform/issues/1177)) are built, the rest is not. The pictures and the clickable prototype are in [customer-suggestions/](customer-suggestions/README.md).
 
 ## Data ends soon
 

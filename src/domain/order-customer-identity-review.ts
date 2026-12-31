@@ -78,7 +78,8 @@ export async function resolveOrderCustomerIdentity(
       where: and(eq(orderCustomerIdentityReviews.shopId, shopId), eq(orderCustomerIdentityReviews.orderId, input.orderId), eq(orderCustomerIdentityReviews.status, "PENDING")),
     });
     if (!review) throw new DomainError("IDENTITY_REVIEW_NOT_PENDING", "Somebody already answered who is ordering.", 409);
-    const waiting = await tx.query.orders.findFirst({ where: and(eq(orders.shopId, shopId), eq(orders.id, input.orderId), eq(orders.version, input.expectedVersion), isNull(orders.customerId)) });
+    // An order that ended needs no customer any more, and an answer could still take a number from somebody.
+    const waiting = await tx.query.orders.findFirst({ where: and(eq(orders.shopId, shopId), eq(orders.id, input.orderId), eq(orders.version, input.expectedVersion), eq(orders.status, "NEW"), isNull(orders.customerId)) });
     if (!waiting) throw new DomainError("STALE_VERSION", "Order changed. Reload and try again.", 409);
 
     const details = detailsOf(waiting);

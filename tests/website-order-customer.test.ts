@@ -118,6 +118,8 @@ describe("an order on the website", () => {
     expect(order).toMatchObject({ customerId: created.id, customerName: who.customerName, mobile: who.mobile });
     expect(await database.select().from(orderCustomerIdentityReviews)).toEqual([]);
     expect(await profile(created.id)).toEqual(before);
+    // The card names him only when the order has another name.
+    expect((await read(order.id)).savedUnder).toBe(who.customerName === "Sari" ? "Matti Virtanen" : undefined);
   });
 
   it("makes a new customer when nobody has the details, also when somebody has the same name", async () => {
@@ -209,6 +211,9 @@ describe("the answer", () => {
     const other = await createCustomer(database, { name: "Eero Salo", mobile: "+358405550000" });
     // Only those two can be chosen.
     expect(await answer(cookie, order.id, { expectedVersion: 1, answer: { answer: "CUSTOMER", customerId: other.id, version: 1 } })).toMatchObject({ status: 409, body: { code: "CUSTOMER_QUESTION_OPEN" } });
+    // Sharing is no answer to this question.
+    expect(await answer(cookie, order.id, { expectedVersion: 1, answer: { answer: "SHARED", customerId: anna.id, version: 1 } })).toMatchObject({ status: 409, body: { code: "CUSTOMER_QUESTION_OPEN" } });
+    expect(await secondNamesOf(database, SHOP, anna.id)).toEqual([]);
     expect((await answer(cookie, order.id, { expectedVersion: 1, answer: { answer: "CUSTOMER", customerId: anna.id, version: 1 } })).status).toBe(200);
     expect((await saved(order.id)).customerId).toBe(anna.id);
   });
@@ -245,7 +250,10 @@ describe("while the order waits", () => {
     const response = await statusRoute(new Request("http://localhost", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ status: "CONFIRMED", expectedVersion: 1, contactChannel: "PHONE" }) }), { params: Promise.resolve({ id: order.id }) });
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS" });
+    const late = give("NEW_OWNER", await asks(order.id));
     await transitionOrder(database, { actor: "boss", orderId: order.id, expectedVersion: 1, status: "CUSTOMER_DECLINED", reason: "Changed their mind" });
+    expect(await answer(cookie, order.id, { expectedVersion: 2, answer: late })).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    expect(await database.select().from(customers)).toMatchObject([{ mobile: MATTI_NUMBER }]);
     expect((await database.query.availability.findFirst())?.reservedMl).toBe(0);
     expect((await read(order.id)).whoOrders).toBeUndefined();
   });
@@ -329,6 +337,21 @@ describe("who may answer", () => {
     for (const kind of ["SHARED", "NEW_OWNER"] as const) expect((await answer(cookie, order.id, { expectedVersion: 1, answer: give(kind, question) })).status).toBe(403);
     expect(await profile(owner.id)).toMatchObject({ mobile: MATTI_NUMBER, version: 1 });
     expect((await answer(cookie, order.id, { expectedVersion: 1, answer: give("CUSTOMER", question) })).status).toBe(200);
+  });
+
+  it("hides the saved contact details from people who may not read customers", async () => {
+    const owner = await createCustomer(database, { name: "Liisa Laine", mobile: OTHER_NUMBER, facebookProfile: "Liisa Laine" });
+    const order = await website({ customerName: "Liisa Laine", facebookProfile: "Liisa Laine" });
+    const wrong = { expectedVersion: 1, answer: { answer: "NEW_CUSTOMER", customerIds: [] } };
+    for (const [canRead, shows] of [[false, null], [true, OTHER_NUMBER]] as const) {
+      const { cookie } = await signIn("STAFF", { "customers.read": canRead });
+      const page = await (await getOrder(new Request(`http://localhost/api/admin/orders/${order.id}`, { headers: { cookie } }), { params: Promise.resolve({ id: order.id }) })).json();
+      const refused = await answer(cookie, order.id, wrong);
+      const question = { kind: "SAME_NAME", customers: [{ id: owner.id, saved: shows }] };
+      expect(page.data.whoOrders).toMatchObject(question);
+      expect(refused).toMatchObject({ status: 409, body: { detail: { question } } });
+      if (!canRead) for (const answered of [page, refused.body]) expect(JSON.stringify(answered)).not.toContain(OTHER_NUMBER);
+    }
   });
 
   it("shows the question only to people who may confirm, and “Saved under” only to people who may read customers", async () => {

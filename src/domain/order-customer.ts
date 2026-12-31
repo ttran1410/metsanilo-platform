@@ -41,7 +41,7 @@ export type OrderCustomerInput = {
   canReadCustomers?: boolean;
 };
 
-export type Person = { id: string; name: string; secondNames: string[]; version: number; mobile: string | null; email: string | null; facebookProfile: string | null };
+type Person = { id: string; name: string; secondNames: string[]; version: number; mobile: string | null; email: string | null; facebookProfile: string | null };
 export type OrderCustomerPlan = {
   customerId: string | null;
   /** The contact details that leave their old profile. */

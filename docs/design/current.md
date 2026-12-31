@@ -211,7 +211,7 @@ New order, Edit order and Record a past order, in `src/app/admin/orders/form/` a
 | `SummaryRows` | Facts of the order; `old` shows what a change replaces |
 | `StockNote` | The server's answer for the chosen berries and day, green only when they fit |
 | `CustomerFields` | The contact fields, which suggest saved customers below the field somebody writes in (#1174). On a phone the list stands between the fields and covers none. `linkOnly` is for a past order |
-| `CustomerAbout` | Below the name in both order forms (#1176). The question who is ordering, or what saving will do: a warning note with one button per answer, stacked on a phone; it stays in the page so a screen reader hears it. Then which of the customer's names goes on the order: segmented, or `Choices` on a phone and for more than three names |
+| `CustomerAbout` | Below the name in both order forms (#1176). The question who is ordering, or what saving will do: a warning note with one button per answer, stacked on a phone; it stays in the page so a screen reader hears it (`QuestionBox` in `question-box.tsx`, which the order page uses too for a website order, `detail/who-is-ordering.tsx`, #1177). Then which of the customer's names goes on the order: segmented, or `Choices` on a phone and for more than three names |
 
 ### Dashboard (#949)
 
@@ -223,7 +223,7 @@ In `src/app/admin/availability/`, styled by `availability.css`. [availability.md
 
 ### Customers (#951)
 
-In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. `CustomerProfilePicker` finds a saved customer inside a dialog; the order page uses it. Stories are under Admin / Customers.
+In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. Stories are under Admin / Customers.
 
 ### Products (#952)
 
