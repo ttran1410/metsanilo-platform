@@ -116,8 +116,8 @@ export function matchQuestion(question: string, berries: BerryWords[], today: st
     const tied = second && second.score === first.score;
     if (tied && [first.topic.key, second.topic.key].sort().join() === "change,mine") return { kind: "topic", key: "change", date, found: first.found };
     if (tied && !berry) return { kind: "which", options: scores.filter((item) => item.score === first.score).slice(0, 3).map((item) => item.topic.key), found: first.found };
-    // "Onko mustikkaa?" is about that berry, not about the whole list.
-    if (berry && first.topic.key === "now") return { kind: "berry", productId: berry.productId, found: first.found };
+    // "Onko mustikkaa?" is about that berry, not about the whole list. "Do you have bilberries on Friday?" is about that day.
+    if (berry && first.topic.key === "now") return date ? { kind: "topic", key: "days", productId: berry.productId, date, found: first.found } : { kind: "berry", productId: berry.productId, found: first.found };
     return { kind: "topic", key: first.topic.key, productId: berry?.productId, date, found: first.found };
   }
   if (berry) return { kind: "berry", productId: berry.productId, found: [] };

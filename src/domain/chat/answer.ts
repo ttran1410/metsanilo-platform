@@ -19,7 +19,9 @@ export type ChatBlock =
 
 export type ChatButton =
   | { kind: "topic"; topic: MatchKey; productId?: string; label: string }
-  | { kind: "link"; page: "reserve" | "how" | "about"; productId?: string; label: string };
+  | { kind: "link"; page: "reserve" | "how" | "about"; productId?: string; label: string }
+  /** "Tell me if Friday frees up" (#1196): opens the waiting list form for that day and the berry's main size. The look words it. */
+  | { kind: "wait"; productId: string; packageId: string; date: string };
 
 export type ChatAnswer = {
   /** null: not understood, or only a person answers it. */
@@ -43,6 +45,8 @@ export type ChatFacts = {
   pickup: { name: string; address: string; instructions: string; time: string };
   contact: { phone: string; email: string; hours: string };
   paymentMethods: PaymentMethod[];
+  /** Settings has the tick "Waiting list" (#1196). */
+  waitingList: boolean;
 };
 
 const SAY = {
@@ -81,6 +85,8 @@ const GREETING = {
   fi: "Hei! Olen automaattinen avustaja, en ihminen. Vastaan kysymyksiin marjoista, hinnoista, vapaista päivistä, noudosta ja maksamisesta.",
   en: "Hello! I am an automatic assistant, not a person. I answer questions about berries, prices, free days, pickup and paying.",
 };
+/** The rows of days one answer shows at most. */
+const MOST_DAYS = 7;
 const COMMON: MatchKey[] = ["now", "price", "days", "pickup", "pay", "delivery"];
 
 export function buildStart({ locale, paused, seasonOver, contact }: Pick<ChatFacts, "locale" | "paused" | "seasonOver" | "contact">): ChatStart {
@@ -107,7 +113,13 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
   };
   const open = shut ? [] : products.filter((product) => state(product) === "available");
   const smallest = (product: HomeProduct) => Math.min(...product.packages.map((item) => item.volumeMl));
-  const daysOf = (product: HomeProduct, date?: string): ChatBlock => ({ kind: "days", productId: product.id, name: product.name, items: shopDays(product, smallest(product)).filter((day) => !date || day.date === date) });
+  // A season can have 60 days: the window shows the first ones, and "Reserve berries" leads to the rest (#1200). The list
+  // starts at the first free day, so seven full days never hide the free ones after them.
+  const daysOf = (product: HomeProduct, { date, free = false }: { date?: string; free?: boolean } = {}): ChatBlock => {
+    const days = shopDays(product, smallest(product)).filter((day) => (!date || day.date === date) && (!free || !day.reason));
+    const first = date ? 0 : Math.max(0, days.findIndex((day) => !day.reason));
+    return { kind: "days", productId: product.id, name: product.name, items: days.slice(first, first + MOST_DAYS) };
+  };
   const prices = (list: HomeProduct[]): ChatBlock => ({ kind: "prices", items: list.map((product) => ({ productId: product.id, name: product.name, sizes: [...product.packages].sort((a, b) => b.volumeMl - a.volumeMl).map(({ volumeMl, priceCents }) => ({ volumeMl, priceCents })) })) });
   const from = (product: HomeProduct) => product.availableFrom ? formatStorefrontDate(product.availableFrom, locale, { day: "numeric", month: fi ? "numeric" : "long" }) : "";
   // A Finnish date ends in a full stop already: "20.8."
@@ -124,6 +136,18 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     ? fi ? `${product.name} on täynnä: kaikki päivät on varattu. Uusia päiviä tulee sadon mukaan.` : `${product.name} is full: every day is reserved. New days come with the harvest.`
     : fi ? `${product.name}: vapaita päiviä ei ole nyt. Uusia päiviä tulee sadon mukaan.` : `${product.name}: there are no free days now. New days come with the harvest.`);
 
+  // Only for the day the customer named when nothing fits it, and only for one clear berry: the one asked about, or the
+  // only one whose main size can wait that day. A paused shop or a finished season offers nothing (#1196).
+  const waitFor = (date: string | undefined, berry: HomeProduct | undefined): ChatButton | null => {
+    if (!facts.waitingList || shut || !date) return null;
+    const size = (product: HomeProduct) => {
+      const { main } = packageSizes(product);
+      return product.reservable && main && shopDays(product, main.volumeMl).some((day) => day.date === date && day.canWait) ? main : undefined;
+    };
+    const [only, ...more] = berry ? [berry] : products.filter(size);
+    const main = only && !more.length ? size(only) : undefined;
+    return main ? { kind: "wait", productId: only.id, packageId: main.id, date } : null;
+  };
   const topic = (key: MatchKey, productId?: string): ChatButton => ({ kind: "topic", topic: key, productId, label: TOPICS.find((item) => item.key === key)!.question[locale] });
   const reserve = (productId?: string): ChatButton | null => !open.length ? null : { kind: "link", page: "reserve", productId: open.some((product) => product.id === productId) ? productId : undefined, label: SAY.reserve[locale] };
   // A text that asks the customer to call or write always comes with the way to do it.
@@ -169,14 +193,14 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     case "days": {
       if (shut) return out("days", [shut], [topic("season")]);
       if (berry && state(berry) === "upcoming") return out("days", [soon(berry)], [topic("now")]);
-      if (berry && state(berry) !== "available") return out("days", [noDays(berry)], [topic("now")]);
       const date = match.date;
-      if (!berry && nothingOpen.length) return out("days", nothingOpen, [topic("now"), topic("season")]);
+      if (berry && state(berry) !== "available") return out("days", [noDays(berry)], [waitFor(date, berry), topic("now")]);
+      if (!berry && nothingOpen.length) return out("days", nothingOpen, [waitFor(date, undefined), topic("now"), topic("season")]);
       if (date) {
         const list = berry ? [berry] : open;
         const free = list.filter((product) => shopDays(product, smallest(product)).some((day) => day.date === date && !day.reason));
-        if (free.length) return out("days", [text(fi ? `Kyllä, ${longDay(date, locale)} on vielä vapaata:` : `Yes, there are free litres on ${longDay(date, locale)}:`), ...free.map((product) => daysOf(product, date))], [reserve(berry?.id), topic("pickup"), topic("price", berry?.id)]);
-        return out("days", [text(fi ? `${capital(longDay(date, locale))} ei ole vapaata. Nämä päivät ovat vapaana:` : `Nothing is free on ${longDay(date, locale)}. These days are free:`), ...list.map((product) => daysOf(product))], [reserve(berry?.id), topic("pickup")]);
+        if (free.length) return out("days", [text(fi ? `Kyllä, ${longDay(date, locale)} on vielä vapaata:` : `Yes, there are free litres on ${longDay(date, locale)}:`), ...free.map((product) => daysOf(product, { date }))], [reserve(berry?.id), topic("pickup"), topic("price", berry?.id)]);
+        return out("days", [text(fi ? `${capital(longDay(date, locale))} ei ole vapaata. Nämä päivät ovat vapaana:` : `Nothing is free on ${longDay(date, locale)}. These days are free:`), ...list.map((product) => daysOf(product, { free: true })).filter((block) => block.kind === "days" && block.items.length > 0)], [waitFor(date, berry), reserve(berry?.id), topic("pickup")]);
       }
       if (!berry) return out("days", [say(SAY.whichBerry)], open.map((product) => ({ ...topic("days", product.id), label: product.name })), { askHelped: false, most: Infinity });
       return out("days", [daysOf(berry)], [reserve(berry.id), topic("pickup"), topic("price", berry.id)]);

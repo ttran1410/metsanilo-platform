@@ -132,10 +132,21 @@ A full day on step 2 offers the waiting list while Settings has the tick "Waitin
 
 - A day that can be waited for (`canWait`) is pressable, with no `aria-disabled`, and its name says "full". Pressing it opens the offer under the days and keeps the chosen day. Days without an offer stay as before.
 - The form is not a step of the reservation: no step number. Its name and phone are the reservation's fields, so they stay.
+- A link with `wait=DATE` opens the form of that day (`waitFor.date`, from the chat's "Tell me if Friday frees up", #1200) while the day can still be waited for; otherwise the day step. Back goes to the days. The form's help box has the chat line, so no bar covers "Send my number".
 
 ## Become a picker
 
 A link at the bottom of every page, only while Settings shows the page ([#1186](https://github.com/ttran1410/metsanilo-platform/issues/1186), [plan](../pickers/README.md)). The page and its form are shared (`_shop/picker-sign-up.tsx`, texts in `_shop/picker-words.ts`), in every look and in `classic`.
+
+## The website chat
+
+Built for every new look ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200), [plan](../inbox-chat-waiting-list/chatbot.md)); `classic` never shows it. Only while Website chat is on in Settings, or while staff try a look.
+
+- "Kysy meiltä" / "Ask us" is a button in the top menu on a computer and a bar at the bottom of a phone. A reservation step with "Continue" or "Send" has it as a line in its help box instead, so nothing covers those buttons; the other steps, the sent page and the paused page keep the bar. The page leaves room under the bar and scrolls a focused field above it.
+- The window's code loads with the first press (`import()` in the look's `chat.tsx`), never with the page. The conversation and its calls are `_shop/use-chat.ts`, the words `_shop/chat-words.ts`, and where it may open and whether it is open `_shop/chat-place.tsx`. The look draws the button and the window.
+- On a phone the window fills the screen (a modal `<dialog>`); on a computer it is a panel at the top right, below the header (also when the bar for trying a look pushes the header down), and the page still works. Opening moves the focus to its heading; an open panel drawn again on the next page leaves the focus where it is; Escape, Close and Back on Android close it and give the focus back to the button. A link in an answer closes it, also on a computer, and the heading of the page it leads to takes the focus, also when the link changes only the query or leads to the same page.
+- New answers are read aloud (`role="log"`), and the conversation scrolls to the question an answer belongs to. With large text the whole window scrolls as one; otherwise only the conversation scrolls and the field stays at the bottom. A list of days shows at most 7, from the first free one; "Reserve berries" leads to the rest. Enter sends. A failure keeps what was typed and says why in one line above the field.
+- The conversation stays while the customer moves between pages and languages, and is gone after a reload: nothing is stored in the browser. Old answers keep their language.
 
 ## Later, with their own plans
 
@@ -144,7 +155,6 @@ These have a place in the design, but are built and drawn in their own work. Lea
 | What | Where it goes | Plan |
 |---|---|---|
 | The order's own page, and its link on the sent page | A page of its own; on the sent page a block right under the reservation, before what happens next | [../private-order-link/](../private-order-link/README.md), [#1214](https://github.com/ttran1410/metsanilo-platform/issues/1214) |
-| Chat with the shop | A button in the top menu on a computer, in the bottom bar on a phone | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) |
 
 ## Area, season and slogan
 

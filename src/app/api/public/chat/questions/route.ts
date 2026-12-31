@@ -4,6 +4,7 @@ import { fromZodError } from "@/domain/errors";
 import { limitRequests } from "@/domain/request-limits";
 import { assertSameOrigin, parseJson, visitorAddress } from "../../../request";
 import { failure, success } from "../../../response";
+import { assertMayPreview } from "../preview";
 import { MAX_BODY_BYTES, QUESTION_LIMIT, questionInput } from "../schema";
 
 export const runtime = "nodejs";
@@ -16,7 +17,9 @@ export async function POST(request: Request) {
     await limitRequests(db(), QUESTION_LIMIT, visitorAddress(request));
     const parsed = questionInput.safeParse(body);
     if (!parsed.success) throw fromZodError(parsed.error, "Invalid question");
-    const response = success(await askChat(db(), parsed.data as ChatQuestion), request);
+    const { preview, ...question } = parsed.data;
+    if (preview) await assertMayPreview(request);
+    const response = success(await askChat(db(), question as ChatQuestion, { preview }), request);
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {

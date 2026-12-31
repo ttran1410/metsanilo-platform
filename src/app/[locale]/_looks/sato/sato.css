@@ -494,3 +494,85 @@
   .sato-sent { max-width: 43.75rem; }
   .sato-sent > .sato-button { width: fit-content; }
 }
+
+/* The website chat (#1200). The bar at the bottom is for a phone; a computer has the button in the top menu. */
+.sato .sato-chat-menu { display: none; }
+.sato :is(.sato-chat-menu-button, .sato-chat-bar-button) {
+  display: inline-flex; min-height: 3rem; align-items: center; justify-content: center; padding: 0 1rem; border: 2px solid var(--sato-brand); border-radius: 99px;
+  background: var(--sato-surface); color: var(--sato-brand); font-family: inherit; font-size: 1.1875rem; font-weight: 700;
+}
+.sato-chat-bar {
+  position: fixed; inset: auto 0 0; z-index: 10; display: grid; gap: .25rem; padding: .5rem 1.25rem calc(.5rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--sato-line); background: var(--sato-surface);
+}
+.sato .sato-chat-bar-button { width: 100%; min-height: 3.25rem; }
+.sato-chat-failed:empty { display: none; }
+.sato-chat-failed { color: var(--sato-error); font-size: var(--sato-small); }
+/* No phone, no email and the chat off: nothing to draw, so no line either. */
+.sato-help:empty { display: none; }
+.sato-help > p + .sato-chat-line { margin-top: .25rem; }
+.sato .sato-chat-line-button { display: inline-flex; min-height: 3rem; align-items: center; padding: 0; border: 0; background: none; color: var(--sato-brand); font-family: inherit; font-size: 1.3125rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+/* A step with the line in its help box has no bar, so the bar never covers "Continue" or "Send". */
+.sato:has(.sato-chat-line) .sato-chat-bar { display: none; }
+.sato:has(.sato-chat-bar):not(:has(.sato-chat-line)) { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+
+.sato .sato-chat {
+  position: fixed; container-type: size; inset: 0; z-index: 30; width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0;
+  background: var(--sato-surface); color: var(--sato-ink); font: 1.1875rem/1.5 var(--sato-text);
+}
+.sato .sato-chat[open] { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+.sato-chat-top, .sato-chat-problem, .sato-chat-form { flex: none; }
+.sato-chat::backdrop { background: rgb(0 0 0 / 40%); }
+.sato-chat-top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .625rem 1rem; background: var(--sato-button); color: var(--sato-on-button); --focus: #ffffff; }
+.sato-chat-top > div { flex: 1 1 8rem; min-width: 0; }
+.sato .sato-chat-top h2 { font: 700 1.3125rem/1.25 var(--sato-text); letter-spacing: 0; }
+/* The heading takes the focus only to be read first, like the h1 of a step. */
+.sato .sato-chat-top h2:focus { outline: 0; }
+.sato-chat-top p { font-size: var(--sato-small); }
+.sato .sato-chat-top :is(a, button) {
+  display: inline-flex; min-height: 3rem; align-items: center; padding: 0 1rem; border: 1px solid rgb(255 255 255 / 70%); border-radius: 99px;
+  background: none; color: inherit; font-family: inherit; font-size: 1.1875rem; font-weight: 700; text-decoration: none;
+}
+.sato-chat-log { position: relative; display: grid; flex: 1 0 auto; grid-template-columns: minmax(0, 1fr); overflow-wrap: break-word; align-content: start; gap: 1rem; padding: 1rem; }
+/* A tall enough window keeps the field at the bottom and scrolls only the conversation. With large text the whole window scrolls as one. */
+@container (min-height: 30rem) { .sato-chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; } }
+.sato-chat-answer { display: grid; gap: .625rem; max-width: 34rem; padding: .875rem 1rem; border: 1px solid var(--sato-line); border-radius: var(--sato-radius); scroll-margin-top: .5rem; }
+.sato-chat-answer .sato-note { margin: 0; }
+.sato-chat-who { color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato-chat-me { justify-self: end; max-width: 85%; padding: .625rem 1rem; border-radius: var(--sato-radius); background: var(--sato-button); color: var(--sato-on-button); overflow-wrap: anywhere; }
+.sato-chat-next { display: grid; gap: .5rem; }
+.sato .sato-chat-next .sato-button { width: 100%; min-height: 3rem; padding-block: .375rem; font-size: 1.1875rem; }
+.sato-chat-rows > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; min-height: 2.75rem; border-top: 1px solid var(--sato-line); }
+.sato-chat-rows > li > span:first-of-type { display: grid; }
+.sato-chat-rows img { width: 3.5rem; height: 3.5rem; border-radius: .5rem; object-fit: cover; }
+.sato-chat-off { color: var(--sato-quiet); }
+.sato-chat-group { display: grid; gap: .25rem; }
+.sato-chat-helped { display: grid; gap: .5rem; }
+.sato-chat-helped > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sato .sato-chat-helped > div > .sato-button { min-height: 3rem; padding-block: 0; }
+.sato-chat-problem:empty { display: none; }
+.sato-chat-problem { padding: 0 1rem; }
+.sato-chat-problem .sato-note { display: grid; gap: .5rem; margin: .5rem 0 0; }
+.sato-chat-form { display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--sato-line); }
+.sato .sato-chat-form input { flex: 1 1 10rem; min-width: 0; min-height: 3.25rem; padding: 0 .875rem; border: 1.5px solid var(--sato-edge); border-radius: var(--sato-radius); background: var(--sato-surface); color: var(--sato-ink); font-family: inherit; font-size: 1.25rem; }
+.sato .sato-chat-form .sato-button { flex: none; min-height: 3.25rem; }
+.sato-chat-form p { flex: 1 0 100%; color: var(--sato-quiet); font-size: var(--sato-small); }
+
+@media (max-width: 21.875rem) {
+  .sato-chat-top, .sato-chat-form { padding-inline: .625rem; }
+  .sato .sato-chat-form .sato-button { padding-inline: .75rem; }
+  .sato-chat-log { padding-inline: .625rem; }
+}
+@media (min-width: 60rem) {
+  .sato .sato-chat-menu { display: inline-grid; }
+  .sato-chat-bar { display: none; }
+  .sato:has(.sato-chat-bar):not(:has(.sato-chat-line)) { padding-bottom: 0; }
+  html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: 0; }
+  .sato .sato-chat {
+    /* Under the header, also when the bar for trying a look pushes it down (`--sato-chat-header`, set on opening). */
+    --sato-chat-top: max(5.25rem, var(--sato-chat-header, 0px) + .5rem);
+    inset: var(--sato-chat-top) 1.25rem auto auto; width: min(28rem, 100vw - 2.5rem); height: min(44rem, 100dvh - var(--sato-chat-top) - 1.25rem);
+    border: 1px solid var(--sato-line); border-radius: 1rem; box-shadow: 0 1rem 3rem rgb(0 0 0 / 22%);
+  }
+}

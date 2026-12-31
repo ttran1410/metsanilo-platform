@@ -620,6 +620,27 @@ describe("the waiting list of a full day (#1196)", () => {
     expect([value("customerName"), value("mobile")]).toEqual(["Kaisa Esimerkki", "040 555 0101"]);
   });
 
+  it("opens the form of a day from a link such as the chat's, keeps a name and number given before, and Back goes to the days (#1200)", async () => {
+    await open();
+    await toDetails();
+    await type("customerName", "Kaisa Esimerkki");
+    await type("mobile", "040 555 0101");
+    await act(async () => document.querySelector("form")!.requestSubmit());
+    await settle();
+    expect(heading()).toBe("Varauspyyntö on lähetetty");
+    answer = received;
+    await open({ waitingList: true, idempotencyKey: "key-2", waitFor: { productId: "blue", packageId: "blue-10", date: "2027-08-06" } });
+    expect(heading()).toBe("Lähetämme viestin, jos perjantai 6.8. vapautuu");
+    expect([value("customerName"), value("mobile")]).toEqual(["Kaisa Esimerkki", "040 555 0101"]);
+    await sendWish();
+    expect(sent.at(-1)).toMatchObject({ productId: "blue", packageId: "blue-10", quantity: 1, fulfillmentDate: "2027-08-06", name: "Kaisa Esimerkki" });
+    expect(heading()).toBe("Pyyntösi on lähetetty");
+
+    await open({ waitingList: true, idempotencyKey: "key-3", waitFor: { productId: "blue", packageId: "blue-10", date: "2027-08-06" } });
+    await press("Takaisin");
+    expect(heading()).toBe(DAY);
+  });
+
   it("asks how many buckets when no day takes even one, and opens a full berry's days from its link", async () => {
     const full: PublicProduct = { ...blue, dates: [day("2027-08-04", 0), { ...day("2027-08-05", 0), soldOut: true }] };
     await open({ waitingList: true, products: [full, lingon], initialProductId: "", initialPackageId: undefined, waitFor: { productId: "blue", packageId: "blue-10" } });

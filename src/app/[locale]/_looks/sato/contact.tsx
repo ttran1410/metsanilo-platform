@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import type { Locale } from "@/lib/format";
 import { reservationWords } from "../../_shop/reservation-words";
+import { ChatButton } from "./chat";
 
 type Contact = { phone: string; email: string };
 
@@ -24,11 +25,14 @@ export function ContactCard({ locale, contact, about }: { locale: Locale; contac
   return <section className="sato-contact"><h2>{title}</h2><ContactButtons locale={locale} {...contact} /></section>;
 }
 
-/** On every step of the reservation. */
-export function HelpLine({ locale, contact: { phone, email } }: { locale: Locale; contact: Contact }) {
+/** On every step of the reservation. `chat`: the step has "Continue" or "Send", so the chat is here and not in a bar over them (#1200). */
+export function HelpLine({ locale, contact: { phone, email }, chat = false }: { locale: Locale; contact: Contact; chat?: boolean }) {
   const t = reservationWords[locale];
-  if (!phone && !email) return null;
-  return <p className="sato-help">{phone ? t.help : t.helpEmail} <a href={phone ? `tel:${phone}` : `mailto:${email}`}>{phone ? formatPhone(phone) : email}</a></p>;
+  if (!phone && !email && !chat) return null;
+  return <div className="sato-help">
+    {(phone || email) && <p>{phone ? t.help : t.helpEmail} <a href={phone ? `tel:${phone}` : `mailto:${email}`}>{phone ? formatPhone(phone) : email}</a></p>}
+    {chat && <ChatButton place="line" />}
+  </div>;
 }
 
 /** Always at the bottom, whatever staff show in the menu. */

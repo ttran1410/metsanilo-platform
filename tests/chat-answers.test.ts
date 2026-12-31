@@ -82,8 +82,8 @@ describe("choosing a berry", () => {
     const berry = (id: string, name: string): HomeProduct => ({ id, name, description: "", media: [], reservable: true, availableFrom: "2027-07-01", availableThrough: "2027-08-31",
       packages: [{ id: `${id}-10`, label: "10 l", volumeMl: 10_000, priceCents: 4000 }], dates: [{ date: "2027-08-05", remainingMl: 20_000, acceptsOrders: true, soldOut: false }] });
     const products = [berry("a", "Bilberry"), berry("b", "Lingonberry"), berry("c", "Cranberry"), berry("d", "Cloudberry")];
-    const answer = buildAnswer({ kind: "topic", key: "days", found: [] }, { locale: "en", today: TUESDAY, paused: false, seasonOver: false, products, pickup: { name: "", address: "", instructions: "", time: "" }, contact: { phone: "", email: "", hours: "" }, paymentMethods: ["CASH"] });
-    expect([texts(answer), answer.next.map((button) => button.label)]).toEqual([["Which berry would you like?"], ["Bilberry", "Lingonberry", "Cranberry", "Cloudberry"]]);
+    const answer = buildAnswer({ kind: "topic", key: "days", found: [] }, { locale: "en", today: TUESDAY, paused: false, seasonOver: false, products, pickup: { name: "", address: "", instructions: "", time: "" }, contact: { phone: "", email: "", hours: "" }, paymentMethods: ["CASH"], waitingList: false });
+    expect([texts(answer), answer.next.map((button) => button.kind !== "wait" && button.label)]).toEqual([["Which berry would you like?"], ["Bilberry", "Lingonberry", "Cranberry", "Cloudberry"]]);
   });
 });
 
@@ -135,7 +135,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   // Saturday 10 July 2027 in Finland.
   vi.setSystemTime(new Date("2027-07-10T09:00:00.000Z"));
-  await database.update(shops).set({ active: true });
+  await database.update(shops).set({ active: true, waitingListVisible: false });
   await database.delete(shopPaymentMethods);
   await database.delete(availability);
   await database.delete(harvestSeasons);
@@ -171,14 +171,35 @@ describe("the answer comes from the shop's data", () => {
     ] });
   });
 
+  it("shows seven days at most, the first ones, and leaves the rest to the reservation page (#1200)", async () => {
+    await database.insert(availability).values(Array.from({ length: 10 }, (_, index) => day(`2027-07-${16 + index}`, 20_000, 0)));
+    const answer = await ask("en", "Which days are free for bilberry?");
+    const days = answer.blocks.find((block) => block.kind === "days") as { items: { date: string }[] };
+    expect(days.items.map(({ date }) => date)).toEqual(["2027-07-12", "2027-07-13", "2027-07-14", "2027-07-15", "2027-07-16", "2027-07-17", "2027-07-18"]);
+    expect(answer.next).toContainEqual(expect.objectContaining({ kind: "link", page: "reserve" }));
+  });
+
+  it("starts the seven days at the first free one, so full days never hide it (#1200)", async () => {
+    await database.update(availability).set({ reservedMl: 40_000 }).where(eq(availability.id, "blue-2027-07-12"));
+    await database.insert(availability).values([...Array.from({ length: 7 }, (_, index) => day(`2027-07-${16 + index}`, 20_000, 20_000)), day("2027-07-23", 20_000, 0)]);
+    for (const question of ["Which days are free for bilberry?", "Do you have bilberries?"]) {
+      const days = (await ask("en", question)).blocks.find((block) => block.kind === "days") as { items: { date: string; reason?: string }[] };
+      expect(days.items.map(({ date, reason }) => [date, reason ?? "free"])).toEqual([["2027-07-23", "free"]]);
+    }
+  });
+
   it("answers a day with that day only, and names the free days when it has nothing", async () => {
     const monday = await ask("fi", "Onko mustikkaa maanantaina?");
     expect(texts(monday)).toEqual(["Kyllä, maanantaina 12.7. on vielä vapaata:"]);
     expect(monday.blocks[1]).toMatchObject({ kind: "days", items: [{ date: "2027-07-12", remainingMl: 30_000 }] });
-    for (const question of ["Is there bilberry on Tuesday?", "Is there bilberry on Thursday?"]) {
+    // A berry and a day are about that day, also when the words could ask for the whole list (#1200).
+    expect(texts(await ask("fi", "Onko teillä mustikoita tiistaina?"))[0]).toBe("Tiistaina 13.7. ei ole vapaata. Nämä päivät ovat vapaana:");
+    for (const question of ["Is there bilberry on Tuesday?", "Do you have bilberries on Tuesday?", "Is there bilberry on Thursday?"]) {
       const answer = await ask("en", question);
       expect(texts(answer)[0]).toMatch(/^Nothing is free on (Tuesday 13|Thursday 15) July\. These days are free:$/);
-      expect(answer.blocks[1]).toMatchObject({ kind: "days", items: [{ date: "2027-07-12" }, {}, {}, {}] });
+      // Only the free days follow "These days are free" (#1200).
+      expect(answer.blocks[1]).toMatchObject({ kind: "days", items: [{ date: "2027-07-12" }] });
+      expect((answer.blocks[1] as { items: { reason?: string }[] }).items.every((day) => !day.reason)).toBe(true);
     }
   });
 
@@ -229,6 +250,52 @@ describe("the answer comes from the shop's data", () => {
     expect((await ask("fi", "Mikä on puhelinnumero")).blocks).toEqual([{ kind: "contact", phone: "+358401234567", email: null, hours: null }]);
   });
 
+  describe("\"Tell me if Friday frees up\" (#1196, #1200)", () => {
+    const wait = (answer: ChatAnswer) => answer.next.filter((button) => button.kind === "wait");
+    const TUESDAY_FULL = [{ kind: "wait", productId: "blue", packageId: "blue-10", date: "2027-07-13" }];
+
+    it("offers the waiting list for the day named, in the berry's main size, only when nothing fits that day", async () => {
+      await database.update(shops).set({ waitingListVisible: true });
+      for (const [locale, question] of [["en", "Do you have bilberries on Tuesday?"], ["fi", "Onko mustikkaa tiistaina?"], ["en", "Which days are free on Tuesday?"]] as const) {
+        const answer = await ask(locale, question);
+        expect([wait(answer), answer.next[0]], question).toEqual([TUESDAY_FULL, TUESDAY_FULL[0]]);
+      }
+      // Thursday has 3 l: no 5 l bucket fits, so the 10 l bucket can wait.
+      expect(wait(await ask("en", "Bilberries on Thursday?"))).toEqual([{ ...TUESDAY_FULL[0], date: "2027-07-15" }]);
+      // Monday has room, Wednesday takes no orders, and a question without a day has nothing to wait for.
+      for (const question of ["Bilberries on Monday?", "Bilberries on Wednesday?", "Which days are free for bilberry?", "Do you have bilberries?"]) expect(wait(await ask("en", question)), question).toEqual([]);
+    });
+
+    it("offers it for a berry whose every day is full", async () => {
+      await database.update(shops).set({ waitingListVisible: true });
+      await database.update(availability).set({ reservedMl: sql`capacity_ml` });
+      for (const question of ["Do you have bilberries on Monday?", "Which days are free on Monday?"]) {
+        expect(wait(await ask("en", question)), question).toEqual([{ ...TUESDAY_FULL[0], date: "2027-07-12" }]);
+      }
+    });
+
+    it("opens the form from its link only while the day can still wait; otherwise the reservation shows the days", async () => {
+      const waitFor = async (wait: string) => (await loadReserve("en", { product: "blue", package: "blue-10", wait }))!.reservation!.waitFor;
+      expect(await waitFor("2027-07-13")).toBeUndefined();
+      await database.update(shops).set({ waitingListVisible: true });
+      expect(await waitFor("2027-07-13")).toEqual({ productId: "blue", packageId: "blue-10", date: "2027-07-13" });
+      // Free again, closed, past, or marked sold out by staff.
+      await database.insert(availability).values(day("2027-07-09", 20_000, 20_000));
+      for (const day of ["2027-07-12", "2027-07-14", "2027-07-09"]) expect(await waitFor(day), day).toBeUndefined();
+      await database.update(availability).set({ manualSoldOut: true }).where(eq(availability.id, "blue-2027-07-13"));
+      expect(await waitFor("2027-07-13")).toBeUndefined();
+    });
+
+    it("offers nothing while the list is off, the shop is paused, or staff marked the day sold out", async () => {
+      expect(wait(await ask("en", "Do you have bilberries on Tuesday?"))).toEqual([]);
+      await database.update(shops).set({ waitingListVisible: true });
+      await database.update(availability).set({ manualSoldOut: true }).where(eq(availability.id, "blue-2027-07-13"));
+      expect(wait(await ask("en", "Do you have bilberries on Tuesday?"))).toEqual([]);
+      await database.update(shops).set({ active: false });
+      expect(wait(await ask("en", "Do you have bilberries on Thursday?"))).toEqual([]);
+    });
+  });
+
   describe("when no berry has a free day", () => {
     const QUESTIONS = { fi: ["Onko teillä mansikoita?", "Mikä päivä on vapaana?", "Voinko tulla huomenna?", "Mitä marjoja teillä on nyt?", "Miten varaan?"], en: ["do you have strawberries", "Which days are free", "Can I come tomorrow?", "What do you have now", "how do I order"] };
     const CALL_US = { fi: "Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti, niin autamme.", en: "There are no free days right now. Call or send a message and we will help." };
@@ -276,7 +343,7 @@ describe("the answer comes from the shop's data", () => {
       await database.insert(availability).values({ ...day("2027-07-12", 10_000, 0), id: "lingon-2027-07-12", productId: "lingon", seasonId: "summer-lingon" });
       for (const [locale, labels] of [["fi", ["Mustikka", "Puolukka"]], ["en", ["Bilberry", "Lingonberry"]]] as const) {
         const answer = await ask(locale, QUESTIONS[locale][1]);
-        expect(answer.next.map((button) => [button.kind === "topic" && button.productId, button.label])).toEqual([["blue", labels[0]], ["lingon", labels[1]]]);
+        expect(answer.next.map((button) => [button.kind === "topic" && button.productId, button.kind !== "wait" && button.label])).toEqual([["blue", labels[0]], ["lingon", labels[1]]]);
       }
     });
 

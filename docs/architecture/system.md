@@ -78,7 +78,7 @@ Availability for a date is resolved by `src/domain/availability-resolver.ts`: wh
 
 `answerQuestion` (`src/domain/chat`, #1198) answers a question in Finnish or English without AI: word lists find the topic (`match.ts`, `words.ts`), and `answer.ts` builds the answer from `getPublicCatalog`, `pickupDetails`, the shop's contact details and `paymentText` at that moment. The berries, days and litres come from `src/domain/storefront-offer.ts`, the same functions as the reservation page. It saves nothing and never starts an order. The plan: [chatbot.md](../design/inbox-chat-waiting-list/chatbot.md).
 
-The public API (`src/app/api/public/chat`, #1199) wraps it. No screen uses it yet: the chat window is #1200.
+The public API (`src/app/api/public/chat`, #1199) wraps it, and the window of the new looks asks it ([rules](../design/storefront/rules.md#the-website-chat), #1200).
 
 | Route | Does |
 | --- | --- |
@@ -89,6 +89,7 @@ The public API (`src/app/api/public/chat`, #1199) wraps it. No screen uses it ye
 - Both POSTs check `assertSameOrigin`, take at most 4 KB, and allow one visitor 30 a minute each (`chat_question`, `chat_feedback`) with `limitRequests`.
 - Every answer, errors too, has `Cache-Control: no-store`. The question is never in a URL, a log or an error.
 - `shops.chat_enabled` (off until staff turn it on in Settings, Website chat) gates all three with `409 CHAT_OFF`. A paused shop still answers, with what to do and the shop's contact.
+- A preview of a look sends `preview=1` to `/start` and `preview: true` to `/questions` (#1200). Only a session with `theme.manage` may: the chat then answers also while it is off, and counts and keeps nothing. Without the permission the request is refused. A preview sends no feedback.
 - The cleanup deletes the counts after 15 months and the questions 30 days after they were first asked ([customers](../product/customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194)).
 
 ## Inbox

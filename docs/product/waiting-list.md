@@ -20,7 +20,7 @@ last_verified: 2026-12-31
 
 # Waiting list
 
-People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Customers join from a full day in the shop (#1196). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). **Not built yet:** the link to the inbox ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Customers join from a full day in the shop (#1196), or from the website chat's "Tell me if Friday frees up" (#1200). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). **Not built yet:** the link to the inbox ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## In the shop (#1196)
 
@@ -31,6 +31,7 @@ Every look except `classic` offers it, through the shared reservation (`_shop/us
 | Where | What the customer sees |
 |---|---|
 | Day step, a day that can be waited for | It takes orders, is not marked sold out (`markedSoldOut` in the public catalog) and has fewer litres than the wish: "full" or "only 8 l". With the tick on it can be pressed, without `aria-disabled`, and keeps the chosen day. Under the days: why, and "Tell me if Friday 6 Aug frees up". A day marked sold out still says "Full" and offers nothing. With the tick off the days are as before |
+| The website chat (#1200) | A question about one berry and a day that is not free answers "Nothing is free on Friday", with "Tell me if Friday frees up" for that day and the berry's main size. Only while the tick is on and the shop is not paused, for one clear berry, and never when a smaller bucket fits. Its link `/reserve?product=&package=&wait=DATE` opens the form; when the day is free again, marked sold out by staff or past, the day step opens instead. Back goes to the days |
 | A berry whose every day is full | On the home page card and step 1, "Tell me when a day frees up" opens its days, when one can be waited for. The link's berry is kept (`waitFor` in the setup); `classic` keeps its sold-out notice |
 | The form | "This is not a reservation yet", name and phone with the reservation's checks and messages (a landline is accepted). When no day takes even one 10 l bucket it asks "How many buckets?" (1 to 100); other sizes are always 1. Its own idempotency key, kept for "Send again" |
 | Sent | "Your request has been sent", the wish, what happens next, and that one number waits for at most 5 days and a sixth is not added, the same for everybody |

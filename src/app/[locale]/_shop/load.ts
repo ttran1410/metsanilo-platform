@@ -17,13 +17,15 @@ import type { ReservationSetup } from "./use-reservation";
 export const storefrontShop = cache(async () => getStorefrontShop(db()));
 
 type StorefrontShop = NonNullable<Awaited<ReturnType<typeof storefrontShop>>>;
-export type ShopInfo = Pick<StorefrontShop, "contactPhone" | "contactEmail" | "logoUrl" | "storefrontLook" | "storefrontTheme" | "reviewsVisible" | "howItWorksVisible" | "aboutUsVisible" | "pickersVisible">;
+export type ShopInfo = Pick<StorefrontShop, "contactPhone" | "contactEmail" | "logoUrl" | "storefrontLook" | "storefrontTheme" | "reviewsVisible" | "howItWorksVisible" | "aboutUsVisible" | "pickersVisible" | "chatEnabled">;
 
 /** Only what a look may show, so the rest of the shop's settings cannot reach a browser. */
-const shopInfo = ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible, pickersVisible }: ShopInfo): ShopInfo => ({
+const shopInfo = ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible, pickersVisible, chatEnabled }: ShopInfo): ShopInfo => ({
   contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible,
   // Only `true` shows the page and its links: a value that cannot be read counts as off (#1186).
   pickersVisible: pickersVisible === true,
+  // The website chat (#1200): only `true` shows its button.
+  chatEnabled: chatEnabled === true,
 });
 
 /** The payment methods that are on in Settings. */
@@ -104,12 +106,13 @@ export async function loadHome(locale: Locale) {
 }
 
 /** Nothing when the shop is not configured. */
-export async function loadReserve(locale: Locale, query: { product?: string; package?: string; notice?: string }) {
+export async function loadReserve(locale: Locale, query: { product?: string; package?: string; notice?: string; wait?: string }) {
   const catalog = await getPublicCatalog(db());
   if (!catalog) return undefined;
   const { shop, today } = catalog;
   const products = reserveProducts(catalog, locale);
   const { initialProductId, initialPackageId, notice } = resolveReserveSelection(products, query);
+  const waitable = shop.waitingListVisible === true ? waitableSelection(products, query) : undefined;
   const reservation: ReservationSetup | undefined = shop.active
     ? {
         locale,
@@ -125,7 +128,7 @@ export async function loadReserve(locale: Locale, query: { product?: string; pac
         contact: { phone: shop.contactPhone, email: shop.contactEmail, hours: shop.contactHours },
         paymentMethods: await paymentMethodsOn(),
         waitingList: shop.waitingListVisible === true,
-        waitFor: shop.waitingListVisible === true && notice === "sold-out" ? waitableSelection(products, query) : undefined,
+        waitFor: waitable && (notice === "sold-out" || waitable.date) ? waitable : undefined,
       }
     : undefined;
   return {

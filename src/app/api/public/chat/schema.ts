@@ -10,9 +10,12 @@ export const FEEDBACK_LIMIT = { kind: "chat_feedback", max: 30, windowMinutes: 1
 
 const locale = z.enum(["fi", "en"]);
 
+/** Staff trying a look (#1200). Only a session with `theme.manage` may send it. */
+const preview = z.literal(true).optional();
+
 export const questionInput = z.union([
-  z.object({ locale, question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH) }).strict(),
-  z.object({ locale, topic: z.enum(MATCH_KEYS as [string, ...string[]]), productId: z.string().min(1).max(100).optional() }).strict(),
+  z.object({ locale, question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), preview }).strict(),
+  z.object({ locale, topic: z.enum(MATCH_KEYS as [string, ...string[]]), productId: z.string().min(1).max(100).optional(), preview }).strict(),
 ]);
 
 export const feedbackInput = z.object({ locale, topic: z.enum(ANSWER_TOPICS as [string, ...string[]]), helped: z.boolean() }).strict();

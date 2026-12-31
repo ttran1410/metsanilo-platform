@@ -6,6 +6,8 @@ import type { ShopInfo } from "../../_shop/load";
 import { pickerPagePath, pickerWords } from "../../_shop/picker-words";
 import { LocaleDocument } from "../../_shop/locale-document";
 import { LanguageLink, PhoneMenu } from "./header-controls";
+import { ChatPlace } from "../../_shop/chat-place";
+import { ChatButton, ChatHost } from "./chat";
 import { LegalLinks } from "./contact";
 
 const words = {
@@ -36,7 +38,7 @@ const PickerLink = ({ shop, locale }: { shop: ShopInfo; locale: Locale }) => sho
 
 /** The top of a page and its colours. `current` is the page itself in the menu, `otherLanguage` its address in the other language when only that differs. */
 export function Frame({ shop, locale, theme, current, otherLanguage, children }: { shop: ShopInfo; locale: Locale; theme: string; current?: PageKey; otherLanguage?: string; children: ReactNode }) {
-  return <div className="sato" data-theme={theme}>
+  return <ChatPlace on={shop.chatEnabled} locale={locale} phone={shop.contactPhone} email={shop.contactEmail}><div className="sato" data-theme={theme}>
     <LocaleDocument locale={locale} />
     <header className="sato-header">
       <div className="sato-width sato-bar">
@@ -44,12 +46,16 @@ export function Frame({ shop, locale, theme, current, otherLanguage, children }:
           <svg viewBox="0 0 34 28" aria-hidden="true"><path d="M3 14c6-6 11-5 14-1-5 4-10 5-14 1z" /><path d="M10 4c8-3 12 0 12 6-6 1-11-1-12-6z" /><path d="M20 14c5-4 9-3 12 0-4 5-8 5-12 0z" /></svg>METSÄNILO
         </Link>
         <nav className="sato-links" aria-label={words[locale].menu}><Links shop={shop} locale={locale} current={current} /></nav>
+        <ChatButton place="menu" />
         <LanguageLink locale={locale} href={otherLanguage} />
         <PhoneMenu locale={locale} label={words[locale].menu}><Links shop={shop} locale={locale} current={current} /></PhoneMenu>
       </div>
     </header>
     {children}
-  </div>;
+    {/* On a phone; a step with "Continue" or "Send" has the chat in its help box instead (#1200). */}
+    <ChatButton place="bar" />
+    <ChatHost />
+  </div></ChatPlace>;
 }
 
 export function Footer({ shop, locale, today }: { shop: ShopInfo; locale: Locale; today: string }) {

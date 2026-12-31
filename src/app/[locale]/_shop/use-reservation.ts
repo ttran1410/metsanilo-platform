@@ -31,8 +31,12 @@ export type ReservationSetup = {
   today: string;
   /** "Waiting list" is on in Settings: a full day offers it. Only the new looks show it; `classic` gets no new features (#1196). */
   waitingList?: boolean;
-  /** The link asked for a berry without free days, and one of its days can be waited for: the new looks open its days. */
-  waitFor?: { productId: string; packageId: string };
+  /**
+   * The link asked for a berry without free days, and one of its days can be waited for: the new looks open its days.
+   * `date`: the link names a day that can still be waited for, such as the chat's "Tell me if Friday frees up", so the
+   * new looks open the waiting list form for it (#1200).
+   */
+  waitFor?: { productId: string; packageId: string; date?: string };
 };
 
 /**

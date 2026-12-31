@@ -67,7 +67,7 @@ export function DetailsStep({ setup, steps }: StepProps) {
       {problem !== "paused" && problem !== "received" && <button type="submit" className="sato-button sato-next-step" aria-disabled={steps.sending || undefined}>{steps.sending ? t.sending : problem === "no answer" ? t.sendAgain : t.send}</button>}
       <div className="sato-fine"><p>{paymentText(paymentMethods, locale)} {t.validOnceConfirmed}</p><p>{t.dataUse}</p></div>
       <p className="sato-legal"><LegalLinks locale={locale} /></p>
-      <HelpLine locale={locale} contact={contact} />
+      <HelpLine locale={locale} contact={contact} chat />
     </form>
   </>;
 }
