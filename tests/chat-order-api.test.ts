@@ -157,6 +157,20 @@ describe("the last button of an order in the chat (#1210)", () => {
     expect([await saved(), await counted()]).toEqual([[], 0]);
   });
 
+  it("knows a key again that has spaces around it", async () => {
+    const address = "203.0.113.9", body = order();
+    const spaced = { ...body, idempotencyKey: ` ${body.idempotencyKey} ` };
+    const first = await send(spaced, { address });
+    expect([first.status, (await send(spaced, { address })).body.data, (await send(body, { address })).body.data]).toEqual([201, first.body.data, first.body.data]);
+    expect([(await saved()).length, await counted()]).toEqual([1, 1]);
+  });
+
+  it("counts an attempt on a day that filled up", async () => {
+    const address = "203.0.113.8";
+    for (let attempt = 0; attempt < 3; attempt++) expect((await send(order({ fulfillmentDate: TUESDAY }), { address })).body.code).toBe("CAPACITY_CHANGED");
+    expect((await send(order(), { address })).body.code).toBe("TOO_MANY_REQUESTS");
+  });
+
   it("takes three orders an hour from one visitor, and counts no wrong form and no repeat", async () => {
     const address = "203.0.113.7";
     const wrong: [object, string | null][] = [[{ mobile: "12" }, "mobile"], [{ mobile: undefined }, "mobile"], [{ customerName: "A" }, "customerName"], [{ fulfillmentMethod: "DELIVERY" }, "streetAddress"], [{ fulfillmentMethod: "DELIVERY", streetAddress: "Tie 1", postalCode: "1" }, "postalCode"], [{ email: "a@example.com" }, null], [{ marketingConsent: true }, null]];
@@ -214,6 +228,31 @@ describe("the link to the customer's own conversation (#1210)", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect((await send(order(), { key })).status).toBe(201);
     expect([(await saved()).length, log.mock.calls]).toEqual([1, [["Chat order link failed", { errorType: "Error" }]]]);
+  });
+
+  it("is tried again when the database is busy", async () => {
+    const key = await writer();
+    const run = database.transaction.bind(database);
+    let busy = 0;
+    const real = conversationLinks.linkChatOrder;
+    vi.spyOn(conversationLinks, "linkChatOrder").mockImplementation((_, input) => real(new Proxy(database, {
+      get: (target, name) => name === "transaction" ? (...args: Parameters<typeof run>) => busy++ ? run(...args) : Promise.reject(Object.assign(new Error("busy"), { code: "SQLITE_BUSY" })) : Reflect.get(target, name),
+    }), input));
+    expect((await send(order(), { key })).status).toBe(201);
+    expect([busy, (await links()).length]).toEqual([2, 1]);
+  });
+
+  it("stays inside the shop", async () => {
+    const key = await writer(), body = order();
+    await send(body, { key });
+    await database.delete(conversationOrders);
+    // The same browser, number and order key, but everything saved so far belongs to another shop.
+    await database.insert(shops).values({ id: "shop-other", slug: "shop-other", nameFi: "Toinen", nameEn: "Other", timezone: "Europe/Helsinki", active: true, pickupNameFi: "", pickupNameEn: "", pickupAddress: "", pickupInstructionsFi: "", pickupInstructionsEn: "" }).onConflictDoNothing();
+    await database.update(channelContacts).set({ shopId: "shop-other" });
+    await database.update(conversations).set({ shopId: "shop-other" });
+    await database.update(orders).set({ shopId: "shop-other" });
+    expect((await send(body, { key })).status).toBe(201);
+    expect([(await saved()).map(({ shopId }) => shopId).sort(), await links()]).toEqual([[SHOP, "shop-other"], []]);
   });
 
   it("does not come back when staff removed it and the browser sends the same order again", async () => {

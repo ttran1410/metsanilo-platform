@@ -44,6 +44,8 @@ export type OrderTurn = {
   | { step: "details"; pickup: ChatFacts["pickup"]; paymentMethods: PaymentMethod[] }
 );
 
+/** The most litres that a draft can hold. */
+export const MAX_DRAFT_ML = 10_000_000;
 const MOST_DAYS = 7;
 /** Beside the sizes of the berry, for whoever wants more than one bucket. Others can be typed. */
 const SEVERAL = [2, 3];
@@ -81,6 +83,8 @@ export function orderTurn(before: OrderDraft, facts: ChatFacts, read = NOTHING_R
   const draft = (): OrderDraft => ({ ...(product && { productId: product.id }), ...(volumeMl !== undefined && { volumeMl }), ...(date && { date }), ...(method && { method }), ...(missedDate && { missedDate }) });
 
   if (!product) {
+    // Without a berry there are no sizes to check, but the draft must be one that the next step takes.
+    if (volumeMl !== undefined && (volumeMl < 1 || volumeMl > MAX_DRAFT_ML)) volumeMl = undefined;
     if (twoBerries) notes.push({ kind: "two-berries" });
     else if (productId) notes.push({ kind: "berry-gone" });
     const named = twoBerries ? open.filter(({ id }) => read.productIds.includes(id)) : [];

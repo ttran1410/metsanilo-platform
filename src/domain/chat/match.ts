@@ -55,7 +55,7 @@ export function knowsWord(word: string, berries: BerryWords[], staff = NO_STAFF_
     || [...LIST_WORDS, ...berries.flatMap((berry) => berry.words), ...[...staff.topics.flatMap((topic) => topic.words), ...staff.off].flatMap((pattern) => pattern.split(" "))].some((pattern) => pattern.endsWith("*") ? word.startsWith(pattern.slice(0, -1)) : word === pattern);
 }
 
-const any = (list: WordList, text: string, words: string[]) => [...list.fi, ...list.en].map((pattern) => hit(pattern, text, words)).find(Boolean) ?? null;
+export const any = (list: WordList, text: string, words: string[]) => [...list.fi, ...list.en].map((pattern) => hit(pattern, text, words)).find(Boolean) ?? null;
 
 /**
  * The words of a berry from its names in the shop: "Mustikka" gives `mustik*`, so mustikkaa and mustikoita fit.
@@ -79,7 +79,8 @@ function namedDay(words: string[], today: string) {
   return undefined;
 }
 
-type Score = { topic: TopicWords; score: number; found: string[] };
+/** `all`: the points with the small words that alone decide nothing. */
+type Score = { topic: TopicWords; score: number; all: number; found: string[] };
 
 /**
  * Says which topic a typed question is about. `berries` are those the shop lists now. Staff's words only add an answer
@@ -111,7 +112,8 @@ export function matchQuestion(question: string, berries: BerryWords[], today: st
 function matchBuiltIn(question: string, berries: BerryWords[], today: string): Match {
   const text = clean(question), words = text.split(" ").filter(Boolean);
   if (!words.length) return { kind: "none", found: [] };
-  const careful = any(CAREFUL, text, words);
+  // "Pähkinäallergia" has the word inside.
+  const careful = any(CAREFUL, text, words) ?? words.find((word) => word.includes("allerg"));
   if (careful) return { kind: "careful", found: [careful] };
   const berry = berries.find((item) => item.words.some((pattern) => hit(pattern, text, words)));
   const date = findDay(question, words, today);
@@ -128,10 +130,18 @@ function matchBuiltIn(question: string, berries: BerryWords[], today: string): M
         score += pattern.startsWith("!") ? 4 : pattern.startsWith("~") ? 1 : 2;
       }
     }
-    if (topic.key === "days" && date) { score += 2; strong = true; found.push(date); }
     // Small words such as "onko" or "milloin" decide nothing alone, only together with a berry.
-    return { topic, score: strong || berry ? score : 0, found };
-  }).sort((a, b) => b.score - a.score);
+    return { topic, score: strong || berry ? score : 0, all: score, found };
+  });
+  // A date says when, not what: "Can I pick up on 5 August?" is about picking up. Alone or with a berry it asks for that day.
+  const days = scores.find(({ topic }) => topic.key === "days")!;
+  // "Thanks, see you on 5 August" asks nothing.
+  const other = scores.some(({ topic, score }) => topic.key !== "days" && score >= 2) || (!berry && !days.all && any(THANKS, text, words));
+  if (date && (namedDay(words, today) || !other)) {
+    days.score = days.all + 2;
+    days.found.push(date);
+  }
+  scores.sort((a, b) => b.score - a.score);
   const [first, second] = scores;
 
   const person = any(PERSON, text, words);
@@ -145,7 +155,7 @@ function matchBuiltIn(question: string, berries: BerryWords[], today: string): M
   }
   if (first.score >= 2) {
     // "How much is a car?" has price words, but a car is nothing we know. Then say so and offer the topic as a button.
-    const known = (word: string) => PLAIN.has(word) || /^\d+$/.test(word) || !!namedDay([word], today) || isMonth(word)
+    const known = (word: string) => PLAIN.has(word) || /^\d+$/.test(word) || !!namedDay([word], today) || isMonth(word, !!date)
       || scores.some((item) => item.found.some((found) => found === word || (found.includes(" ") && found.split(" ").includes(word))));
     if (!berry && first.found.every((found) => VAGUE.test(found)) && words.some((word) => !known(word))) return { kind: "none", guess: first.topic.key, found: [] };
     // "I want to cancel my reservation" is about cancelling, never a choice between two answers.

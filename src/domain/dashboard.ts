@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-
 import type { Database } from "@/db/client";
 import { orders } from "@/db/schema";
 import { env } from "@/lib/env";
+import { cameFromChat } from "@/lib/order-sources";
 import type { AdminActionContext } from "./admin-action-context";
 import { cleanUpOnce } from "./data-cleanup";
 import { loadDailyStock } from "./daily-stock";
@@ -138,7 +139,7 @@ async function loadNeedsAction(database: Database, { canReadOrders, canReadPayme
       status: order.status,
       fulfillmentDate: order.fulfillmentDate,
       reason,
-      ...(reason === "NEW" && { waitingMinutes: Math.max(0, Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000)), ...(order.entryPoint === "CHAT" && { fromChat: true as const }) }),
+      ...(reason === "NEW" && { waitingMinutes: Math.max(0, Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000)), ...(cameFromChat(order) && { fromChat: true as const }) }),
       ...(reason === "READY_UNPAID" && { outstandingCents: owedCents }),
     }];
   });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ANSWER_TOPICS, MATCH_KEYS } from "@/domain/chat";
+import { MAX_DRAFT_ML } from "@/domain/chat/order";
 import { CUSTOM_KEY } from "@/domain/chat/staff-topics";
 import { ORDER_TRAIL_TOPIC, VISITOR_MESSAGE_MAX_LENGTH } from "@/domain/inbox/inbox-values";
 import { VISITOR_KEY } from "@/domain/inbox/visitor";
@@ -23,7 +24,7 @@ const preview = z.literal(true).optional();
 /** An open order (#1210). It is strict, so a name, a phone number or an address is refused here. */
 const draft = z.object({
   productId: z.string().min(1).max(100).optional(),
-  volumeMl: z.number().int().min(1).max(10_000_000).optional(),
+  volumeMl: z.number().int().min(1).max(MAX_DRAFT_ML).optional(),
   date: z.iso.date().optional(),
   method: z.enum(["PICKUP", "DELIVERY"]).optional(),
   missedDate: z.iso.date().optional(),
@@ -41,7 +42,7 @@ const { shape } = orderInputSchema;
 /** What the chat asks, by the rules of the reservation page. Strict: `entryPoint`, an email or a permission for offers is refused. */
 export const chatOrderInput = z.object({
   locale: shape.locale, productId: shape.productId, packageId: shape.packageId, quantity: shape.quantity, fulfillmentDate: shape.fulfillmentDate, fulfillmentMethod: shape.fulfillmentMethod,
-  customerName: shape.customerName, mobile: shape.mobile.unwrap().min(1), streetAddress: shape.streetAddress, postalCode: shape.postalCode, city: shape.city, idempotencyKey: shape.idempotencyKey,
+  customerName: shape.customerName, mobile: shape.mobile.unwrap().min(1), streetAddress: shape.streetAddress, postalCode: shape.postalCode, city: shape.city, idempotencyKey: shape.idempotencyKey.trim(),
 }).strict();
 
 export const feedbackInput = z.object({ locale, topic: topicOf(ANSWER_TOPICS), helped: z.boolean() }).strict();

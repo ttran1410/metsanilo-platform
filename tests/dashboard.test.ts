@@ -265,6 +265,10 @@ describe("Needs you now (#949)", () => {
     expect(items[3]).toMatchObject({ waitingMinutes: 0, fromChat: true });
     expect(items[7]).toMatchObject({ volumeMl: 5000, outstandingCents: 4000 });
 
+    // Staff wrote another way it came in, as the order page then says.
+    await database.update(orders).set({ orderSource: "PHONE" }).where(eq(orders.id, "just-in"));
+    expect((await list()).items[3]).not.toHaveProperty("fromChat");
+
     const hidden = await list({ canReadOrders: true, canReadPayments: false });
     expect(hidden.items.map(({ reason }) => reason)).not.toContain("READY_UNPAID");
     expect(JSON.stringify(hidden)).not.toMatch(/cents/i);

@@ -73,17 +73,64 @@ describe("what the words tell", () => {
     ["2 ämpäriä mustikkaa", ["mu", null, null, null]],
     ["5 kg mustikkaa", ["mu", null, null, null]],
     ["haen tai tuokaa kotiin", ["", null, null, null]],
+    ["1/2 litraa mustikkaa", ["mu", "?", null, null]],
+    ["1 010 litraa mustikkaa", ["mu", 1_010_000, null, null]],
+    ["sata kymmenen litraa", ["", "?", null, null]],
+    ["one hundred and ten litres", ["", "?", null, null]],
+    ["a pair of 10 litre buckets", ["", "?", null, null]],
+    ["10l bilberries x2", ["mu", "?", null, null]],
+    ["10 litran ämpäreitä", ["", "?", null, null]],
+    ["10 litraa mustikkaa ja mansikkaa", ["mu", "?", null, null]],
+    // Times, prices, weights, phone numbers and postal codes are neither litres nor days.
+    ["10 litraa mustikkaa klo 16-18", ["mu", 10_000, null, null]],
+    ["10 litres of bilberries on Thursday at 4 pm", ["mu", 10_000, THURSDAY, null]],
+    ["10 litraa mustikkaa, 040 123 4567, 28100 Pori", ["mu", 10_000, null, null]],
+    ["10 litraa mustikkaa 5.8. klo 16.30", ["mu", 10_000, THURSDAY, null]],
+    ["haen noin 9.10", ["", null, null, "PICKUP"]],
+    ["lauantaina 9.10", ["", null, SATURDAY, null]],
+    ["9.10.", ["", null, "2027-10-09", null]],
+    ["24.12", ["", null, "2027-12-24", null]],
+    ["2.5 kg mustikkaa", ["mu", null, null, null]],
+    ["mustikat 5.8.", ["mu", null, THURSDAY, null]],
+    ["joulukuusi 5", ["", null, null, null]],
+    // Several days, or a day that is not the one.
+    ["5-7.8.", ["", null, "?", null]],
+    ["5-7 August", ["", null, "?", null]],
+    ["August 5-7", ["", null, "?", null]],
+    ["5 or 6 August", ["", null, "?", null]],
+    ["torstain jälkeen", ["", null, "?", null]],
+    ["ennen torstaita", ["", null, "?", null]],
+    ["5.8. jälkeen", ["", null, "?", null]],
+    ["after Thursday", ["", null, "?", null]],
+    ["any day except Thursday", ["", null, "?", null]],
+    ["torstaina klo 16 jälkeen", ["", null, THURSDAY, null]],
+    // How not is not how.
+    ["ilman kotiinkuljetusta", ["", null, null, null]],
+    ["without delivery", ["", null, null, null]],
+    ["for the nursing home", ["", null, null, null]],
+    ["bring them to my home", ["", null, null, "DELIVERY"]],
   ])("%s", (question, expected) => expect(read(question)).toEqual(expected));
 
   it("also tells the day of an ordinary question", () => {
     expect(matchQuestion("Onko mustikkaa 5.8.?", BERRIES, TUESDAY)).toMatchObject({ key: "days", productId: "mu", date: THURSDAY });
     expect(matchQuestion("Do you have bilberries on 5 August?", BERRIES, TUESDAY)).toMatchObject({ key: "days", productId: "mu", date: THURSDAY });
     expect(matchQuestion("Paljonko 2.5 litraa mustikkaa maksaa?", BERRIES, TUESDAY)).toMatchObject({ key: "price", date: undefined });
+    // A price or a weight is no day.
+    for (const question of ["Onko 2.5 kg mustikkaa saatavilla?", "Onko mustikka 5.10 €?"]) expect(matchQuestion(question, BERRIES, TUESDAY), question).toMatchObject({ kind: "berry", productId: "mu" });
   });
+
+  it.each([
+    ["Haluaisin noutaa 5.8. klo 16", "pickup"], ["Voinko noutaa ylihuomenna?", "pickup"], ["Oletteko torilla 5.8.?", "pickup"], ["Can I pick up on 5 August?", "pickup"], ["Voinko hakea klo. 10.12?", "pickup"],
+    ["Tuletteko 5.8. Poriin?", "delivery"], ["Alkaako sato 15.7.?", "season"], ["Can I return the bucket on 5 August?", "large"], ["Oletteko auki 24.12.?", "contact"], ["How do I pay on 5 August?", "pay"],
+  ])("keeps the subject when a question names a date: %s", (question, key) => {
+    expect(matchQuestion(question, BERRIES, TUESDAY)).toMatchObject({ kind: "topic", key });
+  });
+
+  it("still takes thanks with a date as thanks", () => expect(matchQuestion("Kiitos, nähdään 5.8.!", BERRIES, TUESDAY).kind).toBe("thanks"));
 });
 
 describe("which words start an order", () => {
-  it.each(["Haluaisin 10 litraa mustikkaa torstaiksi", "Haluaisin tilata mustikkaa", "mustikkaa 10 litraa", "Varaan 10 litraa", "Haluaisin tilata 10 litraa torstaiksi", "Hei, ottaisin mustikkaa kotiin", "I would like 10 litres of bilberries", "I'd like bilberries", "I want to order 10 litres for my grandmother", "bilberries, 5 l, on 5 May"])("%s", (question) => {
+  it.each(["Haluaisin 10 litraa mustikkaa torstaiksi", "Haluaisin tilata mustikkaa", "mustikkaa 10 litraa", "Varaan 10 litraa", "Haluaisin tilata 10 litraa torstaiksi", "Hei, ottaisin mustikkaa kotiin", "I would like 10 litres of bilberries", "I'd like bilberries", "I want to order 10 litres for my grandmother", "bilberries, 5 l, on 5 May", "Hello, I will take 10 litres of bilberries"])("%s", (question) => {
     expect(start(question)).toBeDefined();
   });
 
@@ -92,6 +139,14 @@ describe("which words start an order", () => {
     "I want to know the price of 10 litres of bilberries", "En halua mustikkaa 10 litraa", "I don't want 10 litres of bilberries", "Ostin 10 litraa mustikkaa", "I bought 10 litres of bilberries",
     "Haluan perua 10 litraa mustikkaa", "I want to cancel 10 litres of bilberries", "Haluan siirtää varausta lauantaille", "10 litraa mustikkaa oli homeessa", "Haluaisin 10 litraa mustikkaa, olen allerginen", "Haluan puhua ihmisen kanssa",
     "Haluan leipoa mustikkapiirakan", "Haluan pakastaa mustikkaa", "mustikka", "Haluaisin mansikoita", "Haluaisin varata", "hei",
+    // A complaint, a return or a refusal.
+    "Mustikat olivat pilalla, 10 litraa", "10 litraa mustikkaa oli mätää", "Mustikoissa oli matoja, 10 litraa", "10 litres of bilberries were spoiled", "Ette toimittaneet 10 litraa mustikkaa", "Mustikat jäivät saamatta, 10 litraa", "I want to return 10 litres of bilberries", "Haluan palauttaa 10 litraa mustikkaa",
+    "I won't take 10 litres of bilberries", "I cannot take 10 litres of bilberries", "He eivät halua 10 litraa mustikkaa",
+    // An order that was made already.
+    "Olen tilannut 10 litraa mustikkaa torstaiksi", "I have an order of 10 litres of bilberries", "Minulla on varaus, 10 litraa mustikkaa", "Maksoin 10 litraa mustikkaa", "We paid for 10 litres of bilberries",
+    // A question without a question mark.
+    "Koska saan 10 litraa mustikkaa", "Monelta 10 litraa mustikkaa haetaan", "Paljon 10 litraa mustikkaa kustantaa", "Should I order 10 litres of bilberries", "Will 10 litres of bilberries fit in my car", "Have you 10 litres of bilberries",
+    "Haluan kysyä mustikasta", "I want to know about bilberries", "I need help with bilberries",
     // Only staff sell it, or its harvest has not started.
     "Haluaisin 5 litraa vadelmaa", "Haluaisin 5 litraa kantarellia",
   ])("%s does not", (question) => {
@@ -165,6 +220,8 @@ describe("typed words during an order", () => {
 
   it("takes new facts, also a bare number for the litres", () => {
     expect(during("40").answer.order).toMatchObject({ step: "day", draft: { volumeMl: 40_000 } });
+    for (const [answer, litres] of [["kymmenen", 10], ["ten please", 10], ["10.", 10], ["10 kiitos", 10], ["5", 5]] as const) expect(during(answer).answer.order, answer).toMatchObject({ step: "day", draft: { volumeMl: litres * 1000 } });
+    expect(during("2,5").answer.order).toMatchObject({ step: "amount", notes: [{ kind: "sizes" }] });
     expect(during("lauantaina", { productId: "mu", volumeMl: 5_000 }).answer.order).toMatchObject({ step: "method", draft: { date: SATURDAY } });
     expect(during("haen itse", { productId: "mu", volumeMl: 5_000, date: SATURDAY }).answer.order).toMatchObject({ step: "details", draft: { method: "PICKUP" } });
     expect(during("puolukkaa", FULL).answer.order).toMatchObject({ step: "details", draft: { ...FULL, productId: "pu" } });
@@ -172,11 +229,12 @@ describe("typed words during an order", () => {
 
   it("never makes a typed yes more than a hint to press the button", () => {
     for (const yes of ["Kyllä", "yes", "OK"]) expect(during(yes, FULL).answer.order).toMatchObject({ step: "details", notes: [{ kind: "press-button" }] });
+    for (const yes of ["Confirm the reservation", "yes, confirm", "Vahvista varaus", "Lähetä varauspyyntö", "Send reservation request"]) expect(during(yes, FULL).answer.order, yes).toMatchObject({ step: "details", notes: [{ kind: "press-button" }] });
     expect(during("yes").answer.order).toMatchObject({ step: "amount", notes: [] });
   });
 
   it("stops when asked", () => {
-    for (const stop of ["lopeta", "peru", "Stop", "cancel"]) expect(during(stop, FULL)).toMatchObject({ counted: null, answer: { orderStopped: true } });
+    for (const stop of ["lopeta", "peru", "Stop", "cancel", "ei kiitos", "no", "en haluakaan"]) expect(during(stop, FULL)).toMatchObject({ counted: null, answer: { orderStopped: true } });
     expect(during("stop", FULL).answer.order).toBeUndefined();
   });
 
@@ -191,7 +249,7 @@ describe("typed words during an order", () => {
 
   it("hands complaints, changes and people over to staff at every step", () => {
     for (const draft of [{}, { productId: "mu" }, FULL]) {
-      for (const question of ["Mustikat olivat homeessa", "I am allergic to nuts", "Haluan puhua ihmisen kanssa", "Haluan muuttaa varausta", "I need to cancel my reservation", "Onko varaukseni vahvistettu"]) {
+      for (const question of ["Mustikat olivat homeessa", "Mustikat olivat pilalla", "Mulla on pähkinäallergia", "I am allergic to nuts", "Haluan puhua ihmisen kanssa", "Haluan muuttaa varausta", "I need to cancel my reservation", "Onko varaukseni vahvistettu"]) {
         const { answer } = during(question, draft);
         expect([answer.order, answer.staff], question).toEqual([undefined, true]);
       }
@@ -205,6 +263,13 @@ describe("typed words during an order", () => {
 });
 
 describe("the address of the steps", () => {
+  it("takes back every draft it gives, also after an amount that nobody sells", () => {
+    for (const question of ["Haluaisin tilata 20000 litraa", "Haluaisin tilata 0 litraa"]) {
+      const draft = start(question)!.draft;
+      expect([draft, questionInput.safeParse({ locale: "fi", draft }).success], question).toEqual([{}, true]);
+    }
+  });
+
   it("has no field for a name, a phone number or an address", () => {
     expect(questionInput.safeParse({ locale: "fi", draft: FULL }).success).toBe(true);
     for (const field of ["customerName", "mobile", "streetAddress"]) {

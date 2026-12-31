@@ -71,7 +71,7 @@ When online reservations are paused or the season is over, the bot says so first
 ### How it understands a typed question
 
 1. It looks for a word that must go to a person, such as “home” (mould) or “allergia”. If it finds one, it stops there.
-2. It looks for a berry and a day. “Lauantaina”, “tomorrow”, “5.8.”, “5. elokuuta” and “5 August” become dates.
+2. It looks for a berry and a day. “Lauantaina”, “tomorrow”, “5.8.”, “5. elokuuta” and “5 August” become dates. Times, prices, weights and several days together do not. A date only says when: “Can I pick up on 5 August?” is still about picking up.
 3. It gives each topic points for the words it finds. Finnish endings are covered: `puhd*` finds puhdas and puhdistettu. Small typing mistakes in long words are accepted.
 4. One clear winner gives the answer. Two equal topics give “Do you mean one of these?” with buttons.
 5. No winner gives “I cannot answer that”, what the bot can answer, three common questions and the way to staff. It never asks the customer to try again and again.

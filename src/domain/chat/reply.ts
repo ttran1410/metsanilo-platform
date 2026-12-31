@@ -2,6 +2,7 @@ import { buildAnswer, type ChatAnswer } from "./answer";
 import type { Match } from "./match";
 import { berriesToOrder, orderTurn, type OrderDraft, type OrderNote } from "./order";
 import { forStaff, readOrder, saysStop, saysYes, states, wantsOrder } from "./order-words";
+import { bareLitres } from "./read-numbers";
 import { answerFrom, type ChatQuestion, type ChatShop } from "./shop";
 
 /** What the customer says to the chat: a question, or a step of an open order with its draft. A pressed choice is only in the draft. */
@@ -52,10 +53,9 @@ export function replyTo(shop: ChatShop, message: ChatMessage): ChatReply {
   const { match, answer, counted } = answerFrom(from, message as ChatQuestion);
   if (forStaff(match)) return { answer, match, counted };
   if (typed !== undefined && states(typed)) {
-    const read = readOrder(typed, shop.berries, shop.today);
     // "40" answers "How much?".
-    const litres = /^\d{1,4}$/.test(typed.trim()) && draft.volumeMl === undefined ? Number(typed) * 1000 : undefined;
-    if (litres !== undefined) read.amountMl = litres;
+    const litres = draft.volumeMl === undefined ? bareLitres(typed) : undefined;
+    const read = litres === undefined ? readOrder(typed, shop.berries, shop.today) : { productIds: [], amountMl: litres * 1000, amountUnclear: false, dayUnclear: false };
     if (read.productIds.length || read.amountMl !== undefined || read.amountUnclear || read.day || read.dayUnclear || read.method) return { answer: turn([], read), counted: null };
   }
   const { order } = turn([{ kind: "continue" }]);
