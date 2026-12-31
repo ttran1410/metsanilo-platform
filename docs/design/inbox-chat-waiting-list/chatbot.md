@@ -97,7 +97,7 @@ In a test with 30 such questions, 27 got no shop answer. The other three were a 
 
 The bot collects the facts, shows a summary and makes the order only after the customer presses the last button, “Send reservation request”, called Confirm below. It uses the same order function as the reservation page, so the same rules decide.
 
-1. The customer writes “I would like 10 litres of bilberries for Thursday”, or presses “Reserve here”.
+1. The customer writes “I would like 10 litres of bilberries for Thursday”, or presses “Reserve here” under an answer.
 2. The bot reads the berry, the litres and the day from the words. It asks only for what is missing, one question at a time, with buttons.
 3. It asks for pickup or home delivery.
 4. It asks for a name and phone number. For delivery it also asks for the address.
@@ -206,7 +206,7 @@ It follows the rules of the approved storefront looks: normal text 19 px, nothin
 | Phone | The chat fills the screen. |
 | Computer | A panel in the corner. The page behind it still works. |
 | Top bar | The name, “Automatic assistant”, a Call button and Close. |
-| First message | Says that it is automatic, not a person, and what it can answer. Six common questions are buttons. |
+| First message | Says that it is automatic, not a person, and what it can answer. Six common questions are buttons: berries now, prices, free days, pickup, payment and delivery. A question that staff turned off is left out. |
 | Answers | Short. Prices, days and berries are shown as rows, not long sentences. |
 | After an answer | Up to three useful next steps, and “Did this help?” |
 | Write to staff | Always visible, at the bottom or as the main button. |
