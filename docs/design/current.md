@@ -180,7 +180,7 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 | Part | Use |
 |---|---|
 | `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. With `leadsAway` a row opens another page at once: no preview, and only screen readers hear the column names. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view. Leave out `search` when the server cannot search. `fixedPageSize` hides the choice of rows per page. With `selection.inRow` a choice in the row selects it, without checkboxes. A filter's `error` shows under its field in the panel. A filter with `groups` instead of `options` takes several choices as checkboxes and keeps them with commas between (#1167) |
-| `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. Opening a row with the keyboard moves the focus to its title; with a mouse the focus stays on the row (#959). Escape closes it and returns the focus to the row, or to the row now in its place |
+| `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. `menu` puts a More menu after the title, for the actions that a phone has no row for (#1185). Opening a row with the keyboard moves the focus to its title; with a mouse the focus stays on the row (#959). Escape closes it and returns the focus to the row, or to the row now in its place |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
 | `AdminListFailure` | A list that did not load: what is safe, "Copy support ID" when the answer had one, and "Try again" |
 | `useAdminListAddress` | View, search, filters, sort, page, rows per page and open row, kept only in the address. Defaults stay out of it. Opening the preview adds a step, so Back closes it |
@@ -225,7 +225,11 @@ In `src/app/admin/availability/`, styled by `availability.css`. [availability.md
 
 ### Customers (#951)
 
-In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. Stories are under Admin / Customers.
+In `src/app/admin/customers/`, styled by `customers.css`; the page of one customer reuses the cards of the order page (`order-page.css`). [customers.md](../product/customers.md#screens-admincustomers-951) says how it behaves. `LevelBadge` shows VIP and Regular with the rule in its tooltip. `useListDraft` (`src/app/admin/shared/use-list-draft.ts`) keeps unsaved text in a list preview and asks before it is lost; Reviews uses it too. The note is `RecordNote` (`src/app/admin/shared/record-note.tsx`), which Pickers shares: each area gives it its own save and load, and it handles a note somebody else saved first. Stories are under Admin / Customers.
+
+### Pickers (#1185)
+
+In `src/app/admin/pickers/`. It is built from the parts of Customers and imports `customers.css` for them; `pickers.css` holds only the Can come choices and the age question of the form. [pickers.md](../product/pickers.md) says how it behaves.
 
 ### Products (#952)
 

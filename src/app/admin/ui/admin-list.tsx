@@ -355,7 +355,7 @@ function FilterPanel({ filters, one, many, total, onFilter, onClear, onClose }: 
 }
 
 /** Facts and the next action of one row, beside the list. On a phone it covers the page. Opened with the keyboard, it takes the focus. Escape closes it and returns to the row. */
-export function AdminListPreview({ id, title, lead, badge, onClose, actions, children }: { id: string; title: string; /** Before the title, such as a person's initials. */ lead?: ReactNode; /** The state, beside the title. */ badge?: ReactNode; onClose: () => void; /** Stay in view at the bottom. */ actions?: ReactNode; children: ReactNode }) {
+export function AdminListPreview({ id, title, lead, badge, menu, onClose, actions, children }: { id: string; title: string; /** Before the title, such as a person's initials. */ lead?: ReactNode; /** The state, beside the title. */ badge?: ReactNode; /** A More menu after the title, for actions a phone has no row for (#1185). */ menu?: ReactNode; onClose: () => void; /** Stay in view at the bottom. */ actions?: ReactNode; children: ReactNode }) {
   const phone = usePhone();
   const panel = useRef<HTMLElement>(null);
   const openPlace = useContext(OpenPlace);
@@ -397,6 +397,7 @@ export function AdminListPreview({ id, title, lead, badge, onClose, actions, chi
         {lead}
         <h2 tabIndex={-1}>{title}</h2>
         {badge && <span className="ui-list-preview-badge">{badge}</span>}
+        {menu}
         {!phone && <AdminIconButton kind="quiet" size="small" label="Close preview" icon={<X aria-hidden="true" />} onClick={onClose} />}
       </header>
       <div className="ui-list-preview-body">{children}</div>

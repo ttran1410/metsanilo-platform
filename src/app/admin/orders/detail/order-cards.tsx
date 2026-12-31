@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRight, ArrowRightLeft, Ban, Check, CircleCheck, Clock, Copy, HandCoins, Mail, MapPin, MessageSquare, Phone, RotateCcw, Undo2 } from "lucide-react";
 import { getLifecycleSteps, type OrderStatus } from "@/domain/order-transitions";
+import { formatPhone } from "@/domain/phone-number";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminIconButton, AdminProductName, initials } from "../../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import type { OrderFailure } from "../actions/order-page-requests";
@@ -160,7 +161,7 @@ export function CustomerCard({ detail: { order, customerHistory, savedUnder }, c
       {!phone && <div className="ui-order-line"><h2>Customer</h2>{profile && <AdminButtonLink kind="quiet" size="small" className="ui-order-profile" href={profile}>Profile<ArrowRight aria-hidden="true" /></AdminButtonLink>}</div>}
       <div className="ui-order-line">
         {phone && <span className="ui-account-initials" aria-hidden="true">{initials(order.customerName)}</span>}
-        <p><strong>{order.customerName}</strong><br /><span className="ui-order-quiet">{order.mobile || "No phone number"}</span></p>
+        <p><strong>{order.customerName}</strong><br /><span className="ui-order-quiet">{order.mobile ? formatPhone(order.mobile) : "No phone number"}</span></p>
         {order.mobile && <>
           {!phone && <AdminIconButton kind="quiet" label="Copy the phone number" icon={<Copy aria-hidden="true" />} onClick={() => copyToClipboard(order.mobile!)} />}
           <a className={iconLink} href={`tel:${order.mobile}`} aria-label={`Call ${order.customerName}`} title="Call"><Phone aria-hidden="true" /></a>

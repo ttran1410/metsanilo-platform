@@ -12,18 +12,18 @@ code:
   - src/app/privacy-notice.tsx
   - src/app/api/admin/shop-settings/route.ts
   - src/app/api/public
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Picker team: technical design
 
-For the person or tool that builds it. Nothing here is built yet, and all names are proposals. What people see and why is in [plan.md](plan.md).
+For the person or tool that builds it. The `pickers` table, `pickers.read`, `pickers.manage` and `/api/admin/pickers` are built (#1185) and described in [pickers](../../product/pickers.md); everything else is not built yet, and its names are proposals. What people see and why is in [plan.md](plan.md).
 
 ## New tables
 
 | Table | Holds |
 |---|---|
-| `pickers` | Name, mobile, town, language, times, car, experience, message, note, status `NEW` `CALLED` `TEAM` `DECLINED`, link token, version. The mobile is unique in the shop. New answers from a known number wait in `pending_answers_json` and `pending_at` until somebody chooses |
+| `pickers` | Built in #1185: name, mobile, town, times (`weekdays`, `evenings`, `weekends`), car, experience, message, note, status `NEW` `CALLED` `TEAM` `DECLINED`, version. The mobile is unique in the shop. Still to add: language and the new answers from a known number, which wait in `pending_answers_json` and `pending_at` until somebody chooses (#1186), and the link token (#1190) |
 | `picker_prices` | One row per product: usual clean price and needs-cleaning price in cents per litre. The second may be empty. Version |
 | `picking_trips` | Product, day, start and end time, meeting place, places, its own copy of the two prices, status `PLANNED` `CANCELLED`, version |
 | `picking_trip_answers` | One row per trip and picker: `COMING`, `NOT_COMING` or `ASKED_AGAIN`, with the time, the day, place and prices the person said yes to, and who wrote it: the picker, or the staff member who took the call |
@@ -41,7 +41,7 @@ The short texts about each level live with the shop settings, in Finnish and Eng
 
 ## Permissions
 
-The code already reserves `pickers.read`, `pickers.manage`, `picking.read` and `picking.write`, but nothing uses them. Add `picking.pay`, so that recording litres and paying are separate. Admin and Manager get all five. Changing prices, usual or for one trip, needs `pickers.manage`, not `picking.write`. Cancelling a record and downloading the list need `picking.pay`, which belongs in `HIGH_RISK_PERMISSIONS`. Move the four names out of `COMING_SOON_PERMISSIONS`.
+`pickers.read` and `pickers.manage` are in use since #1185, in their own group Pickers. The code still reserves `picking.read` and `picking.write`. Add `picking.pay`, so that recording litres and paying are separate. Admin and Manager get all of them. Changing prices, usual or for one trip, needs `pickers.manage`, not `picking.write`. Cancelling a record and downloading the list need `picking.pay`, which belongs in `HIGH_RISK_PERMISSIONS`. Move the two `picking` names out of `COMING_SOON_PERMISSIONS` when something checks them.
 
 ## API
 

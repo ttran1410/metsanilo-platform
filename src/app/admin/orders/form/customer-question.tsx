@@ -83,10 +83,12 @@ function CustomerQuestionNote(props: Props) {
 
 /** Which of the customer's people orders. The order gets that name; the customer stays the same. */
 function WhoOrders({ who, draft, set, phone }: Pick<Props, "who" | "draft" | "set"> & { phone: boolean }) {
-  const { customer } = who;
-  if (!customer?.secondNames?.length) return null;
+  const { customer, sharedName } = who;
+  if (!customer) return null;
   const label = who.past ? "Who got them?" : "Who is ordering?";
-  const names = [customer.name, ...customer.secondNames];
+  const names = [customer.name, ...customer.secondNames ?? []];
+  if (sharedName && !names.some((name) => isSameName(name, sharedName))) names.push(sharedName);
+  if (names.length < 2) return null;
   const value = names.find((name) => isSameName(name, draft.customerName)) ?? "";
   const onChange = (customerName: string) => set({ customerName });
   let choice: ReactNode;

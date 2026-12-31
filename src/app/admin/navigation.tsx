@@ -32,10 +32,11 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
   const canReadReviews = items.some((item) => item.id === "reviews" && item.enabled);
   const countsDuplicates = items.some((item) => item.id === "customers" && item.enabled && item.shortcuts?.some(({ id }) => id === "duplicates"));
   const countsProducts = items.some((item) => item.id === "products" && item.enabled);
+  const countsPickers = items.some((item) => item.id === "pickers" && item.enabled);
   const canCreateOrders = items.some((item) => item.id === "manual-orders" && item.enabled);
 
   const refreshBadges = useCallback(async () => {
-    if (!canReadOrders && !canReadNotifications && !canReadReviews && !countsDuplicates && !countsProducts) {
+    if (!canReadOrders && !canReadNotifications && !canReadReviews && !countsDuplicates && !countsProducts && !countsPickers) {
       // Nothing to count, but this person must also hear that the server cannot be reached.
       void checkAdminConnection();
       return;
@@ -65,7 +66,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     } finally {
       if (summaryRequestRef.current === request) summaryRequestRef.current = null;
     }
-  }, [canReadOrders, canReadNotifications, canReadReviews, countsDuplicates, countsProducts]);
+  }, [canReadOrders, canReadNotifications, canReadReviews, countsDuplicates, countsProducts, countsPickers]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -85,6 +86,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     window.addEventListener("metsanilo:notifications-updated", syncNotifications);
     window.addEventListener("metsanilo:reviews-updated", refreshBadges);
     window.addEventListener("metsanilo:customers-updated", refreshBadges);
+    window.addEventListener("metsanilo:pickers-updated", refreshBadges);
     window.addEventListener("metsanilo:products-updated", refreshBadges);
     const interval = window.setInterval(() => { if (!document.hidden) void refreshBadges(); }, 30_000);
     return () => {
@@ -96,6 +98,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
       window.removeEventListener("metsanilo:notifications-updated", syncNotifications);
       window.removeEventListener("metsanilo:reviews-updated", refreshBadges);
       window.removeEventListener("metsanilo:customers-updated", refreshBadges);
+      window.removeEventListener("metsanilo:pickers-updated", refreshBadges);
       window.removeEventListener("metsanilo:products-updated", refreshBadges);
     };
   }, [pathname, refreshBadges]);

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, CircleCheck, Hand, PackageCheck, Search, SearchX, Truck } from "lucide-react";
 import type { PaymentMethod } from "@/domain/payment-methods";
-import { phoneSearch } from "@/domain/phone-number";
+import { formatPhone, phoneSearch } from "@/domain/phone-number";
 import { shopCountry } from "../../shared/shop-location";
 import { AdminBadge, AdminButton } from "../../ui/admin-controls";
 import { AdminListState } from "../../ui/admin-list";
@@ -61,7 +61,7 @@ export function PickupDesk({ orders, products, phone, canTransition, methods, ca
       </form>
       <h2 id="ui-desk-title" ref={headingRef} tabIndex={-1} className={phone ? undefined : "sr-only"}><span role="status">{search.trim() ? `Found, ${shown.length}` : `Ready to hand over, ${ready.length}`}</span></h2>
       {shown.length > 0 ? <ul>{shown.map((order) => <li key={order.id}><button type="button" aria-current={order.id === openId || undefined} onClick={() => onOpen(order.id)}>
-        <span><strong>{order.customerName}</strong>{!phone && <small>{order.mobile || order.publicReference}</small>}</span>
+        <span><strong>{order.customerName}</strong>{!phone && <small>{order.mobile ? formatPhone(order.mobile) : order.publicReference}</small>}</span>
         <OrderBerries order={order} products={products} />
         <span className="ui-desk-money">{money(order)}</span>
         <ChevronRight aria-hidden="true" />

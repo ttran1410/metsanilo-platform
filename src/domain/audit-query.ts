@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { fromZodError } from "./errors";
 
-export const AUDIT_CATEGORIES = ["ORDERS", "USERS", "CUSTOMERS", "AVAILABILITY", "SYSTEM"] as const;
+export const AUDIT_CATEGORIES = ["ORDERS", "USERS", "CUSTOMERS", "PICKERS", "AVAILABILITY", "SYSTEM"] as const;
 export const AUDIT_VIEWS = ["all", "money", "permissions", "personal"] as const;
 export const AUDIT_DATE_RANGES = ["24h", "7d", "30d", "all"] as const;
 export const AUDIT_EXPORT_FORMATS = ["csv", "json"] as const;

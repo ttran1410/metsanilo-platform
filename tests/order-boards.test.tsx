@@ -252,6 +252,7 @@ describe("pickup desk", () => {
     orders = [order("1", "READY"), order("2", "READY", paid), order("3", "PICKING")];
     await open("TERMINAL");
     expect(text()).toContain("Ready to hand over, 2");
+    expect(text()).toContain("Customer 1+358 40 999 2015");
     expect(text()).not.toContain("Customer 3");
     await pick("Customer 1");
     expect(text(panel())).toContain("1 × 5 L blueberry");

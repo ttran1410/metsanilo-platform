@@ -333,7 +333,23 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Anonymize | Once; again through the API | Personal data gone, also second names and reviews, and a toast says so; no change, and the profile no longer offers it | CU-05 |
 | Anonymize too early | Active hold; one order in each open status; hold that ended | `409 CUSTOMER_RETENTION_HOLD_ACTIVE`; `409 CUSTOMER_HAS_OPEN_ORDERS`; works | CU-08 |
 
-## 10. Reviews
+## 10. Pickers
+
+**UI** `/admin/pickers` · **API** `/pickers`, `/pickers/{id}` · **Permissions** `pickers.read`, `pickers.manage` · **Rules** [pickers](../product/pickers.md) · **Tests** `admin-picker-routes`, `admin-portal-permissions`
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Who sees it | Admin, Manager, Staff, Content creator; Manager without `pickers.manage` | Menu item and page for the first two; "You cannot open Pickers" and `403` for the others; the list with "You can look, but not change pickers" and no buttons | — |
+| Adults in Finland | New picker without the tick; the API without `confirmedAdultInFinland` | Asks for the tick; `422`, nothing saved | — |
+| Same number | Add `040 555 0141`, then `+358 40 555 0141`, `0405550141`; change another picker to it | `409 PICKER_PHONE_TAKEN` with "Open picker", which opens the first one | — |
+| Statuses | Mark as called, Add to the team, Not now, Take out of the team; Called after In the team | Each saved with its toast, To decide in the menu drops; `409 INVALID_TRANSITION` | — |
+| Two people | Both open Edit details; the first changes the town, the second the car | The second reads who changed the town, sees it, and keeps the car | — |
+| Note | Write, reload, open another picker, a colleague's note | As the customer's note | — |
+| Delete | Not now, then Delete for good; the API in another status | Asks first, then gone; allowed until purchases exist | — |
+| Kept apart | A customer with the same number; change, delete the picker; erase the customer | The other record never changes | — |
+| Audit | Add, change, note, status, delete | Five entries with the actor, without name, phone, town or note; hidden details without `pickers.read` | — |
+
+## 11. Reviews
 
 **UI** `/{locale}/reviews`, `/admin/reviews` · **API** `/api/public/reviews`, `/reviews`, `/reviews/visibility` · **Permissions** `reviews.*` · **Rules** [reviews](../product/reviews.md) · **Tests** `reviews`, `reviews-api`, `review-conflicts`, `review-detail-permissions`, `reviews-screen`, `admin-list`
 
@@ -352,7 +368,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Two people on one review | Open it in two sessions; reject it, or change its text, rating, name or buyer in the first; then publish, save, link or delete in the second | Nothing is overwritten: `409 STALE_VERSION`, who changed what, and the latest version; typed text stays | RM-11 |
 | Show or hide reviews | Turn off, then open the audit log | One entry with the person, before and after | — |
 
-## 11. Settings, theme and media
+## 12. Settings, theme and media
 
 **UI** `/admin/settings` (Shop details, Pickup and delivery, Payment methods, Order sources, Refunds and cutoff, Customer levels, Customer data, Storefront), `/admin/theme`, `/admin/media` · **API** `/shop-settings`, `/fulfillment-locations`, `/payment-methods`, `/order-sources`, `/storefront-theme` · **Permissions** `settings.*`, `theme.manage`, `media.*` · **Rules** [settings](../product/settings-and-themes.md) · **Tests** `admin-shop-settings`, `settings-*`, `finnish-towns`, `photos-screen`, `storefront-theme*`
 
@@ -376,7 +392,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Unfinished look | Choose Sato; press Publish; call publish | Publish is off; `422 VALIDATION_ERROR`; the shop does not change; Try in the shop works | — |
 | Theme, two people | Choose a theme in two sessions, publish in the first | 409; nothing is published and the page shows the other choice | ST-06 |
 
-## 12. Dashboard, notifications, reports and audit
+## 13. Dashboard, notifications, reports and audit
 
 **UI** `/admin`, `/admin/notifications`, `/admin/reports`, `/admin/audit` · **API** `/dashboard`, `/navigation-summary`, `/notifications`, `/reports/{report}`, `/audit`, `/automation/run` · **Permissions** `dashboard.read`, `notifications.read`, `reports.*`, `audit.*`; automation needs `orders.transition` · **Rules** [reports](../product/reports-and-dashboard.md), [notifications](../product/notifications-and-automation.md) · **Tests** `dashboard*`, `notifications*`, `reports`, `audit*`
 

@@ -81,6 +81,12 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "customer.retention_hold_released": "Stopped keeping customer data longer",
   "customer.anonymized": "Erased customer data",
 
+  "picker.created": "Added a picker",
+  "picker.updated": "Edited the picker",
+  "picker.note_saved": "Saved a note on the picker",
+  "picker.status_changed": "Changed the status of the picker",
+  "picker.deleted": "Deleted a picker for good",
+
   "review.manual_created": "Added a review",
   "review.updated": "Edited the review",
   "review.pending": "Moved the review back to waiting",
@@ -198,7 +204,7 @@ export const AUDIT_VIEW_ACTIONS: Readonly<Record<Exclude<AuditView, "all">, read
     "user.assign_permission", "user.grant_permission", "user.change_role", "user.permissions_reset", "user.password_reset",
   ],
   personal: [
-    ...Object.keys(AUDIT_ACTION_TITLES).filter((action) => action.startsWith("customer.")),
+    ...Object.keys(AUDIT_ACTION_TITLES).filter((action) => action.startsWith("customer.") || action.startsWith("picker.")),
     "order.customer_identity_resolved", "order.customer_changed", "order.permanently_deleted", "order.deleted", "orders.export",
     "review.identity_linked", "review.publication_identity_changed", "review.deleted", "user.profile_updated",
     // Places in line and messages will be personal data (#1195, #1201).
