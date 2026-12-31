@@ -17,13 +17,13 @@ last_verified: 2026-12-31
 
 # Picker team: technical design
 
-For the person or tool that builds it. The `pickers` table, `pickers.read`, `pickers.manage` and `/api/admin/pickers` are built (#1185), and so are `picker_prices` and `/api/admin/picker-prices` (#1188), and described in [pickers](../../product/pickers.md); everything else is not built yet, and its names are proposals. What people see and why is in [plan.md](plan.md).
+For the person or tool that builds it. The `pickers` table, `pickers.read`, `pickers.manage` and `/api/admin/pickers` are built (#1185), and so are `picker_prices` and `/api/admin/picker-prices` (#1188), the page setting and `POST /api/public/picker-applications` (#1186), and described in [pickers](../../product/pickers.md); everything else is not built yet, and its names are proposals. What people see and why is in [plan.md](plan.md).
 
 ## New tables
 
 | Table | Holds |
 |---|---|
-| `pickers` | Built in #1185: name, mobile, town, times (`weekdays`, `evenings`, `weekends`), car, experience, message, note, status `NEW` `CALLED` `TEAM` `DECLINED`, version. The mobile is unique in the shop. Still to add: language and the new answers from a known number, which wait in `pending_answers_json` and `pending_at` until somebody chooses (#1186), and the link token (#1190) |
+| `pickers` | Built in #1185: name, mobile, town, times (`weekdays`, `evenings`, `weekends`), car, experience, message, note, status `NEW` `CALLED` `TEAM` `DECLINED`, version. The mobile is unique in the shop. Language, the new answers from a known number in `pending_answers_json` and `pending_at`, and the request key `application_key` came with #1186. Still to add: the link token (#1190) |
 | `picker_prices` | Built in #1188 and described in [pickers](../../product/pickers.md#picker-prices-1188): one row per product, usual clean price and needs-cleaning price in cents per litre, the second may be empty, version. Only a starting value: #1189 must copy both prices into the trip, so a later change never touches a trip |
 | `picking_trips` | Product, day, start and end time, meeting place, places, its own copy of the two prices, status `PLANNED` `CANCELLED`, version |
 | `picking_trip_answers` | One row per trip and picker: `COMING`, `NOT_COMING` or `ASKED_AGAIN`, with the time, the day, place and prices the person said yes to, and who wrote it: the picker, or the staff member who took the call |

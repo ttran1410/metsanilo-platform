@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { hasUserPermission } from "@/domain/access";
+import { notificationAccess } from "@/domain/access";
 import { markAdminNotificationReadState } from "@/domain/admin-notification-actions";
 import { DomainError } from "@/domain/errors";
 import { executeAdminRoute } from "../module";
@@ -13,8 +13,8 @@ export function updateNotificationReadState(request: Request, params: Promise<{ 
       return parsed.data.id;
     },
     run: async (id, { database, context: { actor, shop } }) => {
-      const canReadOrders = await hasUserPermission(database, actor, "orders.read");
-      return markAdminNotificationReadState(database, { actor, shop: { id: shop.shopId } }, id, read, canReadOrders);
+      const access = await notificationAccess(database, actor);
+      return markAdminNotificationReadState(database, { actor, shop: { id: shop.shopId } }, id, read, access);
     },
   });
 }

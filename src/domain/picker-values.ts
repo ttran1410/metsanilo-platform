@@ -14,3 +14,9 @@ export type PickerView = (typeof PICKER_VIEWS)[number];
 /** How long the privacy notice keeps somebody who never joined the team, and somebody who left it (#1187). */
 export const APPLICATION_KEPT_MONTHS = 12;
 export const FORMER_TEAM_KEPT_MONTHS = 24;
+
+/**
+ * The hidden field of the shop's form that only a robot fills in (#1186). A name that no browser fills in by itself,
+ * such as `website` or `email` would be, so a real person is never thanked for nothing.
+ */
+export const PICKER_TRAP_FIELD = "berryBasketCode";

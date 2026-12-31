@@ -1,7 +1,8 @@
 import type { ComponentType, ReactNode } from "react";
 import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import type { Locale } from "@/lib/format";
-import type { HomeData, InfoData, ReserveData, ReviewsData, ShopInfo, WriteReviewData } from "../_shop/load";
+import type { PickerParts } from "../_shop/picker-sign-up";
+import type { HomeData, InfoData, PickerData, ReserveData, ReviewsData, ShopInfo, WriteReviewData } from "../_shop/load";
 
 type Themed = { theme: StorefrontThemeKey };
 
@@ -27,6 +28,8 @@ export type Look = {
   /** Without a `shop` when it is not configured. */
   InfoPage: ComponentType<Themed & InfoData & { kind: "how-it-works" | "about" }>;
   legal: LegalParts;
+  /** Become a picker (#1186): the page and its form are shared, so a look gives only its frame and class names, as for `legal`. */
+  picker: { Page: ComponentType<Themed & PickerData & { children: ReactNode }>; parts: PickerParts };
   /** Without a `locale` for an address outside the Finnish and English shop, and without a `shop` when it could not be read. */
   NotFoundPage: ComponentType<Themed & { locale?: Locale; shop?: ShopInfo; today?: string }>;
   NoShopPage: ComponentType<Themed & { locale: Locale }>;

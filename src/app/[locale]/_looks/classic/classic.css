@@ -573,3 +573,41 @@
     grid-column: span 4 / span 4;
   }
 }
+
+/* Become a picker (#1186): the shared page and form. Text from 17 px, everything to press from 48 px. */
+.classic-picker { --phone-pad: .75rem; --phone-line: var(--store-line); --phone-edge: var(--store-control-border); --phone-soft: var(--store-primary-soft); --phone-hover: var(--store-primary-soft); --phone-panel: var(--store-surface); --phone-focus: var(--store-focus); --phone-radius: .75rem; --phone-quiet: var(--store-muted); --phone-small: 1.0625rem; --phone-text: 1.125rem; --phone-row: 3rem; --phone-list-height: 20rem; --phone-list-width: min(100%, 25rem); --phone-flag: 1.75rem;
+  max-width: 40rem; padding-top: 1.5rem; font-size: 1.125rem; line-height: 1.6; }
+.classic-picker h1 { margin: .5rem 0 .75rem; font-family: var(--font-serif, Georgia, serif); font-size: clamp(2rem, 6vw, 2.5rem); font-weight: 600; line-height: 1.1; outline: none; }
+.classic-picker > h2 { margin: 2rem 0 .5rem; color: var(--forest); font-family: var(--font-serif, Georgia, serif); font-size: 1.5rem; font-weight: 700; }
+.classic-picker > p + p { margin-top: .75rem; }
+.classic-picker-lead { color: var(--store-muted); font-size: 1.1875rem; }
+.classic-picker-button { width: 100%; min-height: 3.5rem; font-size: 1.125rem; }
+.classic-picker > .classic-picker-button { margin-top: 1.5rem; }
+.classic-picker-step { color: var(--store-muted); font-weight: 800; }
+.classic-picker-steps { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.classic-picker-steps li { display: flex; gap: .875rem; }
+.classic-picker-steps li > span { display: grid; flex: none; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: 50%; background: var(--forest); color: white; font-weight: 800; }
+.classic-picker-steps p, .classic-picker-level p { margin: 0; }
+.classic-picker-levels { display: grid; gap: .75rem; margin: .75rem 0 1rem; padding: 0; list-style: none; }
+.classic-picker-level { padding: 1rem 1.125rem; border: 1px solid var(--store-line); border-radius: 1rem; background: var(--store-surface); }
+.classic-picker-strong { font-weight: 800; }
+.classic-picker-field { margin-top: 1rem; }
+.classic-picker-field > label:not(.classic-picker-choice), .classic-picker-choices legend { display: block; font-weight: 800; }
+.classic-picker-field > :is(input, textarea), .classic-picker-phone { display: block; width: 100%; min-height: 3.25rem; margin-top: .375rem; padding: .5rem .75rem; border: 1.5px solid var(--store-control-border); border-radius: .75rem; background: var(--store-surface); color: var(--store-ink); font-size: 1.125rem; }
+.classic-picker-field > textarea { min-height: 7rem; }
+.classic-picker-wrong :is(input[aria-invalid], textarea[aria-invalid], .classic-picker-phone, .classic-picker-choice) { border: 2px solid var(--form-control-error-border); }
+.classic-picker-error { margin: .25rem 0 0; color: var(--form-control-error-border); font-weight: 800; }
+.classic-picker-choices { margin: 1.5rem 0 0; padding: 0; border: 0; min-width: 0; }
+.classic-picker-choice { display: flex; min-height: 3.5rem; align-items: center; gap: .875rem; margin-top: .625rem; padding: .5rem 1rem; border: 1.5px solid var(--store-control-border); border-radius: .75rem; background: var(--store-surface); cursor: pointer; }
+.classic-picker-choice input { flex: none; width: 1.625rem; height: 1.625rem; margin: 0; accent-color: var(--forest); }
+.classic-picker-choice:has(input:checked) { border: 2px solid var(--forest); }
+.classic-picker-fine { margin-top: 1rem; color: var(--store-muted); }
+.classic-picker-link { display: inline-flex; min-height: 3rem; align-items: center; color: var(--forest); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+.classic-picker [role="alert"]:not(:empty) { margin-top: 1.25rem; }
+.classic-picker-note { padding: .875rem 1.125rem; border-left: 4px solid var(--forest); background: var(--store-primary-soft); }
+.classic-picker-note strong { display: block; font-size: 1.1875rem; }
+.classic-picker-note p { margin: 0; }
+.classic-picker-note-bad { border-color: var(--form-control-error-border); }
+.classic-picker-actions { display: grid; gap: .75rem; margin-top: 1.5rem; }
+.classic-picker-contact { margin-top: 2rem; padding: 1rem; border-radius: 1rem; background: var(--store-primary-soft); }
+.classic-picker-contact h2 { margin: 0 0 .75rem; font-size: 1.1875rem; font-weight: 800; }
