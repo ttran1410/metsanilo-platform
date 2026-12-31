@@ -161,6 +161,17 @@ describe("the calendar (#1246)", () => {
     expect(day("2027-10-20").hasAttribute("aria-disabled")).toBe(false);
   });
 
+  it("keeps the day that the season's dialog gives the focus back to, also when its month moves to another place (#1268)", async () => {
+    await show({ season: summer }, days("2027-10-01", ""));
+    await pressDays("Days", "2027-10-20");
+    await press(button("Change the season")!);
+    const asked = day("2027-10-20");
+    expect([months(), document.activeElement === asked]).toEqual([["September 2027", "October 2027"], true]);
+    await act(async () => allow({ season: { ...summer, endDate: "2027-11-30" } }));
+    expect(months()).toEqual(["October 2027", "November 2027"]);
+    expect([asked.isConnected, document.activeElement === asked]).toEqual([true, true]);
+  });
+
   it("offers no way to the season's days without a place to change them", async () => {
     await show({ season: summer }, NONE, false);
     await pressDays("Days", "2027-10-20");
@@ -178,6 +189,20 @@ describe("the calendar (#1246)", () => {
     await press(button("Later month")!);
     await press(button("Later month")!);
     expect([months(), saidIn(days1()), button("Later month")!.getAttribute("aria-disabled")]).toEqual([["September 2027", "October 2027"], "The season ends in October.", "true"]);
+  });
+
+  it.each([["two months", false], ["one month on a phone", true]])("keeps the focus on the arrow from the first month to the last and back, with %s (#1268)", async (_shown, onPhone) => {
+    phone = onPhone;
+    await show({ season: summer });
+    for (const [name, last] of [["Later month", "October 2027"], ["Earlier month", "July 2027"]]) {
+      button(name)!.focus();
+      for (let turns = 0; turns < 4; turns += 1) {
+        // Enter goes to what has the focus.
+        await press(document.activeElement as HTMLElement);
+        expect(document.activeElement === button(name)).toBe(true);
+      }
+      expect([months().at(name === "Later month" ? -1 : 0), button(name)!.getAttribute("aria-disabled")]).toEqual([last, "true"]);
+    }
   });
 
   it("shows one month on a phone, and one when the season has no more", async () => {

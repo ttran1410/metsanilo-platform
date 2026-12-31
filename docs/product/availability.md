@@ -204,7 +204,7 @@ Every form for a season or a harvest chooses its first and last day in one calen
 - The first press sets the first day and the second the last; the same day twice is one day. A press before the first day starts again. With days that have orders, a press before them moves the first day and one after them the last.
 - A new harvest starts with the whole season, or its longest free part. **Use the whole season** brings that back. A berry with no free day cannot be added, and the form says why.
 - **Change the season's days** opens the season's form on top. After saving, the first form keeps what was typed, its days are cut to what is allowed, and the new days are open.
-- A computer shows two months, a phone one. Days are one Tab stop: arrows move by day and week, Page Up and Page Down by month, Home and End to the ends of the week. A refused day can be reached, and its name includes the reason.
+- A computer shows two months, a phone one. Days are one Tab stop: arrows move by day and week, Page Up and Page Down by month, Home and End to the ends of the week. The arrows that change the month keep the focus (#1268). A refused day can be reached, and its name includes the reason.
 - Only the calendar keeps the days with orders. The server rules above are unchanged, so dates sent to the API may still leave out finished orders.
 
 ## Sale state of a harvest (`src/domain/harvest-sale-state.ts`, #820)
