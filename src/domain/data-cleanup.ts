@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, inArray, lt, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, requestLimitKeys, requestLimits, waitingListEntries } from "@/db/schema";
+import { auditEntries, chatDailyCounts, chatUnknownQuestions, requestLimitKeys, requestLimits, waitingListEntries } from "@/db/schema";
 import { env } from "@/lib/env";
+import { addCalendarMonths, subtractCalendarDays } from "@/lib/format";
+import { CHAT_COUNTS_KEPT_MONTHS, CHAT_QUESTIONS_KEPT_DAYS } from "./customer-data-periods";
 import { countOldMessages, removeOldMessages } from "./inbox/retention";
 import { shopToday } from "./shop-time";
 import { expiredWaitingPlaces } from "./waiting-list";
@@ -16,6 +18,8 @@ type Step = {
 };
 
 const oldRequestCounts = (shopId: string, today: string) => and(eq(requestLimits.shopId, shopId), lt(requestLimits.day, today));
+const oldChatCounts = (shopId: string, today: string) => and(eq(chatDailyCounts.shopId, shopId), lte(chatDailyCounts.day, addCalendarMonths(today, -CHAT_COUNTS_KEPT_MONTHS)));
+const oldChatQuestions = (shopId: string, today: string) => and(eq(chatUnknownQuestions.shopId, shopId), lte(chatUnknownQuestions.firstDay, subtractCalendarDays(today, CHAT_QUESTIONS_KEPT_DAYS)));
 
 /**
  * What is deleted without anybody asking for it, and when it is too old (ADR-0025). A feature that stores something with an
@@ -40,6 +44,14 @@ const STEPS = {
   inboxMessages: {
     count: countOldMessages,
     remove: removeOldMessages,
+  },
+  chatCounts: {
+    count: (database, shopId, today) => database.$count(chatDailyCounts, oldChatCounts(shopId, today)),
+    remove: async (tx, shopId, today) => (await tx.delete(chatDailyCounts).where(oldChatCounts(shopId, today))).rowsAffected,
+  },
+  chatQuestions: {
+    count: (database, shopId, today) => database.$count(chatUnknownQuestions, oldChatQuestions(shopId, today)),
+    remove: async (tx, shopId, today) => (await tx.delete(chatUnknownQuestions).where(oldChatQuestions(shopId, today))).rowsAffected,
   },
 } satisfies Record<string, Step>;
 

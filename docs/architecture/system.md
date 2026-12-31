@@ -76,7 +76,20 @@ Availability for a date is resolved by `src/domain/availability-resolver.ts`: wh
 
 ## Website chat answers
 
-`answerQuestion` (`src/domain/chat`, #1198) answers a question in Finnish or English without AI: word lists find the topic (`match.ts`, `words.ts`), and `answer.ts` builds the answer from `getPublicCatalog`, `pickupDetails`, the shop's contact details and `paymentText` at that moment. The berries, days and litres come from `src/domain/storefront-offer.ts`, the same functions as the reservation page. It saves nothing and never starts an order. **No route or screen uses it yet**: the API is #1199, the chat window #1200. The plan: [chatbot.md](../design/inbox-chat-waiting-list/chatbot.md).
+`answerQuestion` (`src/domain/chat`, #1198) answers a question in Finnish or English without AI: word lists find the topic (`match.ts`, `words.ts`), and `answer.ts` builds the answer from `getPublicCatalog`, `pickupDetails`, the shop's contact details and `paymentText` at that moment. The berries, days and litres come from `src/domain/storefront-offer.ts`, the same functions as the reservation page. It saves nothing and never starts an order. The plan: [chatbot.md](../design/inbox-chat-waiting-list/chatbot.md).
+
+The public API (`src/app/api/public/chat`, #1199) wraps it. No screen uses it yet: the chat window is #1200.
+
+| Route | Does |
+| --- | --- |
+| `GET /api/public/chat/start?locale=` | The greeting, a notice when the shop is paused or the season is over, six topics and the shop's contact (`chatStart`). Refuses `Sec-Fetch-Site: cross-site` |
+| `POST /api/public/chat/questions` | `{ locale, question }` (at most 500 letters) or `{ locale, topic, productId? }`. Answers with `askChat`, which counts the question for the shop's day and topic in `chat_daily_counts`. A typed question it did not understand is kept in `chat_unknown_questions` after `cleanQuestion` takes out numbers, addresses and words that look like names, unless nothing is left |
+| `POST /api/public/chat/feedback` | `{ locale, topic, helped }` for a topic that has an answer. Only counted |
+
+- Both POSTs check `assertSameOrigin`, take at most 4 KB, and allow one visitor 30 a minute each (`chat_question`, `chat_feedback`) with `limitRequests`.
+- Every answer, errors too, has `Cache-Control: no-store`. The question is never in a URL, a log or an error.
+- `shops.chat_enabled` (off until staff turn it on in Settings, Website chat) gates all three with `409 CHAT_OFF`. A paused shop still answers, with what to do and the shop's contact.
+- The cleanup deletes the counts after 15 months and the questions 30 days after they were first asked ([customers](../product/customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194)).
 
 ## Inbox
 
@@ -113,7 +126,7 @@ See [season operations](../product/availability.md#shared-season-api) and [order
 
 ## Request limits
 
-`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The routes that use it are `POST /api/public/waiting-list` (#1195), `POST /api/public/picker-applications` (#1186, 5 per 15 minutes) and `POST /api/public/reviews` (#1217, 10 per hour); orders are in the [backlog](../roadmap/backlog.md). The first two also refuse another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
+`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The routes that use it are `POST /api/public/waiting-list` (#1195), `POST /api/public/picker-applications` (#1186, 5 per 15 minutes), the website chat's `POST /api/public/chat/questions` and `/feedback` (#1199, 30 a minute each), and `POST /api/public/reviews` (#1217, 10 per hour); orders are in the [backlog](../roadmap/backlog.md). All but the reviews also refuse another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
 
 ```ts
 await limitRequests(db(), { kind: "waiting_list", max: 5, windowMinutes: 60 }, visitorAddress(request));

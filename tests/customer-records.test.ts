@@ -19,6 +19,8 @@ const NOTHING_ABOUT_A_CUSTOMER = [
   "page_visit_counts",
   // The website chat itself, not a person (#1201).
   "channel_accounts",
+  // How often the chat met each topic a day, with no visitor (#1199).
+  "chat_daily_counts",
 ];
 /** They follow their order, which stays after an erase. Personal details in old orders are #1267. */
 const FOLLOWS_THE_ORDER = ["order_notes", "order_payments", "notifications", "outbox_jobs"];
@@ -29,12 +31,17 @@ const FOLLOWS_THE_CONTACT = ["conversations", "messages", "conversation_orders",
  * same phone number (#1185). A request to delete everything is looked up in both ([pickers](docs/product/pickers.md)).
  */
 const KEPT_APART = ["pickers"];
+/**
+ * Free text without a customer, deleted after 30 days: questions the chat did not understand (#1199). Names and numbers are
+ * taken out first, but a name written in lowercase can stay, so an erase cannot find it and the cleanup removes it instead.
+ */
+const FREE_TEXT_DELETED_AFTER_30_DAYS = ["chat_unknown_questions"];
 
 const tables = Object.values(schema as Record<string, unknown>).filter((value): value is SQLiteTable => is(value, SQLiteTable));
 
 // A place in line has no customer ID, only a phone number (#1195). So a new table must be sorted by a person, not found by its links.
 it("says for every table what erasing and joining customers do with it (#1194)", () => {
-  const sorted = ["customers", ...Object.keys(CUSTOMER_RECORDS), ...NOTHING_ABOUT_A_CUSTOMER, ...FOLLOWS_THE_ORDER, ...FOLLOWS_THE_CONTACT, ...KEPT_APART];
+  const sorted = ["customers", ...Object.keys(CUSTOMER_RECORDS), ...NOTHING_ABOUT_A_CUSTOMER, ...FOLLOWS_THE_ORDER, ...FOLLOWS_THE_CONTACT, ...KEPT_APART, ...FREE_TEXT_DELETED_AFTER_30_DAYS];
   expect(sorted.toSorted(), "Add a new table to CUSTOMER_RECORDS in src/domain/customer-records.ts, or to a list in this test when it holds nothing about a customer").toEqual(tables.map(getTableName).toSorted());
 });
 
