@@ -21,7 +21,7 @@ const old = season("s25", "Season 2025", "Satokausi 2025", "2025-06-01", "2025-0
 
 function berry(id: string, nameEn: string, nameFi: string, color: ProductColor, startDate: string, endDate: string, target: number | null, missing: SaleGap[], more: Partial<SeasonAssignment> = {}): SeasonAssignment {
   return {
-    id: `h-${id}`, productId: id, product: { id, nameEn, nameFi, color }, startDate, endDate, status: "UPCOMING", effectiveStatus: "UPCOMING", sale: { state: missing[0] ?? "ON_SALE", missing }, targetVolumeMl: target && target * 1000, notes: null, version: 1, archivedAt: null,
+    id: `h-${id}`, productId: id, product: { id, nameEn, nameFi, color }, startDate, endDate, status: "UPCOMING", effectiveStatus: "UPCOMING", sale: { state: missing[0] ?? "ON_SALE", missing }, salePeriods: missing.includes("NO_CAPACITY") ? [] : [{ startDate, endDate }], closedDays: [], targetVolumeMl: target && target * 1000, notes: null, version: 1, archivedAt: null,
     plannedVolumeMl: missing.includes("NO_CAPACITY") ? 0 : 420_000, lastPlannedDate: missing.includes("NO_CAPACITY") ? null : endDate, reservedVolumeMl: missing.includes("NO_CAPACITY") ? 0 : 60_000, orderMetrics: { orderCount: 6, orderedVolumeMl: 60_000, fulfilledVolumeMl: 0 },
     usage: { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 0, orderDays: null }, otherHarvests: [], ...more,
   };
