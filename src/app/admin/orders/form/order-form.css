@@ -27,6 +27,15 @@ aside.ui-entry-card > .ui-button-main { height: 42px; font-size: 14px; }
 .ui-entry-question { display: grid; gap: 8px; }
 .ui-entry-question > div:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* Who is ordering */
+.ui-entry-ask:empty { position: absolute; }
+.ui-entry-ask:focus { outline: none; }
+.ui-entry-ask:focus > .ui-note { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.ui-entry-ask > .ui-note { flex-wrap: wrap; }
+.ui-entry-ask > .ui-note > p { flex: 1 1 300px; }
+.ui-entry-answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui-entry-who { justify-self: start; }
+
 /* Saved customers below the field */
 .ui-entry-search { position: relative; min-width: 0; }
 .ui-entry-found:not([hidden], #_) { position: absolute; top: 64px; left: 0; z-index: 10; width: max(100%, 372px); overflow: hidden; padding: 4px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-control); background: var(--ui-panel); box-shadow: var(--ui-shadow); }
@@ -129,6 +138,10 @@ aside.ui-entry-card > .ui-button-main { height: 42px; font-size: 14px; }
   .ui-entry-check:not(#_) { min-height: 44px; }
   .ui-entry-day { margin-bottom: -12px; }
   .ui-entry .ui-note-good > .ui-button { flex: none; order: 0; padding-inline: 8px; font-size: 14px; }
+  .ui-entry-ask > .ui-note > p { flex-basis: 200px; }
+  .ui-entry-answers { width: 100%; flex-direction: column; }
+  .ui-entry-answers > .ui-button { width: 100%; }
+  .ui-entry-who { justify-self: stretch; }
   .ui-entry-box { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--ui-line); border-radius: 12px; }
   .ui-entry-box h2:not(#_) { font-size: 16px; }
   .ui-entry-rows > div { padding: 6px 0; }

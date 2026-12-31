@@ -11,11 +11,13 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { euroText, parseEuros } from "../detail/order-facts";
 import { methodName, methodOptions } from "../detail/payment-method-names";
 import { clock, orderMoney } from "../list/order-presentation";
-import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, packagesText, saveOrderForm, useOrderDraft, useOrderSources, useSavedCustomer, type FormProduct, type OrderFieldErrors } from "./order-form-model";
+import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors } from "./order-form-model";
 import { AddressFields, BerryFields, Choices, CustomerFields, FormSection, MethodChoice, MoneyRows, OrderFormPage, SummaryRows, type FormBanner } from "./order-form-parts";
+import { CustomerQuestionNote, WhoOrders } from "./customer-question";
+import { useOrderCustomer } from "./use-order-customer";
 import { shopTimezone } from "../../shared/shop-location";
 
-type PastOrderProps = { products: FormProduct[]; /** The ones that are turned on (#926). */ paymentMethods: string[]; canSearchCustomers?: boolean; canReadOrders?: boolean; /** A payment on a past order needs `orders.payment.write` as well (#754). */ canRecordPayment?: boolean };
+type PastOrderProps = { products: FormProduct[]; /** The ones that are turned on (#926). */ paymentMethods: string[]; canSearchCustomers?: boolean; /** Adding a second name to a customer needs `customers.write`. */ canChangeCustomers?: boolean; canReadOrders?: boolean; /** A payment on a past order needs `orders.payment.write` as well (#754). */ canRecordPayment?: boolean };
 
 /** Starts again with an empty form after an order that this person cannot open. */
 export function PastOrder(props: PastOrderProps) {
@@ -25,7 +27,7 @@ export function PastOrder(props: PastOrderProps) {
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.paymentAmountCents || errors.reason ? (errors.fulfillmentDate || errors.completedAt || errors.deliveryFee || errors.postalCode ? 1 : 2) : 1;
 
-function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, canReadOrders = false, canRecordPayment = false, onAgain }: PastOrderProps & { onAgain: () => void }) {
+function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, canChangeCustomers = false, canReadOrders = false, canRecordPayment = false, onAgain }: PastOrderProps & { onAgain: () => void }) {
   const router = useRouter();
   const phone = usePhone();
   const timezone = shopTimezone();
@@ -33,7 +35,8 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
   /** One opened form records one past order, whatever is edited between attempts (#766). */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const { draft, set, changed, errors, setErrors } = useOrderDraft(emptyDraft(products, ""));
-  const { customer, choose } = useSavedCustomer(draft, set, { onlyEmpty: true });
+  const who = useOrderCustomer(draft, set, { past: true, canRead: canSearchCustomers });
+  const { customer } = who;
   /** Set when the day is chosen, not on every render: a retry a minute later must send the same time (#766). */
   const [defaultTime, setDefaultTime] = useState("");
   const [typedTime, setTypedTime] = useState<string | null>(null);
@@ -62,12 +65,18 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
   const berry = products.find(({ product }) => product.id === draft.productId)?.product.nameEn.toLowerCase();
 
   const clearError = (field: keyof OrderFieldErrors) => setErrors((old) => ({ ...old, [field]: undefined }));
-  const say = (title: string, text: string, action?: FormBanner["action"]) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1 }));
+  const say = (title: string, text: string, action?: FormBanner["action"], forQuestion = false) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1, forQuestion }));
+  if (banner?.forQuestion && !who.question) setBanner(null);
   function refuse(wrong: OrderFieldErrors) {
     const count = Object.keys(wrong).length;
     setErrors(wrong);
     if (phone) setStep(stepOf(wrong));
     say("Not recorded.", `Fix ${count} ${count === 1 ? "field" : "fields"}.`);
+  }
+
+  function askFirst(title: string) {
+    if (phone) setStep(0);
+    say(title, "Answer the question about the customer first.", undefined, true);
   }
 
   function handoverErrors(): OrderFieldErrors {
@@ -87,29 +96,30 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
     if (running.current) return;
     const wrong = { ...contactErrors(draft), ...handoverErrors(), ...settlementErrors() };
     if (Object.keys(wrong).length > 0) return refuse(wrong);
+    if (who.question) return askFirst("Not recorded.");
     running.current = true;
     setSaving(true);
     setBanner(null);
     const { productId, packageId, quantity, fulfillmentDate, fulfillmentMethod } = draft;
     const result = await saveOrderForm<{ id: string; publicReference: string }>("/api/admin/orders/historical", "POST", {
-      idempotencyKey, source: draft.orderSource, productId, packageId, quantity, fulfillmentDate, fulfillmentMethod, customerId: customer?.id, ...contactValues(draft), ...deliveryValues(draft),
+      idempotencyKey, source: draft.orderSource, productId, packageId, quantity, fulfillmentDate, fulfillmentMethod, customerId: customer?.id, ...(who.answers.length > 0 && { customerAnswers: who.answers }), ...contactValues(draft), ...deliveryValues(draft),
       completedStatus: delivery ? "DELIVERED" : "PICKED_UP", completedAt: instantInTimezone(fulfillmentDate, time, timezone).toISOString(), itemSubtotalCents: itemCents, reason: reason.trim(),
       ...(paid && { paymentAmountCents: paidCents, paymentMethod: paidWith }),
     });
     running.current = false;
     setSaving(false);
     if ("failure" in result) {
-      const { title, text, code, unknown: lost, fields } = result.failure;
+      const { title, text, unknown: lost, fields, question } = result.failure;
       setUnknown(lost);
-      if (code === "CUSTOMER_IDENTITY_AMBIGUOUS" && phone) setStep(0);
-      return Object.keys(fields).length > 0 ? refuse(fields) : say(lost ? title : "Not recorded.", code === "CUSTOMER_IDENTITY_AMBIGUOUS" && canSearchCustomers ? `${text} To choose a customer, write the name or number again.` : text);
+      if (question && who.show(question)) return askFirst("Not recorded.");
+      return Object.keys(fields).length > 0 ? refuse(fields) : say(lost ? title : "Not recorded.", text);
     }
     if (!canReadOrders) { showAdminToast(`Past order ${result.saved.publicReference} recorded`); onAgain(); return; }
     showAdminToast("Past order recorded");
     router.replace(`/admin/orders/${encodeURIComponent(result.saved.id)}`);
   }
 
-  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title="Who got the berries?" sources={sources} withLanguage={false} customer={customer} canSearch={canSearchCustomers} onCustomer={choose} linkOnly />;
+  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title="Who got the berries?" sources={sources} withLanguage={false} customer={customer} canSearch={canSearchCustomers} onCustomer={who.choose} linkOnly about={<><CustomerQuestionNote who={who} draft={draft} set={set} past canChangeCustomers={canChangeCustomers} canRead={canSearchCustomers} /><WhoOrders who={who} draft={draft} set={set} past phone={phone} /></>} />;
   const berries = <BerryFields draft={draft} set={set} phone={phone} products={products} />;
   const method = <MethodChoice draft={draft} set={set} words={phone ? ["Picked up", "Delivered"] : undefined} />;
   const handover = <>
@@ -142,9 +152,10 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
   const amount = packagesText(draft.quantity, pack?.volumeMl ?? 0);
   const noLitres = `Does not use any litres. It counts in the reports for ${longDay || "the day you choose"}.`;
 
-  function goTo(next: number) {
+  async function goTo(next: number) {
     const wrong = next <= step ? {} : next === 1 ? contactErrors(draft) : handoverErrors();
     if (Object.keys(wrong).length > 0) return refuse(wrong);
+    if (next === 1 && step === 0 && await who.askNow()) return askFirst("Check the customer.");
     setBanner(null);
     setStep(next);
   }
@@ -152,7 +163,7 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
   if (products.length === 0) return <main className="ui-entry"><AdminNote kind="blocking-warning" title="There are no berries." text="Add a product with a package first." /></main>;
   return (
     <OrderFormPage
-      phone={phone} label="Past order" banner={banner} unsaved={changed || customer !== null || typedTime !== null || typedAmount !== null || reason !== "" || paid !== takesPayment} step={step} onStep={goTo} cancelHref={canReadOrders ? "/admin/orders" : "/admin/manual-orders"} onSubmit={() => void record()} total={total}
+      phone={phone} label="Past order" banner={banner} unsaved={changed || customer !== null || typedTime !== null || typedAmount !== null || reason !== "" || paid !== takesPayment} step={step} onStep={(next) => void goTo(next)} cancelHref={canReadOrders ? "/admin/orders" : "/admin/manual-orders"} onSubmit={() => void record()} total={total}
       mainButton={<AdminButton key="record" type="submit" kind="main" saving={saving}>{unknown ? "Try again" : "Record order"}</AdminButton>}
       sections={phone ? [
         customerFields,

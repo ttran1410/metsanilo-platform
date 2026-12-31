@@ -31,8 +31,8 @@ export type CustomerIdentityLookup =
 
 export type CustomerIdentityResult =
   | { kind: "NEW"; customer: typeof customers.$inferSelect }
-  | { kind: "MATCH"; customer: typeof customers.$inferSelect; selectionResolvedConflict: boolean; candidateIds: string[] }
-  | { kind: "CONFLICT"; candidateIds: string[]; chosenProfileMatches?: boolean };
+  | { kind: "MATCH"; customer: typeof customers.$inferSelect }
+  | { kind: "CONFLICT"; candidateIds: string[] };
 
 export type CustomerIdentityInput = {
   shopId: string;
@@ -42,7 +42,8 @@ export type CustomerIdentityInput = {
   facebookProfile?: string | null;
   customerId?: string | null;
   expectedVersion?: number;
-  allowIdentityResolution?: boolean;
+  /** Somebody decided already who it is (#1176): `customerId`, or a new customer without one. */
+  settled?: boolean;
   preserveExistingProfile?: boolean;
   profileSaveIntent?: CustomerProfileSaveIntent;
   profile?: Partial<CustomerProfileFields>;
@@ -256,7 +257,7 @@ export function profileInputValues(profile: Partial<CustomerProfileFields> | und
   return values;
 }
 
-async function writeCustomerAudit(
+export async function writeCustomerAudit(
   database: CustomerIdentityDatabase,
   shopId: string,
   customerId: string,
@@ -288,8 +289,6 @@ export async function resolveCustomerIdentity(
     throw new DomainError("CUSTOMER_ALREADY_EXISTS", "Contact information matches an existing customer.", 409, undefined, { customerId: lookup.customer.id });
   }
   let customer: typeof customers.$inferSelect | undefined;
-  let candidateIds: string[] = lookup.kind === "CONFLICT" ? lookup.candidateIds : [];
-  let selectionResolvedConflict = false;
 
   if (input.customerId) {
     customer = await database.query.customers.findFirst({
@@ -304,27 +303,15 @@ export async function resolveCustomerIdentity(
       : lookup.kind === "CONFLICT"
         ? lookup.candidateIds.filter((candidateId) => candidateId !== customer!.id)
         : [];
-    // A resolver may only settle a conflict, by choosing one of the profiles the details matched. That
-    // includes a sole candidate whose other saved details differ (a known phone with a new email).
-    // A single clear match, or a profile outside the matches, is never overridden.
-    const resolvesConflict = Boolean(input.allowIdentityResolution) && lookup.kind === "CONFLICT" &&
-      lookup.candidateIds.includes(customer.id);
-    if ((otherCandidates.length > 0 || lookup.kind === "CONFLICT") && !resolvesConflict &&
+    if (!input.settled && (otherCandidates.length > 0 || lookup.kind === "CONFLICT") &&
       !(lookup.kind === "CONFLICT" && lookup.candidateIds.length === 1 && lookup.candidateIds[0] === customer.id &&
         !lookup.normalized.mobile && !lookup.normalized.email && !stableFacebookId(lookup.normalized.facebookProfile))) {
-      return {
-        kind: "CONFLICT", candidateIds: [...new Set([customer.id, ...otherCandidates])],
-        chosenProfileMatches: lookup.kind === "CONFLICT" && lookup.candidateIds.includes(customer.id),
-      };
+      return { kind: "CONFLICT", candidateIds: [...new Set([customer.id, ...otherCandidates])] };
     }
-    // A resolver's choice settles the conflict even when the chosen profile was the only candidate.
-    selectionResolvedConflict = otherCandidates.length > 0 || resolvesConflict;
-    candidateIds = [...new Set([customer.id, ...otherCandidates])];
-  } else if (lookup.kind === "CONFLICT") {
+  } else if (!input.settled && lookup.kind === "CONFLICT") {
     return { kind: "CONFLICT", candidateIds: lookup.candidateIds };
-  } else if (lookup.kind === "MATCH") {
+  } else if (!input.settled && lookup.kind === "MATCH") {
     customer = lookup.customer;
-    candidateIds = [customer.id];
   }
 
   const actor = input.actor?.trim() || "system";
@@ -366,7 +353,7 @@ export async function resolveCustomerIdentity(
       await database.delete(customers).where(and(eq(customers.id, id), eq(customers.shopId, input.shopId)));
       const concurrent = await lookupCustomerIdentity(database, input);
       if (concurrent.kind === "MATCH" && input.createOnly) throw new DomainError("CUSTOMER_ALREADY_EXISTS", "Contact information matches an existing customer.", 409, undefined, { customerId: concurrent.customer.id });
-      if (concurrent.kind === "MATCH") return { kind: "MATCH", customer: concurrent.customer, selectionResolvedConflict: false, candidateIds: [concurrent.customer.id] };
+      if (concurrent.kind === "MATCH") return { kind: "MATCH", customer: concurrent.customer };
       if (concurrent.kind === "CONFLICT") return { kind: "CONFLICT", candidateIds: concurrent.candidateIds };
       return { kind: "CONFLICT", candidateIds: identityConflicts };
     }
@@ -381,7 +368,7 @@ export async function resolveCustomerIdentity(
     return { kind: "NEW", customer: created };
   }
 
-  if (selectionResolvedConflict || input.preserveExistingProfile || input.consentSource === "ORDER_FORM") return { kind: "MATCH", customer, selectionResolvedConflict, candidateIds };
+  if (input.preserveExistingProfile || input.consentSource === "ORDER_FORM") return { kind: "MATCH", customer };
 
   const nextMobile = customer.mobile ?? lookup.normalized.mobile;
   const nextEmail = customer.email ?? lookup.normalized.email;
@@ -403,7 +390,10 @@ export async function resolveCustomerIdentity(
   const canRevoke = consentChangeIntent === "REVOKE" && customer.marketingConsent;
   // What is saved already is not checked again: an old wrong number must not stop an order that did not write it.
   const normalizedNextIdentity = { mobile: canonicalMobile(nextMobile) ?? nextMobile, email: normalizeEmail(nextEmail), facebookProfile: nextFacebookProfile?.trim() || null };
-  const identityConflicts = await ensureIdentityClaims(database, input.shopId, customer.id, normalizedNextIdentity);
+  // A settled customer may share a saved detail with a second profile, which then holds the claim. Only what is new here must be free.
+  const identityConflicts = await ensureIdentityClaims(database, input.shopId, customer.id, input.settled ? {
+    mobile: customer.mobile ? null : normalizedNextIdentity.mobile, email: customer.email ? null : normalizedNextIdentity.email, facebookProfile: customer.facebookProfile ? null : normalizedNextIdentity.facebookProfile,
+  } : normalizedNextIdentity);
   if (identityConflicts.length > 0) {
     return { kind: "CONFLICT", candidateIds: [...new Set([customer.id, ...identityConflicts])] };
   }
@@ -414,7 +404,7 @@ export async function resolveCustomerIdentity(
   const identityChanged = customer.mobile !== nextMobile || customer.email !== nextEmail || customer.facebookProfile !== nextFacebookProfile;
   const changed = identityChanged || changedProfileFields.length > 0 || canGrant || canRevoke;
   if (!changed) {
-    return { kind: "MATCH", customer, selectionResolvedConflict, candidateIds };
+    return { kind: "MATCH", customer };
   }
 
   const consentValues = canGrant || canRevoke
@@ -454,7 +444,7 @@ export async function resolveCustomerIdentity(
       source: input.consentSource ?? "MANUAL",
     }, now);
   }
-  return { kind: "MATCH", customer: updated, selectionResolvedConflict, candidateIds };
+  return { kind: "MATCH", customer: updated };
 }
 
 export async function updateCustomerIdentityClaims(
@@ -471,4 +461,41 @@ export async function updateCustomerIdentityClaims(
   await removeReplacedIdentityClaims(database, shopId, customer.id, {
     mobile: canonicalMobile(previous.mobile), email: normalizeEmail(previous.email), facebookProfile: previous.facebookProfile,
   }, identity);
+}
+
+type Contacts = Partial<Pick<typeof customers.$inferSelect, "mobile" | "email" | "facebookProfile">>;
+const CLAIMED = { MOBILE: "mobile", EMAIL: "email", FACEBOOK: "facebookProfile" } as const;
+const identityOf = ({ mobile, email, facebookProfile }: Contacts): NormalizedIdentity => ({ mobile: canonicalMobile(mobile ?? null), email: normalizeEmail(email), facebookProfile: facebookProfile?.trim() || null });
+
+/** Who holds each contact detail, also one taken over when profiles were joined, which is on no current field (#715). */
+export async function findClaimHolders(database: Pick<Database, "select">, shopId: string, contacts: Contacts): Promise<Partial<Record<keyof Contacts, string>>> {
+  const keys = keyConditions(identityOf(contacts));
+  if (keys.length === 0) return {};
+  const rows = await database.select({ type: customerIdentityKeys.identifierType, customerId: customerIdentityKeys.customerId }).from(customerIdentityKeys)
+    .where(and(eq(customerIdentityKeys.shopId, shopId), or(...keys)));
+  return Object.fromEntries(rows.map(({ type, customerId }) => [CLAIMED[type], customerId]));
+}
+
+/** Takes these contact details off a profile, which may then have none left. An older number that a join brought leaves too. */
+export async function freeContact(tx: CustomerIdentityDatabase, shopId: string, from: { id: string; version: number } & Required<Contacts>, contacts: Contacts, now: string) {
+  const { mobile, email, facebookProfile } = contacts;
+  const leaves = (saved: string | null, moved: string | null | undefined, comparable: (value: string | null) => string | null) => Boolean(moved) && comparable(saved) === comparable(moved ?? null);
+  const [updated] = await tx.update(customers).set({
+    ...(leaves(from.mobile, mobile, canonicalMobile) && { mobile: null }),
+    ...(leaves(from.email, email, normalizeEmail) && { email: null }),
+    ...(leaves(from.facebookProfile, facebookProfile, comparableFacebookProfile) && { facebookProfile: null }),
+    version: from.version + 1, updatedAt: now,
+  }).where(and(eq(customers.shopId, shopId), eq(customers.id, from.id), eq(customers.version, from.version))).returning({ id: customers.id });
+  if (!updated) throw new DomainError("STALE_VERSION", "Customer profile changed. Reload and try again.", 409);
+  const keys = keyConditions(identityOf(contacts));
+  if (keys.length > 0) await tx.delete(customerIdentityKeys).where(and(eq(customerIdentityKeys.shopId, shopId), eq(customerIdentityKeys.customerId, from.id), or(...keys)));
+}
+
+/** Replaces contact details of a profile. The caller has checked that nobody else has them, and counts the version. */
+export async function saveContact(tx: CustomerIdentityDatabase, shopId: string, customer: { id: string } & Required<Contacts>, contacts: Contacts) {
+  await tx.update(customers).set(contacts).where(and(eq(customers.shopId, shopId), eq(customers.id, customer.id)));
+  // Only what changes must be free: another detail may be on a second profile as well, which then holds its claim.
+  const conflicts = await ensureIdentityClaims(tx, shopId, customer.id, identityOf(contacts));
+  if (conflicts.length > 0) throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers belong to another profile.", 409);
+  await removeReplacedIdentityClaims(tx, shopId, customer.id, identityOf(customer), identityOf({ ...customer, ...contacts }));
 }

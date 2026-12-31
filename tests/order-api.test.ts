@@ -1619,7 +1619,7 @@ describe("order operations", () => {
     const actor = { id: "admin", role: "ADMIN" as const, shopId: "shop-main", email: "admin@metsanilo.fi" };
     const external = await createExternalOrder(database, { ...pickupInput("external-placeholder"), shopId: "shop-main", actor, source: "PHONE", status: "NEW" });
     expect(external.orderSource).toBe("PHONE");
-    const historical = await createHistoricalOrder(database, { idempotencyKey: crypto.randomUUID(), productId: "product-berries", packageId: "package-5l", quantity: 1, fulfillmentDate: "2026-08-12", fulfillmentMethod: "PICKUP", customerName: "Historical Customer", mobile: "+358401234567", completedStatus: "PICKED_UP", completedAt: "2026-08-12T12:00:00.000Z", source: "OTHER", reason: "Paper record from launch", paymentAmountCents: 2500 });
+    const historical = await createHistoricalOrder(database, { idempotencyKey: crypto.randomUUID(), productId: "product-berries", packageId: "package-5l", quantity: 1, fulfillmentDate: "2026-08-12", fulfillmentMethod: "PICKUP", customerName: "Test Customer", mobile: "+358401234567", completedStatus: "PICKED_UP", completedAt: "2026-08-12T12:00:00.000Z", source: "OTHER", reason: "Paper record from launch", paymentAmountCents: 2500 });
     expect(historical.historicalEntry).toBe(true);
     const jobs = await database.select().from(outboxJobs);
     expect(jobs).toHaveLength(0);

@@ -114,9 +114,16 @@ export function isSameName(one: string, other: string) {
 }
 export const MAX_SECOND_NAMES = 20;
 
+const partsOf = (name: string) => plain(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** Most likely one person: the same first name and surname, in any order. A first name alone says too little. */
+export function isSameFullName(one: string, other: string) {
+  const [parts, others] = [partsOf(one).sort(), partsOf(other).sort()];
+  return parts.length >= 2 && parts.join(" ") === others.join(" ");
+}
+
 /** "Anna L." and "laine anna" are Anna Laine, "Sari" is not. */
 export function nameFits(written: string, saved: string) {
-  const parts = (name: string) => plain(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const savedParts = parts(saved);
-  return parts(written).every((part) => savedParts.some((other) => other.startsWith(part)));
+  const savedParts = partsOf(saved);
+  return partsOf(written).every((part) => savedParts.some((other) => other.startsWith(part)));
 }

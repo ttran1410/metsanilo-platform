@@ -17,6 +17,7 @@ export default async function PastOrderPage() {
         products={formProducts(await listManagerProducts(db(), undefined, actor.shopId), { onSaleOnly: false })}
         paymentMethods={(await listPaymentMethods(db())).filter(({ enabled }) => enabled).map(({ method }) => method)}
         canSearchCustomers={await hasAdminPermission("customers.read")}
+        canChangeCustomers={await hasAdminPermission("customers.write")}
         canReadOrders={await hasAdminPermission("orders.read")}
         canRecordPayment={await hasAdminPermission("orders.payment.write")}
       />

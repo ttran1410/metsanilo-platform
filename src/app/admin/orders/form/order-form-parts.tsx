@@ -28,7 +28,7 @@ type FieldsProps = { draft: OrderDraft; set: SetDraft; errors: OrderFieldErrors;
 
 /* The page */
 
-export type FormBanner = { title: string; text: string; action?: ReactNode; /** Changes with every attempt, so a repeated message shows itself again. */ attempt: number };
+export type FormBanner = { title: string; text: string; action?: ReactNode; /** Changes with every attempt, so a repeated message shows itself again. */ attempt: number; /** Leaves when the question about the customer has its answer. */ forQuestion?: boolean };
 
 /**
  * One form: on a computer all sections beside the summary, on a phone one step at a time with the total and the button
@@ -76,6 +76,8 @@ export function OrderFormPage({ phone, label, banner, note, unsaved, sections, s
     // The first wrong field says what to fix; without one the message itself comes into view.
     const wrong = document.querySelector<HTMLElement>('.ui-entry [aria-invalid="true"]');
     if (wrong) { wrong.focus(); return; }
+    const question = document.querySelector<HTMLElement>(".ui-entry-ask[data-open]");
+    if (question) { question.scrollIntoView({ block: "center" }); question.focus({ preventScroll: true }); return; }
     bannerRef.current?.scrollIntoView({ block: "center" });
     bannerRef.current?.focus({ preventScroll: true });
   }, [attempt]);
@@ -223,12 +225,14 @@ function CustomerSuggestField({ field, label, help, optional, error, value, chos
   );
 }
 
-export function CustomerFields({ draft, set, errors, phone, title, sources, customer, canSearch = false, withLanguage = true, linkOnly = false, onCustomer, children }: FieldsProps & {
+export function CustomerFields({ draft, set, errors, phone, title, sources, customer, canSearch = false, withLanguage = true, linkOnly = false, onCustomer, about, children }: FieldsProps & {
   title: string; sources: Array<{ key: string; labelEn: string }>; customer?: CustomerRow | null; canSearch?: boolean; withLanguage?: boolean;
   /** The profile stays as it is, and only empty fields are filled in. */
   linkOnly?: boolean;
   /** A saved customer was chosen from the search in `searched`, or taken off again. */
   onCustomer?: (customer: CustomerRow | null, searched?: SearchingField) => void;
+  /** The question about who orders, below the name. */
+  about?: ReactNode;
   children?: ReactNode;
 }) {
   const [asked, setAsked] = useState(false);
@@ -246,10 +250,12 @@ export function CustomerFields({ draft, set, errors, phone, title, sources, cust
         <CustomerSuggestField label="Phone" help={canSearch ? "Type a phone number or a name. A saved customer fills in the rest." : undefined} {...search("mobile")} />
         <CustomerSuggestField label="Name" {...search("customerName")} />
         {phone && customer && <div className="ui-note ui-note-good"><CircleCheck aria-hidden="true" /><p><strong>{customer.name}</strong><br />{[orders, lastOrder(customer), customer.notes].filter(Boolean).join(". ")}</p>{onCustomer && <AdminButton kind="quiet" size="small" onClick={() => onCustomer(null)}>Not this customer</AdminButton>}</div>}
+        {phone && about}
         {phone
           ? <div className="ui-field"><span className="ui-field-label">Came in by</span><Choices label="Came in by" kind="words" value={draft.orderSource} options={sources.map(({ key, labelEn }) => ({ value: key, title: labelEn }))} onChange={(orderSource) => set({ orderSource, facebookProfile: draft.facebookProfile })} /></div>
           : <AdminField label="Came in by">{(control) => <AdminSelect {...control} value={draft.orderSource} onChange={(event) => set({ orderSource: event.target.value, facebookProfile: draft.facebookProfile })}>{sources.map(({ key, labelEn }) => <option key={key} value={key}>{labelEn}</option>)}</AdminSelect>}</AdminField>}
       </div>
+      {!phone && about}
       {showsMore ? <div className="ui-entry-thirds">
         <CustomerSuggestField label="Email" optional type="email" placeholder="name@example.com" {...search("email")} />
         <CustomerSuggestField label="Facebook name" optional={!isFacebook} {...search("facebookProfile")} />

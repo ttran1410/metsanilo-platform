@@ -580,6 +580,15 @@ describe("the form", () => {
     });
   });
 
+  it("changes a customer whose number moved to its new owner, and who has no contact left (#1176)", async () => {
+    Object.assign(aino(), { mobile: null, email: null, facebookProfile: null });
+    await openProfile();
+    await press("Edit");
+    await type("City", "Rauma");
+    await press("Save");
+    expect(writes.at(-1)!.body).toMatchObject({ city: "Rauma", email: null });
+  });
+
   it("adds a customer who can be reached, and opens them", async () => {
     await openList();
     // A phone hides the inner part, so it reads "New" (#1117).
