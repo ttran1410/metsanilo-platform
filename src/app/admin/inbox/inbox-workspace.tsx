@@ -122,7 +122,7 @@ export function InboxWorkspace({ me }: { me: Me }) {
   const steps = detail && canReply && !detail.blocked;
   // The saved language may be another person's.
   const language = detail?.customer?.language && (detail.customerLink.checked || detail.customerLink.nameFits !== false) ? languageText(detail.customer.language) : "";
-  const about = detail && ["Website chat", language && `in ${language}`, detail.assignee && `with ${detail.assignee.id === me.id ? "you" : detail.assignee.name}`, detail.status === "CLOSED" && "closed", detail.snoozedUntil && `for later, until ${orderMoment(detail.snoozedUntil)}`].filter(Boolean).join(", ");
+  const about = detail && [detail.snoozedUntil ? `Until ${orderMoment(detail.snoozedUntil)}, website chat` : "Website chat", language && `in ${language}`, detail.assignee && `with ${detail.assignee.id === me.id ? "you" : detail.assignee.name}`, detail.status === "CLOSED" && "closed"].filter(Boolean).join(", ");
 
   const reopen = detail && (() => void act(detail.id, "reopen", "Not opened again.", () => changeConversation(detail, { action: "reopen" })));
 

@@ -369,6 +369,18 @@ describe("storage", () => {
     expect((await detail("admin", old)).status).toBe(200);
     expect((await list("admin", "?view=all&q=vanhavanha")).body.data.total).toBe(1);
   });
+
+  it("deletes messages past their 24 months when somebody opens the inbox, not when it asks again", async () => {
+    const { token } = (await call(UPDATES, "GET", "/updates", "staff")).body.data;
+    const tooOld = new Date(`${addCalendarMonths(new Date().toISOString().slice(0, 10), -25)}T10:00:00.000Z`);
+    await write("pia", "unohdettu", { name: "Pia Laine", phone: "040 555 0102", now: tooOld });
+    await call(UPDATES, "GET", `/updates?since=${token}`, "staff");
+    expect(await database.select().from(messages)).toHaveLength(1);
+    await call(UPDATES, "GET", "/updates", "staff");
+    expect(await database.select().from(messages)).toEqual([]);
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "data.cleaned_up"));
+    expect(JSON.parse(entry.detailsJson!)).toEqual({ startedBy: "INBOX", inboxMessages: 1 });
+  });
 });
 
 describe("the menu", () => {

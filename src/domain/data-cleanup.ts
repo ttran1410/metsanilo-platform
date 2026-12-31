@@ -56,7 +56,7 @@ const STEPS = {
 } satisfies Record<string, Step>;
 
 export type CleanedKind = keyof typeof STEPS;
-export type CleanupStart = "DASHBOARD" | "WAITING_LIST" | "SCRIPT";
+export type CleanupStart = "DASHBOARD" | "WAITING_LIST" | "INBOX" | "SCRIPT";
 const KINDS = Object.keys(STEPS) as CleanedKind[];
 
 /** Deletes what is too old in one transaction with its audit entry, so a run that stops can be started again (#1194). A trial run only counts. */
