@@ -1,0 +1,187 @@
+// @vitest-environment happy-dom
+import { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+// Like Next, useSearchParams follows pushState, replaceState and Back.
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const listeners = new Set<() => void>();
+  for (const name of ["pushState", "replaceState"] as const) {
+    const original = window.history[name].bind(window.history);
+    window.history[name] = (...args) => { original(...args); listeners.forEach((notify) => notify()); };
+  }
+  const subscribe = (notify: () => void) => { listeners.add(notify); window.addEventListener("popstate", notify); return () => { listeners.delete(notify); window.removeEventListener("popstate", notify); }; };
+  return { useRouter: () => router, useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/waiting-list" };
+});
+
+import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { setShopLocation, shopToday } from "@/app/admin/shared/shop-location";
+import type { Place } from "@/app/admin/waiting-list/waiting-list-requests";
+import type { WaitingPermissions } from "@/app/admin/waiting-list/waiting-presentation";
+import { WaitingListWorkspace } from "@/app/admin/waiting-list/waiting-list-workspace";
+import { WAITING_LIST_VIEWS } from "@/domain/waiting-list-values";
+import { PORI } from "./shop-location-setup";
+import { shownText } from "./shown-text";
+
+/** The screen writes a day of this year without the year. */
+const YEAR = shopToday().slice(0, 4);
+const everything: WaitingPermissions = { canWrite: true, canCreateOrders: true, canReadOrders: true, canReadCustomers: true };
+const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Bilberry", color: "blue" as const }];
+const formProducts = [{ product: { id: "blue", nameEn: "Bilberry", color: "blue" as const, active: true }, packages: [{ id: "five", labelEn: "5 L", volumeMl: 5000, priceCents: 2000, active: true }] }];
+
+const place = (id: string, name: string, values: Partial<Place> = {}): Place => ({
+  id, version: 1, view: "to_contact", productId: "blue", productName: { fi: "Mustikka", en: "Bilberry" }, packageId: "ten", packageLabel: { fi: "10 l", en: "10 L" }, quantity: 1, wantedMl: 10000, priceCents: 4700,
+  fulfillmentDate: `${YEAR}-08-06`, name, phone: "+358405550132", language: "en", source: "WEBSITE", place: 2, fits: true, dayOpen: true, dayClosedBecause: null, freeMl: 10000,
+  passedOver: [{ id: "timo", name: "Timo Esimerkki", wantedMl: 20000 }], askedAt: null, askedVia: null, askedOtherDay: false, noAnswerAt: null, noAnswerDue: false, archivedAt: null, orderId: null,
+  createdAt: `${YEAR}-08-03T08:32:00.000Z`, deletesOn: null, savedCustomerId: null, ...values,
+});
+
+let container: HTMLDivElement;
+let root: Root;
+let places: Place[];
+let writes: Array<{ request: string; body: Record<string, unknown> }>;
+/** Answers instead of the server, by "METHOD path after waiting-list/". Used once. */
+let instead: Record<string, Response>;
+const refusal = (code: string, message = "Refused", status = 409) => Response.json({ code, message }, { status });
+
+async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = new URL(String(input), "http://localhost");
+  if (!url.pathname.startsWith("/api/admin/waiting-list")) return Response.json({ data: {} });
+  const path = url.pathname.replace("/api/admin/waiting-list", "").slice(1);
+  const method = init?.method ?? "GET";
+  const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+  if (method !== "GET") writes.push({ request: `${method} ${path}`, body });
+  const planned = instead[`${method} ${path}`];
+  if (planned) { delete instead[`${method} ${path}`]; return planned; }
+  if (method === "GET" && !path) {
+    const items = places.filter(({ view }) => view === (url.searchParams.get("view") ?? "to_contact"));
+    return Response.json({ data: { items, total: items.length, summary: Object.fromEntries(WAITING_LIST_VIEWS.map((view) => [view, places.filter((one) => one.view === view).length])) } });
+  }
+  const found = places.find(({ id }) => id === path.split("/")[0]);
+  if (!found) return refusal("NOT_FOUND", "Place in line not found", 404);
+  if (method === "GET") return Response.json({ data: found });
+  if (body.expectedVersion !== found.version) return refusal("STALE_VERSION");
+  if (method === "DELETE") { places = places.filter((one) => one !== found); return Response.json({ data: { deleted: true, id: found.id } }); }
+  const action = body.action;
+  Object.assign(found, { version: found.version + 1 },
+    action === "ASKED" ? { view: "contacted", askedAt: `${YEAR}-08-04T06:15:00.000Z`, askedVia: body.via, askedOtherDay: body.otherDay === true }
+    : action === "KEEP_WAITING" ? { view: "to_contact", askedAt: null, askedVia: null }
+    : action === "ARCHIVE" ? { view: "archive", archivedAt: `${YEAR}-08-04T06:15:00.000Z` } : {});
+  return Response.json({ data: { ...found } });
+}
+
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5); });
+const shell = (screen: ReactNode) => createElement("div", null, createElement("h1", { id: "ui-header-heading" }), createElement("div", { id: "ui-header-actions" }), screen, createElement(AdminToastRegion));
+async function openList(query = "", permissions = everything) {
+  window.history.replaceState(null, "", `/admin/waiting-list${query}`);
+  await act(async () => root.render(shell(createElement(WaitingListWorkspace, { products, formProducts, permissions }))));
+  await settle();
+}
+const clean = (text: string | null) => (text ?? "").replace(/ /g, " ");
+const text = (selector?: string) => { const element = selector ? document.querySelector(selector) : document.body; return element ? clean(shownText(element)) : ""; };
+const control = (label: string) => [...document.querySelectorAll<HTMLElement>("button, a, [role=menuitem]")].findLast((item) => clean(item.getAttribute("aria-label") ?? shownText(item)) === label);
+async function press(label: string) {
+  const found = control(label);
+  expect(found, label).toBeDefined();
+  await act(async () => found!.click());
+  await settle();
+}
+async function type(label: string, value: string) {
+  const found = [...document.querySelectorAll("label")].findLast((item) => clean(shownText(item)).startsWith(label));
+  const input = document.getElementById(found!.htmlFor) as HTMLTextAreaElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+const stayHere = (event: Event) => { if ((event.target as Element).closest("a")) event.preventDefault(); };
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  writes = []; instead = {};
+  places = [place("kaisa", "Kaisa Esimerkki"), place("timo", "Timo Esimerkki", { view: "waiting", place: 1, fits: false, freeMl: 0, wantedMl: 20000, passedOver: [] })];
+  vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
+  vi.spyOn(globalThis, "fetch").mockImplementation(server as typeof fetch);
+  // A link to the phone's own app would leave the page.
+  document.addEventListener("click", stayHere);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  document.removeEventListener("click", stayHere);
+  await act(async () => root.unmount());
+  setShopLocation(PORI);
+  container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("the waiting list (#1197)", () => {
+  it("writes in one click: the text message opens with the ready words and saves the question, and Undo takes it back", async () => {
+    await openList("?open=kaisa");
+    expect(text(".ui-list-preview")).toContain("Bilberry is free on 6 Aug. Ask if Kaisa still wants it.");
+    expect(text(".ui-list-preview")).toContain("Timo Esimerkki is before, but wants 20 L.");
+    expect(control("Make the order")?.getAttribute("href")).toBe("/admin/manual-orders?waiting=kaisa");
+    await press("Write");
+    const message = document.querySelector<HTMLTextAreaElement>(".ui-dialog textarea")!;
+    expect(message.value).toMatch(/^Hello Kaisa! We now have Bilberry 10 l free on .+ 6 August\./);
+    const sms = control("Text message")!;
+    expect(sms.getAttribute("href")).toMatch(/^sms:\+358405550132\?&body=Hello%20Kaisa/);
+    await press("Text message");
+    expect(writes).toEqual([{ request: "PATCH kaisa", body: { action: "ASKED", expectedVersion: 1, via: "TEXT", otherDay: false } }]);
+    expect(document.querySelector(".ui-dialog")).toBeNull();
+    expect(text(".ui-toast-region")).toContain("Saved: Kaisa was asked");
+    await press("Undo");
+    expect(writes.at(-1)).toEqual({ request: "PATCH kaisa", body: { action: "KEEP_WAITING", expectedVersion: 2 } });
+  });
+
+  it("says so in the preview when the question was not saved, though the message opened", async () => {
+    instead["PATCH kaisa"] = refusal("STALE_VERSION");
+    await openList("?open=kaisa");
+    await press("Write");
+    await press("WhatsApp");
+    expect(writes).toEqual([{ request: "PATCH kaisa", body: { action: "ASKED", expectedVersion: 1, via: "WHATSAPP", otherDay: false } }]);
+    expect(text(".ui-list-preview")).toContain("Not saved as asked. Somebody else changed this place in line. Look at it again.");
+  });
+
+  it("lets a reader look without buttons that change anything", async () => {
+    await openList("?open=kaisa", { ...everything, canWrite: false, canCreateOrders: false });
+    expect(text()).toContain("You can look, but not change the waiting list.");
+    for (const label of ["Write", "Make the order", "Archive", "Add to the list"]) expect(control(label), label).toBeUndefined();
+    expect(text(".ui-list-preview")).toContain("Bilberry is free on 6 Aug.");
+  });
+
+  it("deletes from the Archive only with a reason, and warns against names in it", async () => {
+    places[0] = place("kaisa", "Kaisa Esimerkki", { view: "archive", archivedAt: `${YEAR}-08-04T06:15:00.000Z`, place: null, deletesOn: `${YEAR}-08-11` });
+    await openList("?view=archive&open=kaisa");
+    expect(text(".ui-list-preview")).toContain("Archived without an order. This record is deleted on 11 Aug.");
+    await press("Delete now");
+    expect(text(".ui-dialog")).toContain("Do not write names or phone numbers here. The reason stays in the audit log.");
+    await press("Delete now");
+    expect(writes).toEqual([]);
+    expect(text(".ui-dialog")).toContain("Write a short reason.");
+    await type("Reason", "Asked to be removed");
+    await press("Delete now");
+    expect(writes).toEqual([{ request: "DELETE kaisa", body: { expectedVersion: 1, reason: "Asked to be removed" } }]);
+    expect(text(".ui-toast-region")).toContain("Deleted");
+  });
+
+  it("archives with Undo, and shows a conflict in the preview instead of a toast", async () => {
+    await openList("?open=kaisa");
+    await press("Archive");
+    expect(writes).toEqual([{ request: "PATCH kaisa", body: { action: "ARCHIVE", expectedVersion: 1 } }]);
+    expect(text(".ui-toast-region")).toContain("Kaisa is in the Archive");
+    expect(control("Undo")).toBeDefined();
+    instead["PATCH timo"] = refusal("STALE_VERSION");
+    await act(async () => window.history.replaceState(null, "", "/admin/waiting-list?view=waiting&open=timo"));
+    await settle();
+    await press("Archive");
+    expect(text(".ui-list-preview")).toContain("Not saved. Somebody else changed this place in line. Look at it again.");
+  });
+});

@@ -210,7 +210,7 @@ Settings → Customer data tells staff these periods as text (#1120). Customers 
 | Places in line ([waiting list](waiting-list.md)) | 7 days after they move to the Archive: after staff archived them, or after the day they waited for | #1195 |
 | Messages and notes ([inbox](inbox.md)) | 24 months after each one came, from the start of that day by the shop's date. A customer with an active hold keeps theirs. A conversation left without messages goes too, with the name and number the visitor typed | #1201 |
 
-- The deletion and one audit entry are one transaction, so a run that stops in the middle changes nothing and can be started again. The entry `data.cleaned_up` is by `system` and holds what started the run (`DASHBOARD` or `SCRIPT`) and the counts. A run that deletes nothing writes no entry.
+- The deletion and one audit entry are one transaction, so a run that stops in the middle changes nothing and can be started again. The entry `data.cleaned_up` is by `system` and holds what started the run (`DASHBOARD`, `WAITING_LIST` or `SCRIPT`) and the counts. A run that deletes nothing writes no entry.
 - A trial run (`dryRun`, or `--dry-run` in the script) only counts.
 - A new kind of old data is one step in `STEPS`. The type check then asks for its words in the audit log (`audit-words.ts`) and in Settings (`customer-data.tsx`).
 

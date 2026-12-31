@@ -75,6 +75,7 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
       { id: "packing", label: "Packing", href: "/admin/orders?mode=KANBAN" },
       { id: "pickup", label: "Pickup desk", href: "/admin/orders?mode=TERMINAL" },
       ...(readsPayments ? [{ id: "unpaid", label: "Unpaid", href: "/admin/orders?view=UNPAID" }] : []),
+      ...(await can("waiting_list.read") ? [{ id: "waiting-list", label: "Waiting list", href: "/admin/waiting-list" }] : []),
     ] },
     { id: "availability", label: "Availability", group: "Daily work", enabled: await can("availability.read"), shortcuts: await can("availability.write") ? [{ id: "plan-capacity", label: "Plan capacity", href: "/admin/availability?plan=1" }] : [] },
     { id: "manual-orders", label: "New order", enabled: await can("orders.create") },
