@@ -491,13 +491,6 @@
       "when": 1798724373590,
       "tag": "0069_good_lockjaw",
       "breakpoints": true
-    },
-    {
-      "idx": 70,
-      "version": "6",
-      "when": 1798724807891,
-      "tag": "0070_order_links",
-      "breakpoints": true
     }
   ]
 }
