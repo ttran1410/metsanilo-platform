@@ -56,8 +56,11 @@ type State = {
   sent?: Sent;
   /** The full day whose offer is open on the day step (#1196). */
   offer?: string;
-  /** The day of the waiting list form, and its own key: a new one for every form, kept for sending again. */
-  wait?: { date: string; key: string };
+  /**
+   * The day of the waiting list form. `key` was last sent with `sent`, the wish as it was then. The server answers a known
+   * key with the old place and never says so, so the key is used again only for exactly the same wish.
+   */
+  wait?: { date: string; key?: string; sent?: string };
   waitProblem?: WaitProblem;
   waited?: Waited;
   /** The day that had room again when the wish was sent, so it can be reserved at once. */
@@ -175,6 +178,9 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
   const several = !!chosen && canTakeSeveral(chosen);
   const quantity = several ? buckets : 1;
   const volumeMl = (chosen?.volumeMl ?? 0) * quantity;
+  const days = product ? shopDays(product, volumeMl) : [];
+  /** The full day whose offer is open, while it can still be waited for with the berry, size and number chosen now. */
+  const offer = setup.waitingList && state.offer && days.some((day) => day.date === state.offer && day.canWait) ? state.offer : undefined;
 
   useEffect(() => { kept = state; }, [state]);
 
@@ -297,8 +303,8 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
 
   /** Opens the form of the waiting list for the full day whose offer is open. */
   function openWait() {
-    if (!state.offer) return;
-    open("wait", { wait: { date: state.offer, key: crypto.randomUUID() }, waitProblem: undefined, wrong: [], serverErrors: undefined });
+    if (!offer) return;
+    open("wait", { wait: { date: offer }, waitProblem: undefined, wrong: [], serverErrors: undefined });
   }
 
   /** The number of buckets on the form, when the day step could not ask it because no day takes even one. */
@@ -317,16 +323,20 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     busy.current = true;
     setSending(true);
     const mobile = readPhone(typed.mobile, country).saved ?? typed.mobile;
-    const answer = await sendWaitingWish({
-      productId: product.id, packageId: chosen.id, quantity, fulfillmentDate: wish.date, name: typed.customerName.trim(), phone: mobile, language: locale, idempotencyKey: wish.key,
-    });
+    const wishNow = { productId: product.id, packageId: chosen.id, quantity, fulfillmentDate: wish.date, name: typed.customerName.trim(), phone: mobile, language: locale };
+    const sent = JSON.stringify(wishNow);
+    // Only the same wish again keeps the key: a corrected number under an old key would be answered with the old place.
+    const key = wish.sent === sent && wish.key ? wish.key : crypto.randomUUID();
+    update({ wait: { date: wish.date, key, sent } });
+    const answer = await sendWaitingWish({ ...wishNow, idempotencyKey: key });
     const why = answer.ok ? undefined : answer.code === "DATE_CLOSED" ? "closed" as const : answer.code === "SAME_DAY_CUTOFF" ? "today" as const : undefined;
     const loaded = (why || answer.code === "DAY_HAS_ROOM") && await loadProductsNow(locale);
     busy.current = false;
     setSending(false);
     if (answer.ok) {
       goTo.current = "heading";
-      return update({ step: "waiting", wrong: [], waitProblem: undefined, offer: undefined, waited: { productId: product.id, quantity, packageMl: chosen.volumeMl, date: wish.date, mobile } });
+      // The next wish from this form is another one, even when it says the same.
+      return update({ step: "waiting", wait: { date: wish.date }, wrong: [], waitProblem: undefined, offer: undefined, waited: { productId: product.id, quantity, packageMl: chosen.volumeMl, date: wish.date, mobile } });
     }
     if (why) return askAgain(why, loaded || undefined, wish.date);
     if (answer.code === "DAY_HAS_ROOM") return reserveAtOnce(wish.date, loaded || undefined);
@@ -374,7 +384,7 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     product, chosen, several, quantity, volumeMl,
     totalCents: (chosen?.priceCents ?? 0) * quantity,
     most: product ? mostBuckets(product) : 0,
-    days: product ? shopDays(product, volumeMl) : [],
+    days, offer,
     /** The chosen size fits no day. */
     noDays: !!product && !canOrderVolume(product, chosen?.volumeMl ?? 0),
     /** Whether the chosen day would stay with another berry or size. */

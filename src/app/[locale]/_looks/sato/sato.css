@@ -212,6 +212,8 @@
 .sato-wait-offer { margin-top: 1rem; }
 .sato-wait-offer .sato-note { margin-bottom: .75rem; }
 .sato .sato-wait-offer .sato-button { width: 100%; }
+/* The call buttons of a refusal stand above the note "This is not a reservation yet". */
+.sato-wait-problem .sato-contact-buttons { margin-bottom: 1.125rem; }
 .sato-wait-berry { display: inline-flex; min-height: 3rem; align-items: center; }
 .sato-wish { padding: .75rem 1rem; border-radius: var(--sato-radius); background: var(--sato-muted); }
 .sato-wish > * { padding-block: .375rem; }

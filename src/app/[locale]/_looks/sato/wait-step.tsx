@@ -28,7 +28,7 @@ export function WaitStep({ setup, steps }: StepProps) {
   return <>
     <aside className="sato-summary"><Wish name={product.name} packageMl={chosen.volumeMl} quantity={quantity} date={wait.date} locale={locale} /></aside>
     <form onSubmit={(event) => void steps.sendWait(event)} noValidate>
-      <div data-refusal tabIndex={-1} role="alert">{problem === "busy" ? <><Note bad title={t.busy} text={t.busyText} /><ContactButtons locale={locale} {...contact} main /></>
+      <div className="sato-wait-problem" data-refusal tabIndex={-1} role="alert">{problem === "busy" ? <><Note bad title={t.busy} text={t.busyText} /><ContactButtons locale={locale} {...contact} main /></>
         : problem === "closed" ? <><Note bad title={t.closed} text={t.closedText} /><ContactButtons locale={locale} {...contact} main /></>
         : problem === "paused" ? <><Note bad title={shared.pausedTitle} text={t.pausedText} /><ContactButtons locale={locale} {...contact} main /></>
         : problem === "no answer" ? <Note bad title={t.noAnswer} text={t.noAnswerText} />

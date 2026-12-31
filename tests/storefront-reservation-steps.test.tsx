@@ -565,6 +565,36 @@ describe("the waiting list of a full day (#1196)", () => {
     expect(sent[1].idempotencyKey).toBe(sent[0].idempotencyKey);
   });
 
+  it("sends a corrected wish with a new key, so the shop never answers it with the first one", async () => {
+    await toForm();
+    await fill();
+    answer = () => { throw new TypeError("Failed to fetch"); };
+    await sendWish();
+    await type("mobile", "040 555 0202");
+    answer = received;
+    await press("Lähetä uudelleen");
+    expect(sent.map(({ phone }) => phone)).toEqual(["+358405550101", "+358405550202"]);
+    expect(sent[1].idempotencyKey).not.toBe(sent[0].idempotencyKey);
+    expect(text()).toContain("Numeroon +358 40 555 0202");
+    // Another wish from the same form after sending is a new one too, even when it says the same.
+    await press("Varaa toinen päivä");
+    await press("pe 6.8.");
+    await press("Ilmoita minulle, jos perjantai 6.8. vapautuu");
+    await sendWish();
+    expect(new Set(sent.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(3);
+  });
+
+  it("closes the offer when the day has room for what is chosen now", async () => {
+    await open({ waitingList: true, products: [{ ...blue, dates: [day("2027-08-04", 40), day("2027-08-06", 12)] }, lingon] });
+    await press("2 ämpäriä");
+    await press("pe 6.8.");
+    expect(text()).toContain("Perjantai 6.8.: vain 12 l jäljellä");
+    await press("1 ämpäri");
+    expect(text()).not.toContain("Ilmoita minulle");
+    expect(dayButton("pe 6.8.").hasAttribute("aria-expanded")).toBe(false);
+    expect(nameOf(dayButton("pe 6.8."))).toBe("pe 6.8.12 l jäljellä");
+  });
+
   it("goes back to the day, chosen, when it has room again, with the name and number kept", async () => {
     await toForm();
     await fill();
