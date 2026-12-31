@@ -24,6 +24,7 @@ code:
   - src/app/[locale]/_looks/sato
   - src/app/[locale]/_shop/use-reservation-steps.ts
   - src/app/[locale]/_shop/days.ts
+  - src/domain/storefront-offer.ts
   - src/app/[locale]/_shop/reservation-words.ts
   - src/app/[locale]/_shop/send-reservation.ts
   - src/domain/operations.ts
