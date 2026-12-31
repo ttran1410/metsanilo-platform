@@ -26,8 +26,8 @@ const dialogs = () => [...container.querySelectorAll<HTMLElement>("[aria-modal=t
 const titles = () => dialogs().map((dialog) => dialog.querySelector("h2")!.textContent);
 const button = (name: string) => [...container.querySelectorAll("button")].filter((element) => (element.getAttribute("aria-label") ?? shownText(element)) === name).at(-1)!;
 const press = (name: string) => act(async () => { button(name).focus(); button(name).click(); });
-const key = async (name: string) => {
-  const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+const key = async (name: string, init: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent("keydown", { ...init, key: name, bubbles: true, cancelable: true });
   await act(async () => { (document.activeElement ?? document.body).dispatchEvent(event); });
   return event;
 };
@@ -196,6 +196,15 @@ describe("layers (#1110)", () => {
     expect(titles()).toEqual(["New product"]);
     await key("Escape");
     expect(titles()).toEqual([]);
+  });
+
+  it("keeps Shift+Tab inside from the title of a new step (#1285)", async () => {
+    const Steps = () => { const [step, setStep] = useState(0); return <Page step={step}><button type="button" onClick={() => setStep(1)}>Next</button></Page>; };
+    await open(<Steps />);
+    await press("Next");
+    expect(document.activeElement?.textContent).toBe("New product");
+    await key("Tab", { shiftKey: true });
+    expect(document.activeElement).toBe(button("Close"));
   });
 
   it("leaves Escape to a menu that used it", async () => {
