@@ -11,6 +11,11 @@ export const MAX_PURCHASE_ML = 500_000;
 /** How far back the day of berries without a trip can be. */
 export const PURCHASE_DAYS_BACK = 31;
 export const CANCEL_REASON_MAX = 500;
+/** How long the privacy notice keeps a purchase: full years after the year it was recorded, paid or cancelled in, whichever is latest. */
+export const PURCHASE_KEPT_YEARS = 6;
+/** What the accountant's list can hold. */
+export const PURCHASE_LIST_CHOICES = ["paid", "to_pay", "cancelled", "all"] as const;
+export type PurchaseListChoice = (typeof PURCHASE_LIST_CHOICES)[number];
 
 export type PurchaseLitres = { cleanMl: number; needsCleaningMl: number };
 /** Cents for one litre. No price for Needs cleaning means that the shop does not buy it. */

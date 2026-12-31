@@ -53,8 +53,8 @@ export class AdminRequestError extends Error {
 export const supportIdOf = (error: unknown) => error instanceof AdminRequestError ? error.correlationId : undefined;
 
 /** Reads a file, such as an export. A refusal throws an `AdminRequestError`. */
-export async function fetchAdminFile(path: string): Promise<{ file: Blob; name?: string }> {
-  const response = await fetch(path, { cache: "no-store" });
+export async function fetchAdminFile(path: string, init?: RequestInit): Promise<{ file: Blob; name?: string }> {
+  const response = await fetch(path, { cache: "no-store", ...init });
   if (!response.ok) {
     const body = await readAdminResponse(response);
     throw new AdminRequestError(body.message ?? "The export failed", response.status, body.code, body.correlationId);

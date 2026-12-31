@@ -48,7 +48,7 @@ export function OldPickersDialog({ old: loaded, onClose, onDone, onFailed }: { o
       <ul className="ui-old-pickers">
         {old.map((picker) => <li key={picker.id}><strong>{picker.name}</strong>, {SINCE[picker.reason]} {formatStorefrontDate(picker.since, "en", { day: "numeric", month: "long", year: "numeric" })}</li>)}
       </ul>
-      <AdminNote kind="blocking-warning" text="The names, phones and notes are deleted for good." />
+      <AdminNote kind="blocking-warning" text="The phones, notes and other details are deleted for good. Names stay only on purchases, for bookkeeping." />
     </AdminConfirmDialog>
   );
 }

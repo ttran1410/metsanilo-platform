@@ -106,7 +106,7 @@ function LoadedTrip({ trip, access: { canManage, canAnswer, canPay }, reload }: 
   const copy = () => void navigator.clipboard.writeText(groupTexts(trip)).then(() => showAdminToast("Text copied, in Finnish and English"), () => showAdminToast("The text was not copied. Try again."));
   const copyButton = editable && <AdminButton size={phone ? "large" : "medium"} icon={<Copy aria-hidden="true" />} onClick={copy}>Copy a text for the group</AdminButton>;
 
-  const bought = boughtMl(trip.people);
+  const bought = boughtMl(trip);
   const locked = hasLitres(trip);
   const canRecord = (person: TripPerson) => canAnswer && !person.litres && takesLitres(trip, trip.today);
   const record = (person: TripPerson) => setDialog({ kind: "litres", trip, person });
@@ -151,7 +151,7 @@ function LoadedTrip({ trip, access: { canManage, canAnswer, canPay }, reload }: 
 
     <section className="ui-season-card ui-trip-people" aria-labelledby="trip-people">
       <h3 id="trip-people" tabIndex={-1}>Pickers</h3>
-      {trip.people.length === 0
+      {trip.people.length + trip.deletedSellers.length === 0
         ? <p className="ui-season-quiet">Nobody is in the team yet. Add people to the team in Pickers.</p>
         : <ul aria-label="Pickers and their answers">
           {!phone && <li className="ui-trip-people-head" aria-hidden="true"><span>Picker</span><span>Answer</span><span>{bought > 0 && "Bought"}</span></li>}
@@ -163,6 +163,7 @@ function LoadedTrip({ trip, access: { canManage, canAnswer, canPay }, reload }: 
               <span>{person.litres ? <span className="ui-trip-litres">{litresWords(person.litres)}</span> : canRecord(person) && person.answer === "COMING" && <AdminButton size={phone ? "large" : "small"} aria-label={`Record litres for ${person.name}`} onClick={() => record(person)}>Record litres</AdminButton>}{items.length > 0 && <AdminRowActionMenu compact="row" label={`More actions for ${person.name}`} items={items} />}</span>
             </li>;
           })}
+          {trip.deletedSellers.map((litres, index) => <li key={`deleted-${index}`}><span>Deleted picker</span><span /><span><span className="ui-trip-litres">{litresWords(litres)}</span></span></li>)}
         </ul>}
     </section>
 
