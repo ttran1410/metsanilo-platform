@@ -32,7 +32,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
   const canReadReviews = items.some((item) => item.id === "reviews" && item.enabled);
   const countsDuplicates = items.some((item) => item.id === "customers" && item.enabled && item.shortcuts?.some(({ id }) => id === "duplicates"));
   const countsProducts = items.some((item) => item.id === "products" && item.enabled);
-  const countsPickers = items.some((item) => item.id === "pickers" && item.enabled);
+  const countsPickers = items.some((item) => item.id === "pickers" && item.enabled && item.shortcuts?.some(({ id }) => id === "to-decide"));
   const canCreateOrders = items.some((item) => item.id === "manual-orders" && item.enabled);
 
   const refreshBadges = useCallback(async () => {

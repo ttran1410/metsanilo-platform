@@ -129,7 +129,7 @@ Seasons is not such a list: its few rows stand beside the open season, without s
 ## Left menu
 
 - Groups: Daily work, Catalog, Manage. Counts only where work is waiting.
-- Sub-items: a screen or saved view that people open several times a day; five at most per module, one level deep. Orders: To confirm, Packing, Pickup desk, Unpaid. Availability: Plan capacity. Customers: Possible duplicates. Pickers: To decide. Products: Needs work.
+- Sub-items: a screen or saved view that people open several times a day; five at most per module, one level deep. Orders: To confirm, Packing, Pickup desk, Unpaid. Availability: Plan capacity. Customers: Possible duplicates. Pickers: To decide, Trips. Products: Needs work.
 - The menu follows the person's permissions, not only the role: a module shows when they can open its page. Plan capacity, Possible duplicates and Unpaid also need the permission for that work. To confirm, Packing and Pickup desk show to everybody who can read orders, because the Orders list shows the same orders; the buttons in them show only with the permission for that action.
 - Clicking the module's name opens its page, with the sub-items under it; on that page already, it closes and opens them. Pointing anywhere at the module shows the sub-items in a panel beside the menu, so nothing below moves. The arrow is a separate button that never leaves the page: clicking it, or Enter and Space, keeps them open under the module, and the same again closes them. Focus alone opens nothing. The panel waits about 150 ms before it opens and closes, stays while the pointer is in it, and closes with Escape.
 - The module you are in shows its sub-items by itself. On a touch screen without a pointer, a tap on the arrow does what a click does.

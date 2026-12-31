@@ -505,6 +505,13 @@
       "when": 1798725731468,
       "tag": "0071_order_links",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "6",
+      "when": 1798731169965,
+      "tag": "0072_picking_trips",
+      "breakpoints": true
     }
   ]
 }
