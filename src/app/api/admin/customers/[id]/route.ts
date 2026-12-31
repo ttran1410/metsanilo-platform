@@ -42,8 +42,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     permission: "customers.read",
     parse: async () => (await context.params).id,
     run: async (customerId, { database, context: { actor, shop } }) => {
-      const [canReadReviews, canManageRetention] = await Promise.all([hasUserPermission(database, actor, "reviews.read"), hasUserPermission(database, actor, "customers.retention.manage")]);
-      const profile = await getAdminCustomerProfile(database, { actor, shop: { id: shop.shopId } }, customerId, { canReadReviews, canManageRetention });
+      const [canReadReviews, canManageRetention, canReadOrders] = await Promise.all([hasUserPermission(database, actor, "reviews.read"), hasUserPermission(database, actor, "customers.retention.manage"), hasUserPermission(database, actor, "orders.read")]);
+      const profile = await getAdminCustomerProfile(database, { actor, shop: { id: shop.shopId } }, customerId, { canReadReviews, canManageRetention, canReadOrders });
       if (!profile) throw new DomainError("NOT_FOUND", "Customer not found", 404);
       return profile;
     },

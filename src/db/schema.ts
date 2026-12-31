@@ -42,6 +42,8 @@ export const shops = sqliteTable("shops", {
   aboutUsVisible: integer("about_us_visible", { mode: "boolean" }).notNull().default(true),
   /** Whether customers may join the waiting list (#1195). Off until Settings has its tick (#1196); staff use the list either way. */
   waitingListVisible: integer("waiting_list_visible", { mode: "boolean" }).notNull().default(false),
+  /** Whether the private links of orders work (#1217). Off until Settings has its tick (#1218). */
+  orderPageVisible: integer("order_page_visible", { mode: "boolean" }).notNull().default(false),
   /** What the two quality levels mean; pickers read them next to the price (#1188). See `src/domain/picker-prices.ts`. */
   pickerCleanFi: text("picker_clean_fi").notNull().default("Kypsiä ja ehjiä, ei juuri lehtiä."),
   pickerCleanEn: text("picker_clean_en").notNull().default("Ripe and whole, almost no leaves."),
@@ -283,7 +285,7 @@ export const reviews = sqliteTable(
     rating: integer("rating").notNull(),
     originalText: text("original_text").notNull(),
     displayText: text("display_text"),
-    source: text("source", { enum: ["PUBLIC_FORM", "MANUAL_IMPORT"] }).notNull().default("PUBLIC_FORM"),
+    source: text("source", { enum: ["PUBLIC_FORM", "MANUAL_IMPORT", "ORDER_LINK"] }).notNull().default("PUBLIC_FORM"),
     status: text("status", { enum: ["PENDING", "PENDING_CONFIRMATION", "APPROVED", "REJECTED", "HIDDEN", "ARCHIVED"] }).notNull().default("PENDING"),
     publicationAcknowledgement: integer("publication_acknowledgement", { mode: "boolean" }).notNull().default(false),
     acknowledgementSource: text("acknowledgement_source"),
@@ -784,6 +786,25 @@ export const orderCustomerIdentityReviews = sqliteTable("order_customer_identity
 }, (table) => [
   uniqueIndex("order_customer_identity_reviews_shop_order_unique").on(table.shopId, table.orderId),
   index("order_customer_identity_reviews_shop_status_idx").on(table.shopId, table.status),
+]);
+
+/** The customer's private link to one order (#1217), at most one per order. Turning it off deletes the row; the audit log keeps who did it. See `src/domain/order-links.ts`. */
+export const orderLinks = sqliteTable("order_links", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  /** Readable, because staff send the same link again. Goes in and out only through `PrivateLinkToken`, never into a log or the audit log. */
+  token: text("token").notNull(),
+  createdAt: text("created_at").notNull(),
+  /** A user, or "public" when the customer's own reservation made it. */
+  createdBy: text("created_by").notNull(),
+  /** The last time staff asked for a review. It opens the form again. */
+  reviewAskedAt: text("review_asked_at"),
+  /** Set together with the review, and closes the form. */
+  reviewSentAt: text("review_sent_at"),
+}, (table) => [
+  uniqueIndex("order_links_token_unique").on(table.token),
+  uniqueIndex("order_links_shop_order_unique").on(table.shopId, table.orderId),
 ]);
 
 /** How often one visitor sent one kind of request in one window (#1194). `visitorHash` is made with the key of `day`, so without that key nobody can work out the network address. See `src/domain/request-limits.ts`. */

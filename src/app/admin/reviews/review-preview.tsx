@@ -22,7 +22,7 @@ export type Review = {
   rating: number;
   originalText: string;
   displayText: string | null;
-  source: "PUBLIC_FORM" | "MANUAL_IMPORT";
+  source: "PUBLIC_FORM" | "MANUAL_IMPORT" | "ORDER_LINK";
   acknowledgementSource: string | null;
   verifiedBuyer: boolean;
   orderId: string | null;

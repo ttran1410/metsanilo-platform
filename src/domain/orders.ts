@@ -17,6 +17,7 @@ import type { CustomerAnswer } from "./order-customer";
 import { moveOrder, takeEditedCustomer } from "./order-customer-change";
 import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import { orderScopeFilter } from "./season-reporting";
+import { forgetOrderLink } from "./order-links";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
 import { countryOf } from "./shop-location";
 
@@ -818,6 +819,7 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
       .where(and(eq(reviews.shopId, SHOP_ID), eq(reviews.orderId, orderId))).run();
     await tx.delete(orderNotes).where(and(eq(orderNotes.shopId, SHOP_ID), eq(orderNotes.orderId, orderId))).run();
     await tx.delete(orderPayments).where(and(eq(orderPayments.shopId, SHOP_ID), eq(orderPayments.orderId, orderId))).run();
+    await forgetOrderLink(tx, SHOP_ID, orderId);
     // The conversation stays without the link (#1201).
     const unlinkedConversations = await tx.delete(conversationOrders).where(and(eq(conversationOrders.shopId, SHOP_ID), eq(conversationOrders.orderId, orderId))).run();
     await tx.delete(orders).where(and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID))).run();
