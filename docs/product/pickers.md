@@ -4,6 +4,7 @@ area: pickers
 code:
   - src/domain/pickers.ts
   - src/domain/picker-values.ts
+  - src/app/privacy-notice.tsx
   - src/app/api/admin/pickers
   - src/app/admin/pickers
   - src/app/admin/shared/record-note.tsx
@@ -56,6 +57,22 @@ Nothing goes back to New: only the shop's form will give it. A person added by h
 
 Delete for good asks first and removes the person. The screen offers it only in Not now, as in the prototype. The server allows it in any status, because nothing blocks it yet: when purchases exist, #1191 must refuse a picker with purchases there (`deletePicker`).
 
+## Old pickers (#1187)
+
+The privacy notice has a part "Pickers" (Poimijat) in Finnish and English. It shows whatever the settings say, because the shop holds the data also when nobody can sign up. Its times are the rules below, from `APPLICATION_KEPT_MONTHS` and `FORMER_TEAM_KEPT_MONTHS` in `picker-values.ts`.
+
+| Who | Old when | Counted from |
+|---|---|---|
+| Never in the team (New, Called, Not now) | More than 12 months | The later of the day they were added and their last status change ("our last answer"). A note or a changed detail does not count |
+| Was in the team, now Not now | More than 24 months | The last day they left the team |
+| In the team | Never | |
+
+Days are the shop's days, counted like customers (`addCalendarMonths`): kept on the last day, old the next. Who was ever in the team, and when they left, comes from the `from` and `to` of `picker.status_changed`, which nothing deletes. Nothing is deleted by itself.
+
+- To readers with `pickers.manage`, the list shows a yellow note in All, To decide and Not now: "**2 applications are older than 12 months.** The privacy notice says that they are deleted." When some of them were in the team it says "3 pickers are past the time in the privacy notice." It is a warning that can wait ([rules](../design/admin-redesign/rules.md#messages)): it can be closed and comes back the next day. The picture has no close button.
+- See and delete lists the names with the day they were added, last answered or left the team. Delete for good sends the pickers shown with their versions. The server decides again in one transaction and deletes only those still old. If any of them changed meanwhile, for example joined the team, it deletes nothing and answers `STALE_VERSION`.
+- Until trips and purchases exist, nobody has anything that must be kept, so old pickers are deleted. #1190 and #1191 change this: see [technical design](../design/pickers/technical.md#deleting-old-pickers).
+
 ## Screen (`/admin/pickers`)
 
 It works like [Customers](customers.md): the same list, preview, note and dialogs.
@@ -76,6 +93,8 @@ It works like [Customers](customers.md): the same list, preview, note and dialog
 | `GET /api/admin/pickers/{id}` | `pickers.read` | One picker |
 | `PATCH /api/admin/pickers/{id}` | `pickers.manage` | `action`: `update` (every detail), `note`, or `status`. Each needs `expectedVersion` and takes `expectedUpdatedAt` |
 | `DELETE /api/admin/pickers/{id}?expectedVersion=N` | `pickers.manage` | Deletes for good |
+| `GET /api/admin/pickers/old` | `pickers.manage` | `items`: the old pickers with `id`, `name`, `version`, `reason` (`ADDED`, `ANSWERED`, `LEFT_TEAM`) and `since`, the shop's day the time counts from |
+| `DELETE /api/admin/pickers/old` | `pickers.manage` | Body `pickers: [{ id, expectedVersion }]`, 1 to 500. Answers `deleted`, the number deleted |
 
 | Code | When |
 |---|---|
@@ -86,7 +105,7 @@ It works like [Customers](customers.md): the same list, preview, note and dialog
 
 ## Audit
 
-`picker.created`, `picker.updated` (field names only), `picker.note_saved`, `picker.status_changed` (from and to) and `picker.deleted`, with the real actor. They never hold the name, phone, town, message or note. Their details show only to readers with `pickers.read`, the audit log's area Pickers filters them, and they are in the Personal data view.
+`picker.created`, `picker.updated` (field names only), `picker.note_saved`, `picker.status_changed` (from and to), `picker.deleted` and `picker.old_deleted` (`count`, `applications`, `formerTeam`, and no picker IDs), with the real actor. They never hold the name, phone, town, message or note. Their details show only to readers with `pickers.read`, the audit log's area Pickers filters them, and they are in the Personal data view.
 
 ## Release
 

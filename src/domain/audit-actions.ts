@@ -86,6 +86,7 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "picker.note_saved": "Saved a note on the picker",
   "picker.status_changed": "Changed the status of the picker",
   "picker.deleted": "Deleted a picker for good",
+  "picker.old_deleted": "Deleted old pickers",
 
   "review.manual_created": "Added a review",
   "review.updated": "Edited the review",

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatPhone } from "@/domain/phone-number";
 import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
+import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS } from "@/domain/picker-values";
 import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import type { Locale } from "@/lib/format";
 import type { LegalParts } from "./[locale]/_looks/look";
@@ -78,6 +79,36 @@ const parts: Part[] = [
           why: "We publish the review on this site after staff have checked it. The phone number or order number shows us whether you bought from us. If you did, we link the review to your reservation or customer details. We add you to our register as a new customer only if you give permission. The basis is your consent.",
           time: "Until further notice. You can ask us at any time to hide your name or delete the whole review. When we delete your customer details, we also remove your name and contact details from the reviews that are linked to you.",
         },
+      },
+    },
+  },
+  {
+    // Pickers (#1187). The times are the rules of `findOldPickers` in src/domain/pickers.ts. Shown also when the page about pickers is off.
+    updated: "2026-12-31",
+    text: {
+      fi: {
+        heading: "Poimijat",
+        facts: {
+          what: "Nimi, puhelinnumero, paikkakunta, milloin voit poimia, onko sinulla auto ja oletko poiminut ennen. Lisäksi tieto siitä, olemmeko soittaneet sinulle ja oletko poimijatiimissä, sekä henkilökunnan muistiinpanot. Kysymme, että olet 18-vuotias tai vanhempi ja asut Suomessa, mutta emme tallenna ikääsi. Emme kysy henkilötunnusta, tilinumeroa emmekä terveystietoja.",
+          why: "Otamme sinuun yhteyttä, päätämme, pääsetkö poimijatiimiimme, ja sovimme poimimisesta. Peruste on pyyntösi päästä poimijaksi ja sopimuksemme. Tallennamme myös, kuka henkilökunnasta muutti tietojasi ja milloin, ilman nimeäsi ja puhelinnumeroasi. Sen peruste on oikeutettu etumme pitää tiedot luotettavina.",
+          time: `Jos et tule tiimiimme, poistamme tietosi, kun hakemuksestasi tai viimeisestä vastauksestamme on kulunut ${APPLICATION_KEPT_MONTHS} kuukautta. Jos olet ollut tiimissä, säilytämme tiedot niin kauan kuin olet tiimissä ja ${FORMER_TEAM_KEPT_MONTHS} kuukautta sen jälkeen. Järjestelmä muistuttaa meitä vanhoista tiedoista, ja henkilökunta poistaa ne. Varmuuskopiossa poistetut tiedot voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.`,
+        },
+        paragraphs: [
+          "Tietosi näkevät vain ne henkilökunnan jäsenet, joilla on oikeus poimijoihin, yleensä omistaja ja esihenkilöt. Muut poimijat ja asiakkaat eivät näe niitä.",
+          "Poimijan tiedot ovat erillään asiakastiedoista. Voit milloin vain pyytää nähdä, korjata tai poistaa tietosi. Jos olet myös asiakkaamme ja haluat, että poistamme kaikki tietosi, kerro, että tarkoitat molempia.",
+        ],
+      },
+      en: {
+        heading: "Pickers",
+        facts: {
+          what: "Your name, phone number, town, when you can pick, whether you have a car and whether you have picked before. Also whether we have called you and whether you are in the picking team, and notes by staff. We ask that you are 18 or over and live in Finland, but we do not store your age. We do not ask for your personal identity code, bank account or health information.",
+          why: "We contact you, decide whether you join our picking team, and agree on the picking. The basis is your request to become a picker and our agreement. We also store which staff member changed your details and when, without your name and phone number. The basis for that is our legitimate interest in keeping the data reliable.",
+          time: `If you do not join our team, we delete your details when ${APPLICATION_KEPT_MONTHS} months have passed since you applied or since our last answer to you. If you have been in the team, we keep the details while you are in the team and for ${FORMER_TEAM_KEPT_MONTHS} months after that. The system reminds us of old details, and staff delete them. A backup may keep deleted details for some time, until we destroy the backup.`,
+        },
+        paragraphs: [
+          "Only staff members who have access to pickers see your details, usually the owner and managers. Other pickers and customers do not see them.",
+          "Picker details are kept apart from customer details. You can ask at any time to see, correct or delete your details. If you are also our customer and want us to delete all your data, tell us that you mean both.",
+        ],
       },
     },
   },

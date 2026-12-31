@@ -229,7 +229,7 @@ In `src/app/admin/customers/`, styled by `customers.css`; the page of one custom
 
 ### Pickers (#1185)
 
-In `src/app/admin/pickers/`. It is built from the parts of Customers and imports `customers.css` for them; `pickers.css` holds only the Can come choices and the age question of the form. [pickers.md](../product/pickers.md) says how it behaves.
+In `src/app/admin/pickers/`. It is built from the parts of Customers and imports `customers.css` for them; `pickers.css` holds only the Can come choices, the age question of the form and the list of names in the dialog for old pickers (`old-pickers.tsx`, #1187). [pickers.md](../product/pickers.md) says how it behaves.
 
 ### Products (#952)
 

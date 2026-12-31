@@ -55,6 +55,16 @@ The short texts about each level live with the shop settings, in Finnish and Eng
 | `/api/admin/picking-trips` | List, create, change, change prices, cancel, write an answer for somebody who called |
 | `/api/admin/berry-purchases` | Record, mark as paid, cancel with a reason, export |
 
+## Deleting old pickers
+
+Built in #1187 and described in [pickers](../../product/pickers.md#old-pickers-1187): applications after 12 months, people who left the team after 24 months, found by `findOldPickers` from `picker.status_changed`, deleted by a person after the note. The privacy part "Pickers" promises only this. Each issue below changes the rule and the text in the same pull request, so the notice is complete when the steps go out together.
+
+| Issue | Deletion rule | Privacy text |
+|---|---|---|
+| #1186 the form | A new application from a known number restarts the 12 months, as a status change does (`pending_at`, or a `picker.status_changed` back to New). The 12 months then count from the later of the application, the new answers and our last answer | Add the free message, the language, and that the form asks the age and home. Say that sending is refused while the page is off. The part stays when the page is off |
+| #1190 trips and the link | The 24 months count from the later of leaving the team and the last trip they answered | Add the trips, the answers and the private link: who can open it, and that a new link stops the old one |
+| #1191 litres and money | A picker with purchases is never deleted: after 24 months from the last trip or purchase, the name and phone are removed and the purchases stay. `deletePicker` and `deleteOldPickers` refuse to delete them. The litres and payments are kept as long as bookkeeping needs, as the accountant says | Add the litres, the quality, the prices and the payments, why bookkeeping keeps them, and for how long. Change "How long" for the team to the last trip or purchase. Add the staff member who records litres to who sees them |
+
 ## Safety
 
 - Every query is limited to this shop. Every admin route checks its permission on the server.

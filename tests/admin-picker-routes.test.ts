@@ -5,11 +5,13 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DELETE, GET as GET_ONE, PATCH } from "@/app/api/admin/pickers/[id]/route";
+import { DELETE as DELETE_OLD, GET as GET_OLD } from "@/app/api/admin/pickers/old/route";
 import { GET, POST } from "@/app/api/admin/pickers/route";
 import { GET as SUMMARY } from "@/app/api/admin/navigation-summary/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, customers, pickers, shops } from "@/db/schema";
 import { anonymizeCustomer } from "@/domain/customers";
+import { listOldPickers } from "@/domain/pickers";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -248,5 +250,87 @@ describe("a picker who is also a customer", () => {
     expect((await database.select().from(customers))[0].name).not.toBe("Juha Lehto");
     const [kept] = await database.select().from(pickers);
     expect(kept).toMatchObject({ id: added.id, name: "Juha Lehto", mobile: "+358405550141", version: 1 });
+  });
+});
+
+describe("pickers the privacy notice says are deleted by now", () => {
+  const monthsAgo = (months: number) => { const day = new Date(); day.setUTCMonth(day.getUTCMonth() - months); return day.toISOString(); };
+  /** A status change as `changePickerStatus` writes it, at a time in the past. */
+  const moved = (pickerId: string, from: string, to: string, createdAt: string, shopId = "shop-main") => database.insert(auditEntries).values({ id: `${pickerId}-${to}-${createdAt}`, shopId, actor: "admin", action: "picker.status_changed", entityType: "picker", entityId: pickerId, detailsJson: JSON.stringify({ changedFields: ["status"], from, to }), createdAt });
+  const person = (id: string, status: "NEW" | "CALLED" | "TEAM" | "DECLINED", createdAt: string, shopId = "shop-main") => database.insert(pickers).values({ id, shopId, name: `Test Person ${id}`, mobile: `+35840555${String(testNumber).padStart(2, "0")}${id.length}${id.charCodeAt(0) % 10}${id.charCodeAt(id.length - 1) % 10}`, town: "Pori", weekends: true, hasCar: false, experience: "NEVER", status, createdAt, updatedAt: createdAt });
+  const old = async (cookie = cookies.admin) => answer(await GET_OLD(new Request(`${base}/old`, { headers: { cookie } })));
+  const removeOld = async (body: unknown, cookie = cookies.admin) => answer(await DELETE_OLD(send(`${base}/old`, "DELETE", body, cookie)));
+
+  async function seed() {
+    await person("added-old", "NEW", monthsAgo(13));
+    await person("added-new", "NEW", monthsAgo(11));
+    // Applied long ago, but answered lately: the 12 months count from the answer.
+    await person("answered-new", "CALLED", monthsAgo(14));
+    await moved("answered-new", "NEW", "CALLED", monthsAgo(2));
+    await person("answered-old", "DECLINED", monthsAgo(15));
+    await moved("answered-old", "NEW", "DECLINED", monthsAgo(13));
+    // Left the team 25 months ago, and 13 months ago: only the first is past 24 months.
+    await person("left-old", "DECLINED", monthsAgo(30));
+    await moved("left-old", "CALLED", "TEAM", monthsAgo(29));
+    await moved("left-old", "TEAM", "DECLINED", monthsAgo(25));
+    await person("left-new", "DECLINED", monthsAgo(30));
+    await moved("left-new", "CALLED", "TEAM", monthsAgo(29));
+    await moved("left-new", "TEAM", "DECLINED", monthsAgo(13));
+    await person("team", "TEAM", monthsAgo(40));
+    await person("other-shop", "NEW", monthsAgo(20), "shop-other");
+  }
+
+  it("finds applications after 12 months and people who left the team after 24, never the team or another shop", async () => {
+    await seed();
+    const { status, body } = await old();
+    expect(status).toBe(200);
+    expect(body.data.items.map(({ id, reason }: { id: string; reason: string }) => [id, reason])).toEqual([["left-old", "LEFT_TEAM"], ["added-old", "ADDED"], ["answered-old", "ANSWERED"]]);
+  });
+
+  it("counts by the shop's date: kept on the last day, old the day after", async () => {
+    // 23.30 UTC on 31 December 2025 is already 1 January 2026 in Helsinki.
+    await person("edge", "NEW", "2025-12-31T23:30:00.000Z");
+    const context = { actor: { id: "admin", role: "ADMIN" as const, shopId: "shop-main" }, shop: { id: "shop-main" } };
+    const on = async (iso: string) => (await listOldPickers(database, context, { now: new Date(iso) })).items.map(({ id }) => id);
+    expect(await on("2027-01-01T21:00:00.000Z")).toEqual([]);
+    expect(await on("2027-01-01T22:30:00.000Z")).toEqual(["edge"]);
+  });
+
+  it("deletes the ones shown that are still old, leaves the rest, and writes how many without who", async () => {
+    await seed();
+    const shown = (await old()).body.data.items as Array<{ id: string; version: number }>;
+    // A picker that is not old is never deleted, even when it is sent.
+    const { status, body } = await removeOld({ pickers: [...shown.map(({ id, version }) => ({ id, expectedVersion: version })), { id: "team", expectedVersion: 1 }, { id: "other-shop", expectedVersion: 1 }] }, cookies.manager);
+    expect(status).toBe(200);
+    expect(body.data).toEqual({ deleted: 3 });
+    expect((await database.select({ id: pickers.id }).from(pickers)).map(({ id }) => id).sort()).toEqual(["added-new", "answered-new", "left-new", "other-shop", "team"]);
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "picker.old_deleted"));
+    expect(entry).toMatchObject({ actor: "manager", shopId: "shop-main", entityType: "picker" });
+    expect(JSON.parse(entry.detailsJson)).toEqual({ count: 3, applications: 2, formerTeam: 1 });
+    expect(entry.detailsJson + entry.entityId).not.toMatch(/Test Person|added-old|left-old|\+358/);
+    expect((await old()).body.data.items).toEqual([]);
+  });
+
+  it("deletes nothing when one of them changed meanwhile, such as joining the team", async () => {
+    await seed();
+    const shown = (await old()).body.data.items as Array<{ id: string; version: number }>;
+    expect((await change("added-old", { action: "status", status: "TEAM", expectedVersion: 1 })).status).toBe(200);
+    expect(await removeOld({ pickers: shown.map(({ id, version }) => ({ id, expectedVersion: version })) })).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    expect(await database.$count(pickers)).toBe(8);
+    expect((await old()).body.data.items.map(({ id }: { id: string }) => id)).toEqual(["left-old", "answered-old"]);
+  });
+
+  it("is only for people who may change pickers, and refuses wrong input", async () => {
+    await seed();
+    for (const cookie of [cookies.staff, cookies.content]) {
+      expect((await old(cookie)).status).toBe(403);
+      expect((await removeOld({ pickers: [{ id: "added-old", expectedVersion: 1 }] }, cookie)).status).toBe(403);
+    }
+    expect((await old("")).status).toBe(401);
+    expect((await removeOld({ pickers: [{ id: "added-old", expectedVersion: 1 }] }, "")).status).toBe(401);
+    for (const body of [{}, { pickers: [] }, { pickers: [{ id: "added-old" }] }, { pickers: [{ id: "added-old", expectedVersion: "1" }] }]) {
+      expect(await removeOld(body)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    }
+    expect(await database.$count(pickers)).toBe(8);
   });
 });

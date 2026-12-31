@@ -13,6 +13,8 @@ export const addPicker = (details: PickerDetails & { confirmedAdultInFinland: bo
 export const savePicker = (picker: Picker, details: PickerDetails) => send<Picker>(pickerPath(picker.id), "PATCH", { action: "update", ...details, ...read(picker) });
 export const savePickerNote = (id: string, note: string, version: Partial<Pick<Picker, "version" | "updatedAt">>) => send<Picker>(pickerPath(id), "PATCH", { action: "note", note, ...read(version) });
 export const movePicker = (picker: Picker, status: PickerStatus) => send<Picker>(pickerPath(picker.id), "PATCH", { action: "status", status, ...read(picker) });
+export const OLD_PICKERS_PATH = "/api/admin/pickers/old";
+export const deleteOldPickers = (old: Array<Pick<Picker, "id" | "version">>) => send<{ deleted: number }>(OLD_PICKERS_PATH, "DELETE", { pickers: old.map(({ id, version }) => ({ id, expectedVersion: version })) });
 export const deletePicker = (picker: Picker) => send<{ deleted: true }>(`${pickerPath(picker.id)}?${new URLSearchParams({ expectedVersion: String(picker.version), expectedUpdatedAt: picker.updatedAt })}`, "DELETE");
 
 /** How the conflict message names the fields. */
