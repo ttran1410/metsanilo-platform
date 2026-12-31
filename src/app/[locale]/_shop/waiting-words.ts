@@ -7,7 +7,8 @@ export const wishDay = (date: string, locale: Locale) =>
 
 /**
  * The words of "Tell me if Friday frees up" (#1196) and "Tell me when there are new days" (#1209), the same in every
- * new look. The coordinator approved them on 31 December 2026. Nothing promises a message or guesses why none came. The shop answers the same for every number, so nothing here says that a number was saved.
+ * new look. The owner approved them on 31 December 2026. Without a day, nothing promises a message or guesses why none
+ * came. The shop answers the same for every number, so nothing here says that a number was saved.
  * The limit of 5 days is `MAX_OPEN_PLACES`, written out because Finnish says it in words.
  */
 const words = {

@@ -99,7 +99,7 @@ Every person is in exactly one of four views, so staff see at once who is contac
 | --- | --- | --- |
 | To contact | Berries are free on the day they want, and nobody has asked yet | Write, Make the order, Archive |
 | Contacted | Staff have asked, or the person did not answer | Make the order, No answer or Keep waiting, Archive |
-| Waiting | The day is still full, and nobody has contacted them | Offer another day, Archive |
+| Waiting | The day is still full, or no new day fits yet, and nobody has contacted them | Offer another day (only with a day), Archive |
 | Archive | An order was made, there was no order, or the day has passed | Put back, Delete now |
 
 1. Staff open To contact, or offer another day to somebody under Waiting. The message is ready and names only days with enough litres.
@@ -165,7 +165,7 @@ Turning a part off hides its buttons in the shop. Staff still see what is alread
 
 | What | How long |
 | --- | --- |
-| Name and number on the waiting list | 7 days in the Archive, so at the latest 7 days after the day they wanted (decided on 30 December 2026: 7 days, counted from the Archive). An order keeps its own name and number |
+| Name and number on the waiting list | 7 days in the Archive, so at the latest 7 days after the day they wanted (decided on 30 December 2026: 7 days, counted from the Archive). Without a day: until the harvest ends, or 7 days in the Archive, whichever is first ([#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209), 31 December 2026). An order keeps its own name and number |
 | Conversation of a customer | Each message 24 months. The customer 24 months after the last closed order or message (decided on 30 December 2026) |
 | Messenger conversation of a person we never identify | 3 months |
 | Counts without a person | Stay, for the reports |

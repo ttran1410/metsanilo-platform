@@ -133,6 +133,7 @@ A full day on step 2 offers the waiting list while Settings has the tick "Waitin
 - A day that can be waited for (`canWait`) is pressable, with no `aria-disabled`, and its name says "full". Pressing it opens the offer under the days and keeps the chosen day. Days without an offer stay as before.
 - The form is not a step of the reservation: no step number. Its name and phone are the reservation's fields, so they stay.
 - A link with `wait=DATE` opens the form of that day (`waitFor.date`, from the chat's "Tell me if Friday frees up", #1200) while the day can still be waited for; otherwise the day step. Back goes to the days. The form's help box has the chat line, so no bar covers "Send my number".
+- A berry with `newDaysOffer` has the outlined button of `newDaysLabel` on its home card and in step 1 ([#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209), [what it does](../../product/waiting-list.md#without-a-day-1209)). It opens the same form without a day, as does a link with `wait=new`. The link to its full days, when there is one, stands below it.
 
 ## Become a picker
 

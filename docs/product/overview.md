@@ -124,7 +124,7 @@ While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-
 | [catalog-and-media.md](catalog-and-media.md) | Products, packages, product copy, media |
 | [customers.md](customers.md) | Identity matching, merge, consent, retention, anonymization |
 | [pickers.md](pickers.md) | People who want to pick with the shop: list, statuses, note, adding by hand, and the usual picker prices |
-| [waiting-list.md](waiting-list.md) | Places in line for a full day: the shop's form, rules, first in line, the list for staff, API |
+| [waiting-list.md](waiting-list.md) | Places in line for a full day or any new day: the shop's form, rules, first in line, the list for staff, API |
 | [inbox.md](inbox.md) | Conversations with customers: rights, the rule for each event, new and needs reply, storage. No API or screen yet |
 | [reviews.md](reviews.md) | Submission, moderation, verification, rollup |
 | [access-control.md](access-control.md) | Roles, permissions, overrides, UI rule, sessions, audit log |
