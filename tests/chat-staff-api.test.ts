@@ -87,7 +87,7 @@ describe("the first message to staff (#1205)", () => {
     expect((await start(first(), { https: true })).cookie).toMatch(/; Secure$/);
     expect(body.data).toEqual({ messages: [{ id: expect.any(String), from: "CUSTOMER", text: message.message, sentAt: "2027-07-10T09:00:00.000Z" }], unseen: 0, canWrite: true });
     const [saved] = await rows();
-    expect(JSON.parse(saved.metaJson!)).toEqual({ asked: message.trail });
+    expect(JSON.parse(saved.metaJson!)).toEqual({ asked: message.trail, madeCustomer: expect.any(String) });
     expect(await database.select({ waitingSince: conversations.waitingSince }).from(conversations)).toContainEqual({ waitingSince: "2027-07-10T09:00:00.000Z" });
   });
 
@@ -220,9 +220,10 @@ describe("the conversation (#1205)", () => {
     await answer("Kyllä voi.");
     await writeNote(database, anna, conversationId, { kind: "NOTE", body: "Vain meille", idempotencyKey: "note-key" });
     await writeNote(database, anna, conversationId, { kind: "CALL", body: "Soitin", idempotencyKey: "call-key" });
+    await writeNote(database, anna, conversationId, { kind: "CALL", via: "TEXT", body: "Tekstasin", idempotencyKey: "text-key" });
     const shown = await read(message.visitorKey);
     expect(texts(shown)).toEqual([["CUSTOMER", message.message], ["STAFF", "Kyllä voi."]]);
-    expect(JSON.stringify(shown.body)).not.toMatch(/Vain meille|Soitin|Salainen|Secretname|anna/);
+    expect(JSON.stringify(shown.body)).not.toMatch(/Vain meille|Soitin|Tekstasin|Salainen|Secretname|anna/);
   });
 
   it("tells staff which answers were seen, up to the one the browser showed", async () => {

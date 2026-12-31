@@ -6,6 +6,7 @@ import { channelAccounts, channelContacts, conversationReads, conversations, cus
 import { todayInTimezone } from "@/lib/format";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { assertAdminActionContext, type AdminActionContext } from "../admin-action-context";
+import { TOPICS } from "../chat/words";
 import { nameFits } from "../customer-search";
 import { DomainError } from "../errors";
 import { askWhoOrdered } from "../order-customer-identity-review";
@@ -14,7 +15,7 @@ import { findDefaultLocation, pickupDetails } from "../pickup-details";
 import { shopCountry } from "../shop-location";
 import { shopToday } from "../shop-time";
 import { matchesText } from "../text-search";
-import { cameAfter, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed } from "./conversations";
+import { cameAfter, endedByVisitor, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
 import { ANSWER_NOT_SEEN_MINUTES, type InboxView } from "./inbox-values";
 import { todaysWatcher } from "./watch";
 
@@ -25,18 +26,24 @@ import { todaysWatcher } from "./watch";
  */
 
 export type ReadRights = { canReadCustomers: boolean };
-export type DetailRights = ReadRights & { canReadOrders: boolean; canReply: boolean; /** Block and delete. */ canManage: boolean };
+export type DetailRights = ReadRights & { canReadOrders: boolean; canReply: boolean; /** Fails closed. */ canWriteCustomers?: boolean; /** Block and delete. */ canManage: boolean };
 export const MESSAGES_PAGE = 50;
 
 const notFound = () => new DomainError("NOT_FOUND", "Conversation not found", 404);
 
-/** A website answer that nobody has seen in 10 minutes shows under Needs reply, not Answered. */
+/** `endedByVisitor` in SQL (#1205). */
+const chatEnded = and(eq(channelAccounts.channel, "WEB_CHAT"), isNull(channelContacts.externalId))!;
+const metaOf = (metaJson: string | null) => metaJson ? JSON.parse(metaJson) as MessageMeta : {};
+/** What a topic of the bot is called for staff. Without one the bot had no answer, or left it to a person. */
+const topicLabel = (topic: string | null) => TOPICS.find(({ key }) => key === topic)?.question.en ?? (topic === "berry" ? "One berry" : "No answer");
+
+/** A website answer that nobody has seen in 10 minutes shows under Needs reply, not Answered. After the visitor ended the chat it does at once. */
 function answerNotSeenAt(now: Date) {
   const notSeenBefore = new Date(now.getTime() - ANSWER_NOT_SEEN_MINUTES * 60_000).toISOString();
   const lastOut = alias(messages, "last_out");
   const later = alias(messages, "later_answer");
   const unseenAnswer = sql`exists (select 1 from ${messagesAs("last_out")} where ${lastOut.conversationId} = ${conversations.id} and ${lastOut.direction} = 'OUT'
-    and ${lastOut.status} not in ('READ', 'FAILED') and ${lastOut.createdAt} <= ${notSeenBefore}
+    and ${lastOut.status} not in ('READ', 'FAILED') and (${lastOut.createdAt} <= ${notSeenBefore} or ${chatEnded})
     and not exists (select 1 from ${messagesAs("later_answer")} where ${later.conversationId} = ${conversations.id} and (${later.direction} = 'OUT' or ${later.type} = 'CALL') and ${cameAfter(later, lastOut.createdAt, lastOut.id)}))`;
   return and(eq(conversations.status, "OPEN"), isNull(conversations.waitingSince), eq(channelAccounts.channel, "WEB_CHAT"), unseenAnswer)!;
 }
@@ -83,7 +90,7 @@ async function readRows(database: Database, clock: Clock, rights: ReadRights, wh
     conversation: conversations, contact: channelContacts, account: channelAccounts,
     customer: { id: customers.id, name: customers.name, mobile: customers.mobile, language: customers.preferredLanguage, notes: customers.notes },
     assignee: { id: assignee.id, name: assignee.displayName },
-    preview: { type: messages.type, body: messages.body, direction: messages.direction, writerId: writer.id, writer: writer.displayName },
+    preview: { type: messages.type, body: messages.body, meta: messages.metaJson, direction: messages.direction, writerId: writer.id, writer: writer.displayName },
     unread, answerNotSeen: sql<number>`case when ${answerNotSeen} then 1 else 0 end`.mapWith(Number),
   }).from(conversations)
     .innerJoin(channelContacts, eq(channelContacts.id, conversations.contactId))
@@ -106,7 +113,7 @@ async function readRows(database: Database, clock: Clock, rights: ReadRights, wh
         channel: row.account.channel,
         /** The customer's name for a reader of customers, else what the visitor typed. Also what they typed while nobody checked the link and it does not fit, so nobody greets the wrong person. */
         name: !checked && fits === false ? row.contact.displayName : customer?.name ?? row.contact.displayName,
-        preview: row.preview && { kind: row.preview.type, text: row.preview.body?.slice(0, 200) ?? null, from: row.preview.direction === "IN" ? "CUSTOMER" as const : row.preview.direction === "OUT" ? "STAFF" as const : "NOTE" as const, sender: row.preview.writerId ? { id: row.preview.writerId, name: row.preview.writer } : null },
+        preview: row.preview && { kind: row.preview.type, text: row.preview.body?.slice(0, 200) ?? null, ...(metaOf(row.preview.meta).via && { via: "TEXT" as const }), from: row.preview.direction === "IN" ? "CUSTOMER" as const : row.preview.direction === "OUT" ? "STAFF" as const : "NOTE" as const, sender: row.preview.writerId ? { id: row.preview.writerId, name: row.preview.writer } : null },
         status: row.conversation.status,
         waitingSince: row.conversation.waitingSince,
         snoozedUntil: row.conversation.snoozedUntil,
@@ -200,11 +207,16 @@ export async function getConversation(database: Database, context: AdminActionCo
   const shopId = clock.shopId;
   const reply = !rights.canReply ? { allowed: false as const, reason: "NO_PERMISSION" as const }
     : contact.blockedAt ? { allowed: false as const, reason: "BLOCKED" as const }
-      : account.status !== "CONNECTED" || (account.provider === "FAKE" && isProduction()) ? { allowed: false as const, reason: "PAUSED" as const }
-        : { allowed: true as const, until: null };
+      : endedByVisitor(account, contact) ? { allowed: false as const, reason: "ENDED" as const }
+        : account.status !== "CONNECTED" || (account.provider === "FAKE" && isProduction()) ? { allowed: false as const, reason: "PAUSED" as const }
+          : { allowed: true as const, until: null };
   // Who is writing: the question of the order forms (#1176), for a reader of customers, until somebody checked a link.
   // After "somebody else" it is asked again, so staff can say who it is. It reads every customer, so only when it is shown.
-  const asking = rights.canReadCustomers && (!row.item.customerLink.checked || !contact.customerId);
+  // A number that was new made its customer with this very message, so there is nothing to compare.
+  // Not worked out from the dates: joining two profiles moves them (#1224).
+  const madeHere = rights.canReadCustomers && contact.customerId !== null && contact.linkedBy === "system"
+    && await database.$count(messages, and(eq(messages.shopId, shopId), eq(messages.conversationId, id), sql`json_extract(${messages.metaJson}, '$.madeCustomer') = ${contact.customerId}`)) > 0;
+  const asking = rights.canReadCustomers && !madeHere && (!row.item.customerLink.checked || !contact.customerId);
   const asked = asking && contact.phone && contact.displayName
     ? await askWhoOrdered(database, { shopId, name: contact.displayName, mobile: contact.phone, email: null, facebookProfile: null, canReadCustomers: true }) : null;
   const openOrders = rights.canReadOrders && customer?.id ? await database.select({
@@ -221,6 +233,10 @@ export async function getConversation(database: Database, context: AdminActionCo
     ...(rights.canReadCustomers && {
       customer: customer?.id ? { id: customer.id, name: customer.name, phone: customer.mobile, language: customer.language, note: customer.notes } : null,
       question: asked?.question ?? null,
+      /** The first message made this customer. */
+      madeHere,
+      /** Sharing the number, or giving it to a new owner, changes a saved customer. */
+      canChangeCustomers: rights.canWriteCustomers === true,
       suggestedCustomers: contact.linkStatus === "SUGGESTED" ? asked?.holders.length ?? 0 : 0,
     }),
     ...(openOrders && { openOrders }),
@@ -248,11 +264,14 @@ export async function listMessages(database: Database, context: AdminActionConte
       before ? sql`(${messages.createdAt}, ${messages.id}) < (${before.createdAt}, ${before.id})` : undefined))
     .orderBy(desc(messages.createdAt), desc(messages.id)).limit(limit + 1);
   return {
-    items: rows.slice(0, limit).map(({ message, sender: name }) => ({
+    items: rows.slice(0, limit).map(({ message, sender: name }) => { const { asked, via } = metaOf(message.metaJson); return {
       id: message.id, direction: message.direction, type: message.type, body: message.body, sentAt: message.sentAt, createdAt: message.createdAt,
       sender: message.sentVia === "PHONE_APP" ? "Phone app" : message.sentVia === "META_INBOX" ? "Meta inbox" : name ?? null,
       status: message.status, errorCode: message.errorCode, attachments: [] as never[],
-    })),
+      /** What the customer asked the bot before this message, in their own words (#1205). */
+      ...(asked && { asked: asked.map(({ question, topic }) => ({ question, topic: topicLabel(topic) })) }),
+      ...(via && { via }),
+    }; }),
     hasMore: rows.length > limit,
   };
 }

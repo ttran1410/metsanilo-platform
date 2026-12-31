@@ -37,6 +37,7 @@ export function waitedFor(since: string, now: number) {
 
 function previewOf({ preview }: InboxRow, me: Me) {
   if (!preview) return "";
+  if (preview.via) return "Sent as text";
   if (preview.kind === "CALL") return preview.text ? `Phone call: ${preview.text}` : "Phone call";
   if (preview.from === "NOTE") return `Note: ${preview.text ?? ""}`;
   const text = preview.text ?? "A message without text";

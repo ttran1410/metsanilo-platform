@@ -131,7 +131,7 @@ export function InboxWorkspace({ me }: { me: Me }) {
   const reopen = detail && (() => void act(detail.id, "reopen", "Not opened again.", () => changeConversation(detail, { action: "reopen" })));
 
   let body: ReactNode;
-  if (detail) body = <Conversation key={detail.id} open={conversation!} me={me} visible={inbox.visible && !(phone && covering)} attempts={attempts} failure={failureHere} onReload={reload} />;
+  if (detail) body = <Conversation key={detail.id} open={conversation!} me={me} visible={inbox.visible && !(phone && covering)} attempts={attempts} failure={covering ? null : failureHere} onReload={reload} />;
   else if (gone) body = <AdminListState icon={<FileQuestion aria-hidden="true" />} title="This conversation is gone" text="It was deleted, or its messages are too old to keep."><AdminButton onClick={close}>Back to the list</AdminButton></AdminListState>;
   else if (inbox.failure) body = <AdminListFailure many="the messages" failure={inbox.failure} onRetry={inbox.retry} />;
   else body = <div className="ui-inbox-loading" aria-hidden="true">{[46, 60, 38].map((width) => <i key={width} className="ui-list-shape" style={{ width: `${width}%` }} />)}</div>;
@@ -175,7 +175,7 @@ export function InboxWorkspace({ me }: { me: Me }) {
                 </>}
                 {steps && detail.status !== "OPEN" && (phone && detail.status === "SNOOZED" ? null : <AdminButton icon={<RotateCcw aria-hidden="true" />} saving={busy === "reopen"} onClick={reopen}>{detail.status === "CLOSED" ? "Open again" : "Bring back now"}</AdminButton>)}
               </>}
-              customer={detail && <CustomerPanel detail={detail} me={me} canReply={canReply && !detail.blocked} phone={phone} covering={covering} busy={busy} onClose={closeCustomer}
+              customer={detail && <CustomerPanel detail={detail} me={me} canReply={canReply && !detail.blocked} phone={phone} covering={covering} busy={busy} onReload={reload} failure={covering && failureHere} onFailure={(problem) => setFailure(problem && { ...problem, id: detail.id })} onClose={closeCustomer}
                 onTake={() => void act(detail.id, "assign", "Not taken.", () => changeConversation(detail, { action: "assign", userId: me.id }))}
                 onUnread={() => void markUnread(detail)}
                 onLater={phone && steps && detail.status !== "CLOSED" ? () => setLater(detail) : undefined}
