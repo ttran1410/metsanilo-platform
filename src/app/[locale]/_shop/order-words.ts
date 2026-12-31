@@ -1,8 +1,8 @@
 import type { OrderLinkPage } from "@/domain/order-links";
 import { formatStorefrontDate, type Locale } from "@/lib/format";
-import { capital, longDay, reservationWords } from "./reservation-words";
+import { dayAlone, reservationWords } from "./reservation-words";
 
-type OpenOrder = Extract<OrderLinkPage, { state: "OPEN" }>;
+export type OpenOrder = Extract<OrderLinkPage, { state: "OPEN" }>;
 /** `byEmail`: the shop has an email but no phone number. */
 type Heading = { title: string; text?: string; byEmail?: string };
 
@@ -52,9 +52,9 @@ export function orderHeading(order: OrderLinkPage, locale: Locale): Heading {
   }
 }
 
-/** "Noudettu 12.8.", with the year when it is another one. Before the handover the planned day: "Torstaina 12.8.". */
+/** "Noudettu 12.8.", with the year when it is another one. Before the handover the planned day: "Torstai 12.8.". */
 export function orderDay({ handedOverOn, fulfillmentDate, fulfillmentMethod }: OpenOrder, locale: Locale, today: string) {
-  if (!handedOverOn) return capital(longDay(fulfillmentDate, locale));
+  if (!handedOverOn) return dayAlone(fulfillmentDate, locale);
   const day = formatStorefrontDate(handedOverOn, locale, { day: "numeric", month: locale === "fi" ? "numeric" : "long", ...handedOverOn.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" } });
   return `${fulfillmentMethod === "DELIVERY" ? words[locale].delivered : words[locale].collected} ${day}`;
 }

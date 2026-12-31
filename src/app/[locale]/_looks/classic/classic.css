@@ -663,21 +663,22 @@
 }
 
 /* The page of one order (#1218), shared with the new looks. Text 19 px, nothing under 17, everything to press from 48 px. */
-.classic-order { max-width: 40rem; padding-block: 1.5rem 3rem; font-size: 1.1875rem; line-height: 1.5; }
+.classic-order { max-width: 40rem; margin-inline: auto; padding-block: 1.5rem 3rem; font-size: 1.1875rem; line-height: 1.5; }
 .classic-order h1 { margin: .5rem 0 .75rem; font-family: var(--font-serif, Georgia, serif); font-size: clamp(2rem, 6vw, 2.5rem); font-weight: 600; line-height: 1.1; outline: none; overflow-wrap: break-word; }
 .classic-order p { margin: 0; }
 .classic-order-lead { color: var(--store-muted); }
 .classic-order :is(.classic-order-facts, .classic-order-contact) { margin-top: 1.25rem; padding: 1rem; border-radius: 1rem; background: var(--store-primary-soft); }
 .classic-order .classic-order-contact { margin-top: 2rem; }
 .classic-order-facts dl { margin: 0; }
-.classic-order-facts :is(div + div, dl + p) { margin-top: .625rem; }
+.classic-order-facts div + div { margin-top: .625rem; }
 .classic-order-facts dt { font-size: 1.0625rem; }
 .classic-order-facts dd { margin: 0; font-weight: 800; overflow-wrap: break-word; }
-.classic-order-number { white-space: nowrap; user-select: all; }
+.classic-order-number { overflow-wrap: anywhere; user-select: all; }
 .classic-order-contact h2 { margin: 0 0 .75rem; font-size: 1.1875rem; font-weight: 800; }
-.classic-order-buttons { display: grid; gap: .75rem; }
-.classic-order .classic-order-button { width: 100%; min-height: 3.75rem; font-size: 1.25rem; }
-.classic-order-buttons span { white-space: nowrap; }
+.classic-order-buttons { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.classic-order .classic-order-button { width: 100%; min-width: 0; min-height: 3.75rem; padding-inline: .5rem; font-size: 1.25rem; }
+.classic-order-rating > label { overflow-wrap: anywhere; }
+@media (min-width: 18rem) { .classic-order-buttons span { white-space: nowrap; } }
 .classic-order-button[aria-disabled] { opacity: .7; cursor: default; }
 .classic-order-form { margin-top: 1.5rem; }
 .classic-order-field { min-width: 0; margin: 1.25rem 0 0; padding: 0; border: 0; }
@@ -696,4 +697,4 @@
 .classic-order-refusal { margin-bottom: 1.125rem; padding: .875rem 1.125rem; border-left: 4px solid var(--form-control-error-border); background: var(--store-primary-soft); }
 .classic-order-refusal strong { display: block; font-size: 1.25rem; }
 .classic-order .classic-order-privacy { margin-top: .5rem; }
-.classic-order-privacy a { display: inline-flex; min-height: 3rem; align-items: center; color: var(--forest); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+.classic-order-privacy a { display: inline-flex; min-width: 0; max-width: 100%; overflow-wrap: anywhere; min-height: 3rem; align-items: center; color: var(--forest); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import type { OrderPageData } from "./load";
-import { orderDay, orderHeading, orderWords } from "./order-words";
+import { orderDay, orderHeading, orderWords, type OpenOrder } from "./order-words";
 import { reservationWords, sizeText } from "./reservation-words";
 import { ReviewForm, type LinkClosed, type ReviewFormStyles } from "./review-form";
 
@@ -29,18 +29,20 @@ export function OrderPage({ locale, shop, today, country, order: loaded, linkTok
   const { title, text, byEmail } = orderHeading(order, locale);
   const { contactPhone: phone, contactEmail: email } = shop;
   const lead = phone || !email ? text : byEmail ?? text;
+  const berries = ({ productName, volumeMl, quantity }: OpenOrder) => `${productName[locale]}, ${sizeText({ volumeMl: volumeMl / quantity }, quantity, locale)}`;
   const fact = (name: string, value: ReactNode) => <div><dt>{name}</dt><dd>{value}</dd></div>;
 
   return <div className={parts.main}>
     <h1 ref={heading} tabIndex={-1}>{title}</h1>
     {lead && <p className={parts.lead}>{lead}</p>}
     {order.state === "OPEN" && <section className={parts.facts} aria-label={t.order}>
-      <dl>
-        {fact(t.berries, `${order.productName[locale]}, ${sizeText({ volumeMl: order.volumeMl / order.quantity }, order.quantity, locale)}`)}
-        {fact(t.day, orderDay(order, locale, today))}
-        {fact(r.reference, <span className={parts.number}>{order.publicReference}</span>)}
-      </dl>
-      {order.review === "FORM" && <p>{t.verified}</p>}
+      {order.review === "FORM"
+        ? <><p><strong>{berries(order)}</strong></p><p>{orderDay(order, locale, today)}</p><p>{t.verified}</p></>
+        : <dl>
+          {fact(t.berries, berries(order))}
+          {fact(t.day, orderDay(order, locale, today))}
+          {fact(r.reference, <span className={parts.number}>{order.publicReference}</span>)}
+        </dl>}
     </section>}
     {order.state === "OPEN" && order.review === "FORM" && linkToken && <ReviewForm locale={locale} country={country} styles={parts.form} link={{ token: linkToken, shortName: order.shortName, onClosed: setClosed }} onSent={() => setClosed("SENT")} />}
     {(phone || email) && <section className={parts.contact}>

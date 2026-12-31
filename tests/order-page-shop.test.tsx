@@ -65,7 +65,6 @@ it("shows the review form after the handover, with the short name and no field f
   expect(text).toContain("Mustikka, 2 × 10 l ämpäri (20 l)");
   // The day of the handover, not the planned one.
   expect(text).toContain("Noudettu 13.8.");
-  expect(text).toContain("R-EE57FDC16A");
   expect(text).toContain("Vahvistettu ostaja");
   expect(body).toContain('value="Päivi M."');
   expect(text).toContain("Voit muuttaa nimeä.");
@@ -103,7 +102,8 @@ describe.each(STOREFRONT_LOOK_KEYS)("in the look %s", (storefrontLook) => {
       const page = await read(locale);
       expect(page).toMatchObject({ title, form });
       expect(page.text).toContain("+358 40 555 0123");
-      expect(page.text).toContain("R-EE57FDC16A");
+      if (!form) expect(page.text).toMatch(/R-EE57FDC16A/);
+      if (!form) expect(page.text).toContain(locale === "fi" ? "Torstai 12.8." : "Thursday 12 August");
     }
   });
 
