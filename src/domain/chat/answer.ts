@@ -79,6 +79,11 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     return status === "upcoming" ? "upcoming" : status === "season_ended" ? "over" : status === "available" ? "available" : "full";
   };
   const open = shut ? [] : products.filter((product) => state(product) === "available");
+  // Nothing to reserve: every berry is full, or the first harvest has not started. Said as the shop pages say it.
+  const firstHarvest = products.filter((product) => product.reservable && state(product) === "upcoming" && product.availableFrom).map((product) => product.availableFrom!).sort()[0];
+  const nothingOpen = shut || open.length ? null : text(firstHarvest
+    ? fi ? `Vapaita päiviä ei ole juuri nyt. Sato alkaa ${formatStorefrontDate(firstHarvest, locale, { day: "numeric", month: "numeric" })}.` : `There are no free days right now. The harvest starts ${formatStorefrontDate(firstHarvest, locale, { day: "numeric", month: "long" })}.`
+    : fi ? "Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti, niin autamme." : "There are no free days right now. Call or send a message and we will help.");
   const smallest = (product: HomeProduct) => Math.min(...product.packages.map((item) => item.volumeMl));
   const daysOf = (product: HomeProduct, date?: string): ChatBlock => ({ kind: "days", productId: product.id, name: product.name, items: shopDays(product, smallest(product)).filter((day) => !date || day.date === date) });
   const prices = (list: HomeProduct[]): ChatBlock => ({ kind: "prices", items: list.map((product) => ({ productId: product.id, name: product.name, sizes: [...product.packages].sort((a, b) => b.volumeMl - a.volumeMl).map(({ volumeMl, priceCents }) => ({ volumeMl, priceCents })) })) });
@@ -90,7 +95,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     : fi ? `${product.name}: vapaita päiviä ei ole nyt. Uusia päiviä tulee sadon mukaan.` : `${product.name}: there are no free days now. New days come with the harvest.`);
 
   const topic = (key: MatchKey, productId?: string): ChatButton => ({ kind: "topic", topic: key, productId, label: TOPICS.find((item) => item.key === key)!.question[locale] });
-  const reserve = (productId?: string): ChatButton | null => shut ? null : { kind: "link", page: "reserve", productId: open.some((product) => product.id === productId) ? productId : undefined, label: SAY.reserve[locale] };
+  const reserve = (productId?: string): ChatButton | null => !open.length ? null : { kind: "link", page: "reserve", productId: open.some((product) => product.id === productId) ? productId : undefined, label: SAY.reserve[locale] };
   const out = (key: TopicKey | null, blocks: (ChatBlock | null | false | undefined)[], next: (ChatButton | null | false | undefined)[] = [], { staff = false, askHelped = true } = {}): ChatAnswer =>
     ({ topic: key, blocks: blocks.filter((block): block is ChatBlock => !!block), next: next.filter((button): button is ChatButton => !!button).slice(0, 3), staff, askHelped });
 
@@ -102,7 +107,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     case "which": return out(null, [say(SAY.which)], match.options.map((key) => topic(key)), { askHelped: false });
     case "off": return out(null, [say(SAY.off)], [topic("now"), topic("price"), topic("pickup")], { askHelped: false });
     case "none": return out(null, [say(SAY.none)], [...new Set([match.guess, "now", "price", "days"] as const)].filter((key): key is MatchKey => !!key).map((key) => topic(key)), { staff: true, askHelped: false });
-    case "other": return out(null, [say(SAY.other), shut ?? text(fi ? `Nyt on myynnissä: ${open.map((product) => product.name).join(", ")}.` : `We sell these now: ${open.map((product) => product.name).join(", ")}.`)], [topic("now"), topic("season")]);
+    case "other": return out(null, [say(SAY.other), shut ?? nothingOpen ?? text(fi ? `Nyt on myynnissä: ${open.map((product) => product.name).join(", ")}.` : `We sell these now: ${open.map((product) => product.name).join(", ")}.`)], [topic("now"), topic("season")]);
   }
 
   const berry = products.find((product) => product.id === match.productId);
@@ -121,7 +126,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     case "now":
       return shut
         ? out("now", [shut], [topic("season"), topic("origin")], { staff: facts.paused })
-        : out("now", [say(SAY.now), { kind: "berries", items: products.map((product) => {
+        : out("now", [nothingOpen ?? say(SAY.now), { kind: "berries", items: products.map((product) => {
           const main = packageSizes(product).main;
           return { productId: product.id, name: product.name, imageUrl: (product.media.find((image) => image.isPrimary) ?? product.media[0])?.url ?? null, priceCents: main?.priceCents ?? 0, volumeMl: main?.volumeMl ?? 0, state: state(product), from: product.availableFrom };
         }) }], [reserve(), topic("days"), topic("price")]);
@@ -134,6 +139,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
       if (berry && state(berry) === "upcoming") return out("days", [soon(berry)], [topic("now")]);
       if (berry && state(berry) !== "available") return out("days", [noDays(berry)], [topic("now")]);
       const date = match.date;
+      if (!berry && nothingOpen) return out("days", [nothingOpen], [topic("now"), topic("season")], { staff: !firstHarvest });
       if (date) {
         const list = berry ? [berry] : open;
         const free = list.filter((product) => shopDays(product, smallest(product)).some((day) => day.date === date && !day.reason));
@@ -160,5 +166,5 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
   }
   const followUps: Partial<Record<MatchKey, MatchKey[]>> = { delivery: ["price", "days"], reserve: ["days", "pay"], clean: ["origin", "price"], origin: ["clean", "now"], large: ["days"], change: [] };
   const linked = match.key === "reserve" || match.key === "large";
-  return out(match.key, [say(definition.text!), linked && shut], [linked && reserve(), ...(followUps[match.key] ?? []).map((key) => topic(key))], { staff: !!definition.staff });
+  return out(match.key, [say(definition.text!), linked && (shut ?? nothingOpen)], [linked && reserve(), ...(followUps[match.key] ?? []).map((key) => topic(key))], { staff: !!definition.staff });
 }

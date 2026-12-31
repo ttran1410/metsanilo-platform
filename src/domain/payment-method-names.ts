@@ -10,8 +10,8 @@ const WAYS: Record<"fi" | "en", Partial<Record<PaymentMethod, string>>> = {
 };
 
 /**
- * The one sentence that tells customers how they pay, made from the methods in use (#1198). The chat, How it works,
- * the confirmation, the reservation page and Settings, Payment methods all show it.
+ * The one sentence that tells customers how they pay, made from the methods in use (#1198). The chat and Settings,
+ * Payment methods show it; How it works, the confirmation and the reservation page are to follow.
  */
 export function paymentText(methods: readonly PaymentMethod[], locale: "fi" | "en") {
   const ways = Object.entries(WAYS[locale]).filter(([method]) => methods.includes(method as PaymentMethod)).map(([, way]) => way);

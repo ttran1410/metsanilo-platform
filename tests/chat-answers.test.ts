@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadReserve } from "@/app/[locale]/_shop/load";
@@ -210,6 +211,49 @@ describe("the answer comes from the shop's data", () => {
   it("gives the pickup place and the phone number from Settings", async () => {
     expect((await ask("en", "Where do I pick up")).blocks).toEqual([{ kind: "place", name: "Pori market square", address: "Kauppatori, Pori", time: "16:00", note: "Tell your number." }]);
     expect((await ask("fi", "Mikä on puhelinnumero")).blocks).toEqual([{ kind: "contact", phone: "+358401234567", email: null, hours: null }]);
+  });
+
+  describe("when no berry has a free day", () => {
+    const QUESTIONS = { fi: ["Onko teillä mansikoita?", "Mikä päivä on vapaana?", "Voinko tulla huomenna?", "Mitä marjoja teillä on nyt?"], en: ["do you have strawberries", "Which days are free", "Can I come tomorrow?", "What do you have now"] };
+    const shown = (answer: ChatAnswer) => JSON.stringify(answer.blocks);
+    const fillLingonberry = async () => {
+      await database.update(harvestSeasons).set({ startDate: "2027-07-01" }).where(eq(harvestSeasons.id, "summer-lingon"));
+      await database.insert(availability).values({ ...day("2027-07-12", 10_000, 10_000), id: "lingon-2027-07-12", productId: "lingon", seasonId: "summer-lingon" });
+    };
+
+    it("says that every day is taken, offers no reservation and lists nothing empty", async () => {
+      await database.update(availability).set({ reservedMl: sql`${availability.capacityMl}` });
+      await fillLingonberry();
+      for (const locale of ["fi", "en"] as const) {
+        for (const question of QUESTIONS[locale]) {
+          const answer = await ask(locale, question);
+          expect(shown(answer), question).toContain(locale === "fi" ? "Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti, niin autamme." : "There are no free days right now. Call or send a message and we will help.");
+          expect(shown(answer), question).not.toMatch(/You can reserve now|Nyt voit varata|These days are free|Nämä päivät|: \.|Which berry|Mitä marjaa/);
+          expect(answer.next.some((button) => button.kind === "link"), question).toBe(false);
+        }
+      }
+    });
+
+    it("says when the first harvest starts before any has started", async () => {
+      vi.setSystemTime(new Date("2027-06-20T09:00:00.000Z"));
+      for (const locale of ["fi", "en"] as const) {
+        for (const question of QUESTIONS[locale]) {
+          const answer = await ask(locale, question);
+          expect(shown(answer), question).toContain(locale === "fi" ? "Vapaita päiviä ei ole juuri nyt. Sato alkaa 1.7." : "There are no free days right now. The harvest starts 1 July.");
+          expect(answer.next.some((button) => button.kind === "link"), question).toBe(false);
+        }
+      }
+    });
+
+    it("keeps the normal answers while one berry still has a free day", async () => {
+      await fillLingonberry();
+      expect(texts(await ask("en", "do you have strawberries"))).toEqual(["We do not sell that.", "We sell these now: Bilberry."]);
+      const days = await ask("fi", "Mikä päivä on vapaana?");
+      expect([texts(days), days.next.map((button) => button.kind === "topic" && button.productId)]).toEqual([["Mitä marjaa haluat?"], ["blue"]]);
+      const now = await ask("en", "What do you have now");
+      expect([texts(now), now.next[0]]).toEqual([["You can reserve now:"], { kind: "link", page: "reserve", label: "Reserve berries" }]);
+      expect(now.blocks[1]).toMatchObject({ items: [{ productId: "blue", state: "available" }, { productId: "lingon", state: "full" }, { productId: "rasp", state: "ask" }] });
+    });
   });
 
   it("never gives a berry price to a question that is not about the shop", async () => {
