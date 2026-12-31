@@ -2,7 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { OrderForm, type PublicProduct } from "@/app/[locale]/order-form";
+import { OrderForm } from "@/app/[locale]/_looks/classic/order-form";
+import type { PublicProduct } from "@/app/[locale]/_shop/catalog";
 import type { Locale } from "@/lib/format";
 
 /** 5 L fits on the first day. 10 L fits on no open day: the only day with enough litres takes no orders. */
@@ -51,5 +52,20 @@ describe("a package that cannot be ordered (#1092)", () => {
     expect(card("five").classList).not.toContain("unavailable");
     expect(card("five").classList).toContain("selected");
     expect(card("five").textContent).not.toContain(reason);
+  });
+
+  it("starts again from one when another package is chosen", async () => {
+    await act(async () => root.render(createElement(OrderForm, {
+      locale: "en", products: [{ ...berry, dates: [{ date: "2099-08-10", remainingMl: 50000, acceptsOrders: true, soldOut: false }] }], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456",
+      contact: { phone: "", email: "", hours: "" }, country: "FI", usualCity: "Pori", today: "2099-08-01",
+    })));
+    const quantity = () => container.querySelector<HTMLInputElement>('input[name="quantity"]');
+    const choose = (id: string) => act(async () => container.querySelector<HTMLInputElement>(`input[name="packageId"][value="${id}"]`)!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Increase quantity"]')!.click());
+    expect(quantity()!.value).toBe("2");
+    await choose("five");
+    expect(quantity()).toBeNull();
+    await choose("ten");
+    expect(quantity()!.value).toBe("1");
   });
 });

@@ -19,7 +19,7 @@ import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu } from "../ui/admin-row-action-menu";
 import { CustomerForm } from "./customer-form";
 import type { NoteDraft } from "./customer-note";
-import { contactLine, countOrders, duplicateReason, LevelBadge, sentence, type CustomerPermissions } from "./customer-presentation";
+import { contactLine, countOrders, duplicateReason, foundByName, LevelBadge, sentence, type CustomerPermissions } from "./customer-presentation";
 import { CustomerPreview, DuplicatePreview, newOrderPath } from "./customer-previews";
 import { customerPath } from "./customer-requests";
 import type { CustomerProfile } from "./types/customer-profile";
@@ -61,7 +61,8 @@ export function CustomersWorkspace({ products, permissions }: { products: Produc
   const waiting = summary?.duplicateCount ?? 0;
   const missing = detail.failure?.code === "NOT_FOUND";
 
-  const name: AdminListColumn<CustomerRow> = { id: "name", label: "Customer", width: "32%", sort: "name", cell: (item) => <><span className="ui-customer-name"><strong>{item.name}</strong><LevelBadge level={item.metrics?.level} rule={rule} inRow /></span><small>{contactLine(item)}</small></> };
+  const foundBy = (item: CustomerRow) => { const other = foundByName(address.q, item); return other && <small>{other}</small>; };
+  const name: AdminListColumn<CustomerRow> = { id: "name", label: "Customer", width: "32%", sort: "name", cell: (item) => <><span className="ui-customer-name"><strong>{item.name}</strong><LevelBadge level={item.metrics?.level} rule={rule} inRow /></span><small>{contactLine(item)}</small>{foundBy(item)}</> };
   const orders: AdminListColumn<CustomerRow> = { id: "orders", label: "Orders", width: "12%", align: "right", cell: ({ metrics }) => metrics?.totalOrders ?? 0 };
   const spent: AdminListColumn<CustomerRow> = { id: "spent", label: "Spent", width: "14%", align: "right", sort: "spent", cell: ({ metrics }) => <strong>{orderMoney(metrics?.totalSpendCents ?? 0)}</strong> };
   const columns: Array<AdminListColumn<CustomerRow>> = duplicates
@@ -111,7 +112,7 @@ export function CustomersWorkspace({ products, permissions }: { products: Produc
         phoneHref={duplicates ? undefined : (item) => `/admin/customers/${item.id}`}
         phoneRow={(item) => <span className="ui-customer-phone-row">
           <span className="ui-account-initials" aria-hidden="true">{initials(item.name)}</span>
-          <span><span className="ui-customer-name"><strong>{item.name}</strong><LevelBadge level={item.metrics?.level} rule={rule} inRow /></span><small>{contactLine(item)}</small></span>
+          <span><span className="ui-customer-name"><strong>{item.name}</strong><LevelBadge level={item.metrics?.level} rule={rule} inRow /></span><small>{contactLine(item)}</small>{foundBy(item)}</span>
           <span><strong>{orderMoney(item.metrics?.totalSpendCents ?? 0)}</strong><small>{duplicates && item.duplicate ? duplicateReason(item.duplicate.reasons) : countOrders(item.metrics?.totalOrders ?? 0)}</small></span>
         </span>}
         empty={{ ...EMPTY[address.view], action: address.view === "all" ? canEdit && <AdminButton onClick={() => setForm({})}>New customer</AdminButton> : <AdminButton onClick={() => change({ view: "all" })}>All customers</AdminButton> }}

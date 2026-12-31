@@ -6,6 +6,7 @@ import { isCustomerLinkEligible } from "@/domain/customer-link-eligibility";
 import { adminRequest } from "../shared/admin-response";
 import { AdminButton, AdminField } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
+import { foundByName } from "./customer-presentation";
 import type { CustomerRow } from "./types/customer-row";
 import "./customer-profile-picker.css";
 
@@ -43,7 +44,7 @@ export function CustomerProfilePicker({ chosenId, onSelect }: { chosenId?: strin
       {answer && !customers && <AdminNote kind="blocking-error" text="Customers could not be searched." action={<AdminButton size="small" onClick={() => { setFound(null); setTries(tries + 1); }}>Try again</AdminButton>} />}
       {customers && customers.length > 0 && <ul aria-label="Customers found">{customers.map((customer) => {
         const chosen = customer.id === chosenId;
-        return <li key={customer.id} data-chosen={chosen || undefined}><span><strong>{customer.name}</strong><small>{contacts(customer)}</small></span><AdminButton size="small" aria-label={`${chosen ? "Chosen" : "Choose"} ${customer.name}`} icon={chosen && <Check aria-hidden="true" />} onClick={() => onSelect(customer)}>{chosen ? "Chosen" : "Choose"}</AdminButton></li>;
+        return <li key={customer.id} data-chosen={chosen || undefined}><span><strong>{customer.name}</strong><small>{contacts(customer)}</small>{foundByName(term, customer) && <small>{foundByName(term, customer)}</small>}</span><AdminButton size="small" aria-label={`${chosen ? "Chosen" : "Choose"} ${customer.name}`} icon={chosen && <Check aria-hidden="true" />} onClick={() => onSelect(customer)}>{chosen ? "Chosen" : "Choose"}</AdminButton></li>;
       })}</ul>}
       {answer?.more && <p>Only the first {FOUND} show. Write more to narrow the search.</p>}
     </div>

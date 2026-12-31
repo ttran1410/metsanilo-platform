@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ArrowRightLeft } from "lucide-react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { ArrowRightLeft, CircleAlert } from "lucide-react";
+import { isSameName, secondNamesText } from "@/domain/customer-search";
 import { phoneDigits } from "@/domain/phone-number";
 import { AdminDialog } from "../presentation";
 import { orderMoney } from "../orders/list/order-presentation";
@@ -31,7 +32,8 @@ export function useJoin(firstId: string, secondId: string, onJoined: (kept: Join
   const [pair, setPair] = useState<{ keep: CustomerProfile; other: CustomerProfile } | null>(null);
   const [failure, setFailure] = useState<CustomerFailure | null>(null);
   const [reason, setReason] = useState("");
-  const [namesChecked, setNamesChecked] = useState(false);
+  /** Whether the two names are two people who share the profile, or one person. */
+  const [people, setPeople] = useState<"two" | "one" | null>(null);
   const [detailsChecked, setDetailsChecked] = useState(false);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,8 +46,9 @@ export function useJoin(firstId: string, secondId: string, onJoined: (kept: Join
 
   const keep = pair?.keep.customer;
   const other = pair?.other.customer;
-  const uncheck = () => { setNamesChecked(false); setDetailsChecked(false); setTried(false); };
-  const differentNames = keep && other ? keep.name.trim() !== other.name.trim() : false;
+  const uncheck = () => { setPeople(null); setDetailsChecked(false); setTried(false); };
+  // The same question as in `mergeCustomers`, which refuses to join without the answer.
+  const asksPeople = keep && other ? ![keep.name, ...keep.secondNames ?? []].some((name) => isSameName(name, other.name)) : false;
   const lost = keep && other ? conflicts(keep, other) : [];
   /** The profiles must be read again before anything else. */
   const mustCompare = failure !== null && ["STALE_VERSION", "CUSTOMER_MERGE_REVIEW_REQUIRED", "NOT_LOADED"].includes(failure.code ?? "");
@@ -60,11 +63,11 @@ export function useJoin(firstId: string, secondId: string, onJoined: (kept: Join
     if (!pair || !keep || !other || busy) return;
     if (mustCompare) return compareAgain();
     setTried(true);
-    if (!reason.trim() || (differentNames && !namesChecked) || (lost.length > 0 && !detailsChecked)) return;
+    if (!reason.trim() || (asksPeople && !people) || (lost.length > 0 && !detailsChecked)) return;
     setBusy(true);
     setFailure(null);
     try {
-      await joinCustomers(keep, other, reason.trim(), detailsChecked);
+      await joinCustomers(keep, other, reason.trim(), { ...(asksPeople && { keepOtherName: people === "two" }), confirmProfilePrecedence: detailsChecked });
       showAdminToast(`Joined. ${keep.name} now has ${countOrders(pair.keep.metrics.totalOrders + pair.other.metrics.totalOrders)}.`, { href: `/admin/customers/${keep.id}`, label: "Open profile" });
       window.dispatchEvent(new Event("metsanilo:customers-updated"));
       onJoined({ id: keep.id, name: keep.name });
@@ -77,8 +80,8 @@ export function useJoin(firstId: string, secondId: string, onJoined: (kept: Join
     } finally { setBusy(false); }
   }
   return {
-    pair, failure, reason, setReason, busy, tried, mustCompare, differentNames, lost,
-    namesChecked, setNamesChecked, detailsChecked, setDetailsChecked,
+    pair, failure, reason, setReason, busy, tried, mustCompare, asksPeople, lost,
+    people, setPeople, detailsChecked, setDetailsChecked,
     swap: () => { setPair((old) => old && { keep: old.other, other: old.keep }); uncheck(); setFailure(null); },
     submit: () => void (mustCompare ? compareAgain() : join()),
   };
@@ -105,6 +108,7 @@ export function JoinFields({ join, phone }: { join: Join; phone: boolean }) {
       <thead><tr><td /><th scope="col">Keep</th><th scope="col">Joins into it</th></tr></thead>
       <tbody>
         <Row label="Name" keep={<strong>{keep.name}</strong>} other={other.name} />
+        {(keep.secondNames?.length || other.secondNames?.length) ? <Row label="Also orders" keep={secondNamesText(keep)} other={secondNamesText(other)} mark={other.secondNames?.length ? "added" : undefined} /> : null}
         <Row label="Phone" keep={keep.mobile} other={other.mobile} mark={phoneMark} />
         <Row label="Email" keep={keep.email} other={other.email} mark={contact("email")} />
         {(keep.facebookProfile || other.facebookProfile) && <Row label="Facebook" keep={keep.facebookProfile} other={other.facebookProfile} mark={contact("facebookProfile")} />}
@@ -118,11 +122,26 @@ export function JoinFields({ join, phone }: { join: Join; phone: boolean }) {
       </tbody>
     </table>
     <AdminButton kind={phone ? "second" : "quiet"} className="ui-customer-swap" icon={<ArrowRightLeft aria-hidden="true" />} disabled={join.busy} onClick={join.swap}>Keep the other one instead</AdminButton>
-    <AdminField label="Why are they the same person?" error={join.tried && !join.reason.trim() ? "Write a short reason. It is kept in the audit log." : undefined}>{(control) => <input {...control} autoComplete="off" maxLength={500} value={join.reason} onChange={(event) => join.setReason(event.target.value)} />}</AdminField>
-    {join.differentNames && <Check checked={join.namesChecked} missing={join.tried} onChange={join.setNamesChecked}>I checked the two names. The joined profile is called {keep.name}.</Check>}
+    {join.asksPeople && <People join={join} keep={keep} other={other} samePhone={Boolean(other.mobile) && phoneMark === undefined} />}
+    <AdminField label="Why do they belong together?" error={join.tried && !join.reason.trim() ? "Write a short reason. It is kept in the audit log." : undefined}>{(control) => <input {...control} autoComplete="off" maxLength={500} value={join.reason} onChange={(event) => join.setReason(event.target.value)} />}</AdminField>
     {join.lost.length > 0 && <Check checked={join.detailsChecked} missing={join.tried} onChange={join.setDetailsChecked}>I checked what differs. The joined profile keeps the {join.lost.join(", ").replace(/, ([^,]*)$/, " and $1")} of {keep.name}.</Check>}
     <AdminNote kind="blocking-warning" text="This cannot be undone." />
   </>;
+}
+
+/** A couple keeps both names. One person who is saved twice keeps one (#1175). */
+function People({ join: { people, setPeople, tried }, keep, other, samePhone }: { join: Join; keep: CustomerRow; other: CustomerRow; samePhone: boolean }) {
+  const id = useId();
+  const wrong = tried && !people;
+  const choice = (value: "two" | "one", text: string) => <label className="ui-customer-check"><input type="radio" name={id} checked={people === value} onChange={() => setPeople(value)} /><span>{text}</span></label>;
+  return (
+    <fieldset className="ui-customer-names" aria-describedby={wrong ? `${id}-error` : undefined}>
+      <legend>One person or two?</legend>
+      {choice("two", `Two people share the ${samePhone ? "number" : "contact details"}. “${other.name}” stays on the profile as “Also orders”.`)}
+      {choice("one", keep.secondNames?.length || other.secondNames?.length ? `One person. The name “${other.name}” does not stay.` : `One person. Only the name “${keep.name}” stays.`)}
+      {wrong && <p className="ui-field-error" id={`${id}-error`} role="alert"><CircleAlert aria-hidden="true" />Choose one.</p>}
+    </fieldset>
+  );
 }
 
 function Check({ checked, missing, onChange, children }: { checked: boolean; missing: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {

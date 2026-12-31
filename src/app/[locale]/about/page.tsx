@@ -1,26 +1,10 @@
 import { notFound } from "next/navigation";
-import { db } from "@/db/client";
-import { getStorefrontShop } from "@/domain/availability";
-import { isLocale, type Locale } from "@/lib/format";
-import { InfoPage } from "../info-page";
-import { resolveStorefrontTheme } from "@/domain/storefront-themes";
+import { loadShopInfo, pageLocale } from "../_shop/load";
+import { showLook } from "../_looks/show-look";
 
 export default async function AboutPage({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale: rawLocale } = await params;
-  if (!isLocale(rawLocale)) notFound();
-  const shop = await getStorefrontShop(db());
+  const locale = pageLocale((await params).locale);
+  const shop = await loadShopInfo();
   if (shop?.aboutUsVisible === false) notFound();
-  return (
-    <InfoPage
-      locale={rawLocale as Locale}
-      kind="about"
-      contactPhone={shop?.contactPhone}
-      contactEmail={shop?.contactEmail}
-      reviewsVisible={shop?.reviewsVisible ?? true}
-      howItWorksVisible={shop?.howItWorksVisible ?? true}
-      aboutUsVisible={shop?.aboutUsVisible ?? true}
-      logoUrl={shop?.logoUrl}
-      theme={resolveStorefrontTheme(shop?.storefrontTheme)}
-    />
-  );
+  return showLook(shop, ({ InfoPage }, theme) => <InfoPage {...shop} locale={locale} kind="about" theme={theme} />);
 }

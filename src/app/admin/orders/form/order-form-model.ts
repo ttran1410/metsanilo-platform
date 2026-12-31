@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { products } from "@/db/schema";
-import { nameFits } from "@/domain/customer-search";
+import { nameFits, searchedName } from "@/domain/customer-search";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { readPhone, type PhoneProblem } from "@/domain/phone-number";
 import { hasFiveDigitPostcodes, isPostcode } from "@/domain/postcode";
@@ -68,8 +68,8 @@ export function useOrderDraft(initial: OrderDraft) {
 /* A saved customer */
 
 /** What a saved customer fills in, or an empty form without one. */
-export const customerValues = (customer: CustomerRow | null) => ({
-  customerName: customer?.name ?? "", mobile: customer?.mobile ?? "", email: customer?.email ?? "", facebookProfile: customer?.facebookProfile ?? "", locale: customer?.preferredLanguage ?? "fi" as const,
+export const customerValues = (customer: CustomerRow | null, customerName = customer?.name ?? "") => ({
+  customerName, mobile: customer?.mobile ?? "", email: customer?.email ?? "", facebookProfile: customer?.facebookProfile ?? "", locale: customer?.preferredLanguage ?? "fi" as const,
   fulfillmentMethod: customer?.preferredFulfillmentMethod ?? "PICKUP" as const, streetAddress: customer?.streetAddress ?? "", postalCode: customer?.postalCode ?? "", city: customer?.city || usualCity(),
 });
 type CustomerValues = ReturnType<typeof customerValues>;
@@ -83,13 +83,20 @@ const isSame = (field: CustomerValue, one: string, other: string) => field === "
 /** A whole contact detail, not only the start of one that somebody searched with. */
 const isWhole = (field: typeof CONTACTS[number], text: string) => field === "mobile" ? savedMobile(text) !== undefined : field === "email" ? EMAIL.test(text.trim()) : text.trim().length > 2;
 
+/** Who of the customer's people orders: the one somebody wrote or searched for, else the first name (#1175). */
+function nameOf(customer: CustomerRow, draft: OrderDraft, searched: CustomerValue | undefined) {
+  const written = searched !== "customerName" && draft.customerName.trim();
+  if (written) return [customer.name, ...customer.secondNames ?? []].find((name) => nameFits(written, name)) ?? customer.name;
+  return searched ? searchedName(draft[searched], customer, shopCountry()) : customer.name;
+}
+
 /**
  * What choosing `customer` changes in the form (#1174). What somebody wrote stays; only the text they searched with, in
  * `searched`, gives way. An address stays or changes as a whole. A number or email that is not the customer's stays
  * alone, because the server takes contact details of two people for a mistake. `onlyEmpty` is for a past order.
  */
 function fillFrom(customer: CustomerRow, draft: OrderDraft, searched: CustomerValue | undefined, onlyEmpty: boolean): Partial<CustomerValues> {
-  const [saved, empty] = [customerValues(customer), customerValues(null)];
+  const [saved, empty] = [customerValues(customer, nameOf(customer, draft, searched)), customerValues(null)];
   const isWritten = (field: CustomerValue) => draft[field].trim() !== empty[field];
   const stays = (field: CustomerValue) => {
     if (isOneOf(ADDRESS, field)) return ADDRESS.some(isWritten);

@@ -3,10 +3,10 @@ import Image from "next/image";
 import { ChevronDown, Mail, MessageSquare, Phone, ShieldCheck } from "lucide-react";
 import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import { formatDecimal, isLocale, type Locale } from "@/lib/format";
-import { LocaleDocument } from "./locale-document";
+import { LocaleDocument } from "../../_shop/locale-document";
+import type { StorefrontThemeKey } from "@/domain/storefront-themes";
 import { ReviewForm } from "./review-form";
 import { MobileNav } from "./mobile-nav";
-import type { StorefrontThemeKey } from "@/domain/storefront-themes";
 
 type InfoKind = "how-it-works" | "reviews" | "about";
 

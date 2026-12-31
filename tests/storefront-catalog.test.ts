@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { availabilityStatus, bestValuePackageId, nextPickup, type HomeProduct } from "@/app/[locale]/_shop/catalog";
+
+const day = (date: string, remainingMl: number, closed: Partial<HomeProduct["dates"][number]> = {}) => ({ date, remainingMl, acceptsOrders: true, soldOut: false, ...closed });
+const berry = (values: Partial<HomeProduct> = {}): HomeProduct => ({
+  id: "berry", name: "Mustikka", description: "", media: [], reservable: true, availableFrom: "2027-07-01", availableThrough: "2027-08-31",
+  packages: [{ id: "one", label: "1 L", volumeMl: 1000, priceCents: 1200 }, { id: "five", label: "5 L", volumeMl: 5000, priceCents: 4000 }, { id: "ten", label: "10 L", volumeMl: 10000, priceCents: 7000 }],
+  dates: [day("2027-07-20", 9000)], ...values,
+});
+
+describe("the next pickup day", () => {
+  it("adds up the litres of the berries that can be reserved, on that day only", () => {
+    const products = [
+      berry({ dates: [day("2027-07-21", 9000), day("2027-07-22", 50000)] }),
+      berry({ id: "second", dates: [day("2027-07-21", 4000)] }),
+      berry({ id: "staff-only", reservable: false, dates: [day("2027-07-21", 70000)] }),
+      berry({ id: "closed", dates: [day("2027-07-21", 30000, { acceptsOrders: false })] }),
+    ];
+    expect(nextPickup(products, "2027-07-20")).toEqual({ date: "2027-07-21", remainingMl: 13000 });
+  });
+
+  it("suggests tomorrow before today, and today when nothing else is open", () => {
+    expect(nextPickup([berry({ dates: [day("2027-07-20", 9000), day("2027-07-21", 1000)] })], "2027-07-20")?.date).toBe("2027-07-21");
+    expect(nextPickup([berry()], "2027-07-20")?.date).toBe("2027-07-20");
+  });
+
+  it("is missing when every day is full or closed", () => {
+    expect(nextPickup([berry({ dates: [day("2027-07-21", 0, { soldOut: true }), day("2027-07-22", 9000, { acceptsOrders: false })] })], "2027-07-20")).toBeUndefined();
+  });
+});
+
+describe("the best value", () => {
+  it("is the lowest price per litre of the packages that fit a day", () => {
+    expect(bestValuePackageId(berry({ dates: [day("2027-07-20", 10000)] }))).toBe("ten");
+    expect(bestValuePackageId(berry())).toBe("five");
+    expect(bestValuePackageId(berry({ dates: [] }))).toBeUndefined();
+  });
+});
+
+describe("the state of a berry and its packages", () => {
+  const today = "2027-07-20";
+  it.each([
+    ["paused, whatever else is true", berry({ seasonEnded: true }), true, undefined, { status: "paused" }],
+    ["upcoming, with the first day", berry({ availableFrom: "2027-08-01" }), false, undefined, { status: "upcoming", from: "2027-08-01" }],
+    ["ended after its last day", berry({ availableThrough: "2027-07-19" }), false, undefined, { status: "season_ended" }],
+    ["ended when staff ended it early", berry({ seasonEnded: true }), false, undefined, { status: "season_ended" }],
+    ["available", berry(), false, undefined, { status: "available" }],
+    ["to ask about when only staff take orders", berry({ reservable: false }), false, undefined, { status: "ask" }],
+    ["updating without an open day", berry({ dates: [day(today, 9000, { acceptsOrders: false })] }), false, undefined, { status: "batches_updating" }],
+    ["available for a package that fits", berry(), false, 5000, { status: "available" }],
+    ["updating for a package that does not fit", berry(), false, 10000, { status: "batches_updating" }],
+  ] as const)("is %s", (_name, product, paused, volumeMl, expected) => {
+    expect(availabilityStatus(product, today, paused, volumeMl)).toEqual(expected);
+  });
+});

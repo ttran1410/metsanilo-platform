@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight, Search, X } from "lucide-react";
 import type { products } from "@/db/schema";
-import { contactLine, countOrders } from "./customers/customer-presentation";
+import { contactLine, countOrders, foundByName } from "./customers/customer-presentation";
 import type { CustomerRow } from "./customers/types/customer-row";
 import { onVisit } from "./menu";
 import { berryColor, OrderPayment, orderLitres, orderMethod, OrderStatusBadge, type ProductLabel } from "./orders/list/order-presentation";
@@ -25,11 +25,11 @@ const SHOWN = 5;
 const MIN_LENGTH = 2;
 
 type Row = { id: string; href: string; content: ReactNode };
-type Source = { id: string; label: string; many: string; path: (q: string) => string; /** The module's own list with the same search. */ list: (q: string) => string; rows: (items: unknown[], labels: ProductLabel[]) => Row[] };
+type Source = { id: string; label: string; many: string; path: (q: string) => string; /** The module's own list with the same search. */ list: (q: string) => string; rows: (items: unknown[], labels: ProductLabel[], q: string) => Row[] };
 type Answer = { rows: unknown[]; total: number } | { failed: true; supportId?: string };
 type ProductItem = { product: typeof products.$inferSelect };
 
-const source = <Item,>({ row, ...rest }: Omit<Source, "rows"> & { row: (item: Item, labels: ProductLabel[]) => Row }): Source => ({ ...rest, rows: (items, labels) => (items as Item[]).map((item) => row(item, labels)) });
+const source = <Item,>({ row, ...rest }: Omit<Source, "rows"> & { row: (item: Item, labels: ProductLabel[], q: string) => Row }): Source => ({ ...rest, rows: (items, labels, q) => (items as Item[]).map((item) => row(item, labels, q)) });
 const lines = (title: ReactNode, detail: ReactNode) => <span className="ui-search-text"><strong>{title}</strong><span>{detail}</span></span>;
 const listPath = (list: string, q: string) => `/api/admin/${list}?${new URLSearchParams({ q, page: "1", pageSize: String(SHOWN) })}`;
 const readPage = (data: unknown) => { const page = data as { items?: unknown[]; total?: number } | undefined; return Array.isArray(page?.items) ? { items: page.items, total: page.total ?? page.items.length } : null; };
@@ -41,7 +41,7 @@ const SOURCES: Source[] = [
     id: "customers", label: "Customers", many: "customers",
     path: (q) => `/api/admin/customers?${new URLSearchParams({ q, limit: String(SHOWN) })}`,
     list: (q) => `/admin/customers?${new URLSearchParams({ q })}`,
-    row: (customer) => ({ id: customer.id, href: `/admin/customers/${encodeURIComponent(customer.id)}`, content: <><span className="ui-account-initials" aria-hidden="true">{initials(customer.name)}</span>{lines(customer.name, [contactLine(customer), customer.metrics && countOrders(customer.metrics.totalOrders)].filter(Boolean).join(", "))}{go}</> }),
+    row: (customer, _labels, q) => ({ id: customer.id, href: `/admin/customers/${encodeURIComponent(customer.id)}`, content: <><span className="ui-account-initials" aria-hidden="true">{initials(customer.name)}</span>{lines(customer.name, [foundByName(q, customer), contactLine(customer), customer.metrics && countOrders(customer.metrics.totalOrders)].filter(Boolean).join(", "))}{go}</> }),
   }),
   source<AdminOrder>({
     id: "orders", label: "Orders", many: "orders",
@@ -150,7 +150,7 @@ export function SearchEverything({ items, onClose }: { items: AdminNavigationIte
             ? <section key={id} aria-label={label}><h2>{label}</h2><div className="ui-search-failed"><div><p>{label} did not load.</p>{answer.supportId && <AdminSupportDetails id={answer.supportId} />}</div><AdminButton size="small" onClick={retry}>Try again</AdminButton></div></section>
             : answer.rows.length > 0 && <section key={id} aria-label={label}>
               <h2>{label}</h2>
-              <ul>{rows(answer.rows, labels).map((row) => <li key={row.id}><Link {...linkTo(row.href)}>{row.content}</Link></li>)}</ul>
+              <ul>{rows(answer.rows, labels, answeredQ).map((row) => <li key={row.id}><Link {...linkTo(row.href)}>{row.content}</Link></li>)}</ul>
               {answer.total > answer.rows.length && <Link className="ui-search-all" {...linkTo(list(answeredQ))}>See all {answer.total} {many}</Link>}
             </section>)}
           {pages.length > 0 && <section aria-label="Pages"><h2>Pages</h2><ul>{pages.map((item) => <li key={item.id}><Link {...linkTo(adminNavigationHref(item))}><span className="ui-search-text"><strong>{item.label}</strong></span>{go}</Link></li>)}</ul></section>}

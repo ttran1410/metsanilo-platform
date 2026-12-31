@@ -428,6 +428,13 @@
       "when": 1798640302993,
       "tag": "0060_cold_firebrand",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1798704065346,
+      "tag": "0061_wakeful_madripoor",
+      "breakpoints": true
     }
   ]
 }

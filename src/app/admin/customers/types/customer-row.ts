@@ -1,5 +1,8 @@
 export type CustomerRow = {
-  id: string; name: string; mobile: string | null; email?: string | null;
+  id: string; name: string;
+  /** Other people who order as this customer. Not in the answer to a change. */
+  secondNames?: string[];
+  mobile: string | null; email?: string | null;
   streetAddress?: string | null; postalCode?: string | null; city?: string | null;
   preferredFulfillmentMethod?: "PICKUP" | "DELIVERY" | null; preferredLanguage?: "fi" | "en" | null;
   version?: number; consentVersion?: number;

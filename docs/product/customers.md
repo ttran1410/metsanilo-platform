@@ -4,6 +4,7 @@ area: customers
 code:
   - src/domain/customers.ts
   - src/domain/customer-search.ts
+  - src/domain/customer-second-names.ts
   - src/domain/customer-identity.ts
   - src/domain/phone-number.ts
   - src/domain/customer-link-eligibility.ts
@@ -16,7 +17,7 @@ code:
   - src/app/api/admin/customers
   - src/app/admin/customers
   - src/app/admin/settings/customer-levels.tsx
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Customers
@@ -57,7 +58,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 **Join two profiles**
 
 - Both profiles are read again when it opens. The table marks what is added and what is not kept, and the two can be swapped.
-- A reason is always needed. Different names need a tick, and so do a different address, handover method, language or answer about offers (`confirmProfilePrecedence`).
+- A reason is always needed. When the other profile's name is not on the kept one yet, staff answer **One person or two?**: two keeps it under **Also orders**, one drops it. A different address, handover method, language or answer about offers needs a tick (`confirmProfilePrecedence`).
 - When one of the profiles changed, nothing is joined, the message names who changed what, and **Compare again** reads both. When the merge would lose a confirmed contact, the message says to keep the other one.
 
 **Profile** (`/admin/customers/ID`)
@@ -71,7 +72,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 **Who is the customer?** on the order page has a search of its own (`customer-profile-picker.tsx`, #1114).
 
-- It searches while somebody types, from 2 letters or numbers, by name, phone or email; `040…` finds `+35840…`. It shows ten at most, without erased customers, and says when there may be more.
+- It searches while somebody types, from 2 letters or numbers, by name (also a [second name](#second-names-srcdomaincustomer-second-namests-1175)), phone or email; `040…` finds `+35840…`. It shows ten at most, without erased customers, and says when there may be more.
 - It says when nothing matches. When the search failed it says so and offers **Try again**.
 - The dialog marks the chosen customer in the list and names them below it.
 
@@ -81,14 +82,27 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 With `customers.read`, Phone, Name, Email and Facebook name in New order and Record a past order suggest saved customers while somebody types, from 2 letters or 3 digits. Each field finds a customer by any of the four.
 
-- **Order.** A whole word counts 6 points, the start of a word 4 and the middle 1, and a match in the field somebody writes in gets 4 more. Equal customers come by their latest order.
-- **List.** It shows five customers with their level, orders, phone, city and last order, and says how many more match. What matched is marked. An email or Facebook name is shown when it is the reason for the match.
+- **Order.** A whole word counts 6 points, the start of a word 4 and the middle 1, and a match in the field somebody writes in gets 4 more. A second name counts as the name. Equal customers come by their latest order.
+- **List.** It shows five customers with their level, orders, phone, city and last order, and says how many more match. What matched is marked. Second names are shown as **Also orders**. An email or Facebook name is shown when it is the reason for the match.
 - **Keyboard.** The arrow keys and Enter choose, Escape closes, Tab goes on. Enter with nobody marked only closes the list and does not save the order.
 - **New order.** Choosing fills in the contact details, language, method and address. What somebody already wrote stays, except the text they searched with, a number or email that is not complete, and the start of the same name ("Anna" becomes "Anna Laine"). An address stays or changes as a whole.
 - **Past order.** Choosing fills in only empty fields and the one somebody searched from, and links the order. The profile does not change.
+- **Who orders.** When the name somebody searched or wrote fits a second name, that name goes on the order; otherwise the first name does.
 - **Another number or email.** When the one written is not the saved one, the customer's other saved contact details are not filled in, because the server would take the two for a conflict.
 - **Not this customer** puts back what stood there before, where nobody changed it since.
 - A failed search says so, offers **Try again**, and never stops the order.
+
+## Second names (`src/domain/customer-second-names.ts`, #1175)
+
+Other people who order as the same customer, such as a couple with one phone number (table `customer_second_names`). Staff see them as **Also orders**; the website never shows them. They have no contact details of their own.
+
+- **Edit profile** corrects, removes and adds names; a new customer has none. `PATCH /customers/{id}` takes `secondNames`, the whole list, with `expectedVersion`; left out, they stay. Each name has 2 to 120 characters, at most 20 in one request (`422`). When somebody else changed the list in the meantime, the form joins both changes before the next save.
+- A name is on a customer once, counting the first name. Capital letters, the marks on letters and extra spaces make no other name. Renaming the customer to a second name takes it off the list.
+- The customers list and profile answer `secondNames`; the answer to a change does not.
+- The customers list, suggestions, **Find a customer**, **Link to a buyer** and Search everything find a customer by a second name. Suggestions always show second names; the others say **Also orders: name** when that name is why the customer was found. The audit log search matches the first name only, and order search matches the name on the order.
+- The profile shows **Also orders** with the contact details, on a phone with the totals. An order row there and in the list preview names who ordered when it is not the first name. Old orders keep their name.
+- The audit log and conflicts name the field `secondNames`, never a name.
+- Erasing the customer deletes all of them, and the dialog says so.
 
 ## Customer levels (`src/domain/customer-levels.ts`, #951)
 
@@ -140,11 +154,12 @@ With `customers.read`, Phone, Name, Email and Facebook name in New order and Rec
 - Needs `customers.identity.resolve` and a non-blank reason on both routes; self-merge rejected. The identity route also requires both profiles to have a valid mobile and the numbers to match in canonical form (`CONFLICT_REVIEW`, #770).
 - Both reviewed profile versions are required (`VALIDATION_ERROR` if missing, `STALE_VERSION` if changed) and re-checked inside the transaction.
 - One transaction reassigns orders and reviews, moves identity keys to the primary, and deletes the duplicate. Review content, moderation, replies, verification, and order links are preserved.
+- `keepOtherName` is required on both routes when the duplicate's name is neither the primary's name nor one of its second names, else `422 VALIDATION_ERROR` (`keepOtherName: REQUIRED`). `true` adds it to the second names. The second names of both profiles stay either way.
 - Primary keeps its defaults and consent; conflicting saved values need explicit confirmation. Notes: primary text, then the duplicate's under a `Merged Note` separator.
 - Empty phone, email, and Facebook fields of the primary are filled from the duplicate; saved values are never overwritten.
 - A merge never shortens a protection against anonymization (#714). The later active retention hold and the later unexpired contact confirmation are kept, each with its own metadata; the two can come from different profiles. So is the later day a profile was added, from which the data of a customer without an order is kept (#1224).
 - A confirmation moves only with the contact it verified: the phone number for `WHATSAPP`, `SMS`, and `PHONE`, every contact of the duplicate for other channels. Otherwise the merge is refused (`CONFLICT_REVIEW`), and staff merge in the other direction, which keeps the confirmed profile.
-- Audit `customer.merged` records reason, actor, IDs, precedence, fields under review, retained consent, filled contact fields, which profile each kept protection came from, and moved claim count. It holds no contact values, notes, or hold reasons.
+- Audit `customer.merged` records reason, actor, IDs, precedence, fields under review, retained consent, filled contact fields, which profile each kept protection came from, moved claim count, and the number of second names added. It holds no names, contact values, notes, or hold reasons.
 - `KEEP_SEPARATE` saves the pair (see [Possible duplicates](#possible-duplicates-srcdomaincustomer-duplicatests-951)) and records its reason in `customer.identity_kept_separate`.
 
 ## Consent
@@ -173,7 +188,7 @@ Settings → Customer data tells staff these periods as text (#1120).
 - `scripts/customer-retention.ts` runs `--dry-run` or `--apply` (with `--batch-limit`, default 100) manually; nothing schedules it. Both modes select the same customers, and each `--apply` continues with the next ones. A remote database needs production mode (#792).
 - A retention hold lasts through the day staff chose, by the shop's date, also when the shop's time zone changes. Only the day of `retentionHoldUntil` counts, not the time saved with it (#1157).
 - Anonymization is refused with `409` while a retention hold is active (`CUSTOMER_RETENTION_HOLD_ACTIVE`) or any order is open (`CUSTOMER_HAS_OPEN_ORDERS`), checked in the same transaction (#819). There is no override: release the hold, and complete or cancel the orders. The profile shows the reason in place of the button. A manual request does not wait for the 24 months or for a contact confirmation to expire.
-- Anonymization (`anonymizeCustomer`): name → "Anonymized customer", mobile → `ANONYMIZED-…`, clears email, Facebook, address, preferences, notes, the confirmation note and the hold reason; revokes consent; deletes identity keys; removes the customer from identity-review candidate lists. Re-running is a no-op. Order snapshots are not changed, but the profile no longer shows the address from them (`anonymized: true`).
+- Anonymization (`anonymizeCustomer`): name → "Anonymized customer", mobile → `ANONYMIZED-…`, clears email, Facebook, address, preferences, notes, the confirmation note and the hold reason; revokes consent; deletes every second name and identity key; removes the customer from identity-review candidate lists. Re-running is a no-op. Order snapshots are not changed, but the profile no longer shows the address from them (`anonymized: true`).
 - The same transaction clears the name, contact and name-consent note of the customer's reviews in every status, and makes them anonymous (#818). It covers reviews linked to the customer, and reviews without a customer linked to one of their orders. Rating, text, reply, product and moderation stay. Staff must check review text that names someone. Audit `customer.anonymized` records only how many reviews were cleared. The profile's `erasableReviewCount` gives that number beforehand.
 - Staff see it as "erase personal data". After it, a toast says that it is done, and the profile says so in place of the action (#908).
 

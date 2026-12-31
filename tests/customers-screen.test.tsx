@@ -34,7 +34,7 @@ const LOADED = "2026-08-01T08:00:00.000Z";
 const levelRule = { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50000, regularMinOrders: 3 };
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Bilberry", color: "blue" as const }];
 
-const order = (id: string, values: Partial<OrderItem> = {}): OrderItem => ({ id, publicReference: `MN-${id}`, productId: "blue", productNameFi: "Mustikka", productNameEn: "Bilberry", packageLabelFi: "1 l", packageLabelEn: "1 l", status: "PICKED_UP", fulfillmentDate: "2026-08-02", fulfillmentMethod: "PICKUP", volumeMl: 1000, finalTotalCents: 2500, itemSubtotalCents: 2500, createdAt: "2026-08-01T08:00:00.000Z", ...values });
+const order = (id: string, values: Partial<OrderItem> = {}): OrderItem => ({ id, publicReference: `MN-${id}`, customerName: "Aino Laine", productId: "blue", productNameFi: "Mustikka", productNameEn: "Bilberry", packageLabelFi: "1 l", packageLabelEn: "1 l", status: "PICKED_UP", fulfillmentDate: "2026-08-02", fulfillmentMethod: "PICKUP", volumeMl: 1000, finalTotalCents: 2500, itemSubtotalCents: 2500, createdAt: "2026-08-01T08:00:00.000Z", ...values });
 function person(id: string, name: string, values: Partial<CustomerRow> = {}, totalOrders = 1): CustomerRow {
   return {
     id, name, mobile: "+358401234567", email: null, marketingConsent: false, marketingConsentStatus: "UNKNOWN", notes: null, facebookProfile: null, version: 1, consentVersion: 1, updatedAt: "2026-08-01T08:00:00.000Z",
@@ -360,10 +360,10 @@ describe("joining two profiles", () => {
   const ready = async () => {
     await openList("?view=duplicates&open=aino");
     await press("Compare");
-    await type("Why are they", "Same phone");
+    await type("Why do they belong", "Same phone");
   };
 
-  it("says what is added and lost, and joins only after a reason and a look at the names", async () => {
+  it("says what is added and lost, and joins only after a reason and an answer about the names", async () => {
     makeDuplicates({ facebookProfile: "alaine", preferredLanguage: "en" });
     aino().facebookProfile = "aino.laine";
     await openList("?view=duplicates&open=aino");
@@ -375,14 +375,36 @@ describe("joining two profiles", () => {
     await press("Join profiles");
     expect(writes).toEqual([]);
     expect(text("[role=dialog]")).toContain("Write a short reason.");
-    expect(text("[role=dialog]")).toContain("Tick this first.");
-    await type("Why are they", " Same phone ");
-    await tick("I checked the two names");
+    expect(text("[role=dialog]")).toContain("One person or two?");
+    expect(text("[role=dialog]")).toContain("Choose one.");
+    expect([field("Two people").checked, field("One person").checked]).toEqual([false, false]);
+    await type("Why do they belong", " Same phone ");
+    await tick("One person");
     await press("Join profiles");
-    expect(writes).toEqual([{ request: "PATCH aino", body: { action: "merge", duplicateId: "other", reason: "Same phone", confirmProfilePrecedence: false, primaryVersion: 1, primaryUpdatedAt: LOADED, duplicateVersion: 1, duplicateUpdatedAt: LOADED } }]);
+    expect(writes).toEqual([{ request: "PATCH aino", body: { action: "merge", duplicateId: "other", reason: "Same phone", keepOtherName: false, confirmProfilePrecedence: false, primaryVersion: 1, primaryUpdatedAt: LOADED, duplicateVersion: 1, duplicateUpdatedAt: LOADED } }]);
     expect(text(".ui-toast")).toContain("Joined. Aino Laine now has 7 orders.");
     expect(text()).toContain("No duplicates left");
     expect(document.querySelector(".ui-list-state .lucide-check-check")).not.toBeNull();
+  });
+
+  it("keeps both names of a couple (#1175)", async () => {
+    makeDuplicates({ secondNames: ["Olli Laine"] });
+    await ready();
+    expect(text("[role=dialog]")).toContain("Two people share the number. “A. Laine” stays on the profile as “Also orders”.");
+    expect(text("[role=dialog]")).toContain("One person. The name “A. Laine” does not stay.");
+    expect(text(".ui-customer-join")).toContain("Olli Laine (added)");
+    await tick("Two people");
+    await press("Join profiles");
+    expect(writes[0].body).toMatchObject({ action: "merge", keepOtherName: true });
+  });
+
+  it("asks nothing about a name that is on the profile already (#1175)", async () => {
+    makeDuplicates();
+    aino().secondNames = ["a. LAINE"];
+    await ready();
+    expect(text("[role=dialog]")).not.toContain("One person or two?");
+    await press("Join profiles");
+    expect(writes[0].body).not.toHaveProperty("keepOtherName");
   });
 
   it("says 0 orders on both sides", async () => {
@@ -398,12 +420,12 @@ describe("joining two profiles", () => {
     makeDuplicates({ preferredLanguage: "en" });
     aino().preferredLanguage = "fi";
     await ready();
-    await tick("I checked the two names");
+    await tick("One person");
     await tick("I checked what differs");
     await press("Keep the other one instead");
-    expect(field("I checked the two names").checked).toBe(false);
+    expect(field("One person").checked).toBe(false);
     expect(text("[role=dialog]")).toContain("keeps the language of A. Laine");
-    await tick("I checked the two names");
+    await tick("One person");
     await press("Join profiles");
     expect(writes).toEqual([]);
     await tick("I checked what differs");
@@ -414,16 +436,16 @@ describe("joining two profiles", () => {
   it("compares again when a profile changed meanwhile", async () => {
     makeDuplicates();
     await ready();
-    await tick("I checked the two names");
+    await tick("One person");
     instead["PATCH aino"] = refusal("STALE_VERSION");
     elsewhere({ name: "Aino Mäki" });
     await press("Join profiles");
     expect(text("[role=dialog]")).toContain("Somebody else changed one of the profiles. Compare the profiles again.");
     await press("Compare again");
     expect(text(".ui-customer-join")).toContain("Aino Mäki");
-    expect(field("I checked the two names").checked).toBe(false);
-    expect(field("Why are they").value).toBe("Same phone");
-    await tick("I checked the two names");
+    expect(field("One person").checked).toBe(false);
+    expect(field("Why do they belong").value).toBe("Same phone");
+    await tick("One person");
     await press("Join profiles");
     expect(writes.at(-1)!.body).toMatchObject({ primaryVersion: 2 });
   });
@@ -454,15 +476,110 @@ describe("joining two profiles", () => {
     makeDuplicates();
     await openProfile();
     await press("Compare");
-    await type("Why are they", "Same phone");
+    await type("Why do they belong", "Same phone");
     await press("Keep the other one instead");
-    await tick("I checked the two names");
+    await tick("One person");
     await press("Join profiles");
     expect(router.replace).toHaveBeenCalledWith("/admin/customers/other");
   });
 });
 
 describe("the form", () => {
+  describe("the second names (#1175)", () => {
+    const names = () => [...document.querySelectorAll<HTMLInputElement>('[aria-label^="Other name"]')];
+    async function write(index: number, value: string) {
+      await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(names()[index], value); names()[index].dispatchEvent(new Event("input", { bubbles: true })); });
+    }
+
+    it("corrects, adds and removes names, with the focus where the person goes on", async () => {
+      aino().secondNames = ["Sari Virtanne", "Olli Laine"];
+      await openProfile();
+      await press("Edit");
+      await write(0, "Sari Virtanen");
+      await press("Remove Olli Laine");
+      expect(document.activeElement).toBe(names()[0]);
+      await press("Add a name");
+      expect(document.activeElement).toBe(names()[1]);
+      await write(1, " Ville Laine ");
+      await press("Add a name");
+      await press("Save");
+      expect(writes[0].body).toMatchObject({ secondNames: ["Sari Virtanen", "Ville Laine"], expectedVersion: 1 });
+      expect(text(".ui-toast")).toContain("Profile saved");
+
+      await press("Edit");
+      await press("Remove Sari Virtanen");
+      await press("Remove Ville Laine");
+      expect(document.activeElement).toBe(control("Add a name"));
+      await press("Save");
+      expect(writes[1].body).toMatchObject({ secondNames: [] });
+    });
+
+    it("refuses a name that is there already or too short, and sends nothing about names that did not change", async () => {
+      aino().secondNames = ["Sari Mäkelä"];
+      await openProfile();
+      await press("Edit");
+      await press("Save");
+      expect(writes[0].body).not.toHaveProperty("secondNames");
+      writes = [];
+      await press("Edit");
+      for (const index of [1, 2, 3]) { await press("Add a name"); await write(index, ["", "sari  makela", "AINO laine", "S"][index]); }
+      await press("Save");
+      expect(writes).toEqual([]);
+      expect(names().map((input) => input.getAttribute("aria-invalid"))).toEqual([null, "true", "true", "true"]);
+      expect(document.activeElement).toBe(names()[1]);
+      expect(text("[role=dialog]")).toContain("This name is on the profile already.");
+      expect(text("[role=dialog]")).toContain("Write the whole name, or remove it.");
+    });
+
+    it("asks before it drops a removed name, and keeps own names when somebody else changed the profile", async () => {
+      aino().secondNames = ["Sari Laine"];
+      await openProfile();
+      await press("Edit");
+      await press("Remove Sari Laine");
+      await press("Cancel");
+      expect(document.body.textContent).toContain("Leave without saving?");
+      await press("Stay here");
+      elsewhere({ city: "Rauma" });
+      await press("Save");
+      expect(text("[role=dialog]")).toContain("yours are kept");
+      expect([names().length, field("City").value]).toEqual([0, "Rauma"]);
+      await press("Save");
+      expect(writes.at(-1)!.body).toMatchObject({ secondNames: [], expectedVersion: 2 });
+    });
+
+    it("keeps the names somebody else added or removed in the meantime, next to the own changes", async () => {
+      aino().secondNames = ["Olli Laine", "Ville Laine", "Liisa Lain"];
+      await openProfile();
+      await press("Edit");
+      await press("Remove Olli Laine");
+      await write(1, "Liisa Laine");
+      await press("Add a name");
+      await write(2, "Matti Laine");
+      elsewhere({ secondNames: ["Olli Laine", "Liisa Lain", "Sari Laine"] });
+      await press("Save");
+      expect(names().map((input) => input.value)).toEqual(["Sari Laine", "Liisa Laine", "Matti Laine"]);
+      await press("Save");
+      expect(writes.at(-1)!.body).toMatchObject({ secondNames: ["Sari Laine", "Liisa Laine", "Matti Laine"], expectedVersion: 2 });
+    });
+
+    it("sends no names when only an empty line was added and somebody else added a name", async () => {
+      await openProfile();
+      await press("Edit");
+      await press("Add a name");
+      elsewhere({ secondNames: ["Sari Laine"] });
+      await press("Save");
+      expect(names().map((input) => input.value)).toEqual(["Sari Laine"]);
+      await press("Save");
+      expect(writes.at(-1)!.body).not.toHaveProperty("secondNames");
+    });
+
+    it("are not part of a new customer", async () => {
+      await openList();
+      await press("New customer");
+      expect(control("Add a name")).toBeUndefined();
+    });
+  });
+
   it("adds a customer who can be reached, and opens them", async () => {
     await openList();
     // A phone hides the inner part, so it reads "New" (#1117).
@@ -664,6 +781,27 @@ describe("erasing personal data (#818, #819, #908)", () => {
   });
 });
 
+it.each([false, true])("shows who else orders, and whose order it was (#1175), on a phone: %s", async (onPhone) => {
+  phone = onPhone;
+  aino().secondNames = ["Sari Laine", "Olli Laine"];
+  const orders = [order("1", { customerName: "Sari Laine" }), order("2", { customerName: "aino laine" })];
+  more.aino = { orders, timelineBySeason: [{ ...profileOf(aino()).timelineBySeason[0], orders }] };
+  await openProfile();
+  expect([...document.querySelectorAll("dt")].filter((item) => item.textContent === "Also orders").map((item) => item.nextElementSibling!.textContent)).toEqual(["Sari Laine, Olli Laine"]);
+  expect([...document.querySelectorAll(".ui-customer-by")].map((item) => item.textContent)).toEqual(["Sari Laine"]);
+  await press("Erase personal data");
+  expect(text("[role=alertdialog]")).toContain("The 2 names under “Also orders”");
+});
+
+it("says in the list which second name the search found (#1175)", async () => {
+  aino().secondNames = ["Sari Laine", "Olli Niemi"];
+  await openList("?q=sari");
+  expect(text("tbody")).toContain("Also orders: Sari Laine");
+  expect(text("tbody")).not.toContain("Olli");
+  await openList("?q=laine");
+  expect(text("tbody")).not.toContain("Also orders");
+});
+
 it("on a phone opens the profile from the list, and compares duplicates in the preview", async () => {
   phone = true;
   makeDuplicates();
@@ -672,8 +810,8 @@ it("on a phone opens the profile from the list, and compares duplicates in the p
   await press("2 profiles may be one person");
   expect(window.location.search).toBe("?view=duplicates");
   await openList("?view=duplicates&open=aino");
-  await type("Why are they", "Same phone");
-  await tick("I checked the two names");
+  await type("Why do they belong", "Same phone");
+  await tick("One person");
   await press("Join profiles");
   expect(writes[0]).toMatchObject({ request: "PATCH aino", body: { duplicateId: "other" } });
 });

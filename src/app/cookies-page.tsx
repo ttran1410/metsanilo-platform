@@ -3,13 +3,13 @@ import { formatPhone } from "@/domain/phone-number";
 import type { StorefrontThemeKey } from "@/domain/storefront-themes";
 import { BROWSER_STORAGE } from "@/lib/browser-storage";
 import type { Locale } from "@/lib/format";
-import { LegalPage, LegalSection, legalLink } from "./legal-page";
+import type { LegalParts } from "./[locale]/_looks/look";
 
 /** Change it together with the text or `BROWSER_STORAGE`. */
 const UPDATED = "2026-12-31";
 
 /** What the shop stores in a browser (#1251). It says "no cookies" for customers, which holds while `BROWSER_STORAGE` has nothing for them. */
-export function CookiesPage({ locale, theme, phone }: { locale: Locale; theme: StorefrontThemeKey; phone?: string }) {
+export function CookiesPage({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, phone }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; phone?: string }) {
   const fi = locale === "fi";
   const privacy = fi ? { href: "/fi/tietosuoja", label: "Tietosuojaseloste" } : { href: "/en/privacy", label: "Privacy notice" };
   return (

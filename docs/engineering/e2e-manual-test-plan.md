@@ -222,16 +222,17 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | CI-12 | Public review with an anonymized customer's old phone | Not linked to the old order or profile; with CRM consent a new unverified profile |
 | CI-13 | Merge a duplicate that has a retention hold or contact confirmation | The later one stays on the merged profile; refused when the confirmed contact would be dropped |
 | CI-14 | Merge, edit the merged profile's email, order with the duplicate's old phone | Pending identity review for the merged profile; no new profile |
+| CI-15 | Join two profiles with different names as two people, then find the profile by the other name and choose it in a new order | **Also orders** on the profile; the order has that name |
 
 ## 10. Customers (CU)
 
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
-| CU-01 | Search and filter | Staff | Search by name, phone; filter VIP, consent | Matching rows |
+| CU-01 | Search and filter | Staff | Search by name, second name, phone; filter VIP, consent | Matching rows |
 | CU-02 | Contact confirmation | Manager | Confirm via SMS; renew | Expiry about one year ahead; audit |
 | CU-03 | Retention hold | Manager | Add a hold; release it | Badge shown then removed; audit both |
 | CU-04 | Hold validation | Manager | Reason of 2 characters | 422 |
-| CU-05 | Anonymize | Admin | Danger zone → confirm | Personal data cleared; consent revoked; reviews show as anonymous; the success message is in view; the Danger zone says the customer is already anonymized; repeating it through the API is a no-op |
+| CU-05 | Anonymize | Admin | Danger zone → confirm | Personal data cleared, also second names; consent revoked; reviews show as anonymous; the success message is in view; the Danger zone says the customer is already anonymized; repeating it through the API is a no-op |
 | CU-06 | Notes | Staff | Edit the staff note | Saved with version check |
 | CU-07 | Staff limits | Staff | Consent change; anonymize; merge | Hidden or 403 |
 | CU-08 | Anonymize refused | Admin | Customer with an active hold, then with an open order | The reason replaces the button; API `409`; works after the hold is released and the order closed |
@@ -380,7 +381,7 @@ Every admin module after the redesign (#939), against `next dev` with Staff, Man
 | Audit title of featuring a review | FAIL, fixed in this branch | It said "Published the review" |
 | Audit log on a computer | FAIL, fixed in this branch | An arrow back that no other list has |
 | Edit order without `orders.read` | FAIL, fixed in this branch | It showed the raw permission message with **Try again**; now the usual page that says it cannot be opened. No standard role is affected |
-| Not run | NOT RUN | AU-14, AU-15, AU-17, AU-18, CI-03, CI-06 … CI-14, PR-04, PR-09, PR-10, SE-10 … SE-15, AV-09, AV-11, RM-10, PRV-03, PRV-04, SF-*; a real phone and a screen reader |
+| Not run | NOT RUN | AU-14, AU-15, AU-17, AU-18, CI-03, CI-06 … CI-15, PR-04, PR-09, PR-10, SE-10 … SE-15, AV-09, AV-11, RM-10, PRV-03, PRV-04, SF-*; a real phone and a screen reader |
 
 ### 2026-12-30 · PR #1127 (`bugfix/1112-review-conflicts`) at `cdb67066` · local, throwaway database
 

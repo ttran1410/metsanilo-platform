@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ReviewsHub, type PublishedReview } from "@/app/[locale]/reviews/reviews-hub";
+import { ReviewsHub, type PublishedReview } from "@/app/[locale]/_looks/classic/reviews-hub";
 
 const guest: PublishedReview = {
   id: "guest", displayName: "Guest", rating: 3, displayText: "Fresh berries",

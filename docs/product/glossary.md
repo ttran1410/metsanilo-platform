@@ -9,6 +9,7 @@ code:
   - src/domain/errors.ts
   - src/app/api/response.ts
   - src/lib/permissions.ts
+  - src/domain/storefront-looks.ts
 last_verified: 2026-12-31
 ---
 
@@ -85,6 +86,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Triage | Order-list "Needs attention" queue ranked by reasons (`src/domain/order-triage.ts`). |
 | Identity review | Pending decision linking an order to a customer profile when contact details match ambiguously (`order_customer_identity_reviews`). |
 | Customer profile | Deduplicated customer record (`customers`), separate from order snapshots. |
+| Second name | Another person who orders as the same customer, such as a partner with the same phone number. **Also orders** on screen. For staff only ([customers](customers.md#second-names-srcdomaincustomer-second-namests-1175)). |
 | Customer level | VIP, regular or none, worked out from handed-over orders by the shop's rule. For staff only ([customers](customers.md#customer-levels-srcdomaincustomer-levelsts-951)). |
 | Possible duplicate | A profile that shares a phone, email or Facebook profile with another one that staff did not decide to keep apart (`customer_distinct_pairs`). |
 | Identity key | Hashed normalized phone, email, or Facebook ID that resolves to one customer (`customer_identity_keys`). |
@@ -97,6 +99,8 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Permission override | Per-user grant or revocation stored in `user_permissions`. |
 | Audit entry | Append-only record of actor, action, entity, details (`audit_entries`). |
 | Automation run | Operator-started job that moves today's confirmed orders to picking and creates reminders. |
+| Look | The layout, fonts and shapes of the shop, one folder each. The only one is `classic`. |
+| Theme | The colours of a look. |
 | Theme version | Draft or published storefront theme (`storefront_theme_versions`). |
 
 ## Statuses

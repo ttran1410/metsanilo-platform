@@ -3,8 +3,9 @@ status: future
 area: design
 code:
   - src/domain/storefront-themes.ts
-  - src/app/[locale]/page.tsx
-last_verified: 2026-12-30
+  - src/app/[locale]/_looks
+  - src/app/[locale]/_shop
+last_verified: 2026-12-31
 ---
 
 # Sato

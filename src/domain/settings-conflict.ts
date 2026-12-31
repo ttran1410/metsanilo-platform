@@ -6,7 +6,7 @@ import { DomainError } from "./errors";
 /** The `detail` of a settings, product, season, harvest, customer or review `409 STALE_VERSION`: what another save changed, by whom (display name) and when. */
 export type SettingsConflict = { changedFields: string[]; updatedBy: string | null; updatedAt: string | null };
 
-type AuditDetails = { before?: Record<string, unknown>; after?: Record<string, unknown>; clearedDefaultIds?: string[]; changedFields?: unknown; filledContactFields?: string[] };
+type AuditDetails = { before?: Record<string, unknown>; after?: Record<string, unknown>; clearedDefaultIds?: string[]; changedFields?: unknown; filledContactFields?: string[]; addedSecondNames?: number };
 
 /** The fields an audit entry of the record itself says it changed; undefined when it changed none that a save is checked against. */
 function fieldsOf(action: string, details: AuditDetails) {
@@ -18,7 +18,7 @@ function fieldsOf(action: string, details: AuditDetails) {
     case "season.archived": case "harvest_season.archived": return ["archivedAt"];
     case "customer.marketing_consent_updated": return ["marketingConsent"];
     // Joining also puts the notes together, which its entry does not record.
-    case "customer.merged": return details.filledContactFields?.length ? ["contact"] : [];
+    case "customer.merged": return [...(details.filledContactFields?.length ? ["contact"] : []), ...(details.addedSecondNames ? ["secondNames"] : [])];
     default: return undefined;
   }
 }

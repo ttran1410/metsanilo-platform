@@ -18,7 +18,7 @@ code:
   - src/domain/refund-window.ts
   - src/domain/shop-time.ts
   - src/domain/shop-location.ts
-  - src/app/customer-address-fields.tsx
+  - src/app/[locale]/_looks/classic/customer-address-fields.tsx
   - src/domain/operations.ts
   - src/domain/order-day-check.ts
   - src/domain/season-reconciliation.ts
@@ -41,7 +41,7 @@ code:
   - src/app/admin/orders/form
   - src/app/admin/manual-orders
   - src/app/admin/orders/list
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Orders
