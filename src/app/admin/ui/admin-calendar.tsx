@@ -17,6 +17,9 @@ const monthName = (month: string, year = true) => formatStorefrontDate(`${month}
 // 2024-01-01 was a Monday.
 const WEEKDAYS = Array.from({ length: 7 }, (_, day) => formatStorefrontDate(addCalendarDays("2024-01-01", day), "en", { weekday: "long" }));
 
+/** The one day that Tab stops at. */
+const DAY_STOP = '[data-day][tabindex="0"]';
+
 /** The day a key moves to, or null when it is another key. */
 function dayAfterKey(key: string, day: string) {
   const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
@@ -51,8 +54,8 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
   const [month, setMonth] = useState(monthOf(day));
   /** The day or the end of the season somebody asked for last. Why it is refused follows the limits, so it goes when they grow. */
   const [asked, setAsked] = useState<{ day: string } | { end: "start" | "end" } | null>(null);
-  /** The focus goes to that day once it is on the page: after a key, or a button that removes itself. */
-  const moved = useRef(false);
+  /** What gets the focus once it is on the page: the day, after a key or a button that removes itself, or the arrow, which is new in each month (#1268). */
+  const focusNext = useRef<string | null>(null);
 
   const firstMonth = season ? monthOf(season.startDate) : "1000-01";
   const lastMonth = season ? monthOf(season.endDate) : "9999-12";
@@ -64,9 +67,9 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
   const stop = months.includes(monthOf(day)) ? day : `${shown}-01`;
 
   useEffect(() => {
-    if (!moved.current) return;
-    moved.current = false;
-    root.current?.querySelector<HTMLElement>('[data-day][tabindex="0"]')?.focus();
+    if (!focusNext.current) return;
+    root.current?.querySelector<HTMLElement>(focusNext.current)?.focus();
+    focusNext.current = null;
   });
   // On a phone the reason can be below the edge of the dialog.
   useEffect(() => { if (asked) why.current?.scrollIntoView({ block: "nearest" }); }, [asked]);
@@ -89,6 +92,7 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
   function turn(end: "start" | "end") {
     if (end === "start" ? atStart : atEnd) return setAsked({ end });
     setAsked(null);
+    focusNext.current = `[data-end="${end}"]`;
     setMonth(addMonths(shown, end === "start" ? -1 : 1));
   }
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -101,7 +105,7 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
     if (next > lastMonth) return setAsked({ end: "end" });
     setAsked(null);
     if (to === from) return;
-    moved.current = true;
+    focusNext.current = DAY_STOP;
     setDay(to);
     if (next < shown) setMonth(next);
     else if (!months.includes(next)) setMonth(addMonths(next, 1 - count));
@@ -125,7 +129,7 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
   const arrow = (end: "start" | "end") => {
     const stopped = season && (end === "start" ? atStart : atEnd);
     const Icon = end === "start" ? ChevronLeft : ChevronRight;
-    return <button type="button" className="ui-calendar-arrow" aria-label={`${end === "start" ? "Earlier" : "Later"} month${stopped ? `. ${endText(end)}` : ""}`} title={stopped ? endText(end) : undefined} aria-disabled={stopped || undefined} onClick={() => turn(end)}><Icon aria-hidden="true" /></button>;
+    return <button type="button" className="ui-calendar-arrow" data-end={end} aria-label={`${end === "start" ? "Earlier" : "Later"} month${stopped ? `. ${endText(end)}` : ""}`} title={stopped ? endText(end) : undefined} aria-disabled={stopped || undefined} onClick={() => turn(end)}><Icon aria-hidden="true" /></button>;
   };
 
   return <div ref={root} className="ui-calendar" role="group" aria-label={label} onKeyDown={onKeyDown}>
@@ -133,10 +137,9 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
     <input type="hidden" disabled value={`${value.startDate} ${value.endDate}`} />
     <div className="ui-calendar-head">
       <strong aria-live="polite">{value.endDate ? rangeWithYear(value) : value.startDate ? `From ${formatStorefrontDate(value.startDate, "en")}` : "No days chosen"}</strong>
-      {whole && (whole.startDate !== value.startDate || whole.endDate !== value.endDate) && <AdminButton kind="quiet" size="small" onClick={() => { moved.current = true; setAsked(null); setDay(whole.startDate); setMonth(monthOf(whole.startDate)); onChange(whole); }}>Use the whole season</AdminButton>}
+      {whole && (whole.startDate !== value.startDate || whole.endDate !== value.endDate) && <AdminButton kind="quiet" size="small" onClick={() => { focusNext.current = DAY_STOP; setAsked(null); setDay(whole.startDate); setMonth(monthOf(whole.startDate)); onChange(whole); }}>Use the whole season</AdminButton>}
     </div>
-    {/* The key is the place and not the month, so the arrow with the focus stays when the month changes (#1268). */}
-    <div className="ui-calendar-months" data-count={count}>{months.map((one, index) => <div key={index}>
+    <div className="ui-calendar-months" data-count={count}>{months.map((one, index) => <div key={one}>
       <div className="ui-calendar-month">{index === 0 && arrow("start")}<span aria-live={index === 0 ? "polite" : undefined}>{monthName(one)}</span>{index === count - 1 && arrow("end")}</div>
       <div role="grid" aria-label={monthName(one)} aria-multiselectable="true">
         <div role="row">{WEEKDAYS.map((weekday) => <span key={weekday} role="columnheader" aria-label={weekday}>{weekday.slice(0, 2)}</span>)}</div>
@@ -149,7 +152,7 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
       <p role="status">{refused?.text ?? calendarHint(value, limits)}</p>
       {refused?.kind === "outside" && onSeasonDays && <AdminButton kind="quiet" size="small" onClick={() => {
         // This button goes once the season is longer, so the focus comes back to the day.
-        root.current?.querySelector<HTMLElement>('[data-day][tabindex="0"]')?.focus();
+        root.current?.querySelector<HTMLElement>(DAY_STOP)?.focus();
         onSeasonDays();
       }}>Change the season’s days</AdminButton>}
     </div>
