@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@libsql/client";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
@@ -20,6 +20,8 @@ import {
   updateSharedSeason,
 } from "@/domain/shared-seasons";
 import { createSeasonWithHarvests } from "@/domain/season-setup";
+import { salePeriods } from "@/domain/sale-periods";
+import { sellHarvestAgain } from "@/domain/sell-again";
 
 // #478: shared season lifecycle, membership and safe removal, on a disposable database per test.
 const SHOP = "shop-seasons";
@@ -579,5 +581,152 @@ describe("planned capacity", () => {
     expect(await database.select().from(availability)).toEqual([]);
     const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "harvest_season.deleted"));
     expect(JSON.parse(entry.detailsJson)).toMatchObject({ removedDates: [past, today] });
+  });
+});
+
+describe("selling periods (#1248)", () => {
+  const days = (from: string, to: string, weekdays = [0, 1, 2, 3, 4, 5, 6]) => {
+    const list: string[] = [];
+    for (let day = from; day <= to; day = addDaysToDateStr(day, 1)) if (weekdays.includes(new Date(`${day}T00:00:00Z`).getUTCDay())) list.push(day);
+    return list;
+  };
+
+  it("joins days with litres into runs, and ends a run only after 7 days without litres", () => {
+    expect(salePeriods([])).toEqual([]);
+    expect(salePeriods(["2027-07-02", "2027-07-01", "2027-07-01"])).toEqual([{ startDate: "2027-07-01", endDate: "2027-07-02" }]);
+    expect(salePeriods([...days("2027-07-01", "2027-07-20"), ...days("2027-08-10", "2027-08-30")])).toEqual([{ startDate: "2027-07-01", endDate: "2027-07-20" }, { startDate: "2027-08-10", endDate: "2027-08-30" }]);
+    // Six days without litres stay in the period, seven end it.
+    expect(salePeriods(["2027-07-01", "2027-07-08"])).toEqual([{ startDate: "2027-07-01", endDate: "2027-07-08" }]);
+    expect(salePeriods(["2027-07-01", "2027-07-09"])).toEqual([{ startDate: "2027-07-01", endDate: "2027-07-01" }, { startDate: "2027-07-09", endDate: "2027-07-09" }]);
+    // Across the end of a month.
+    expect(salePeriods(["2027-07-28", "2027-08-03"])).toEqual([{ startDate: "2027-07-28", endDate: "2027-08-03" }]);
+  });
+
+  it("keeps a berry sold Mon–Fri or only at weekends for six weeks in one period", () => {
+    expect(salePeriods(days("2027-07-05", "2027-08-15", [1, 2, 3, 4, 5]))).toEqual([{ startDate: "2027-07-05", endDate: "2027-08-13" }]);
+    expect(salePeriods(days("2027-07-03", "2027-08-15", [0, 6]))).toEqual([{ startDate: "2027-07-03", endDate: "2027-08-15" }]);
+  });
+});
+
+describe("sell a berry again in the same harvest (#1248)", () => {
+  let summer: Awaited<ReturnType<typeof season>>;
+  let july: Awaited<ReturnType<typeof assign>>;
+  const day = (date: string) => addDaysToDateStr("2027-07-01", Math.round((Date.parse(date) - Date.parse("2027-07-01")) / 86_400_000));
+  const range = (from: string, to: string) => { const list: string[] = []; for (let date = from; date <= to; date = day(addDaysToDateStr(date, 1))) list.push(date); return list; };
+  const sell = (harvest: { id: string; productId: string; version: number }, dates: string[], { capacityMl = 50_000, seasonId = summer.id } = {}) =>
+    sellHarvestAgain(database, seasonId, harvest.productId, { assignmentId: harvest.id, expectedVersion: harvest.version, capacityMl, dates }, ACTOR);
+  const litres = async (harvestId: string) => (await database.select().from(availability).where(eq(availability.seasonId, harvestId))).map(({ businessDate, capacityMl }) => [businessDate, capacityMl]).sort();
+  async function planned(harvestId: string, productId: string, from: string, to: string, capacityMl = 60_000) {
+    await database.insert(availability).values(range(from, to).map((businessDate) => ({ id: `${harvestId}:${businessDate}`, shopId: SHOP, productId, seasonId: harvestId, businessDate, capacityMl, reservedMl: 0, updatedAt: "2027-07-01T00:00:00.000Z" })));
+  }
+
+  beforeEach(async () => {
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    // It is 2 August: blueberry sold 1–20 July and is finished.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-08-02T09:00:00Z") });
+    summer = await season("Summer", "2027-07-01", "2027-10-16");
+    july = await assign(summer.id, "blueberry", "2027-07-01", "2027-07-20");
+    await planned(july.id, "blueberry", "2027-07-01", "2027-07-20");
+    await insertOrder("sold-in-july", "blueberry", july.id, "PICKED_UP", "2027-07-15");
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("makes the same harvest longer, with the litres on the new days only, and says who did it", async () => {
+    await database.delete(auditEntries);
+    const longer = await sell(july, range("2027-08-10", "2027-08-30"));
+    expect(longer).toMatchObject({ id: july.id, startDate: "2027-07-01", endDate: "2027-08-30", version: july.version + 1 });
+    expect(await database.select().from(harvestSeasons).where(eq(harvestSeasons.productId, "blueberry"))).toHaveLength(1);
+    expect(await litres(july.id)).toEqual([...range("2027-07-01", "2027-07-20").map((date) => [date, 60_000]), ...range("2027-08-10", "2027-08-30").map((date) => [date, 50_000])]);
+    expect((await database.select().from(auditEntries)).map(({ actor, action, detailsJson }) => [actor, action, JSON.parse(detailsJson!).after ?? JSON.parse(detailsJson!).dates.length])).toEqual([
+      [ACTOR, "harvest_season.updated", { endDate: "2027-08-30" }], [ACTOR, "availability.planned", 21],
+    ]);
+    const [read] = (await getSharedSeason(database, summer.id, { includeOrderMetrics: false })).assignments;
+    expect(read.salePeriods).toEqual([{ startDate: "2027-07-01", endDate: "2027-07-20" }, { startDate: "2027-08-10", endDate: "2027-08-30" }]);
+    expect((await listProductHarvests(database, "blueberry", { includeUsage: false, includeOrderMetrics: false }))[0].salePeriods).toEqual(read.salePeriods);
+  });
+
+  it("keeps the last day when the new days are inside the harvest, and still moves its version", async () => {
+    const august = await updateHarvestSeason(database, july.id, "blueberry", { endDate: "2027-08-31", expectedVersion: july.version }, ACTOR);
+    await database.delete(auditEntries);
+    const sold = await sell(august, range("2027-08-10", "2027-08-15"));
+    expect(sold).toMatchObject({ endDate: "2027-08-31", version: august.version + 1 });
+    expect((await database.select().from(auditEntries)).map(({ action }) => action)).toEqual(["availability.planned"]);
+  });
+
+  it("changes nothing more on a repeated request, or when two people send it at once", async () => {
+    await sell(july, range("2027-08-10", "2027-08-30"));
+    const before = await litres(july.id);
+    await expect(sell(july, range("2027-08-10", "2027-09-05"), { capacityMl: 1000 })).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await litres(july.id)).toEqual(before);
+
+    const raspberry = await assign(summer.id, "raspberry", "2027-07-01", "2027-07-20");
+    await insertOrder("raspberry-sold", "raspberry", raspberry.id, "PICKED_UP");
+    const results = await Promise.allSettled([sell(raspberry, ["2027-08-10"]), sell(raspberry, ["2027-08-11"])]);
+    // As with the other races here, only the end state is certain: the losing write fails on its version or the lock.
+    expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await database.select().from(availability).where(eq(availability.seasonId, raspberry.id))).toHaveLength(1);
+  });
+
+  it("cannot jump over another harvest of the berry, or leave the season, and then saves nothing", async () => {
+    const late = await season("Late", "2027-08-15", "2027-09-30");
+    await assign(late.id, "blueberry", "2027-08-20", "2027-08-31");
+    await expect(sell(july, range("2027-09-05", "2027-09-10"))).rejects.toMatchObject({ code: "SEASON_WINDOW_CONFLICT" });
+    await expect(sell(july, ["2027-10-17"])).rejects.toMatchObject({ code: "SEASON_OUTSIDE_PARENT" });
+    await expect(sell(july, ["2027-08-01", "2027-08-10"])).rejects.toMatchObject({ code: "HISTORICAL_DATE" });
+    expect(await reloadAssignment(july.id)).toMatchObject({ endDate: "2027-07-20", version: july.version });
+    expect(await litres(july.id)).toHaveLength(20);
+  });
+
+  it("keeps the first day of a harvest that has not started, and then saves nothing", async () => {
+    const raspberry = await assign(summer.id, "raspberry", "2027-08-05", "2027-08-10");
+    await planned(raspberry.id, "raspberry", "2027-08-05", "2027-08-10", 1000);
+    await database.update(availability).set({ reservedMl: 1000 }).where(eq(availability.seasonId, raspberry.id));
+    await insertOrder("raspberry-sold", "raspberry", raspberry.id, "CONFIRMED", "2027-08-06");
+    await expect(sell(raspberry, ["2027-08-03", "2027-08-20"])).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(await reloadAssignment(raspberry.id)).toMatchObject({ startDate: "2027-08-05", endDate: "2027-08-10", version: raspberry.version });
+    expect(await litres(raspberry.id)).toHaveLength(6);
+  });
+
+  it("refuses a harvest the button is not offered for", async () => {
+    const refused = (reason: RegExp) => ({ code: "PLANNING_BLOCKED", status: 409, message: expect.stringMatching(reason) });
+    // Never sold: it keeps Plan litres.
+    const raspberry = await assign(summer.id, "raspberry", "2027-07-01", "2027-07-20");
+    await expect(sell(raspberry, ["2027-08-10"])).rejects.toMatchObject(refused(/never sold/));
+    // Still on sale: a day from today on is open with litres left.
+    await planned(july.id, "blueberry", "2027-08-05", "2027-08-05", 1000);
+    await updateHarvestSeason(database, july.id, "blueberry", { endDate: "2027-08-05" }, ACTOR);
+    await expect(sell(await reloadAssignment(july.id), ["2027-08-10"])).rejects.toMatchObject(refused(/can still order/));
+    // Full: it can be sold again.
+    await database.update(availability).set({ reservedMl: 1000 }).where(eq(availability.businessDate, "2027-08-05"));
+    await expect(sell(await reloadAssignment(july.id), ["2027-08-10"])).resolves.toMatchObject({ endDate: "2027-08-10" });
+
+    const paused = await updateHarvestSeason(database, july.id, "blueberry", { status: "PAUSED", reason: "Frost", expectedVersion: (await reloadAssignment(july.id)).version }, ACTOR);
+    await expect(sell(paused, ["2027-08-20"])).rejects.toMatchObject(refused(/resume/));
+    await updateHarvestSeason(database, july.id, "blueberry", { status: "ACTIVE" }, ACTOR);
+    await setSharedSeasonStatus(database, summer.id, { status: "COMPLETED", expectedVersion: (await reload(summer.id)).version }, ACTOR);
+    await expect(sell(await reloadAssignment(july.id), ["2027-08-20"])).rejects.toMatchObject(refused(/Reopen/));
+    await setSharedSeasonStatus(database, summer.id, { status: "ACTIVE", expectedVersion: (await reload(summer.id)).version }, ACTOR);
+    const archived = await archiveHarvestSeason(database, july.id, "blueberry", {}, ACTOR);
+    await expect(sell(archived, ["2027-08-20"])).rejects.toMatchObject(refused(/archived/));
+  });
+
+  it("refuses a season whose last day has passed, though nobody completed it", async () => {
+    const spring = await season("Spring", "2027-06-01", "2027-07-31");
+    const june = await assign(spring.id, "raspberry", "2027-06-01", "2027-06-30");
+    await insertOrder("june-sold", "raspberry", june.id, "PICKED_UP", "2027-06-15");
+    await expect(sell(june, ["2027-08-10"], { seasonId: spring.id })).rejects.toMatchObject({ code: "PLANNING_BLOCKED", message: expect.stringMatching(/has ended/) });
+  });
+
+  it("finds no harvest of another shop or another season, and needs seasons to control sales", async () => {
+    await database.insert(seasons).values({ id: "foreign-season", shopId: "shop-other", nameFi: "Muu", nameEn: "Other", startDate: "2027-07-01", endDate: "2027-10-16", status: "ACTIVE", createdAt: "2027-07-01", updatedAt: "2027-07-01" });
+    await database.insert(harvestSeasons).values({ id: "foreign-harvest", shopId: "shop-other", productId: "foreign-berry", sharedSeasonId: "foreign-season", nameFi: "Muu", nameEn: "Other", startDate: "2027-07-01", endDate: "2027-07-20", status: "ACTIVE", createdAt: "2027-07-01", updatedAt: "2027-07-01" });
+    await expect(sell({ id: "foreign-harvest", productId: "foreign-berry", version: 1 }, ["2027-08-10"], { seasonId: "foreign-season" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    const other = await season("Other", "2027-07-01", "2027-10-16");
+    await expect(sell(july, ["2027-08-10"], { seasonId: other.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    process.env.SHARED_SEASONS_ENFORCED = "false";
+    resetEnvForTests();
+    await expect(sell(july, ["2027-08-10"])).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(await reloadAssignment(july.id)).toMatchObject({ endDate: "2027-07-20", version: july.version });
   });
 });

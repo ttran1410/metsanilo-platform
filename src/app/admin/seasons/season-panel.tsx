@@ -16,11 +16,12 @@ import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
 import { AdminConfirmDialog } from "../ui/primitives";
 import { AddBerriesDialog, CloseHarvestDialog, DuplicateSeasonDialog, HarvestDialog, HowSeasonsWorkDialog, PauseDialog, saveSeason, SeasonFormDialog, seasonFormValues, startCopy, StartSeasonDialog } from "./season-dialogs";
+import { SellAgainDialog } from "./sell-again-dialog";
 import {
-  availabilityHref, gapReasons, gapsAfterHarvestStart, harvestDates, hasEnded, litres, loadedOf, loadedQuery, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, seasonBlockers, seasonDates, seasonMonths, sendSeasonCommand, targetProgress, toFormFailure,
+  availabilityHref, canSellAgain, gapReasons, gapsAfterHarvestStart, harvestDates, harvestSaleText, hasEnded, litres, loadedOf, loadedQuery, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, seasonBlockers, seasonDates, seasonMonths, sendSeasonCommand, targetProgress, toFormFailure,
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonTotals, type SharedSeason,
 } from "./season-model";
-import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, seasonState, startHarvestLabel, StateBadge } from "./season-parts";
+import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, SalePeriodMarks, SalePeriodsKey, seasonState, sellsOnSomeDays, startHarvestLabel, StateBadge } from "./season-parts";
 import { SeasonSetupDialog } from "./season-setup";
 
 export type SeasonAccess = { canManage: boolean; canPlanCapacity: boolean; canLinkOrders: boolean; moduleAccess: AdminModuleAccess };
@@ -31,7 +32,7 @@ type ClosingAction = Exclude<SeasonAction, "ACTIVE" | "PAUSED">;
 /** An edit keeps the record it opened with, so a reload behind it cannot pair old values with a newer version. */
 type OpenDialog =
   | { kind: "edit" | "start"; season: SharedSeason; harvests: SeasonAssignment[] } | { kind: "pause"; season: SharedSeason } | { kind: "duplicate" | "add" | "help" }
-  | { kind: "close"; action: ClosingAction } | { kind: "harvest"; harvest: SeasonAssignment; action: "edit" | "pause" | "archive" | "remove" };
+  | { kind: "close"; action: ClosingAction } | { kind: "harvest"; harvest: SeasonAssignment; action: "edit" | "pause" | "archive" | "remove" | "again" };
 
 const closeCopy = (enforced: boolean): Record<ClosingAction, { label: string; verb: string; text: string; past: string }> => ({
   COMPLETED: { label: "Complete season", verb: "Complete", past: "completed", text: `${enforced ? "Its berries take no new orders and no new litres." : "Customers can still order its days, because seasons do not control sales yet."} You can reopen it until you archive it.` },
@@ -126,7 +127,12 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
   if (phone) { buttons.more = [...buttons.second.filter((item) => item !== add), ...buttons.more.filter((item) => item !== add)]; buttons.second = []; }
   const button = (item: ActionMenuItem, kind: "main" | "second") => <AdminButton key={item.id} kind={kind} icon={item.icon} onClick={item.onClick}>{item.label}</AdminButton>;
 
+  /** Opens the form that sells a harvest that sold and ran out again (#1248), for staff who may change both its days and its litres. */
+  const sellAgain = (assignment: SeasonAssignment) => canManage && canPlanCapacity && enforced && canSellAgain(assignment, season, today) ? () => setDialog({ kind: "harvest", harvest: assignment, action: "again" }) : null;
   function stepAction(assignment: SeasonAssignment, step: SaleGap): ReactNode {
+    const again = sellAgain(assignment);
+    // A computer has the button in the berry's row already.
+    if ((step === "NO_CAPACITY" || step === "NO_OPEN_DAY") && again) return phone && <AdminButton size="small" onClick={again}>Sell again</AdminButton>;
     if (step === "NO_CAPACITY" || step === "NO_OPEN_DAY") return canPlanCapacity && <AdminButtonLink size="small" href={availabilityHref(assignment, today, true)}>Plan litres</AdminButtonLink>;
     if (!editable) return null;
     if (step === "STAFF_ONLY") return <AdminButtonLink size="small" href={productUrl(assignment.productId, "visibility")}>Change</AdminButtonLink>;
@@ -137,7 +143,10 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
   const menuOf = (assignment: SeasonAssignment) => {
     if (!canManage) return [];
     const open = (action: "edit" | "pause" | "archive" | "remove") => () => setDialog({ kind: "harvest", harvest: assignment, action });
-    return harvestMenu(assignment, { editable, removeLabel: "Remove from season", on: { edit: open("edit"), pause: open("pause"), archive: open("archive"), remove: open("remove"), start: () => void startHarvest(assignment) } });
+    const items = harvestMenu(assignment, { editable, removeLabel: "Remove from season", on: { edit: open("edit"), pause: open("pause"), archive: open("archive"), remove: open("remove"), start: () => void startHarvest(assignment) } });
+    // A phone's card is a button itself, so selling again is the first choice of its menu.
+    const again = phone && sellAgain(assignment);
+    return again ? [{ id: "again", label: "Sell again", onClick: again }, ...items] : items;
   };
 
   // A dialog to complete a season that someone completed meanwhile opens nothing.
@@ -163,7 +172,7 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
 
     {assignments.length === 0
       ? <div className="ui-season-card"><AdminListState icon={<CalendarPlus aria-hidden="true" />} title={canAdd ? "Which berries are in this season?" : "No berries in this season"} text={canAdd ? "Add each berry with its harvest days. You can change them later." : "Nobody has added a berry yet."}>{canAdd && <AdminButton kind="main" icon={add.icon} onClick={add.onClick}>Add berries</AdminButton>}</AdminListState></div>
-      : <Timeline season={season} assignments={assignments} phone={phone} open={openHarvest} onOpen={setOpenHarvest} menuOf={menuOf} details={(assignment) => <HarvestDetails assignment={assignment} season={season} today={today} moduleAccess={moduleAccess} stepAction={(step) => stepAction(assignment, step)} />} />}
+      : <Timeline season={season} assignments={assignments} phone={phone} open={openHarvest} onOpen={setOpenHarvest} menuOf={menuOf} sellAgain={phone ? () => null : sellAgain} details={(assignment) => <HarvestDetails assignment={assignment} season={season} today={today} moduleAccess={moduleAccess} stepAction={(step) => stepAction(assignment, step)} />} />}
     {phone && canAdd && assignments.length > 0 && <AdminButton size="large" icon={add.icon} onClick={add.onClick}>Add a berry</AdminButton>}
     {assignments.length > 0 && <SeasonProgress totals={totals} />}
     <AdminNote kind="information" id={`seasons-${enforced ? "enforced" : "not-enforced"}`} text={enforced ? "Pausing or completing a season stops new orders on its days." : "Pausing a season stops new orders on its days. Completing it does not."} action={<AdminButton kind="quiet" size="small" onClick={() => setDialog({ kind: "help" })}>How seasons work</AdminButton>} />
@@ -204,6 +213,10 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
       await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", assignmentId: harvest.id, ...payload });
       succeed(`${productName(harvest)} saved`);
     }} />}
+    {harvest && dialog?.kind === "harvest" && dialog.action === "again" && <SellAgainDialog berry={productName(harvest)} harvest={harvest} season={season} others={harvest.otherHarvests ?? []} today={today} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
+      await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "sell_again", assignmentId: harvest.id, ...payload });
+      succeed(`${productName(harvest)} is on sale again, ${harvestDates({ startDate: payload.dates[0], endDate: payload.dates.at(-1)! })}`);
+    }} />}
     {harvest && dialog?.kind === "harvest" && dialog.action === "pause" && <PauseDialog title={`Pause ${harvestName}?`} submitLabel="Pause harvest" onClose={close} onLoadLatest={loadLatest} onSave={async (reason) => {
       await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", status: "PAUSED", reason, assignmentId: harvest.id, ...loadedOf(harvest) });
       succeed(`${productName(harvest)} paused`);
@@ -217,18 +230,21 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
 }
 
 /** One row per berry, with its harvest as a bar over the season's months. A phone shows each berry as a card. */
-function Timeline({ season, assignments, phone, open, onOpen, menuOf, details }: { season: SharedSeason; assignments: SeasonAssignment[]; phone: boolean; open: string; onOpen: (id: string) => void; menuOf: (assignment: SeasonAssignment) => ActionMenuItem[]; details: (assignment: SeasonAssignment) => ReactNode }) {
+function Timeline({ season, assignments, phone, open, onOpen, menuOf, sellAgain, details }: { season: SharedSeason; assignments: SeasonAssignment[]; phone: boolean; open: string; onOpen: (id: string) => void; menuOf: (assignment: SeasonAssignment) => ActionMenuItem[]; /** Its button beside the menu, or null. */ sellAgain: (assignment: SeasonAssignment) => (() => void) | null; details: (assignment: SeasonAssignment) => ReactNode }) {
   const id = useId();
   const { months, place } = seasonMonths(season);
   const short = phone || months.length > 5;
   const monthName = (date: string, index: number) => formatStorefrontDate(date, "en", { month: short ? "short" : "long", ...(!phone && index > 0 && date.slice(5, 7) === "01" && { year: "numeric" }) });
   const heads = <div className="ui-season-months" aria-hidden="true">{months.map((month, index) => <span key={month}>{months.length > 12 && index % 3 > 0 ? "" : monthName(month, index)}</span>)}</div>;
-  return <div className="ui-season-timeline" style={{ "--ui-months": months.length } as React.CSSProperties}>
+  const offersAgain = assignments.some((assignment) => sellAgain(assignment));
+  return <div className="ui-season-timeline" data-again={offersAgain || undefined} style={{ "--ui-months": months.length } as React.CSSProperties}>
     {!phone && heads}
     <ul aria-label="Berries in this season">{assignments.map((assignment) => {
       const { left, width } = place(assignment);
       const name = productName(assignment);
       const target = assignment.targetVolumeMl === null ? "No target" : `${litres(assignment.targetVolumeMl)} target`;
+      const sale = harvestSaleText(assignment, harvestDates);
+      const again = sellAgain(assignment);
       const color = assignment.product?.color ?? null;
       const expanded = open === assignment.id;
       const toggle = { type: "button" as const, "aria-expanded": expanded, "aria-controls": `${id}-${assignment.id}`, onClick: () => onOpen(expanded ? "" : assignment.id) };
@@ -237,17 +253,20 @@ function Timeline({ season, assignments, phone, open, onOpen, menuOf, details }:
       return <li key={assignment.id} style={colorStyle(color)}>
         {phone ? <button {...toggle} className="ui-season-berry-card">
           <span><strong><AdminProductName color={color}>{name}</AdminProductName></strong><span>{assignment.targetVolumeMl === null ? "No target" : litres(assignment.targetVolumeMl)}</span></span>
-          <span>{harvestDates(assignment)}{badge}</span>
-          <span className="ui-season-track" aria-hidden="true"><i style={{ left: `${left}%`, width: `${width}%` }} /></span>
+          <span><span>{sale.dates}{sale.onSale && <><br />{sale.onSale}</>}</span>{badge}</span>
+          <span className="ui-season-track" aria-hidden="true"><i data-periods={sellsOnSomeDays(assignment) || undefined} style={{ left: `${left}%`, width: `${width}%` }}><SalePeriodMarks harvest={assignment} /></i></span>
         </button> : <>
           <div className="ui-season-berry"><strong><AdminProductName color={color}>{name}</AdminProductName></strong>{badge}</div>
-          <div className="ui-season-lane"><button {...toggle} className="ui-season-bar-button" style={{ left: `min(${left}%, 100% - 128px)`, width: `${width}%` }} aria-label={`${name}, ${harvestDates(assignment)}, ${target}`}><span><strong>{harvestDates(assignment)}</strong>{target}</span><ChevronDown aria-hidden="true" /></button></div>
+          <div className="ui-season-lane"><button {...toggle} className="ui-season-bar-button" data-periods={assignment.salePeriods.length > 0 || undefined} style={{ left: `min(${left}%, 100% - 128px)`, width: `${width}%` }} aria-label={`${name}, ${sale.onSale ? `${sale.dates}, ${sale.onSale}` : sale.dates}, ${target}`}>
+            <SalePeriodMarks harvest={assignment} /><span><strong>{sale.dates}</strong>{sale.onSale ?? target}</span><ChevronDown aria-hidden="true" />
+          </button></div>
         </>}
-        {menu.length > 0 && <div className="ui-season-menu"><AdminRowActionMenu compact="row" label={`More actions for ${name}`} items={menu} /></div>}
+        {(menu.length > 0 || again) && <div className="ui-season-menu">{again && <AdminButton size="small" onClick={again}>Sell again</AdminButton>}{menu.length > 0 && <AdminRowActionMenu compact="row" label={`More actions for ${name}`} items={menu} />}</div>}
         <div id={`${id}-${assignment.id}`} className="ui-season-details" hidden={!expanded}>{expanded && details(assignment)}</div>
       </li>;
     })}</ul>
     {phone && heads}
+    {assignments.some(sellsOnSomeDays) && <SalePeriodsKey />}
   </div>;
 }
 

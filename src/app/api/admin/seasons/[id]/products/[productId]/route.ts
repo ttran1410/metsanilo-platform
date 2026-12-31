@@ -1,19 +1,26 @@
-import { executeAdminRoute, parseJson } from "../../../../module";
-import { archiveAdminSeasonMember, deleteAdminSeasonMember, updateAdminSeasonMember } from "@/domain/admin-season-actions";
-import { assignmentIdFromQuery, loadedFromQuery, parseWith, seasonMemberTargetCommandSchema } from "../../../schema";
+import { assertAdminPermission, executeAdminRoute, parseJson } from "../../../../module";
+import { archiveAdminSeasonMember, deleteAdminSeasonMember, sellAdminHarvestAgain, updateAdminSeasonMember } from "@/domain/admin-season-actions";
+import { assignmentIdFromQuery, loadedFromQuery, parseSeasonMemberPatch } from "../../../schema";
 
 export const runtime = "nodejs";
 
 type Params = { params: Promise<{ id: string; productId: string }> };
 
-/** `action`: "update" (window, status, target, notes) or "archive". Both need `assignmentId` and `expectedVersion`. */
+/**
+ * `action`: "update" (window, status, target, notes), "archive", or "sell_again" (new days with litres, #1248, which also
+ * needs `availability.write`). All need `assignmentId` and `expectedVersion`.
+ */
 export async function PATCH(request: Request, { params }: Params) {
   return executeAdminRoute(request, {
     permission: "catalog.product.write",
-    parse: async (incoming) => parseWith(seasonMemberTargetCommandSchema, await parseJson<unknown>(incoming)),
+    parse: async (incoming) => parseSeasonMemberPatch(await parseJson<unknown>(incoming)),
+    authorize: async (command, { context }) => {
+      if (command.action === "sell_again") await assertAdminPermission(context, "availability.write");
+    },
     run: async (command, { database, context: { actor, shop } }) => {
       const { id, productId } = await params;
       const context = { actor, shop: { id: shop.shopId } };
+      if (command.action === "sell_again") return sellAdminHarvestAgain(database, context, id, productId, command);
       if (command.action === "archive") return archiveAdminSeasonMember(database, context, id, productId, command);
       return updateAdminSeasonMember(database, context, id, productId, command);
     },

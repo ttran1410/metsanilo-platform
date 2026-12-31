@@ -278,6 +278,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | SE-15 | Add several products | Manager | Season that overlaps another one → **Add a berry**, tick three, one of them with a harvest in the other season; open its days; save | It starts with the longest free part and the taken days cannot be chosen; all three are added together |
 | SE-16 | Plan a harvest with litres | Manager | Switch on, running season. Product → Harvest → **Plan harvest**; give litres per day, choose Mon–Fri, leave **Start it at once** ticked | The form counts days and litres; the shop offers exactly those weekdays from today on |
 | SE-17 | No season to join | Manager | Complete or archive every season, then **Plan harvest**; try **Copy** and **Start an empty season** | Neither old season is offered; each button opens its form on Seasons |
+| SE-18 | Sell again | Manager | Switch on, running season. A harvest that sold and has no open day with litres left → **Sell again** (season row, phone menu, or product → Harvest); choose later days, litres per day, Mon–Fri | The dialog names the harvest's new days and the closed days between; after saving it is one harvest with two selling periods on the bar, and the shop offers exactly the new weekdays |
 
 ## 12. Availability (AV)
 

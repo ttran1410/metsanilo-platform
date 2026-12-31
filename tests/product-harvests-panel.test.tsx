@@ -18,7 +18,7 @@ const onChanged = vi.fn();
 const onVisibility = vi.fn();
 
 const season = (id: string, values: Partial<SharedSeason> = {}): SharedSeason => ({ id, nameFi: id, nameEn: id, startDate: "2027-06-01", endDate: "2027-08-31", status: "ACTIVE", notes: null, version: 1, archivedAt: null, ...values });
-const harvest = (id: string, values: Partial<ProductHarvest> = {}): ProductHarvest => ({ id, productId: "blue", nameFi: id, nameEn: id, season: season(`season-${id}`), startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, targetVolumeMl: null, notes: null, version: 3, archivedAt: null, usage: { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 0, orderDays: null }, ...values });
+const harvest = (id: string, values: Partial<ProductHarvest> = {}): ProductHarvest => ({ id, productId: "blue", nameFi: id, nameEn: id, season: season(`season-${id}`), startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, salePeriods: [], closedDays: [], targetVolumeMl: null, notes: null, version: 3, archivedAt: null, usage: { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 0, orderDays: null }, ...values });
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -296,6 +296,31 @@ describe("product harvests panel (#485)", () => {
     expect(sent.some(({ path }) => path.endsWith("/product-options"))).toBe(false);
     await submit();
     expect(writes()[0].body).toEqual({ items: [{ productId: "blue", startDate: "2027-06-01", endDate: "2027-08-31", status: "UPCOMING", targetVolumeMl: null, notes: null }] });
+  });
+
+  it("sells a harvest that sold and ran out again, through its season, in the same words as the season page (#1248)", async () => {
+    // Today is 10 July: sold 1–5 July and finished.
+    const sold = harvest("july", { endDate: "2027-07-05", sale: { state: "ENDED", missing: [] }, usage: { hasUnfinishedOrders: false, hasSales: true, hasOrders: true, orderCount: 2, plannedDays: 0, orderDays: null }, salePeriods: [{ startDate: "2027-07-01", endDate: "2027-07-05" }] });
+    answer = (request) => ({ body: { data: request.method === "GET" ? [sold] : {} } });
+    for (const access of [[true, true, false], [false, true], [true, false]] as const) {
+      await render("blue", ...access);
+      expect(labels()).not.toContain("Sell again");
+    }
+    await render();
+    await click("Sell again");
+    expect(dialog().querySelector("h2")!.textContent).toBe("Sell blueberry again");
+    await pressDays("New days to sell on", "2027-07-20", "2027-07-22");
+    await type(dialog().querySelector<HTMLInputElement>("input[name=litres]")!, "10");
+    expect(shownText(dialog())).toContain("It stays one harvest, now 1 Jul – 22 Jul. 6 Jul – 19 Jul stay closed, because there are no litres.");
+    await submit();
+    expect(writes()).toEqual([{ path: "/api/admin/seasons/season-july/products/blue", method: "PATCH", body: { action: "sell_again", assignmentId: "july", expectedVersion: 3, capacityMl: 10_000, dates: ["2027-07-20", "2027-07-21", "2027-07-22"] } }]);
+    expect(toast()).toBe("Blueberry is on sale again, 20 Jul – 22 Jul");
+    expect(onChanged).toHaveBeenCalledTimes(1);
+
+    answer = () => ({ body: { data: [{ ...sold, endDate: "2027-07-22", sale: { state: "ON_SALE", missing: [] }, salePeriods: [{ startDate: "2027-07-01", endDate: "2027-07-05" }, { startDate: "2027-07-20", endDate: "2027-07-22" }] }] } });
+    await render("again");
+    expect(shownText(container.querySelector("li header")!)).toContain("Harvest 1 Jul – 22 Jul 2027 · No targetOn sale 1–5 Jul and 20–22 Jul");
+    expect(labels()).not.toContain("Sell again");
   });
 
   it("warns before archiving that the sale dates can move, until seasons control sales (#835)", async () => {

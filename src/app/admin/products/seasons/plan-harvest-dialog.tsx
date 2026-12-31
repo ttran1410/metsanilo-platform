@@ -24,7 +24,6 @@ function openSeasons(seasons: SeasonListItem[], today: string) {
   return seasons.filter((season) => !season.archivedAt && season.status !== "COMPLETED").sort((a, b) => rank(a) - rank(b) || a.startDate.localeCompare(b.startDate));
 }
 
-
 /** Plans one berry's harvest: in the season that can take it, or the way to one when none can (#1247). */
 export function PlanHarvestDialog({ harvests, onEdit, ...props }: Props & { harvests: ProductHarvest[]; onEdit: (harvest: ProductHarvest) => void }) {
   const { berry, onClose } = props;

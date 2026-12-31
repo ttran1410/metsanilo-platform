@@ -66,14 +66,14 @@ export function litresSummary(plan: LitresPlan | null) {
 
 export const LitresDaysOptions = () => Object.entries(CHOICES).map(([value, { label }]) => <option key={value} value={value}>{label}</option>);
 
-/** Litres and weekdays, with what they come to. */
-export function LitresFields({ values, plan, error, onChange }: { values: LitresValues; plan: LitresPlan | null; error?: string; onChange: (change: Partial<LitresValues>) => void }) {
+/** Litres and weekdays, with what they come to. Selling again needs the litres (#1248), so they are not `optional` there. */
+export function LitresFields({ values, plan, error, optional = true, onChange }: { values: LitresValues; plan: LitresPlan | null; error?: string; optional?: boolean; onChange: (change: Partial<LitresValues>) => void }) {
   return <div className="ui-season-litres">
     <div className="ui-season-pair">
-      <AdminField label="Litres per day" optional error={error}>{(control) => <input {...control} name="litres" inputMode="decimal" autoComplete="off" value={values.litres} onChange={(event) => onChange({ litres: event.target.value })} />}</AdminField>
+      <AdminField label="Litres per day" optional={optional} error={error}>{(control) => <input {...control} name="litres" inputMode="decimal" autoComplete="off" value={values.litres} onChange={(event) => onChange({ litres: event.target.value })} />}</AdminField>
       <AdminField label="On">{(control) => <AdminSelect {...control} name="on" value={values.on} onChange={(event) => onChange({ on: event.target.value as LitresValues["on"] })}><LitresDaysOptions /></AdminSelect>}</AdminField>
     </div>
-    <p className="ui-field-hint" role="status">{!error && litresSummary(plan)}</p>
+    <p className="ui-field-hint" role="status">{!error && (plan || optional) && litresSummary(plan)}</p>
   </div>;
 }
 

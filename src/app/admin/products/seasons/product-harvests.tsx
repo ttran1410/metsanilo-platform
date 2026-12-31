@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import type { SaleGap } from "@/domain/harvest-sale-state";
-import { availabilityHref, gapReasons, gapsAfterHarvestStart, litres, loadedOf, loadedQuery, seasonDates, targetProgress, toFormFailure, type HeldDays } from "../../seasons/season-model";
+import { availabilityHref, canSellAgain, gapReasons, gapsAfterHarvestStart, harvestDates, harvestSaleText, litres, loadedOf, loadedQuery, seasonDates, sendSeasonCommand, targetProgress, toFormFailure, type HeldDays } from "../../seasons/season-model";
 import { CloseHarvestDialog, HarvestDialog, PauseDialog } from "../../seasons/season-dialogs";
 import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, startHarvestLabel, StateBadge } from "../../seasons/season-parts";
 import { seasonUrl } from "../../seasons/season-url";
+import { SellAgainDialog } from "../../seasons/sell-again-dialog";
 import { adminRequest } from "../../shared/admin-response";
 import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
@@ -17,7 +18,7 @@ import { loadSeasonList, loadSeasonSummary, type ProductHarvest, type SeasonSumm
 import "../../seasons/seasons.css";
 
 /** An edit keeps the record it opened with, so a reload behind it cannot pair old values with a newer version. */
-type OpenDialog = { kind: "add" } | { kind: "edit" | "pause" | "archive" | "remove"; harvest: ProductHarvest };
+type OpenDialog = { kind: "add" } | { kind: "edit" | "pause" | "archive" | "remove" | "again"; harvest: ProductHarvest };
 
 const harvestName = (harvest: ProductHarvest) => (harvest.season ?? harvest).nameEn;
 
@@ -106,7 +107,11 @@ export function ProductHarvests({ productId, berry, canManage, canPlanCapacity, 
     return run(() => send(harvest, "PATCH", { action: "update", status: "ACTIVE" }), `Harvest in ${harvestName(harvest)} ${harvest.status === "PAUSED" ? "resumed" : "started"}${left.length > 0 ? `. It cannot be ordered yet: ${gapReasons(left)}.` : ""}`);
   }
 
+  /** Opens the form that sells a harvest that sold and ran out again (#1248), for staff who may change both its days and its litres. */
+  const sellAgain = (harvest: ProductHarvest) => canManage && canPlanCapacity && enforced && canSellAgain(harvest, harvest.season, today) ? () => setDialog({ kind: "again", harvest }) : null;
   function stepAction(harvest: ProductHarvest, editable: boolean, step: SaleGap) {
+    const again = sellAgain(harvest);
+    if ((step === "NO_CAPACITY" || step === "NO_OPEN_DAY") && again) return <AdminButton size="small" onClick={again}>Sell again</AdminButton>;
     if (step === "NO_CAPACITY" || step === "NO_OPEN_DAY") return canPlanCapacity && (harvest.season || !enforced) && <AdminButtonLink size="small" href={availabilityHref(harvest, today, true)}>Plan litres</AdminButtonLink>;
     if (!editable) return null;
     if (step === "STAFF_ONLY") return <AdminButton size="small" onClick={onVisibility}>Change</AdminButton>;
@@ -128,10 +133,14 @@ export function ProductHarvests({ productId, berry, canManage, canPlanCapacity, 
       const open = (kind: "edit" | "pause" | "archive" | "remove") => () => setDialog({ kind, harvest });
       const menu = canManage ? harvestMenu(harvest, { editable, removeLabel: "Remove harvest", on: { edit: open("edit"), pause: open("pause"), archive: open("archive"), remove: open("remove"), start: () => void start(harvest) } }) : [];
       const showsTotals = totalsId === harvest.id;
+      const sale = harvestSaleText(harvest, seasonDates);
+      // Its steps offer it while litres are what is missing.
+      const again = !harvest.sale.missing.some((gap) => gap === "NO_CAPACITY" || gap === "NO_OPEN_DAY") && sellAgain(harvest);
       return <li key={harvest.id}>
         <header>
-          <div><h3>{harvest.season ? <Link href={seasonUrl(harvest.season.id)}>{name}</Link> : name}</h3><p>{seasonDates(harvest)} · {harvest.targetVolumeMl === null ? "No target" : `${litres(harvest.targetVolumeMl)} target`}</p></div>
+          <div><h3>{harvest.season ? <Link href={seasonUrl(harvest.season.id)}>{name}</Link> : name}</h3><p>{sale.dates} · {harvest.targetVolumeMl === null ? "No target" : `${litres(harvest.targetVolumeMl)} target`}</p>{sale.onSale && <p>{sale.onSale}</p>}</div>
           <StateBadge state={harvestState(harvest.sale)} />
+          {again && <AdminButton size="small" onClick={again}>Sell again</AdminButton>}
           {menu.length > 0 && <AdminRowActionMenu compact="row" label={`More actions for ${name}`} items={menu} />}
         </header>
         <HarvestSteps name={name} sale={harvest.sale} action={(step) => stepAction(harvest, editable, step)} />
@@ -148,6 +157,10 @@ export function ProductHarvests({ productId, berry, canManage, canPlanCapacity, 
     {dialog?.kind === "edit" && <HarvestDialog title={`Edit ${chosenName}`} berry={berry} season={dialog.harvest.season} harvest={dialog.harvest} others={heldDays(dialog.harvest.id)} enforced={enforced} onClose={close} onLoadLatest={loadLatest} onSeasonSaved={seasonSaved} onSave={async (payload) => {
       await send(dialog.harvest, "PATCH", { action: "update", ...payload });
       succeed(`Harvest in ${harvestName(dialog.harvest)} saved`);
+    }} />}
+    {dialog?.kind === "again" && dialog.harvest.season && <SellAgainDialog berry={berry} harvest={dialog.harvest} season={dialog.harvest.season} others={heldDays(dialog.harvest.id)} today={today} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
+      await sendSeasonCommand(`/${encodeURIComponent(dialog.harvest.season!.id)}/products/${encodeURIComponent(productId)}`, "PATCH", { action: "sell_again", assignmentId: dialog.harvest.id, ...payload });
+      succeed(`${berry} is on sale again, ${harvestDates({ startDate: payload.dates[0], endDate: payload.dates.at(-1)! })}`);
     }} />}
     {dialog?.kind === "pause" && <PauseDialog title={`Pause ${chosenName}?`} submitLabel="Pause harvest" onClose={close} onLoadLatest={loadLatest} onSave={async (reason) => {
       await send(dialog.harvest, "PATCH", { action: "update", status: "PAUSED", reason });

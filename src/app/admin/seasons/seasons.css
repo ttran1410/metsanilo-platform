@@ -51,6 +51,21 @@
 .ui-season-bar-button > svg { width: 14px; height: 14px; flex: none; color: var(--ui-ink-quiet); }
 [aria-expanded="true"] > svg { transform: rotate(180deg); }
 .ui-season-menu { display: grid; place-items: center; }
+/* Selling periods (#1248): filled where it has litres, striped between them, with a key under the berries. */
+.ui-season-bar-button[data-periods] { background: repeating-linear-gradient(135deg, var(--ui-panel) 0 5px, color-mix(in srgb, var(--ui-product-color, var(--ui-line-control)) 12%, var(--ui-panel)) 5px 7px); }
+.ui-season-period { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--ui-product-color, var(--ui-line-control)) 24%, var(--ui-panel)); }
+.ui-season-bar-button:hover .ui-season-period { background: color-mix(in srgb, var(--ui-product-color, var(--ui-line-control)) 32%, var(--ui-panel)); }
+.ui-season-bar-button[data-periods] > :not(.ui-season-period) { position: relative; }
+.ui-season-bar-button[data-periods] > span { margin-left: -4px; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--ui-panel) 85%, transparent); }
+.ui-season-timeline .ui-season-key:not(#_) { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 10px 16px; border-top: 1px solid var(--ui-line); color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-season-key i { display: inline-block; width: 18px; height: 12px; margin-right: 6px; border: 1px solid var(--ui-line-button); border-radius: 3px; vertical-align: -2px; }
+.ui-season-key i[data-kind="period"] { background: color-mix(in srgb, var(--ui-line-control) 24%, var(--ui-panel)); }
+.ui-season-key i[data-kind="closed"] { background: repeating-linear-gradient(135deg, var(--ui-panel) 0 3px, var(--ui-line) 3px 5px); }
+/* Room for Sell again beside the menu, in every row so the months stay in line. */
+.ui-season-timeline[data-again] > ul > li:not(#_) { grid-template-columns: 190px minmax(0, 1fr) 136px; }
+.ui-season-timeline[data-again] .ui-season-months { margin-right: 136px; }
+.ui-season-timeline[data-again] .ui-season-menu { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding-right: 7px; }
+.ui-season-result:not(#_) { padding: 8px 10px; border-radius: var(--ui-radius-control); background: var(--ui-sunk); }
 .ui-season-details { display: grid; grid-column: 1 / -1; gap: 12px; padding: 4px 16px 16px; }
 .ui-season-details[hidden] { display: none; }
 .ui-season-details > p:not(#_) { overflow-wrap: anywhere; }
@@ -139,7 +154,7 @@
 .ui-harvests li > header h3 a:not(.ui-button) { font-weight: 650; }
 .ui-harvests li > ol li:not(#_), .ui-harvest-steps li:not(#_) { display: flex; padding: 0; border: 0; }
 
-@media (max-width: 1023px) { .ui-seasons-list { width: 230px; } .ui-season-timeline > ul > li:not(#_) { grid-template-columns: 160px minmax(0, 1fr) 44px; } .ui-season-months { margin-left: 160px; } }
+@media (max-width: 1023px) { .ui-seasons-list { width: 230px; } .ui-season-timeline > ul > li:not(#_) { grid-template-columns: 160px minmax(0, 1fr) 44px; } .ui-season-timeline[data-again] > ul > li:not(#_) { grid-template-columns: 160px minmax(0, 1fr) 136px; } .ui-season-months { margin-left: 160px; } }
 @media (max-width: 899px) and (min-width: 640px) {
   .ui-seasons, .ui-seasons-loading { flex-direction: column; }
   .ui-seasons-loading > .ui-seasons-list { height: 96px; }
@@ -171,6 +186,9 @@
   .ui-season-menu { padding: 0 4px; }
   .ui-season-track { position: relative; height: 8px; border-radius: 4px; background: #e6eae6; }
   .ui-season-track i { position: absolute; height: 8px; min-width: 4px; border-radius: 4px; background: var(--ui-product-color, var(--ui-line-control)); }
+  .ui-season-track i[data-periods] { overflow: hidden; background: repeating-linear-gradient(135deg, var(--ui-panel) 0 3px, color-mix(in srgb, var(--ui-product-color, var(--ui-line-control)) 35%, var(--ui-panel)) 3px 5px); }
+  .ui-season-track .ui-season-period { background: var(--ui-product-color, var(--ui-line-control)); }
+  .ui-season-timeline .ui-season-key:not(#_) { padding: 4px 0 0; border: 0; }
   .ui-season-months { margin: 4px 52px 0 17px; }
   .ui-season-months > span { min-height: 0; padding: 0; border: 0; font-size: 13px; font-weight: 400; overflow: visible; }
   .ui-season-side > .ui-button, .ui-season-panel > .ui-button { height: 48px; }

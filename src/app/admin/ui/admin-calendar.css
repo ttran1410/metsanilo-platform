@@ -21,6 +21,7 @@ span + .ui-calendar-arrow { right: 0; left: auto; }
 .ui-calendar .ui-calendar-day:is([data-kind="outside"], [data-kind="beyond"]) { background: #eceeec; color: #66706a; text-decoration: line-through; }
 .ui-calendar .ui-calendar-day[data-kind="taken"] { background: repeating-linear-gradient(135deg, #f3e7ea 0 4px, #e8d2d8 4px 6px); color: #6d3040; text-decoration: line-through; }
 .ui-calendar .ui-calendar-day[aria-selected="true"] { border-radius: 0; background: var(--ui-selected); }
+.ui-calendar .ui-calendar-day[data-kind="past"] { background: #eceeec; color: #66706a; }
 .ui-calendar .ui-calendar-day[data-kind="kept"] { background: var(--ui-good-soft); color: var(--ui-good); }
 .ui-calendar .ui-calendar-day[data-first], .ui-calendar .ui-calendar-day[data-last] { background: var(--ui-action); color: #fff; font-weight: 650; text-decoration: none; }
 .ui-calendar .ui-calendar-day[data-first] { border-radius: 8px 0 0 8px; }

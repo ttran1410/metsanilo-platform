@@ -32,7 +32,7 @@ export function productSaleGaps(product: { active: boolean; showOnReserve: boole
  * it: from today, open, with litres left, before the same-day cutoff, from the row `selectSaleRow` picks. With the
  * season switch off only a pause is ever given as a status that stops sales. Four queries, whatever the number of harvests.
  */
-export async function loadHarvestSales(database: Database, entries: { harvest: AssignmentWindow; season: ParentSeason | null | undefined }[]) {
+export async function loadHarvestSales(database: Pick<Database, "select" | "query">, entries: { harvest: AssignmentWindow; season: ParentSeason | null | undefined }[]) {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED: enforced } = env();
   const harvestIds = entries.map(({ harvest }) => harvest.id);
   const productIds = [...new Set(entries.map(({ harvest }) => harvest.productId))];

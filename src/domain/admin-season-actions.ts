@@ -16,6 +16,7 @@ import {
   updateSharedSeason,
 } from "./shared-seasons";
 import { createSeasonWithHarvests, type SeasonSetupInput } from "./season-setup";
+import { sellHarvestAgain, type SellAgainInput } from "./sell-again";
 import { applySeasonReconciliation, countOrdersToReview, previewSeasonReconciliation } from "./season-reconciliation";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
@@ -127,6 +128,11 @@ type SeasonMemberTarget = { assignmentId: string; expectedVersion: number; expec
 
 export async function updateAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, { assignmentId, ...input }: AdminSeasonUpdateInput & SeasonMemberTarget) {
   return toHarvestAssignment(await updateHarvestSeason(database, assignmentId, productId, { ...input, sharedSeasonId: seasonId }, actorId(context)));
+}
+
+/** The caller has checked `availability.write` too (#1248). */
+export async function sellAdminHarvestAgain(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, input: SellAgainInput) {
+  return toHarvestAssignment(await sellHarvestAgain(database, seasonId, productId, input, actorId(context)));
 }
 
 export async function archiveAdminSeasonMember(database: Database, context: AdminSeasonContext, seasonId: string, productId: string, { assignmentId, expectedVersion, expectedUpdatedAt }: SeasonMemberTarget) {

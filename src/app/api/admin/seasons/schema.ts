@@ -64,6 +64,9 @@ export const sharedSeasonCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("archive"), expectedVersion: expectedVersionSchema, expectedUpdatedAt }),
 ]);
 
+/** The same litres on each of `dates` (#1247, #1248). */
+const harvestLitresSchema = z.strictObject({ capacityMl: z.number().int().positive(), dates: z.array(seasonDateSchema).min(1).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) });
+
 const assignProductSchema = z.object({
   productId: z.string().min(1),
   startDate: seasonDateSchema,
@@ -74,7 +77,7 @@ const assignProductSchema = z.object({
   nameFi: nameSchema.optional(),
   nameEn: nameSchema.optional(),
   /** The same litres on each of `dates`, planned together with the harvest (#1247). Also needs `availability.write`. */
-  litres: z.strictObject({ capacityMl: z.number().int().positive(), dates: z.array(seasonDateSchema).min(1).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) }).optional(),
+  litres: harvestLitresSchema.optional(),
 });
 
 const uniqueProducts = (items: { productId: string }[]) => new Set(items.map((item) => item.productId)).size === items.length;
@@ -113,6 +116,18 @@ export const seasonMemberCommandSchema = z.discriminatedUnion("action", [
 
 /** The same commands through a season's address, which names the product but not which of its harvests (#761). */
 export const seasonMemberTargetCommandSchema = seasonMemberCommandSchema.and(z.object({ assignmentId: assignmentIdSchema }));
+
+/** Sells a harvest again on new days, all with the same litres (#1248). Also needs `availability.write`. */
+const sellAgainCommandSchema = z.strictObject({
+  action: z.literal("sell_again"),
+  assignmentId: assignmentIdSchema, expectedVersion: expectedVersionSchema, expectedUpdatedAt,
+  ...harvestLitresSchema.shape,
+});
+
+/** A PATCH through a season's address: selling again, or one of the member commands. */
+export const parseSeasonMemberPatch = (value: unknown) => (value as { action?: unknown } | null)?.action === "sell_again"
+  ? parseWith(sellAgainCommandSchema, value)
+  : parseWith(seasonMemberTargetCommandSchema, value);
 
 export function parseWith<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
   const parsed = schema.safeParse(value);
