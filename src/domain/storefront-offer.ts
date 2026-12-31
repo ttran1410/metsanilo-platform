@@ -15,7 +15,8 @@ export type PublicProduct = {
   availableThrough?: string;
   media: Array<{ id: string; url: string; alt: string; isPrimary: boolean }>;
   packages: Array<{ id: string; label: string; volumeMl: number; priceCents: number; isDefault?: boolean; sortOrder?: number }>;
-  dates: Array<{ date: string; remainingMl: number; acceptsOrders: boolean; soldOut: boolean }>;
+  /** `soldOut`: marked sold out or nothing left. `markedSoldOut`: staff marked it, so nobody can wait for it either (#1196). */
+  dates: Array<{ date: string; remainingMl: number; acceptsOrders: boolean; soldOut: boolean; markedSoldOut?: boolean }>;
 };
 
 /** `seasonEnded`: staff completed or archived the last harvest, maybe before its last day (#784). */
@@ -59,6 +60,7 @@ function publicProducts<Extra extends object>(data: Catalog, locale: Locale, sho
         remainingMl: day.capacityMl - day.reservedMl,
         acceptsOrders: day.acceptsOrders,
         soldOut: day.manualSoldOut || day.capacityMl === day.reservedMl,
+        markedSoldOut: day.manualSoldOut,
       });
     }
   }
@@ -152,10 +154,24 @@ export function nextBucketDay(products: HomeProduct[]): { date: string; remainin
   return date ? { date, remainingMl: litresOn(reservable, date) } : undefined;
 }
 
-/** `reason` is why a day cannot be chosen: every litre is reserved, too few are left, or the shop takes no orders for it. */
-export type ShopDay = { date: string; remainingMl: number; reason?: "full" | "few" | "closed" };
+/**
+ * `reason` is why a day cannot be chosen: every litre is reserved, too few are left, or the shop takes no orders for it.
+ * `canWait`: the day takes orders and has fewer litres than wanted, so a customer can join its waiting list. The server
+ * has the same rule (`joinWaitingList`); a day marked sold out by hand never has it (#1196).
+ */
+export type ShopDay = { date: string; remainingMl: number; reason?: "full" | "few" | "closed"; canWait?: boolean };
 
 /** Every day a berry is on sale, also those without room for `volumeMl`. So their number does not depend on what is ordered. */
 export const shopDays = (product: PublicProduct, volumeMl: number): ShopDay[] => product.dates
-  .map(({ date, remainingMl, acceptsOrders, soldOut }): ShopDay => ({ date, remainingMl, reason: soldOut ? "full" : !acceptsOrders ? "closed" : remainingMl < volumeMl ? "few" : undefined }))
+  .map(({ date, remainingMl, acceptsOrders, soldOut, markedSoldOut }): ShopDay => ({
+    date, remainingMl,
+    reason: soldOut ? "full" : !acceptsOrders ? "closed" : remainingMl < volumeMl ? "few" : undefined,
+    ...acceptsOrders && !markedSoldOut && remainingMl < volumeMl ? { canWait: true } : {},
+  }))
   .sort((a, b) => a.date.localeCompare(b.date));
+
+/** Some day of the berry can be waited for with its main size, so a berry whose days are all full can offer the waiting list. */
+export const canWaitForBerry = (product: PublicProduct) => {
+  const { main } = packageSizes(product);
+  return !!main && shopDays(product, main.volumeMl).some((day) => day.canWait);
+};

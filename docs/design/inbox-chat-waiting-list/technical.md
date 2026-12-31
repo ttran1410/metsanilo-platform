@@ -6,7 +6,7 @@ code:
   - src/lib/permissions.ts
   - src/domain/customer-identity.ts
   - src/domain/customers.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Technical design
@@ -171,8 +171,8 @@ The waiting list and the inbox each keep their own tables. The link is three col
 Unique: shop + idempotency key, and one active place for shop + number + product + day. At most 5 active places for one number.
 
 - SQLite treats empty values as different, so the unique index on number + product + day, where `archived_at` is empty, does not stop two open places for "any new day". [#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209) must check that in the code.
-- **For [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196):** the shop's form gets the same `201` for a sixth day, and nothing is saved, so nobody learns who waits. The shop must not tell the customer something untrue: after sending, everybody sees the same text, which says that one number can wait for at most 5 days and that a sixth is not added. The owner sees the wording in #1196.
-- **For [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196):** the server takes a day as full when it takes orders and has fewer litres than wanted. A day marked sold out by hand is refused. The public catalog's `soldOut` means "marked sold out" or "nothing left" today, so the catalog must tell the two apart before the shop can show the button on the right days.
+- **Built in [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196):** the shop's form gets the same `201` for a sixth day, and nothing is saved, so nobody learns who waits. After sending, everybody sees the same text: one number can wait for at most 5 days, and a sixth is not added.
+- **Built in [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196):** the server takes a day as full when it takes orders and has fewer litres than wanted, and refuses a day marked sold out by hand. The public catalog has `markedSoldOut` beside `soldOut`, so the shop offers the waiting list only on days the server takes.
 
 ## Logic
 

@@ -70,7 +70,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | --- | --- |
 | Identity and contact | `nameFi`, `nameEn`, `businessName`, `businessId`, `phone`, `email`, `hours` |
 | Location | `country`, `usualCity`, `timezone` |
-| Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible`, `pickersVisible` (Become a picker, #1186; off by default, and only `true` turns it on) |
+| Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible`, `pickersVisible` (Become a picker, #1186; off by default, and only `true` turns it on), `waitingListVisible` ("Waiting list": a full day in the new looks offers the [waiting list](waiting-list.md#in-the-shop-1196), #1196; off by default, only `true` turns it on, and turning it off shows what else changes) |
 | Visits | `visitCountingEnabled` (default off): what is [counted](overview.md#visit-counts-1252). A change needs `settings.operational` and is audited, like the other fields |
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |
 | Web shop orders | `active` — `false` pauses orders from the web shop; staff can still [enter orders](orders.md) (#928). The home and reserve pages then [say so](overview.md#storefront-srcapplocale-locales-fi-and-en) (#917). Page visibility and the contact details on How it works, About us and Reviews do not change (#1158) |

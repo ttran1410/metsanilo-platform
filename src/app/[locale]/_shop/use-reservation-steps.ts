@@ -7,13 +7,18 @@ import { canOrderVolume, canTakeSeveral, mostBuckets, packageSizes, type PublicP
 import { shopDays } from "./days";
 import { localizeServerFieldErrors, validateReservationFields, type ReservationField } from "./order-form-validation";
 import { reservationWords } from "./reservation-words";
-import { loadProductsNow, sendReservation } from "./send-reservation";
+import { loadProductsNow, sendReservation, sendWaitingWish } from "./send-reservation";
 import type { ReservationSetup } from "./use-reservation";
 
-export type ReservationStep = "berry" | "day" | "details" | "sent";
+/** `wait`: the form of the waiting list for a full day, and `waiting`: after sending it (#1196). */
+export type ReservationStep = "berry" | "day" | "details" | "sent" | "wait" | "waiting";
 type Typed = { customerName: string; mobile: string; email: string; streetAddress: string; postalCode: string; city: string; notes: string; marketingConsent: boolean };
 /** What was sent. The receipt has no quantity and no phone number. */
 type Sent = { receipt: OrderReceipt; productId: string; quantity: number; packageMl: number; mobile: string };
+/** A wish sent to the waiting list. The shop answers the same whether it was saved or not. */
+type Waited = { productId: string; quantity: number; packageMl: number; date: string; mobile: string };
+/** Why the wish was not sent: `busy` too many from this connection, `closed` the list or the berry is closed, `no answer` the shop did not answer. */
+export type WaitProblem = "busy" | "closed" | "paused" | "no answer" | "other";
 
 /** Why the day is asked again: the berry or the number was changed, or the shop refused the day. `gone`: the berry or the size is not on sale any more. */
 export type LostReason = "berry" | "number" | "full" | "closed" | "today" | "gone";
@@ -49,6 +54,14 @@ type State = {
   /** The reservation could not be sent, for a reason that no other day or berry helps. `code` is missing when the shop did not answer. */
   refusal?: { code?: string };
   sent?: Sent;
+  /** The full day whose offer is open on the day step (#1196). */
+  offer?: string;
+  /** The day of the waiting list form, and its own key: a new one for every form, kept for sending again. */
+  wait?: { date: string; key: string };
+  waitProblem?: WaitProblem;
+  waited?: Waited;
+  /** The day that had room again when the wish was sent, so it can be reserved at once. */
+  roomAgain?: string;
 };
 
 /** What each step writes on its entry in the browser's history. */
@@ -83,6 +96,9 @@ function firstPackage(product: PublicProduct) {
 }
 const hasRoom = (product: PublicProduct, volumeMl: number, date: string) => shopDays(product, volumeMl).some((day) => day.date === date && !day.reason);
 
+/** The server takes no more buckets in one wish, as in one reservation. */
+const MOST_WAITED = 100;
+
 const productsOf = (setup: ReservationSetup, state: State | undefined) => state?.now?.load === setup.idempotencyKey ? state.now.products : setup.products;
 
 /** The day that was refused stays in sight with the reason, also when the shop has taken it away since, or could not be asked. */
@@ -95,7 +111,9 @@ const withRefusedDay = (products: PublicProduct[], productId: string, date: stri
 });
 
 function start(setup: ReservationSetup): State {
-  const { initialProductId, initialPackageId, usualCity, idempotencyKey } = setup;
+  const { usualCity, idempotencyKey } = setup;
+  const initialProductId = setup.initialProductId || setup.waitFor?.productId;
+  const initialPackageId = setup.initialProductId ? setup.initialPackageId : setup.waitFor?.packageId;
   const products = productsOf(setup, kept);
   const product = products.find((item) => item.id === initialProductId);
   const fresh: State = {
@@ -124,10 +142,10 @@ function start(setup: ReservationSetup): State {
 function at(state: State, { reserveStep = "berry", reserveDepth = 0 }: Entry): State {
   // After sending there is nothing to change any more, and the reservation number must not get lost.
   if (state.sent) return state;
-  // A reservation sent before this one leaves its last step in the history, and its number is gone.
-  const wanted = reserveStep === "sent" ? "day" : reserveStep;
-  const step = wanted !== "berry" && !state.productId ? "berry" : wanted === "details" && !state.date ? "day" : wanted;
-  return { ...state, step, depth: reserveDepth, changing: false, changed: false, refusal: undefined };
+  // A reservation sent before this one leaves its last step in the history, and its number is gone. So does a wish.
+  const wanted = reserveStep === "sent" || reserveStep === "waiting" ? "day" : reserveStep;
+  const step = wanted !== "berry" && !state.productId ? "berry" : (wanted === "details" && !state.date) || (wanted === "wait" && !state.wait) ? "day" : wanted;
+  return { ...state, step, depth: reserveDepth, changing: false, changed: false, refusal: undefined, waitProblem: undefined };
 }
 
 /** Who somebody is stays for their next reservation. The message and the permission belong to the last one. */
@@ -151,7 +169,7 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
   const products = productsOf(setup, state);
   const { depth, productId, packageId, date, buckets, typed } = state;
   // A change or a refusal can take the day or the berry away, and the browser goes back a moment later.
-  const step = state.step === "sent" ? "sent" : !productId ? "berry" : state.step === "details" && !date ? "day" : state.step;
+  const step = state.step === "sent" ? "sent" : !productId ? "berry" : (state.step === "details" && !date) || (state.step === "wait" && !state.wait) || (state.step === "waiting" && !state.waited) ? "day" : state.step;
   const product = products.find((item) => item.id === productId);
   const chosen = packageOf(product, packageId);
   const several = !!chosen && canTakeSeveral(chosen);
@@ -194,7 +212,8 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     }
   }, [state, pageRef]);
 
-  function open(next: ReservationStep, patch: Partial<State> = {}) {
+  /** The steps a person goes forward to, each with its entry in the history. */
+  function open(next: Exclude<ReservationStep, "sent" | "waiting">, patch: Partial<State> = {}) {
     window.history.pushState({ reserveStep: next, reserveDepth: depth + 1 } satisfies Entry, "");
     goTo.current = "heading";
     update({ changing: false, changed: false, ...patch, step: next, depth: depth + 1 });
@@ -203,7 +222,7 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
   function goBack() {
     if (depth > 0) return window.history.back();
     goTo.current = "heading";
-    update({ step: "day", refusal: undefined });
+    update({ step: "day", refusal: undefined, waitProblem: undefined });
   }
 
   function choose(nextProductId: string, nextPackageId: string) {
@@ -276,18 +295,72 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     update({ wrong: fields, serverErrors: answer.fieldErrors, refusal: fields.length > 0 ? undefined : { code: answer.code }, keyUsed: answer.code === "IDEMPOTENCY_CONFLICT" });
   }
 
+  /** Opens the form of the waiting list for the full day whose offer is open. */
+  function openWait() {
+    if (!state.offer) return;
+    open("wait", { wait: { date: state.offer, key: crypto.randomUUID() }, waitProblem: undefined, wrong: [], serverErrors: undefined });
+  }
+
+  /** The number of buckets on the form, when the day step could not ask it because no day takes even one. */
+  const setWaitBuckets = (wanted: number) => update({ buckets: Math.max(1, Math.min(MOST_WAITED, wanted)), lowered: false });
+
+  async function sendWait(event: FormEvent) {
+    event.preventDefault();
+    const wish = state.wait;
+    if (busy.current || !product || !chosen || !wish) return;
+    const found = checked();
+    const wrong = (["customerName", "mobile"] as const).filter((field) => found[field]);
+    if (wrong.length > 0) {
+      goTo.current = "wrong field";
+      return update({ wrong, serverErrors: undefined, waitProblem: undefined });
+    }
+    busy.current = true;
+    setSending(true);
+    const mobile = readPhone(typed.mobile, country).saved ?? typed.mobile;
+    const answer = await sendWaitingWish({
+      productId: product.id, packageId: chosen.id, quantity, fulfillmentDate: wish.date, name: typed.customerName.trim(), phone: mobile, language: locale, idempotencyKey: wish.key,
+    });
+    const why = answer.ok ? undefined : answer.code === "DATE_CLOSED" ? "closed" as const : answer.code === "SAME_DAY_CUTOFF" ? "today" as const : undefined;
+    const loaded = (why || answer.code === "DAY_HAS_ROOM") && await loadProductsNow(locale);
+    busy.current = false;
+    setSending(false);
+    if (answer.ok) {
+      goTo.current = "heading";
+      return update({ step: "waiting", wrong: [], waitProblem: undefined, offer: undefined, waited: { productId: product.id, quantity, packageMl: chosen.volumeMl, date: wish.date, mobile } });
+    }
+    if (why) return askAgain(why, loaded || undefined, wish.date);
+    if (answer.code === "DAY_HAS_ROOM") return reserveAtOnce(wish.date, loaded || undefined);
+    // The server names the phone `phone`, or `mobile` when it read the number, and the name `name`.
+    const serverErrors = Object.fromEntries(Object.entries(answer.fieldErrors ?? {}).map(([field, code]) => [field === "phone" ? "mobile" : field === "name" ? "customerName" : field, code]));
+    const fields = (Object.keys(localizeServerFieldErrors(serverErrors, locale, country)) as ReservationField[]).filter((field) => field === "customerName" || field === "mobile");
+    goTo.current = fields.length > 0 ? "wrong field" : "refusal";
+    const problem: WaitProblem = !answer.code ? "no answer" : answer.code === "TOO_MANY_REQUESTS" ? "busy" : answer.code === "SHOP_PAUSED" ? "paused" : answer.code === "NOT_AVAILABLE" ? "closed" : "other";
+    update({ wrong: fields, serverErrors, waitProblem: fields.length > 0 ? undefined : problem });
+  }
+
+  /** The day had room again when the wish was sent: back to the days with it chosen, and everything typed kept. */
+  function reserveAtOnce(day: string, loaded: PublicProduct[] | undefined) {
+    const current = loaded ?? products;
+    const next = current.find((item) => item.id === productId);
+    const fits = !!next && !!chosen && hasRoom(next, chosen.volumeMl * quantity, day);
+    const here = !!pageRef.current && kept?.step === "wait";
+    update({ now: { load: setup.idempotencyKey, products: current }, date: fits ? day : "", roomAgain: day, offer: undefined, wrong: [], waitProblem: undefined, lost: undefined });
+    goTo.current = "heading";
+    if (here) goBack();
+  }
+
   /** The shop refused the day or the berry: asks only for that again, with the days as they are now. `loaded` is missing when they could not be read. */
-  function askAgain(why: LostReason, loaded: PublicProduct[] | undefined) {
-    const current = withRefusedDay(loaded ?? products, productId, date, why, !!loaded).filter((item) => why !== "gone" || loaded || item.id !== productId);
+  function askAgain(why: LostReason, loaded: PublicProduct[] | undefined, refusedDay = date) {
+    const current = withRefusedDay(loaded ?? products, productId, refusedDay, why, !!loaded).filter((item) => why !== "gone" || loaded || item.id !== productId);
     const next = current.find((item) => item.id === productId);
     const size = packageOf(next, packageId);
     const count = next && size && several ? Math.max(1, Math.min(buckets, mostBuckets(next))) : 1;
     // Somebody can have gone to another step or page while it was being sent.
-    const here = !!pageRef.current && kept?.step === "details";
+    const here = !!pageRef.current && (kept?.step === "details" || kept?.step === "wait");
     update({
       now: { load: setup.idempotencyKey, products: current },
       ...size ? { buckets: count, lowered: count < quantity } : { productId: "", packageId: "", buckets: 1, lowered: false },
-      date: "", lost: { date, why: size ? why : "gone" }, changing: false, changed: false, wrong: [], refusal: undefined,
+      date: "", lost: { date: refusedDay, why: size ? why : "gone" }, changing: false, changed: false, wrong: [], refusal: undefined, offer: undefined, waitProblem: undefined,
     });
     goTo.current = "heading";
     if (here) goBack();
@@ -296,8 +369,8 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
   return {
     ...state,
     step, products,
-    /** Every step counts from 1; the last one is not a step. */
-    stepNumber: step === "berry" ? 1 : step === "day" ? 2 : 3,
+    /** Every step counts from 1; the last one is not a step. The waiting list belongs to the day. */
+    stepNumber: step === "berry" ? 1 : step === "day" || step === "wait" ? 2 : 3,
     product, chosen, several, quantity, volumeMl,
     totalCents: (chosen?.priceCents ?? 0) * quantity,
     most: product ? mostBuckets(product) : 0,
@@ -307,10 +380,18 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     /** Whether the chosen day would stay with another berry or size. */
     keepsDay: (other: PublicProduct, volume: number) => !date || hasRoom(other, volume, date),
     /** Off on the first step of the page: a look links to the front page there. */
-    canGoBack: step === "details" || (step === "day" && depth > 0), goBack,
+    canGoBack: step === "details" || step === "wait" || (step === "day" && depth > 0), goBack,
     choose, setBuckets,
     setChanging: (changing: boolean) => update({ changing, changed: false }),
-    setDate: (next: string) => update({ date: next, lost: undefined, refusal: undefined }),
+    setDate: (next: string) => update({ date: next, lost: undefined, refusal: undefined, offer: undefined, roomAgain: undefined }),
+    /** "Waiting list" is on in Settings, so a full day offers it (#1196). */
+    waitingList: !!setup.waitingList,
+    /** Opens the offer of a full day that can be waited for, under the days. The chosen day stays. */
+    offerWait: (day: string | undefined) => update({ offer: day, roomAgain: undefined }),
+    openWait, sendWait, setWaitBuckets,
+    /** The form asks the number of buckets itself: the size takes several, and the day step could not ask because no day takes one. */
+    asksBuckets: several && !!product && mostBuckets(product) === 0,
+    mostWaited: MOST_WAITED,
     setMethod: (method: State["method"]) => update({ method }),
     openDetails: () => { if (date) open("details"); },
     type, fieldErrors, send, sending,

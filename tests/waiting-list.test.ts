@@ -10,7 +10,7 @@ import { GET as OTHER_DAYS } from "@/app/api/admin/waiting-list/[id]/other-days/
 import { GET, POST } from "@/app/api/admin/waiting-list/route";
 import { POST as JOIN } from "@/app/api/public/waiting-list/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, customers, orders, packages, products, shops, waitingListEntries } from "@/db/schema";
+import { auditEntries, availability, customers, harvestSeasons, orders, packages, products, seasons, shops, waitingListEntries } from "@/db/schema";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { getAuditSeverity } from "@/domain/audit";
 import { anonymizeCustomer, createCustomer } from "@/domain/customers";
@@ -139,6 +139,29 @@ describe("who may wait: a full day, decided on the server", () => {
     expect(added).toMatchObject({ status: 201, body: { data: { view: "waiting", dayOpen: true } } });
     await freeLitres(NONE_LEFT, 5000);
     expect((await list("?view=to_contact")).body.data.items.map(({ id }: { id: string }) => id)).toEqual([added.body.data.id]);
+  });
+
+  it("refuses customers when the season is over, by the product's dates and by the shared seasons (#1196)", async () => {
+    await database.update(products).set({ availableThrough: "2099-08-01" }).where(eq(products.id, "blue"));
+    expect(await joinList(kaisa)).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    await database.update(products).set({ availableThrough: "2099-12-31" }).where(eq(products.id, "blue"));
+
+    const now = new Date().toISOString();
+    await database.insert(seasons).values({ id: "summer", shopId: "shop-main", nameFi: "Kesä", nameEn: "Summer", startDate: "2099-06-01", endDate: "2099-08-31", status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.insert(harvestSeasons).values({ id: "blue-august", shopId: "shop-main", productId: "blue", sharedSeasonId: "summer", nameFi: "Mustikka", nameEn: "Bilberry", startDate: "2099-08-01", endDate: "2099-08-31", status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.update(availability).set({ seasonId: "blue-august" }).where(eq(availability.id, `blue-${NONE_LEFT}`));
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    try {
+      expect(await joinList(kaisa)).toMatchObject({ status: 201 });
+      await database.update(harvestSeasons).set({ status: "COMPLETED" }).where(eq(harvestSeasons.id, "blue-august"));
+      await database.update(seasons).set({ status: "COMPLETED" }).where(eq(seasons.id, "summer"));
+      expect(await joinList({ ...kaisa, phone: "040 555 0102" })).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    } finally {
+      delete process.env.SHARED_SEASONS_ENFORCED;
+      resetEnvForTests();
+    }
+    expect(await places()).toHaveLength(1);
   });
 
   it("is closed to customers until the shop turns it on", async () => {

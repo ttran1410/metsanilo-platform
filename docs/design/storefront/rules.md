@@ -126,6 +126,13 @@ A day is offered only when at least the smallest package on sale fits. "Next pic
 - While visits are [counted](../../product/overview.md#visit-counts-1252), Cookies has a part about it and the privacy notice has a paragraph under "When you open a page". While the counting is off, neither mentions it.
 - Both pages exist in every look and cannot be turned off in Settings.
 
+## Tell me if a day frees up
+
+A full day on step 2 offers the waiting list while Settings has the tick "Waiting list" ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196), [what it does](../../product/waiting-list.md#in-the-shop-1196)). The hook has the steps `wait` (the form) and `waiting` (sent), and the words are in `_shop/waiting-words.ts`; the look draws them (Sato: `wait-step.tsx`). Not in `classic`.
+
+- A day that can be waited for (`canWait`) is pressable, with no `aria-disabled`, and its name says "full". Pressing it opens the offer under the days and keeps the chosen day. Days without an offer stay as before.
+- The form is not a step of the reservation: no step number. Its name and phone are the reservation's fields, so they stay.
+
 ## Become a picker
 
 A link at the bottom of every page, only while Settings shows the page ([#1186](https://github.com/ttran1410/metsanilo-platform/issues/1186), [plan](../pickers/README.md)). The page and its form are shared (`_shop/picker-sign-up.tsx`, texts in `_shop/picker-words.ts`), in every look and in `classic`.
@@ -137,7 +144,6 @@ These have a place in the design, but are built and drawn in their own work. Lea
 | What | Where it goes | Plan |
 |---|---|---|
 | The order's own page, and its link on the sent page | A page of its own; on the sent page a block right under the reservation, before what happens next | [../private-order-link/](../private-order-link/README.md), [#1214](https://github.com/ttran1410/metsanilo-platform/issues/1214) |
-| "Tell me if this day frees up" | On a full day, on step 2 | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196) |
 | Chat with the shop | A button in the top menu on a computer, in the bottom bar on a phone | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) |
 
 ## Area, season and slogan
