@@ -163,7 +163,8 @@ describe("the two texts", () => {
       await database.update(shops).set({ storefrontLook, visitCountingEnabled: true });
       expect(await open(page()), storefrontLook).toContain(words);
       await database.update(shops).set({ visitCountingEnabled: false });
-      expect(await open(page()), storefrontLook).not.toMatch(/laskemme|we (also )?count/i);
+      // Only the sentence about visits: the privacy notice also says that the public forms count sends (#1196).
+      expect(await open(page()), storefrontLook).not.toContain(words);
     }
   });
 });

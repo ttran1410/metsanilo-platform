@@ -5,6 +5,11 @@ code:
   - src/domain/waiting-list.ts
   - src/domain/waiting-list-values.ts
   - src/app/api/public/waiting-list
+  - src/app/[locale]/_shop/use-reservation-steps.ts
+  - src/app/[locale]/_shop/waiting-words.ts
+  - src/app/[locale]/_looks/sato/wait-step.tsx
+  - src/app/[locale]/_looks/sato/days.tsx
+  - src/app/privacy-notice.tsx
   - src/app/api/admin/waiting-list
   - src/app/api/admin/orders/external/route.ts
   - src/app/admin/waiting-list
@@ -15,7 +20,23 @@ last_verified: 2026-12-31
 
 # Waiting list
 
-People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). **Not built yet:** the button in the shop ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)) and the link to the inbox ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Customers join from a full day in the shop (#1196). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). **Not built yet:** the link to the inbox ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+
+## In the shop (#1196)
+
+Settings, Storefront, Pages has the tick **Waiting list** (`shops.waiting_list_visible`, off by default; only `true` turns it on). Turning it off shows a note of what else changes. While it is off the shop offers nothing and the public route answers `NOT_AVAILABLE`; staff still see everybody and add people who call.
+
+Every look except `classic` offers it, through the shared reservation (`_shop/use-reservation-steps.ts`, words in `_shop/waiting-words.ts`). A paused shop and a finished season show no reservation, so no offer, and the server refuses them too (`SHOP_PAUSED`, `DATE_CLOSED`).
+
+| Where | What the customer sees |
+|---|---|
+| Day step, a day that can be waited for | It takes orders, is not marked sold out (`markedSoldOut` in the public catalog) and has fewer litres than the wish: "full" or "only 8 l". With the tick on it can be pressed, without `aria-disabled`, and keeps the chosen day. Under the days: why, and "Tell me if Friday 6 Aug frees up". A day marked sold out still says "Full" and offers nothing. With the tick off the days are as before |
+| A berry whose every day is full | On the home page card and step 1, "Tell me when a day frees up" opens its days, when one can be waited for. The link's berry is kept (`waitFor` in the setup); `classic` keeps its sold-out notice |
+| The form | "This is not a reservation yet", name and phone with the reservation's checks and messages (a landline is accepted). When no day takes even one 10 l bucket it asks "How many buckets?" (1 to 100); other sizes are always 1. Its own idempotency key, kept for "Send again" |
+| Sent | "Your request has been sent", the wish, what happens next, and that one number waits for at most 5 days and a sixth is not added, the same for everybody |
+| Refusals | `DAY_HAS_ROOM`: back to the days with that day chosen and "Good news". `DATE_CLOSED`, `SAME_DAY_CUTOFF`: back to the days with the usual note. `429`: the shop's number first. `NOT_AVAILABLE`, `SHOP_PAUSED`, no answer and others: a note. Name and number are always kept |
+
+The deletion time is said as "7 days after the day you wanted, or soon after", because the cleanup runs when staff next open the dashboard or the list. The privacy notice has a part "Waiting list", and "When you open a page" says what the request counts of the public forms keep. The owner must accept these words before the release.
 
 ## Who sees it
 
@@ -101,7 +122,7 @@ The people under To contact are the same everywhere: the menu number, the dashbo
 | `PATCH /api/admin/waiting-list/{id}` | `waiting_list.write` | One action |
 | `DELETE /api/admin/waiting-list/{id}` | `waiting_list.write` | Delete now, from the Archive |
 
-The public route works only when `shops.waiting_list_visible` is on. It is off until Settings has its tick ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)); staff use the list either way. The route refuses another website and a request without `Origin` (`403`), a body over 16 KB (`413`), and more than 5 sends an hour from one connection (`429`, [request limits](../architecture/system.md#request-limits)).
+The public route works only when `shops.waiting_list_visible` is on: the tick "Waiting list" in Settings ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)). Staff use the list either way. The route refuses another website and a request without `Origin` (`403`), a body over 16 KB (`413`), and more than 5 sends an hour from one connection (`429`, [request limits](../architecture/system.md#request-limits)).
 
 **Nobody can find out who waits.** The answer is the same for a new place, the same number again, a repeated key, another wish under a used key, and a sixth day. A sixth day and another wish under a used key are not saved. Staff get `409 TOO_MANY_PLACES` and `409 IDEMPOTENCY_CONFLICT` instead.
 

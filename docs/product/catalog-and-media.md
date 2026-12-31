@@ -104,7 +104,7 @@ It also answers while the web shop is paused, with `shop.active = false`; whoeve
 
 The home page offers a day (next pickup, litres left, "Available") only when it is open and the smallest package fits (`canOrderProduct`, `src/domain/storefront-offer.ts`; #746).
 
-`src/domain/storefront-offer.ts` holds what the shop offers from the catalog: the berries of each page, their sizes and prices, the state of a berry (`availabilityStatus`: paused, coming, available, ask, no days, over) and of a day (`shopDays`: free, too few litres, full, closed). The shop pages (through `_shop/catalog.ts` and `_shop/days.ts`) and the website chat use the same functions, so they cannot say different things (#1198).
+`src/domain/storefront-offer.ts` holds what the shop offers from the catalog: the berries of each page, their sizes and prices, the state of a berry (`availabilityStatus`: paused, coming, available, ask, no days, over) and of a day (`shopDays`: free, too few litres, full, closed, and `canWait` for the [waiting list](waiting-list.md#in-the-shop-1196)). Each day of the public catalog has `soldOut` (marked sold out or nothing left) and `markedSoldOut` (staff marked it), so nobody is offered to wait for a day marked sold out (#1196). The shop pages (through `_shop/catalog.ts` and `_shop/days.ts`) and the website chat use the same functions, so they cannot say different things (#1198).
 
 `GET /api/public/catalog?locale=fi|en` needs no sign-in, is never cached and returns `{ products }`: the berries, days and litres of the reserve page as they are now. An unknown or missing `locale` is `422 VALIDATION_ERROR`, a paused shop `409 SHOP_PAUSED`, a missing shop `404 NOT_FOUND`.
 

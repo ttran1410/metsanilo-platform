@@ -296,6 +296,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 | Other parts of `classic` | `_looks/classic/`: `product-gallery.tsx`, `mobile-nav.tsx`, `paused-notice.tsx` (home, reserve and a refused form while the web shop is paused), `reviews-hub.tsx`, `review-modal.tsx`, `highlight-reviews.tsx` |
 | Sato | `_looks/sato/`: `home-page.tsx`, `reserve-page.tsx`, `frame.tsx`, `reservation.tsx` and its steps (`berry-list.tsx`, `day-step.tsx`, `details-step.tsx`, `sent-step.tsx`), `reviews-page.tsx` with `reviews-list.tsx`, `write-review-page.tsx`, `info-page.tsx`, `legal-page.tsx`, `not-found-page.tsx`, `no-shop-page.tsx` and `contact.tsx` (contact buttons and the messages of the shop) |
 | Become a picker | `_shop/picker-sign-up.tsx` (page text and form, shared) and `_shop/picker-words.ts`; each look gives its frame in `picker-page.tsx` |
+| Waiting list of a full day | The steps `wait` and `waiting` of `_shop/use-reservation-steps.ts`, words in `_shop/waiting-words.ts`; Sato draws them in `wait-step.tsx` and `days.tsx` (#1196). Not in `classic` |
 | Text of the privacy notice and Cookies | `src/app/privacy-notice.tsx`, `src/app/cookies-page.tsx`; the look gives the page frame, the section and the class names |
 | Copy and formatting | `src/lib/i18n.ts` (fi/en strings), `src/lib/format.ts` |
 

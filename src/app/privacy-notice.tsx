@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatPhone } from "@/domain/phone-number";
 import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS } from "@/domain/picker-values";
+import { ARCHIVE_DAYS } from "@/domain/waiting-list-values";
 import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import type { Locale } from "@/lib/format";
 import type { LegalParts } from "./[locale]/_looks/look";
@@ -14,6 +15,8 @@ type Part = {
   updated: string;
   /** One more paragraph while the shop counts visits (#1252). */
   whileCounting?: Record<Locale, string>;
+  /** A paragraph after the facts, always shown. */
+  more?: Record<Locale, string>;
   text: Record<Locale, { heading: string; /** What we handle, why and how long, for a part about one use of data. */ facts?: { what: string; why: string; time: string }; paragraphs?: string[] }>;
 };
 
@@ -86,6 +89,29 @@ const parts: Part[] = [
     },
   },
   {
+    // The waiting list (#1195, #1196). The owner accepted these words, and the request-count paragraph below, on 31 December 2026. Shown also while the shop's button is off, because staff add people who call. The time is
+    // `ARCHIVE_DAYS` after the place moves to the Archive; the cleanup deletes it when staff next open the dashboard or the list.
+    updated: "2026-12-31",
+    text: {
+      fi: {
+        heading: "Odotuslista",
+        facts: {
+          what: "Nimi, puhelinnumero ja toiveesi: marja, koko, määrä, päivä ja kieli. Lisäksi milloin ja miten otimme sinuun yhteyttä, ehdotimmeko toista päivää ja vastasitko.",
+          why: "Kerromme sinulle, jos toivomasi päivä vapautuu, tai ehdotamme toista päivää. Peruste on pyyntösi. Jos vastaat kyllä, teemme varauksen, ja sen tiedot säilyvät kuten muidenkin varausten. Tallennamme myös, kuka henkilökunnasta muutti jonopaikkaa ja milloin, ilman nimeäsi ja puhelinnumeroasi. Sen peruste on oikeutettu etumme pitää tiedot luotettavina.",
+          time: `Poistamme tiedot ${ARCHIVE_DAYS} päivän kuluttua siitä, kun paikkasi jonossa päättyi, tai pian sen jälkeen. Paikka päättyy, kun teemme varauksen, poistamme sinut jonosta tai toivomasi päivä menee ohi. Voit pyytää poistoa milloin vain. Tieto siitä, kuka henkilökunnasta muutti jonopaikkaa ja milloin, säilyy toistaiseksi. Varmuuskopiossa poistetut tiedot voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.`,
+        },
+      },
+      en: {
+        heading: "Waiting list",
+        facts: {
+          what: "Your name, phone number and your wish: berry, size, amount, day and language. Also when and how we contacted you, whether we suggested another day and whether you answered.",
+          why: "We tell you if the day you wanted frees up, or suggest another day. The basis is your request. If you answer yes, we make a reservation, and its details are kept like those of any reservation. We also store which staff member changed your place in line and when, without your name and phone number. The basis for that is our legitimate interest in keeping the data reliable.",
+          time: `We delete the details ${ARCHIVE_DAYS} days after your place in line ended, or soon after. It ends when we make a reservation, take you off the list, or the day you wanted passes. You can ask us to delete them at any time. The record of which staff member changed your place in line, and when, stays until further notice. A backup may keep deleted details for some time, until we destroy the backup.`,
+        },
+      },
+    },
+  },
+  {
     // Pickers (#1187, #1186, #1189). The times are the rules of `findOldPickers` in src/domain/pickers.ts. The three sentences about the form, and the trips and answers (#1189), were accepted by the owner on 31 December 2026. Shown also when the page about pickers is off.
     updated: "2026-12-31",
     text: {
@@ -117,6 +143,11 @@ const parts: Part[] = [
   },
   {
     updated: "2026-12-31",
+    // The request limits of the public forms (#1194, `src/domain/request-limits.ts`). Only the waiting list and the picker form count today.
+    more: {
+      fi: "Kun lähetät lomakkeen odotuslistalle tai poimijaksi, laskemme, montako lähetystä yhteydestäsi tulee, jotta voimme estää väärinkäytön. Emme tallenna IP-osoitetta, vaan siitä päivän avaimella tehdyn tunnisteen. Poistamme laskurit ja avaimen seuraavana päivänä tai pian sen jälkeen. Varmuuskopiossa ne voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.",
+      en: "When you send the waiting list or the picker form, we count how many sends come from your connection, so we can stop misuse. We do not store the IP address, only a code made from it with a key of that day. We delete the counts and the key the next day or soon after. A backup may keep them for some time, until we destroy the backup.",
+    },
     whileCounting: {
       fi: "Laskemme myös, montako kertaa sivumme avataan, mistä niille tullaan ja mitä marjaa varauslinkki koskee. Tallennamme vain päivän summat. Niistä ei näe, kuka sivun avasi, eikä niitä yhdistetä varauksiin.",
       en: "We also count how many times our pages are opened, where visits come from and which berry a reservation link is for. We save only the totals of each day. They do not show who opened a page, and they are not connected to reservations.",
@@ -206,12 +237,13 @@ export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section
         <p>{fi ? `Rekisterinpitäjä on ${company}.` : `The data controller is ${company}.`}</p>
         <p>{fi ? "Kysy tiedoistasi tai pyydä ne itsellesi:" : "Ask about your data or request it:"} <a className={legalLink} href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>{phone && <> {fi ? "tai" : "or"} <a className={`${legalLink} whitespace-nowrap`} href={`tel:${phone}`}>{formatPhone(phone)}</a></>}</p>
       </LegalSection>
-      {parts.map(({ text, whileCounting }, index) => {
+      {parts.map(({ text, whileCounting, more }, index) => {
         const { heading, facts, paragraphs } = text[locale];
         return (
           <LegalSection key={heading} id={partId(index)} heading={heading}>
             {facts && <dl className="space-y-3">{(["what", "why", "time"] as const).map((fact) => <div key={fact}><dt className="font-bold">{t[fact]}</dt><dd>{facts[fact]}</dd></div>)}</dl>}
             {paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            {more && <p>{more[locale]}</p>}
             {countsVisits && whileCounting && <p>{whileCounting[locale]}</p>}
           </LegalSection>
         );

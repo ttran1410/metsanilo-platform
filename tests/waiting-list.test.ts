@@ -11,7 +11,7 @@ import { GET as DAYS } from "@/app/api/admin/waiting-list/days/route";
 import { GET, POST } from "@/app/api/admin/waiting-list/route";
 import { POST as JOIN } from "@/app/api/public/waiting-list/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, customers, notifications, orders, packages, products, shops, waitingListEntries } from "@/db/schema";
+import { auditEntries, availability, customers, harvestSeasons, notifications, orders, packages, products, seasons, shops, waitingListEntries } from "@/db/schema";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { getAuditSeverity } from "@/domain/audit";
 import { updateAvailability } from "@/domain/availability";
@@ -143,6 +143,29 @@ describe("who may wait: a full day, decided on the server", () => {
     expect(added).toMatchObject({ status: 201, body: { data: { view: "waiting", dayOpen: true } } });
     await freeLitres(NONE_LEFT, 5000);
     expect((await list("?view=to_contact")).body.data.items.map(({ id }: { id: string }) => id)).toEqual([added.body.data.id]);
+  });
+
+  it("refuses customers when the season is over, by the product's dates and by the shared seasons (#1196)", async () => {
+    await database.update(products).set({ availableThrough: "2099-08-01" }).where(eq(products.id, "blue"));
+    expect(await joinList(kaisa)).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    await database.update(products).set({ availableThrough: "2099-12-31" }).where(eq(products.id, "blue"));
+
+    const now = new Date().toISOString();
+    await database.insert(seasons).values({ id: "summer", shopId: "shop-main", nameFi: "Kesä", nameEn: "Summer", startDate: "2099-06-01", endDate: "2099-08-31", status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.insert(harvestSeasons).values({ id: "blue-august", shopId: "shop-main", productId: "blue", sharedSeasonId: "summer", nameFi: "Mustikka", nameEn: "Bilberry", startDate: "2099-08-01", endDate: "2099-08-31", status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.update(availability).set({ seasonId: "blue-august" }).where(eq(availability.id, `blue-${NONE_LEFT}`));
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    try {
+      expect(await joinList(kaisa)).toMatchObject({ status: 201 });
+      await database.update(harvestSeasons).set({ status: "COMPLETED" }).where(eq(harvestSeasons.id, "blue-august"));
+      await database.update(seasons).set({ status: "COMPLETED" }).where(eq(seasons.id, "summer"));
+      expect(await joinList({ ...kaisa, phone: "040 555 0102" })).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    } finally {
+      delete process.env.SHARED_SEASONS_ENFORCED;
+      resetEnvForTests();
+    }
+    expect(await places()).toHaveLength(1);
   });
 
   it("is closed to customers until the shop turns it on", async () => {
@@ -494,6 +517,27 @@ describe("when litres come free for somebody in line (#1197)", () => {
     const access = { canReadOrders: true, canReadPayments: true };
     expect((await getDashboard(database, { ...access, canReadWaitingList: true })).waitingList).toEqual([{ id: place.id, name: "Kaisa Esimerkki", productId: "blue", productNameEn: "Bilberry", wantedMl: 5000, fulfillmentDate: ROOM }]);
     expect(await getDashboard(database, access)).not.toHaveProperty("waitingList");
+  });
+
+  it("alerts for the wish a customer sent from the shop, and only for its corrected form (#1196)", async () => {
+    await database.update(availability).set({ capacityMl: 5000, reservedMl: 0 }).where(eq(availability.id, `blue-${ROOM}`));
+    await webOrder(ROOM, "full");
+    const [order] = await database.select().from(orders).where(eq(orders.fulfillmentDate, ROOM));
+    expect((await joinList({ ...kaisa, fulfillmentDate: ROOM })).status).toBe(201);
+    // The same number, berry and day again: 10 L now, so the freed 5 L fit nobody.
+    expect((await joinList({ ...kaisa, fulfillmentDate: ROOM, phone: "+358 40 555 0101", packageId: "ten" })).status).toBe(201);
+    const [place] = await places();
+    expect(await places()).toHaveLength(1);
+    await transitionOrder(database, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Customer called", actor: "admin" });
+    expect(await alerts()).toEqual([]);
+    const days = async () => (await answer(await DAYS(new Request(`${base}/days?from=${ROOM}&to=${ROOM}`, { headers: { cookie: cookies.staff } })))).body.data.days;
+    expect(await days()).toEqual([expect.objectContaining({ people: 1, wantedMl: 10000, toContact: 0, freeMl: 5000 })]);
+
+    const [day] = await database.select().from(availability).where(eq(availability.id, `blue-${ROOM}`));
+    await updateAvailability(database, { id: day.id, operation: "CAPACITY", capacityMl: 10000, expectedVersion: day.version, actor: "admin" });
+    expect((await alerts()).map(({ body }) => body)).toEqual(["1 person on the waiting list can get bilberry for Thu 13 Aug."]);
+    expect(await days()).toEqual([expect.objectContaining({ people: 1, wantedMl: 10000, toContact: 1, freeMl: 10000 })]);
+    expect((await getDashboard(database, { canReadOrders: true, canReadPayments: true, canReadWaitingList: true })).waitingList).toEqual([{ id: place.id, name: "Kaisa Esimerkki", productId: "blue", productNameEn: "Bilberry", wantedMl: 10000, fulfillmentDate: ROOM }]);
   });
 
   it("tells Availability who waits on each day, and refuses no session, no right and a wrong range", async () => {

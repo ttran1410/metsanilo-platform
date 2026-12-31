@@ -152,8 +152,9 @@ export function StorefrontPages({ form, canReadMedia, canManageTheme }: { form: 
   const at = { form, part: "shop" as const, row: form.state.draft.shop![0] };
   return <>
     <Block title="Pages" help="A page that is off has no links in the shop and cannot be opened.">
-      <div className="ui-settings-checks"><Check {...at} field="howItWorksVisible">How it works</Check><Check {...at} field="reviewsVisible">Reviews</Check><Check {...at} field="aboutUsVisible">About us</Check><Check {...at} field="pickersVisible">Become a picker</Check></div>
+      <div className="ui-settings-checks"><Check {...at} field="howItWorksVisible">How it works</Check><Check {...at} field="reviewsVisible">Reviews</Check><Check {...at} field="aboutUsVisible">About us</Check><Check {...at} field="pickersVisible">Become a picker</Check><Check {...at} field="waitingListVisible">Waiting list</Check></div>
       {form.state.saved.shop?.[0]?.pickersVisible && !at.row.pickersVisible && <div className="ui-settings-wide"><AdminNote kind="information" id="settings-pickers-off" text="Nobody can sign up in the shop while “Become a picker” is off. Your team keeps its own pages, trips and money." /></div>}
+      {form.state.saved.shop?.[0]?.waitingListVisible && !at.row.waitingListVisible && <div className="ui-settings-wide"><AdminNote kind="information" id="settings-waiting-list-off" text="While “Waiting list” is off, full days in the shop offer no waiting list, and nobody can join from the shop. Everybody already on the list stays under Orders, Waiting list, and staff can still add people who call or write. The Classic look never shows it." /></div>}
     </Block>
     {(canReadMedia || canManageTheme) && <Block title="Look" help="These have their own pages.">
       <div className="ui-settings-line">

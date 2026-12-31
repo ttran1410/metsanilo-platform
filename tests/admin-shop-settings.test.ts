@@ -175,6 +175,19 @@ describe("shop settings saves", () => {
   });
 });
 
+describe("the waiting list in the shop (#1196)", () => {
+  it("is off until somebody turns it on, audited, and only `true` counts", async () => {
+    const loaded = await (await getShopSettings(new Request("http://localhost/api/admin/shop-settings", { headers: { cookie } }))).json();
+    expect(loaded.data.waitingListVisible).toBe(false);
+    const response = await save({ waitingListVisible: true, expected: { waitingListVisible: false } });
+    expect(await response.json()).toMatchObject({ data: { waitingListVisible: true } });
+    expect(await stored()).toMatchObject({ waitingListVisible: true });
+    const [entry] = await audits();
+    expect(JSON.parse(entry.detailsJson)).toMatchObject({ before: { waitingListVisible: false }, after: { waitingListVisible: true } });
+    expect((await save({ waitingListVisible: "yes" })).status).toBe(422);
+  });
+});
+
 describe("where the shop is (#1157)", () => {
   const FINLAND = { country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki" };
   const SWEDEN = { country: "SE", usualCity: "Umeå", timezone: "Europe/Stockholm" };

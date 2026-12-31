@@ -12,7 +12,7 @@ import { ChosenBerry, type StepProps } from "./reservation";
 type TextField = Exclude<ReservationField, "productId" | "packageId" | "fulfillmentDate" | "mobile">;
 
 /** The name of a field, what helps to fill it in, and what is wrong with it. */
-function Field({ name, label, help, error, children }: { name: string; label: string; help?: string; error?: string; children: ReactNode }) {
+export function Field({ name, label, help, error, children }: { name: string; label: string; help?: string; error?: string; children: ReactNode }) {
   return <div className={`sato-field${error ? " sato-field-wrong" : ""}`} data-field={name}>
     <label htmlFor={name}>{label}</label>
     {help && <small id={`${name}-help`}>{help}</small>}

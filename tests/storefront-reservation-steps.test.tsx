@@ -498,3 +498,142 @@ describe("sending", () => {
     expect(sent[1].idempotencyKey).toBe("key-2");
   });
 });
+
+describe("the waiting list of a full day (#1196)", () => {
+  const received = () => Response.json({ data: { received: true } }, { status: 201 });
+  const markedSoldOut = { ...day("2027-08-07", 30), soldOut: true, markedSoldOut: true };
+  const withMarked: PublicProduct = { ...blue, dates: [...blue.dates, markedSoldOut] };
+  const dayButton = (name: string) => [...document.querySelectorAll(".sato-day-buttons button")].find((item) => item.textContent!.startsWith(name))!;
+  const toForm = async () => { await open({ waitingList: true }); await press("pe 6.8."); await press("Ilmoita minulle, jos perjantai 6.8. vapautuu"); };
+  const fill = async () => { await type("customerName", "Kaisa Esimerkki"); await type("mobile", "040 555 0101"); };
+  const sendWish = async () => { await act(async () => document.querySelector("form")!.requestSubmit()); await settle(); };
+  beforeEach(() => { answer = received; });
+
+  it("offers nothing while it is off: a full day stays as it was", async () => {
+    await open();
+    expect(dayButton("pe 6.8.").hasAttribute("disabled")).toBe(true);
+    expect(text()).not.toContain("Ilmoita minulle");
+  });
+
+  it("opens under the days when a full day is pressed, keeps the chosen day, and never offers a day marked sold out", async () => {
+    await open({ waitingList: true, products: [withMarked, lingon] });
+    await press("to 5.8.");
+    const full = dayButton("pe 6.8.");
+    // It does something when pressed, so a screen reader must not hear it as unavailable; its text says why.
+    expect([full.hasAttribute("disabled"), full.getAttribute("aria-disabled"), nameOf(full)]).toEqual([false, null, "pe 6.8.Vain 8 l"]);
+    await press("pe 6.8.");
+    expect(text()).toContain("Perjantai 6.8.: vain 8 l jäljellä");
+    expect(text()).toContain("Muut vapaat päivät näet yllä.");
+    expect(dayButton("to 5.8.").getAttribute("aria-pressed")).toBe("true");
+    expect(dayButton("pe 6.8.").getAttribute("aria-expanded")).toBe("true");
+    expect(dayButton("la 7.8.").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("asks a name and a number with the reservation's messages, sends the wish, and tells everybody about the limit of 5 days", async () => {
+    await toForm();
+    expect(heading()).toBe("Lähetämme viestin, jos perjantai 6.8. vapautuu");
+    expect(text()).toContain("Tämä ei ole vielä varaus");
+    await sendWish();
+    expect(sent).toEqual([]);
+    expect([...document.querySelectorAll('[aria-invalid="true"]')].map((field) => field.id)).toEqual(["customerName", "mobile"]);
+    await type("customerName", "Kaisa Esimerkki");
+    await type("mobile", "040");
+    await sendWish();
+    expect(sent).toEqual([]);
+    expect(document.querySelector("#mobile-error")!.textContent).toMatch(/lyhyt/i);
+    await type("mobile", "040 555 0101");
+    await sendWish();
+    expect(sent).toEqual([{ productId: "blue", packageId: "blue-10", quantity: 1, fulfillmentDate: "2027-08-06", name: "Kaisa Esimerkki", phone: "+358405550101", language: "fi", idempotencyKey: expect.any(String) }]);
+    expect(heading()).toBe("Pyyntösi on lähetetty");
+    expect(text()).toContain("Jos numerosi odotti jo viittä päivää, tätä ei lisätty.");
+    expect(text()).toContain("Odotat. Mitään ei ole vielä varattu.");
+    await press("Varaa toinen päivä");
+    expect(heading()).toBe(DAY);
+  });
+
+  it("keeps what was typed when the connection is lost or the connection sent too many, and sends again with the same key", async () => {
+    await toForm();
+    await fill();
+    answer = () => { throw new TypeError("Failed to fetch"); };
+    await sendWish();
+    expect(text()).toContain("Emme saaneet vastausta");
+    answer = () => refused("TOO_MANY_REQUESTS", 429);
+    await press("Lähetä uudelleen");
+    expect(text()).toContain("Yhteydestäsi tuli lyhyessä ajassa liian monta lähetystä.");
+    expect(document.activeElement?.hasAttribute("data-refusal")).toBe(true);
+    expect([value("customerName"), value("mobile")]).toEqual(["Kaisa Esimerkki", "040 555 0101"]);
+    expect(sent[1].idempotencyKey).toBe(sent[0].idempotencyKey);
+  });
+
+  it("sends a corrected wish with a new key, so the shop never answers it with the first one", async () => {
+    await toForm();
+    await fill();
+    answer = () => { throw new TypeError("Failed to fetch"); };
+    await sendWish();
+    await type("mobile", "040 555 0202");
+    answer = received;
+    await press("Lähetä uudelleen");
+    expect(sent.map(({ phone }) => phone)).toEqual(["+358405550101", "+358405550202"]);
+    expect(sent[1].idempotencyKey).not.toBe(sent[0].idempotencyKey);
+    expect(text()).toContain("Numeroon +358 40 555 0202");
+    // Another wish from the same form after sending is a new one too, even when it says the same.
+    await press("Varaa toinen päivä");
+    await press("pe 6.8.");
+    await press("Ilmoita minulle, jos perjantai 6.8. vapautuu");
+    await sendWish();
+    expect(new Set(sent.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(3);
+  });
+
+  it("in the calendar, says no reason for a pressed day that has room again for what is chosen now", async () => {
+    const many = ["2027-08-02", "2027-08-03", "2027-08-04", "2027-08-05", "2027-08-09", "2027-08-10", "2027-08-11"].map((date) => day(date, 40));
+    await open({ waitingList: true, products: [{ ...blue, dates: [...many, day("2027-08-06", 12)] }, lingon] });
+    await press("2 ämpäriä");
+    await press("perjantaina 6.8., vain 12 l jäljellä");
+    expect(text()).toContain("Perjantai 6.8.: vain 12 l jäljellä");
+    await press("1 ämpäri");
+    expect(text()).not.toContain("tälle päivälle ei voi varata");
+    expect(text()).not.toContain("Ilmoita minulle");
+    expect(nameOf(button("perjantaina 6.8."))).toBe("perjantaina 6.8., 12 l jäljellä");
+  });
+
+  it("closes the offer when the day has room for what is chosen now", async () => {
+    await open({ waitingList: true, products: [{ ...blue, dates: [day("2027-08-04", 40), day("2027-08-06", 12)] }, lingon] });
+    await press("2 ämpäriä");
+    await press("pe 6.8.");
+    expect(text()).toContain("Perjantai 6.8.: vain 12 l jäljellä");
+    await press("1 ämpäri");
+    expect(text()).not.toContain("Ilmoita minulle");
+    expect(dayButton("pe 6.8.").hasAttribute("aria-expanded")).toBe(false);
+    expect(nameOf(dayButton("pe 6.8."))).toBe("pe 6.8.12 l jäljellä");
+  });
+
+  it("goes back to the day, chosen, when it has room again, with the name and number kept", async () => {
+    await toForm();
+    await fill();
+    answer = () => refused("DAY_HAS_ROOM", 409);
+    products = () => Response.json({ data: { products: [{ ...blue, dates: [day("2027-08-04", 40), day("2027-08-06", 20)] }, lingon] } });
+    await sendWish();
+    expect(heading()).toBe(DAY);
+    expect(text()).toContain("Hyvä uutinen: perjantai 6.8. vapautui");
+    expect(dayButton("pe 6.8.").getAttribute("aria-pressed")).toBe("true");
+    await press("Jatka");
+    expect([value("customerName"), value("mobile")]).toEqual(["Kaisa Esimerkki", "040 555 0101"]);
+  });
+
+  it("asks how many buckets when no day takes even one, and opens a full berry's days from its link", async () => {
+    const full: PublicProduct = { ...blue, dates: [day("2027-08-04", 0), { ...day("2027-08-05", 0), soldOut: true }] };
+    await open({ waitingList: true, products: [full, lingon], initialProductId: "", initialPackageId: undefined, waitFor: { productId: "blue", packageId: "blue-10" } });
+    expect(heading()).toBe(DAY);
+    expect(text()).toContain("Kaikki päivät ovat täynnä. Paina päivää, niin voit jättää numerosi.");
+    await press("to 5.8.");
+    expect(text()).toContain("Jos joku peruu, voimme lähettää sinulle viestin.");
+    expect(text()).not.toContain("Muut vapaat päivät");
+    await press("Ilmoita minulle, jos torstai 5.8. vapautuu");
+    expect(text()).toContain("Kuinka monta ämpäriä?");
+    await press("Lisää");
+    await press("Lisää");
+    await fill();
+    await sendWish();
+    expect(sent[0]).toMatchObject({ packageId: "blue-10", quantity: 3, fulfillmentDate: "2027-08-05" });
+  });
+});
