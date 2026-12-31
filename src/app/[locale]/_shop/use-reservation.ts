@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { OrderReceipt } from "@/domain/orders";
+import type { PaymentMethod } from "@/domain/payment-methods";
 import { readPhone, type PhoneCountry } from "@/domain/phone-number";
 import { suggestedFulfillmentDate } from "@/lib/calendar-date";
 import type { Locale } from "@/lib/format";
-import { copy } from "@/lib/i18n";
 import { canOrderProduct, canOrderVolume, orderableDays, type PublicProduct } from "./catalog";
 import { customerValidationCopy, focusFirstCustomerFieldError } from "./customer-form-validation";
 import { localizeServerFieldErrors, validateReservationFields, type ReservationField } from "./order-form-validation";
+import { refusalText, sendReservation } from "./send-reservation";
 
 /** All that a look needs to show the reservation. */
 export type ReservationSetup = {
@@ -24,34 +25,17 @@ export type ReservationSetup = {
   usualCity: string;
   initialProductId?: string;
   initialPackageId?: string;
+  /** Those that staff turned on in Settings. */
+  paymentMethods: PaymentMethod[];
   /** The shop's business date (`YYYY-MM-DD`), so date defaults do not depend on the browser clock. */
   today: string;
 };
 
-/** What the customer can do after a refusal, by server code. The server's own message can be meant for staff. */
-const refusalCopy = {
-  fi: {
-    SAME_DAY_CUTOFF: "Saman päivän varaukset ovat sulkeutuneet. Valitse toinen päivä.",
-    SOLD_OUT: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
-    CAPACITY_CHANGED: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
-    DATE_CLOSED: "Tätä päivää ei voi enää varata. Valitse toinen päivä tai marja, tai ota meihin yhteyttä.",
-    IDEMPOTENCY_CONFLICT: "Olemme ehkä jo saaneet varauksesi. Ota meihin yhteyttä ennen kuin lähetät uuden pyynnön.",
-  },
-  en: {
-    SAME_DAY_CUTOFF: "Same-day reservations are closed. Please choose another date.",
-    SOLD_OUT: "There is no longer enough capacity for this date. Please choose another date.",
-    CAPACITY_CHANGED: "There is no longer enough capacity for this date. Please choose another date.",
-    DATE_CLOSED: "This date can no longer be reserved. Please choose another date or berry, or contact us.",
-    IDEMPOTENCY_CONFLICT: "We may already have your reservation. Please contact us before you send another request.",
-  },
-} satisfies Record<Locale, Record<string, string>>;
-
 /**
- * The reservation of every look: what is chosen, the checks, and sending. A look draws the fields. It names them as
+ * The one-page form of `classic`. The new looks use `use-reservation-steps.ts`. The form names its fields as
  * `validateReservationFields` does, and puts `data-field` around each, so a wrong one can be found.
  */
 export function useReservation({ locale, products, country, idempotencyKey: initialIdempotencyKey, initialProductId, initialPackageId, today }: Pick<ReservationSetup, "locale" | "products" | "country" | "idempotencyKey" | "initialProductId" | "initialPackageId" | "today">) {
-  const t = copy[locale];
   const orderableProducts = products.filter(canOrderProduct);
   const resolvedInitialProductId = initialProductId && orderableProducts.some((item) => item.id === initialProductId) ? initialProductId : (orderableProducts[0]?.id ?? "");
   const [productId, setProductId] = useState(resolvedInitialProductId);
@@ -174,26 +158,16 @@ export function useReservation({ locale, products, country, idempotencyKey: init
       marketingConsent: values.get("marketingConsent") === "true",
       idempotencyKey,
     };
-    try {
-      const response = await fetch("/api/public/orders", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const body = await response.json();
-      if (!response.ok) {
-        const serverErrors = localizeServerFieldErrors(body.fieldErrors, locale, country);
-        setError({ message: (refusalCopy[locale] as Record<string, string>)[body.code] ?? t.error, reveal: Object.keys(serverErrors).length === 0, paused: body.code === "SHOP_PAUSED" });
-        showFieldErrors(serverErrors, form);
-        return;
-      }
-      setReceipt(body.data);
+    const answer = await sendReservation(payload);
+    setSubmitting(false);
+    if (answer.receipt) {
+      setReceipt(answer.receipt);
       setIdempotencyKey(crypto.randomUUID());
-    } catch {
-      setError({ message: t.error, reveal: true });
-    } finally {
-      setSubmitting(false);
+      return;
     }
+    const serverErrors = localizeServerFieldErrors(answer.fieldErrors, locale, country);
+    setError({ message: refusalText(answer.code, locale), reveal: Object.keys(serverErrors).length === 0, paused: answer.code === "SHOP_PAUSED" });
+    showFieldErrors(serverErrors, form);
   }
 
   return {

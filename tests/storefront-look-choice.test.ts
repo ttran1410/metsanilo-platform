@@ -5,10 +5,10 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Two looks that are not built yet, so choosing between looks is proved before the first one is finished.
+// Looks that are not built yet, so choosing between looks is proved before the first one is finished.
 vi.mock("@/domain/storefront-look-registry", async (importOriginal) => {
   const { STOREFRONT_LOOKS } = await importOriginal<typeof import("@/domain/storefront-look-registry")>();
-  return { STOREFRONT_LOOKS: { ...STOREFRONT_LOOKS, sato: { name: "Sato", themes: [{ key: "forest-harvest", name: "Forest harvest" }] }, kirkas: { name: "Kirkas", themes: [{ key: "metsa", name: "Metsä" }, { key: "havu", name: "Havu" }] } } };
+  return { STOREFRONT_LOOKS: { ...STOREFRONT_LOOKS, sato: { name: "Sato", themes: [{ key: "forest-harvest", name: "Forest harvest" }] }, kirkas: { name: "Kirkas", themes: [{ key: "metsa", name: "Metsä" }, { key: "havu", name: "Havu" }] }, ruutu: { name: "Ruutu", unfinished: true, themes: [{ key: "lakka", name: "Lakka" }] } } };
 });
 
 import { createDatabaseConnection, type Database } from "@/db/client";
@@ -56,6 +56,13 @@ describe("choosing a look", () => {
     expect(JSON.parse(entry.detailsJson!)).toMatchObject({ before: look("classic", "arctic-mist"), after: look("kirkas", "havu") });
     const other = await database.query.shops.findFirst({ where: eq(shops.id, "shop-other") });
     expect(look(other!.storefrontLook, other!.storefrontTheme)).toEqual(look("classic", "arctic-mist"));
+  });
+
+  it("lets staff try a look that is not finished, but never puts it on the shop", async () => {
+    const draft = await saveStorefrontThemeDraft(database, look("ruutu", "lakka"), "admin");
+    await expect(publishStorefrontThemeDraft(database, draft.id, look("ruutu", "lakka"), "admin")).rejects.toMatchObject(refusedChoice);
+    expect(await onShop()).toEqual(look("classic", "arctic-mist"));
+    expect(await getStorefrontDraft(database)).toEqual(look("ruutu", "lakka"));
   });
 
   it.each([["a theme of another look", "kirkas", "forest-harvest"], ["a look that is not there", "avara", "havu"], ["no look", "", "havu"]])("refuses %s", async (_name, lookKey, themeKey) => {

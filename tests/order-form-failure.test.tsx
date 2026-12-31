@@ -33,7 +33,7 @@ async function sendOrder(locale: Locale, respond: () => Promise<Response>, conta
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   await act(async () => root.render(createElement(OrderForm, {
     locale, products: [berry], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456",
-    contact: { ...contact, hours: "" }, country: "FI", usualCity: "Pori", today: "2099-08-01",
+    contact: { ...contact, hours: "" }, country: "FI", usualCity: "Pori", paymentMethods: [], today: "2099-08-01",
   })));
   field("customerName").value = "Aino Asiakas";
   field("mobile").value = "0401234567";
@@ -94,7 +94,7 @@ describe("a refused reservation (#729)", () => {
 
   it("still goes to the field when the server names one", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ code: "VALIDATION_ERROR", fieldErrors: { mobile: "INVALID" } }), { status: 422 }));
-    await act(async () => root.render(createElement(OrderForm, { locale: "en", products: [berry], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456", contact: { phone: "", email: "", hours: "" }, country: "FI", usualCity: "Pori", today: "2099-08-01" })));
+    await act(async () => root.render(createElement(OrderForm, { locale: "en", products: [berry], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456", contact: { phone: "", email: "", hours: "" }, country: "FI", usualCity: "Pori", paymentMethods: [], today: "2099-08-01" })));
     field("customerName").value = "Aino Asiakas";
     field("mobile").value = "0401234567";
     await act(async () => {

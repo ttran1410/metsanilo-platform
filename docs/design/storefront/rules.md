@@ -20,7 +20,7 @@ A look changes how things look, never these rules.
 - Text has at least 4.5:1 contrast in every theme, also the secondary text.
 - The phone number is on every step of the reservation. Calling comes before text message and WhatsApp.
 - Buttons have words: "Valikko", not only an icon. Nothing is shown only by colour.
-- One question at a time, short Finnish sentences, no time limit. What was typed is never lost.
+- One question at a time, short Finnish sentences, no time limit. What was typed stays with Back and with a change of language. Loading the page again loses it.
 
 ## What every look must show
 
@@ -51,7 +51,7 @@ A look may move, group or enlarge these, never leave one out.
 | Step | Asks | Notes |
 |---|---|---|
 | 1 | Berry and size | On the home page, or on `/reserve` when no valid product came in the link |
-| 2 | Day, number of buckets, pickup or delivery | Up to 7 days as buttons, more as a calendar: see [Choosing a day](#choosing-a-day) |
+| 2 | Day, number of buckets, pickup or delivery | No day is chosen beforehand, and going on waits for one. Up to 7 days as buttons, more as a calendar: see [Choosing a day](#choosing-a-day) |
 | 3 | Name and phone; address for a delivery | Email and message are always visible and marked "(valinnainen)" / "(optional)", each with a help text. The consent for offers is never ticked beforehand. See [Contact details](#contact-details) |
 | – | Sent | Reservation number, what happens next, how to contact the shop. The heading gets the focus |
 
@@ -64,6 +64,7 @@ A look may move, group or enlarge these, never leave one out.
 
 - The phone field has the country with its flag and code in front, starting with the shop's country. Under it stands why the number is asked. A number that is too short is told at the field.
 - For a delivery, the city starts as the shop's usual city, with "Vaihda, jos osoite on muualla." / "Change it if the address is elsewhere." under it. Without a usual city the field is empty and has no such line.
+- For a delivery only the street is required. The postal code and the city can be left empty.
 - The reservation number is `R-` and ten characters (`R-5B20C4E1D7`). It stays on one line, also at 320 px, and can be selected and copied.
 
 ## Photos of a berry
@@ -146,17 +147,20 @@ The same in every look. No look and no page has its own year, area or slogan.
 ## Building a look
 
 - One private folder per look: `src/app/[locale]/_looks/<look>/`. It holds only markup and styles, and never imports from another look. `tests/storefront-looks.test.tsx` checks the imports, and that no page chooses a look or a theme.
-- Shared, in `src/app/[locale]/_shop/`: data loading (`load.ts`), what can be ordered and the next pickup day (`catalog.ts`), the reservation's state, checks and sending (`use-reservation.ts`), form checks and their texts.
+- Shared, in `src/app/[locale]/_shop/`: data loading (`load.ts`), what can be ordered and the next pickup day (`catalog.ts`), form checks and their texts, sending (`send-reservation.ts`).
+- The reservation of every new look is `_shop/use-reservation-steps.ts`, with the days (`days.ts`) and the words (`reservation-words.ts`). The look draws the steps. `use-reservation.ts` is the one-page form of `classic`.
+- What the hook needs from a look: one `ref` around all steps, `tabIndex={-1}` on each `h1`, `aria-invalid` on a wrong field and `data-refusal` on the refusal message, so the focus finds them. The reservation gets `key={reservation.idempotencyKey}`. The language link calls `keepStepForOtherLanguage`, keeps `product` and `package` in the address and replaces the history entry.
 - A look exports the pages of the `Look` type (`_looks/look.ts`). They get their data and never load it. The text of the privacy notice and Cookies is shared; the look gives the frame around it.
 - `storefrontAppearance` (`src/domain/storefront-looks.ts`) decides the look and the theme of a shop, and an unknown look gives `classic`. Pages draw through `showLook`, which puts the look that staff try in its place, so no page chooses for itself.
-- To add a look: its key, name, one line about it and its themes in `STOREFRONT_LOOKS` (`src/domain/storefront-look-registry.ts`), its folder, and one line each in `show-look.tsx` and `look-styles.tsx`. **Staff can publish whatever is on that list, so add it in the pull request that finishes the look.**
-- With the first new look, the admin page changes by itself: the list of looks, the tab "Look and theme" and the last line of History. By hand: rename the menu item "Theme" (`src/app/admin/portal-auth.ts`), and give the colour samples in the admin the colours of the new look.
+- To add a look: its key, name, one line about it and its themes in `STOREFRONT_LOOKS` (`src/domain/storefront-look-registry.ts`), its folder, and one line each in `show-look.tsx` and `look-styles.tsx`. **Staff can publish whatever is on that list, so mark a look `unfinished: true` until it is finished.**
+- An unfinished look: staff can choose and try it, the admin shows "Not finished", and the server refuses to publish it (422). It may lack pages: `show-look.tsx` takes those from `classic` and loads the styles of `classic` too. Remove the mark in the pull request that finishes the look. `sato` is unfinished until [#1142](https://github.com/ttran1410/metsanilo-platform/issues/1142) and [#1143](https://github.com/ttran1410/metsanilo-platform/issues/1143).
+- The admin lists a look by itself. History calls `classic` "The shop before the redesign" once a look can be published. By hand: give the colour samples in the admin the colours of a new theme key (`src/app/admin/theme/storefront-theme.tsx`).
 - The bar for trying a look is shared (`_shop/trying-bar.tsx`), so a look does not draw it.
 - The styles and fonts of a look are loaded by its `styles.tsx`, through `next/dynamic` in the client component `look-styles.tsx`. A normal import sends the styles of every look to every page. The small client scripts of the other looks still load.
 - Start each stylesheet with `@reference "tailwindcss";`. Without it the build leaves out what older browsers need, such as `-webkit-backdrop-filter`.
 - Give each look its own class names: a stylesheet stays loaded while a person moves between pages.
 - Serve the fonts from the shop itself, never from another company.
-- Add the look to the contrast test with every theme, in the same PR.
+- In the same PR, test the contrast of every theme and the text sizes, as `tests/storefront-sato-style.test.ts` does. It cannot compute `color-mix()`.
 - Check at 390 × 844, 768 × 1024 and 1280 × 800, in fi and en, with the keyboard and at 200% text.
 - Check in both languages at 320, 360, 390, 768, 960, 1024 and 1180 px that no text runs over a box, a button or other text, and that no price, day or button text breaks in two. English and Finnish break in different places. Below 960 px every look uses its phone layout.
 - Check one berry with many sizes, one without a 10 l bucket, and 1, 5 and 12 buckets.

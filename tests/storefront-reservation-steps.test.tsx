@@ -1,0 +1,336 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Reservation } from "@/app/[locale]/_looks/sato/reservation";
+import type { PublicProduct } from "@/app/[locale]/_shop/catalog";
+import { forgetReservationForTests, keepStepForOtherLanguage } from "@/app/[locale]/_shop/use-reservation-steps";
+import type { ReservationSetup } from "@/app/[locale]/_shop/use-reservation";
+
+const day = (date: string, litres: number) => ({ date, remainingMl: litres * 1000, acceptsOrders: true, soldOut: false });
+const size = (id: string, litres: number, euros: number) => ({ id, label: id, volumeMl: litres * 1000, priceCents: euros * 100, isDefault: false });
+const blue: PublicProduct = { id: "blue", name: "Mustikka", description: "", media: [], packages: [size("blue-10", 10, 47), size("blue-5", 5, 25)], dates: [day("2027-08-04", 40), day("2027-08-05", 128), day("2027-08-06", 8)] };
+const lingon: PublicProduct = { ...blue, id: "lingon", name: "Puolukka", packages: [size("lingon-10", 10, 35)], dates: [day("2027-08-05", 20), day("2027-08-07", 60)] };
+const setup = (more: Partial<ReservationSetup> = {}): ReservationSetup => ({
+  locale: "fi", products: [blue, lingon], initialProductId: "blue", initialPackageId: "blue-10", pickup: { name: "Porin tori", address: "Kauppatori 1", instructions: "", time: "17:00" }, idempotencyKey: "key-1",
+  contact: { phone: "+358401234567", email: "", hours: "" }, country: "FI", usualCity: "Pori", paymentMethods: ["CASH"], today: "2027-08-01", ...more,
+});
+
+let root: Root;
+/** The browser's history, which happy-dom does not have. */
+let entries: Array<{ state: unknown; address: string }>;
+let position: number;
+let sent: Array<Record<string, unknown>>;
+let answer: () => Response | Promise<Response>;
+const receipt = { publicReference: "R-1234", productName: "Mustikka", packageLabel: "10 l", itemSubtotalCents: 4700, fulfillmentDate: "2027-08-05", pickup: { name: "Porin tori", address: "Kauppatori 1", instructions: "", time: "17:00" }, delivery: null };
+const refused = (code: string, status: number, fieldErrors = {}) => Response.json({ code, message: "No", correlationId: "c", fieldErrors }, { status });
+
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  entries = [{ state: null, address: "" }]; position = 0; sent = [];
+  answer = () => Response.json({ data: receipt }, { status: 201 });
+  const write = (state: unknown, address?: string | URL | null) => ({ state, address: String(address ?? entries[position]?.address ?? "") });
+  vi.spyOn(window.history, "pushState").mockImplementation((state, _title, address) => { entries = [...entries.slice(0, position + 1), write(state, address)]; position += 1; });
+  vi.spyOn(window.history, "replaceState").mockImplementation((state, _title, address) => { entries[position] = write(state, address); });
+  vi.spyOn(window.history, "back").mockImplementation(() => { setTimeout(() => move(-1), 0); });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => { sent.push(JSON.parse(String(init!.body))); return answer(); });
+  window.scrollTo = () => undefined;
+  HTMLElement.prototype.scrollIntoView = () => undefined;
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await act(async () => root.unmount());
+  document.body.innerHTML = "";
+  forgetReservationForTests();
+  vi.restoreAllMocks();
+});
+
+function move(by: number) {
+  position += by;
+  window.dispatchEvent(new PopStateEvent("popstate", { state: entries[position].state }));
+}
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
+/** A new `key` is what a new load from the server gives. */
+async function open(more: Partial<ReservationSetup> = {}) {
+  const props = setup(more);
+  await act(async () => root.render(<Reservation key={props.idempotencyKey} setup={props} noticeText="" footer={null}><i /></Reservation>));
+  await settle();
+}
+const browser = async (by: number) => { await act(async () => move(by)); await settle(); };
+const heading = () => document.querySelector("h1")!.textContent;
+const text = () => document.querySelector("main")!.textContent!.replaceAll("\u00a0", " ");
+const nameOf = (element: Element) => (element.getAttribute("aria-label") ?? element.textContent)!.replaceAll("\u00a0", " ");
+const button = (name: string) => [...document.querySelectorAll("button")].find((item) => nameOf(item).startsWith(name))!;
+const press = async (name: string) => { await act(async () => button(name).click()); await settle(); };
+async function type(name: string, value: string) {
+  const field = document.querySelector<HTMLInputElement>(`#${name}`)!;
+  await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value); field.dispatchEvent(new Event("input", { bubbles: true })); });
+}
+const value = (name: string) => document.querySelector<HTMLInputElement>(`#${name}`)!.value;
+const toDetails = async () => { await press("to 5.8."); await press("Jatka"); };
+const DAY = "Mikä päivä sopii?";
+const DETAILS = "Kenelle varaus tulee?";
+
+describe("the steps", () => {
+  it("asks berry, day and details one at a time, and chooses no day by itself", async () => {
+    await open({ initialProductId: undefined, initialPackageId: undefined });
+    expect(heading()).toBe("Mitä haluat varata?");
+    await press("10 l ämpäri47 €");
+    expect(heading()).toBe(DAY);
+    expect(document.activeElement).toBe(document.querySelector("h1"));
+    expect(entries[position].address).toBe("?product=blue&package=blue-10");
+    expect(document.querySelectorAll('.sato-days [aria-pressed="true"]')).toHaveLength(0);
+    expect(button("Valitse ensin päivä").disabled).toBe(true);
+    await toDetails();
+    expect(heading()).toBe(DETAILS);
+    expect(entries).toHaveLength(3);
+  });
+
+  it("keeps what was typed with Back and Forward", async () => {
+    await open();
+    await toDetails();
+    await type("customerName", "Aino");
+    await browser(-1);
+    expect(heading()).toBe(DAY);
+    expect(button("to 5.8.").getAttribute("aria-pressed")).toBe("true");
+    await browser(1);
+    expect(heading()).toBe(DETAILS);
+    expect(value("customerName")).toBe("Aino");
+    await press("Takaisin");
+    expect(heading()).toBe(DAY);
+    // Nothing of the reservation is before this step, so Back is a link to the front page.
+    expect([...document.querySelectorAll("a")].find((link) => link.textContent === "Takaisin")!.getAttribute("href")).toBe("/fi");
+  });
+
+  it("waits with its first note in the history until Next.js has written its own", async () => {
+    // Next.js loads the page again for an entry without its own note, and everything typed would be gone.
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    act(() => root.render(<Reservation setup={setup()} noticeText="" footer={null}><i /></Reservation>));
+    expect(entries[0].state).toBeNull();
+    vi.runAllTimers();
+    vi.useRealTimers();
+    expect(entries[0].state).toEqual({ reserveStep: "day", reserveDepth: 0 });
+  });
+
+  it("goes on from the same step when the page is drawn anew by Back or Forward", async () => {
+    await open();
+    await toDetails();
+    await type("customerName", "Aino");
+    await browser(-1);
+    await act(async () => move(1));
+    await open({ idempotencyKey: "key-2" });
+    expect(heading()).toBe(DETAILS);
+    expect(value("customerName")).toBe("Aino");
+  });
+
+  it("goes on from the same step in the other language, with the messages in it", async () => {
+    await open();
+    await toDetails();
+    await type("mobile", "040");
+    await act(async () => document.querySelector("form")!.requestSubmit());
+    expect(text()).toContain("Kirjoita nimesi");
+    expect(document.activeElement!.id).toBe("customerName");
+    await type("customerName", "Aino");
+    await type("notes", "Tulen illalla");
+    keepStepForOtherLanguage();
+    await open({ locale: "en", idempotencyKey: "key-2" });
+    expect(heading()).toBe("Who is it for?");
+    expect([value("customerName"), value("notes")]).toEqual(["Aino", "Tulen illalla"]);
+    expect(text()).toContain("The number is too short");
+    await press("Back");
+    expect(heading()).toBe("Which day suits you?");
+  });
+
+  it("starts from the berry of a new link, but keeps who the customer is", async () => {
+    await open();
+    await toDetails();
+    await type("customerName", "Aino");
+    await open({ initialProductId: "lingon", initialPackageId: "lingon-10", idempotencyKey: "key-2" });
+    expect(heading()).toBe(DAY);
+    expect(text()).toContain("Puolukka, 10 l");
+    await press("Jatka");
+    expect(value("customerName")).toBe("Aino");
+  });
+});
+
+describe("changing the reservation", () => {
+  it("asks only for the day again when another berry is not sold on it", async () => {
+    await open();
+    await press("ke 4.8.");
+    await press("Jatka");
+    await type("customerName", "Aino");
+    await press("Vaihda marja tai koko");
+    const other = [...document.querySelectorAll<HTMLButtonElement>(".sato-berry-list .sato-choice")][1];
+    expect(other.textContent).toContain("Eri päivänä");
+    await act(async () => other.click());
+    await settle();
+    expect(heading()).toBe(DAY);
+    expect(text()).toContain("Päivälle ke 4.8. ei ole tarpeeksi jäljellä");
+    expect(entries[position].address).toBe("?product=lingon&package=lingon-10");
+    await press("la 7.8.");
+    expect(text()).not.toContain("ei ole tarpeeksi");
+    await press("Jatka");
+    expect(value("customerName")).toBe("Aino");
+  });
+
+  it("keeps the day and the number of buckets where they fit", async () => {
+    await open();
+    await press("2 ämpäriä");
+    await toDetails();
+    await press("Vaihda marja tai koko");
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>(".sato-berry-list .sato-choice")][1].click());
+    expect(heading()).toBe(DETAILS);
+    expect(text()).toContain("Puolukka, 2 × 10 l ämpäri (20 l)");
+    expect(text()).toContain("Vaihdettu");
+    expect(nameOf(document.activeElement!)).toBe("Vaihda marja tai koko");
+  });
+
+  it("says so when the other berry has fewer buckets for one day", async () => {
+    await open({ products: [blue, { ...lingon, dates: [day("2027-08-05", 20)] }] });
+    await press("3 ämpäriä");
+    await toDetails();
+    await press("Vaihda marja tai koko");
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>(".sato-berry-list .sato-choice")][1].click());
+    expect(text()).toContain("Puolukka, 2 × 10 l ämpäri (20 l)");
+    expect(text()).toContain("Vaihdettu. Muutimme määräksi 2.");
+  });
+
+  it("takes one of another size than 10 l", async () => {
+    await open();
+    await press("3 ämpäriä");
+    await press("Vaihda marja tai koko");
+    await press("Mustikka, 5 l");
+    expect(text()).toContain("Mustikka, 5 l ämpäri, 25 €");
+    expect(document.querySelector(".sato-buckets")).toBeNull();
+    expect(text()).toContain("5 litran koko: yksi varausta kohti.");
+  });
+
+  it("reads a typed number as whole buckets, and never more than one day can take (#747)", async () => {
+    await open();
+    await press("ke 4.8.");
+    await press("Enemmän");
+    const field = document.querySelector<HTMLInputElement>(".sato-bucket-field input")!;
+    expect(field.labels![0].textContent).toBe("Kirjoita määrä");
+    const write = async (to: string) => { await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, to); field.dispatchEvent(new Event("input", { bubbles: true })); }); return document.querySelector(".sato-bucket-total")!.textContent!.replaceAll("\u00a0", " "); };
+    // 6 buckets did not fit on Wednesday.
+    expect(text()).toContain("ei ole tarpeeksi jäljellä");
+    expect(await write("12")).toBe("12 ämpäriä, 120 l564 €");
+    expect(await write("2,5")).toContain("2 ämpäriä, 20 l");
+    expect(await write("")).toContain("2 ämpäriä");
+    expect(await write("-4")).toContain("2 ämpäriä");
+    expect(await write("99")).toContain("12 ämpäriä");
+    expect(field.value).toBe("12");
+    expect(text()).toContain("Muutimme määräksi 12.");
+  });
+
+  it("shows a calendar from the eighth day, and says why a day is crossed out", async () => {
+    const dates = [1, 2, 3, 4, 5, 6, 7].map((number) => day(`2027-08-0${number}`, number === 3 ? 4 : 40));
+    await open({ products: [{ ...blue, dates }] });
+    expect(document.querySelectorAll(".sato-day-buttons button")).toHaveLength(7);
+    await open({ products: [{ ...blue, dates: [...dates, day("2027-09-01", 40)] }], idempotencyKey: "key-2" });
+    expect(document.querySelector(".sato-day-buttons")).toBeNull();
+    const few = button("tiistaina 3.8., vain 4 l jäljellä");
+    expect(few.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => few.click());
+    expect(text()).toContain("Tiistaina 3.8.: vain 4 l jäljellä.");
+    expect(button("Valitse ensin päivä").disabled).toBe(true);
+    await press("Seuraava kuukausi");
+    await press("keskiviikkona 1.9.");
+    expect(text()).toContain("Valittu: keskiviikkona 1.9.");
+  });
+});
+
+describe("sending", () => {
+  const fill = async () => { await toDetails(); await type("customerName", "Aino"); await type("mobile", "040 123 4567"); };
+  const send = async () => { await act(async () => document.querySelector("form")!.requestSubmit()); await settle(); };
+
+  it("sends once when the button is pressed twice, and shows the number", async () => {
+    await open();
+    await fill();
+    await act(async () => { document.querySelector("form")!.requestSubmit(); document.querySelector("form")!.requestSubmit(); });
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ productId: "blue", packageId: "blue-10", quantity: 1, fulfillmentDate: "2027-08-05", fulfillmentMethod: "PICKUP", mobile: "+358401234567", marketingConsent: false, idempotencyKey: "key-1" });
+    expect(sent[0]).not.toHaveProperty("city");
+    expect(heading()).toBe("Varauspyyntö on lähetetty");
+    expect(document.querySelector(".sato-number")!.textContent).toBe("R-1234");
+    expect(text()).toContain("Maksutapa: käteinen.");
+    // Back must not bring back a form that was already sent.
+    await browser(-1);
+    expect(heading()).toBe("Varauspyyntö on lähetetty");
+  });
+
+  it("shows the next reservation, not an empty page, for Back to the last step of an earlier one", async () => {
+    await open();
+    await fill();
+    await send();
+    const earlier = entries[position];
+    await open({ initialProductId: "lingon", initialPackageId: "lingon-10", idempotencyKey: "key-2" });
+    await act(async () => { entries = [earlier, ...entries.slice(1)]; position = 1; move(-1); });
+    await settle();
+    expect(heading()).toBe(DAY);
+    expect(text()).toContain("Puolukka, 10 l");
+  });
+
+  it("asks for the street only for a delivery", async () => {
+    await open();
+    await press("Kotiintoimitus");
+    await fill();
+    await send();
+    expect(sent).toHaveLength(0);
+    expect([...document.querySelectorAll(".sato-error")].map((error) => error.textContent)).toEqual(["Täytä tämä kenttä"]);
+    expect(document.activeElement!.id).toBe("streetAddress");
+    await type("streetAddress", "Katu 1");
+    expect(document.querySelector(".sato-error")).toBeNull();
+    await send();
+    expect(sent[0]).toMatchObject({ fulfillmentMethod: "DELIVERY", streetAddress: "Katu 1", postalCode: "", city: "Pori" });
+  });
+
+  it("uses the same key when the first answer never came", async () => {
+    answer = () => { throw new TypeError("Failed to fetch"); };
+    await open();
+    await fill();
+    await send();
+    expect(document.querySelector("[data-refusal]")!.textContent).toBe("Varausta ei voitu lähettää.");
+    expect(document.activeElement).toBe(document.querySelector("[data-refusal]"));
+    expect(value("customerName")).toBe("Aino");
+    answer = () => Response.json({ data: receipt }, { status: 201 });
+    await send();
+    expect(sent.map(({ idempotencyKey }) => idempotencyKey)).toEqual(["key-1", "key-1"]);
+  });
+
+  it("offers the phone instead of another try while the shop is paused", async () => {
+    answer = () => refused("SHOP_PAUSED", 409);
+    await open();
+    await fill();
+    await send();
+    expect(document.querySelector("[data-refusal]")!.textContent).toContain("Verkkovaraukset ovat tauolla");
+    expect(document.querySelector('[data-refusal] a[href="tel:+358401234567"]')).not.toBeNull();
+    expect(document.querySelector("form [type=submit]")).toBeNull();
+  });
+
+  it("puts what the server says about a field on the field", async () => {
+    answer = () => refused("VALIDATION_ERROR", 422, { email: "Invalid" });
+    await open();
+    await fill();
+    await send();
+    expect(document.querySelector("#email-error")!.textContent).toBe("Tarkista sähköpostiosoite");
+    expect(document.activeElement!.id).toBe("email");
+  });
+
+  it("starts the next reservation with the same person, and without the message or the permission", async () => {
+    await open();
+    await fill();
+    await type("notes", "Tulen illalla");
+    await act(async () => document.querySelector<HTMLInputElement>('[name="marketingConsent"]')!.click());
+    await send();
+    expect(sent[0].marketingConsent).toBe(true);
+    await open({ idempotencyKey: "key-2" });
+    await toDetails();
+    expect([value("customerName"), value("notes")]).toEqual(["Aino", ""]);
+    expect(document.querySelector<HTMLInputElement>('[name="marketingConsent"]')!.checked).toBe(false);
+    await send();
+    expect(sent[1].idempotencyKey).toBe("key-2");
+  });
+});

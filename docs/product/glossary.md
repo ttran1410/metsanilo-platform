@@ -100,7 +100,8 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Permission override | Per-user grant or revocation stored in `user_permissions`. |
 | Audit entry | Append-only record of actor, action, entity, details (`audit_entries`). |
 | Automation run | Operator-started job that moves today's confirmed orders to picking and creates reminders. |
-| Look | The layout, fonts and shapes of the shop, one folder each. The only one so far is `classic`, called "The shop before the redesign". |
+| Look | The layout, fonts and shapes of the shop, one folder each: `classic`, called "The shop before the redesign", and `sato`. |
+| Unfinished look | A look that staff can try but not publish. |
 | Theme | The colours of a look. Each look has its own. |
 | Try-out | A look that staff see in the shop before it is published. Customers do not see it. |
 | Theme version | Draft or published look and theme, always together (`storefront_theme_versions`). |

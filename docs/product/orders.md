@@ -20,6 +20,11 @@ code:
   - src/domain/shop-time.ts
   - src/domain/shop-location.ts
   - src/app/[locale]/_looks/classic/customer-address-fields.tsx
+  - src/app/[locale]/_looks/sato
+  - src/app/[locale]/_shop/use-reservation-steps.ts
+  - src/app/[locale]/_shop/days.ts
+  - src/app/[locale]/_shop/reservation-words.ts
+  - src/app/[locale]/_shop/send-reservation.ts
   - src/domain/operations.ts
   - src/domain/order-day-check.ts
   - src/domain/season-reconciliation.ts
@@ -99,10 +104,23 @@ New order, Past order, Edit order, the customer form and Settings have the same 
 - Every intake request carries an `idempotencyKey`, trimmed and unique per shop (`orders_shop_idempotency_unique`). Public orders take 16–64 characters (the storefront sends a UUID); staff external orders take 1–64, historical orders 16–64. The limits are the constants in `src/domain/order-input.ts`, shared by the public schema, the external route, and intake. A key outside the limit returns `422 VALIDATION_ERROR` with a `fieldErrors.idempotencyKey` entry.
 - Same key + same payload fingerprint returns the original receipt with no new order or capacity effect.
 - Same key + different payload returns `409 IDEMPOTENCY_CONFLICT`.
-- After a refusal the storefront form keeps the customer's details, moves to the message and says what to do in Finnish or English: choose another date (`SAME_DAY_CUTOFF`, `SOLD_OUT`, `CAPACITY_CHANGED`), another date or berry (`DATE_CLOSED`, also after a pause of the season or harvest), or contact the shop because it may already have the reservation (`IDEMPOTENCY_CONFLICT`). It never shows the server's own message (#729). When the web shop is paused (`SHOP_PAUSED`), the message has buttons to call and to send a text message, and the call button takes the place of the send button; a shop without a phone number offers email instead (#917).
+- After a refusal the storefront form keeps the customer's details, moves to the message and says what to do in Finnish or English: choose another date (`SAME_DAY_CUTOFF`, `SOLD_OUT`, `CAPACITY_CHANGED`), another date or berry (`DATE_CLOSED`, also after a pause of the season or harvest), or contact the shop because it may already have the reservation (`IDEMPOTENCY_CONFLICT`). It never shows the server's own message (#729). When the web shop is paused (`SHOP_PAUSED`), the message has buttons to call and to send a text message, and the send button goes (in `classic` the call button takes its place); a shop without a phone number offers email instead (#917).
 - After a sent reservation the storefront moves to the heading of the confirmation, with the reservation code right under it, and puts the focus there (#918).
 - A concurrent insert race is resolved by re-reading the winner.
 - Keys are stored on the order forever; there is no expiry or cleanup.
+
+### Reservation in steps (#1141)
+
+The reservation of every look after `classic` (`src/app/[locale]/_shop/use-reservation-steps.ts`). Today only Sato draws it, and Sato cannot be published yet; `classic` keeps its one-page form. Design: [rules](../design/storefront/rules.md#the-reservation).
+
+- Steps: berry and size, day, details, sent. A link with a product opens the day step. Each step is one in the browser's history.
+- No day is chosen beforehand, and Continue is off until one is. Pickup is chosen beforehand.
+- Every day the berry is on sale from today is shown: up to 7 as buttons, more as a calendar. A day that cannot be chosen says why.
+- Several can be reserved only of the 10 l size, at most 100 and what one day has room for.
+- Name and phone are required, and for a delivery only the street of the address.
+- What was typed stays with Back, a change of language and a look at another page. It is kept in the page's memory only, so loading the page again loses it.
+- A change of berry, size or number keeps the day when it has room, else asks for the day again.
+- A retry after a lost answer sends the same idempotency key. After `IDEMPOTENCY_CONFLICT` there are also buttons to call and send a message.
 
 ## Pricing and totals
 

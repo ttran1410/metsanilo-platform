@@ -3,7 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, shops, storefrontThemeVersions, users } from "@/db/schema";
 import { DomainError } from "./errors";
-import { canChooseLook, isStorefrontAppearance, storefrontAppearance, type StorefrontAppearance } from "./storefront-looks";
+import { canChooseLook, isFinishedLook, isStorefrontAppearance, storefrontAppearance, type StorefrontAppearance } from "./storefront-looks";
 import { env } from "@/lib/env";
 import { withoutFields } from "./without-fields";
 
@@ -127,6 +127,7 @@ export async function publishStorefrontThemeDraft(database: Database, draftId: s
     if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
     if (!draft) throw new DomainError("STALE_VERSION", "The theme choice changed. Load the page again and check it.", 409);
     assertCanChoose(appearance, shop);
+    if (!isFinishedLook(appearance.lookKey)) throw new DomainError("VALIDATION_ERROR", "This look is not finished. You can try it, but not publish it yet.", 422, { lookKey: "This look is not finished" });
 
     // Drafts start at version 1, so 0 is free for the look the shop had before it ever published one (P9).
     if (!published) {

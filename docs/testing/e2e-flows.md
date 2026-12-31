@@ -160,7 +160,7 @@ Restore every setting afterwards. Do not run this next to other flows.
 | 4 | Admin | System & safety: stop orders | `active: false` | Customer order `409 SHOP_PAUSED`; the home and reserve pages say that reservations are paused; the home page keeps berries and prices without links to reserve |
 | 5 | Admin | Open again; hide About us | `aboutUsVisible: false` | `/en/about` is 404; no links to it |
 | 6 | Admin | Turn off MobilePay | `PUT /payment-methods/MOBILEPAY` | Payment with it is refused |
-| 7 | Admin | Theme: choose, Try in the shop, Stop trying, publish, Undo; History: go back | `/storefront-theme` | The shop changes only on publish and going back |
+| 7 | Admin | Look and theme: choose, Try in the shop, Stop trying, publish, Undo; History: go back | `/storefront-theme` | The shop changes only on publish and going back |
 
 ## E2E-09 Daily run and records
 

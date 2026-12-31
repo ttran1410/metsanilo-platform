@@ -17,7 +17,7 @@ const items: NavigationItem[] = [
   { id: "products", label: "Products", group: "Catalog", enabled: true },
   { id: "seasons", label: "Seasons", group: "Catalog", enabled: true },
   { id: "reviews", label: "Reviews", group: "Catalog", enabled: true },
-  { id: "storefront", label: "Storefront", group: "Catalog", href: "/admin/media", enabled: true, shortcuts: [{ id: "photos", label: "Photos", href: "/admin/media" }, { id: "theme", label: "Theme", href: "/admin/theme" }] },
+  { id: "storefront", label: "Storefront", group: "Catalog", href: "/admin/media", enabled: true, shortcuts: [{ id: "photos", label: "Photos", href: "/admin/media" }, { id: "theme", label: "Look and theme", href: "/admin/theme" }] },
   { id: "reports", label: "Reports", group: "Manage", enabled: true },
   { id: "users", label: "Users", group: "Manage", enabled: true },
   { id: "audit", label: "Audit log", group: "Manage", enabled: true },

@@ -59,7 +59,7 @@ The admin follows the rules in [admin-redesign/](admin-redesign/README.md). The 
 
 | Concern | What the code uses |
 |---|---|
-| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~180 lines: tokens, forms and a few general admin rules). The shop's styles are in the folder of its look, `src/app/[locale]/_looks/classic/`: `themes.css` (colours) and `classic.css`, loaded only on shop pages ([rules](storefront/rules.md#building-a-look)). Admin screens have their own CSS file beside their code, and the shared parts are in `src/app/admin/ui/` |
+| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~180 lines: tokens, forms and a few general admin rules). The shop's styles are in the folder of its look, `src/app/[locale]/_looks/<look>/` (`classic/themes.css` and `classic.css`, `sato/sato.css`), loaded only on shop pages ([rules](storefront/rules.md#building-a-look)). Admin screens have their own CSS file beside their code, and the shared parts are in `src/app/admin/ui/` |
 | Fonts | The admin uses Inter through `next/font` (`ui/admin-font.ts`), fetched only when one is on the page. Everything else uses no web fonts: `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state headings |
 | Icons | `lucide-react` |
 | Components | Plain React; no component library. Admin primitives in `src/app/admin/ui/` and `src/app/admin/presentation.tsx` |
@@ -70,7 +70,8 @@ The admin follows the rules in [admin-redesign/](admin-redesign/README.md). The 
 | Root | Where set | Notes |
 |---|---|---|
 | `:root` | `globals.css` top | Legacy palette, semantic colours, form tokens, fonts, plus both `--ops-*` and `--admin-*` sets |
-| `.storefront[data-theme="<key>"]` | Every shop page, also the two not-found pages: `showLook` gives it the published theme, or the one that staff try, from `storefrontAppearance` in `src/domain/storefront-looks.ts` | Sets `--store-*` and overrides the legacy palette per theme |
+| `.storefront[data-theme="<key>"]` | Every page that `classic` draws, also the two not-found pages: `showLook` gives it the published theme, or the one that staff try, from `storefrontAppearance` in `src/domain/storefront-looks.ts` | Sets `--store-*` and overrides the legacy palette per theme |
+| `.sato[data-theme="forest-harvest"]` | The home and reserve pages in Sato (`_looks/sato/sato.css`) | Sets Sato's own `--sato-*` colours |
 | `.admin-app[data-theme="operations"]` | `src/app/admin/route-frame.tsx` (`AdminRouteFrame`) | `data-theme="operations"` has no CSS selector of its own; styling hangs off `.admin-app` |
 | `.ui-theme-swatch.storefront[data-theme]` | `src/app/admin/theme/storefront-theme.tsx` | Colour samples of a storefront theme in Admin, with the real theme variables. The preview (`.ui-theme-preview`) is a frame with the shop's own front page |
 
@@ -90,14 +91,14 @@ The `:root` values are in `src/app/globals.css`; the `.storefront` and per-theme
 | `--ops-*` (canvas, ink, danger, control-height) | `:root` | General admin rules in `globals.css` | **Duplicates `--admin-*` with different values**: e.g. canvas `#f8fafc` vs `#f5f6f4`, ink `#0f172a` vs `#171a18` |
 | `--ui-*` (surfaces, ink, lines, action, good/needs/blocked/new, product colours, text sizes, radii, spacing) | `.admin-app` in `ui/admin-controls.css` | Every admin screen | The values from [admin-redesign/rules.md](admin-redesign/rules.md#colour). `--ui-product-<name>` has one entry per value of `products.color` |
 
-Rules for new code: use `--store-*` on storefront surfaces, and `--ui-*` in Admin screens. Do not add new `--ops-*` or `--admin-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
+Rules for new code: on storefront surfaces use `--store-*` in `classic` and the look's own variables in another look (`--sato-*`), and `--ui-*` in Admin screens. Do not add new `--ops-*` or `--admin-*` consumers or new raw hex values in module CSS. Do not introduce `--sys-*`, `--space-*` or `--action-*`; those belong to the unbuilt redesign.
 
 ## Typography (actual)
 
 - Base `body` size `1.0625rem`, system sans.
 - Storefront display/section headings, prices, summary totals: `--serif`.
 - Admin headings are mostly sans (`.admin-app section > h2`), with serif on state panels.
-- 12 `text-transform: uppercase` rules remain in `_looks/classic/classic.css`, none in `globals.css`. Sentence case is the rule for new UI; see below.
+- 12 `text-transform: uppercase` rules remain in `_looks/classic/classic.css`, none in `globals.css`. Sato has its own sizes, all in `rem` and none under 17 px, and system fonts. Sentence case is the rule for new UI; see below.
 
 ## Storefront themes
 
@@ -113,7 +114,7 @@ The themes of the look `classic`. Keys and names are in `src/domain/storefront-l
 
 Behind white text, use `--store-fill`, `--store-fill-hover` or `--store-accent-fill`, never `--forest`, `--moss` or `--berry`. They equal the brand and accent colours, except in Midnight spruce, where those are light and only for text (its fills are `#1f4a39`, `#2b6350` and `#7a5417`).
 
-Storefront text reaches a contrast of 4.5 : 1 in every theme, also example text in fields and products that cannot be ordered; decorative marks and unavailable calendar days are exempt. `tests/storefront-theme-contrast.test.ts` checks it. Colours of their own that a theme may have to change are variables in `.storefront`:
+Storefront text reaches a contrast of 4.5 : 1 in every theme, also example text in fields and products that cannot be ordered; decorative marks and unavailable calendar days are exempt. `tests/storefront-theme-contrast.test.ts` checks it for `classic`, and `tests/storefront-sato-style.test.ts` checks Sato's colour pairs and text sizes. Colours of their own that a theme may have to change are variables in `.storefront`:
 
 | Variable | Used for | Themes with their own value |
 |---|---|---|
@@ -282,10 +283,11 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 |---|---|
 | Routes | `src/app/[locale]/page.tsx`, `reserve/`, `reviews/`, `about/`, `how-it-works/`, `not-found.tsx`; `src/app/fi/`, `src/app/en/` and `src/app/not-found.tsx`. They load the data and draw it with `showLook` |
 | Look and theme | `src/app/[locale]/_looks/`: `look.ts` (what a look must draw), `show-look.tsx`, `look-styles.tsx`; the list of looks is `src/domain/storefront-look-registry.ts`, the choice is in `src/domain/storefront-looks.ts`. The bar for staff who try a look: `_shop/trying-bar.tsx` |
-| Shared by all looks | `src/app/[locale]/_shop/`: `load.ts`, `catalog.ts`, `use-reservation.ts`, `reserve-selection.ts`, `order-form-validation.ts`, `customer-form-validation.ts`, `review-form-validation.ts`, `locale-document.tsx` |
+| Shared by all looks | `src/app/[locale]/_shop/`: `load.ts`, `catalog.ts`, `days.ts`, `reservation-words.ts`, `send-reservation.ts`, `use-reservation-steps.ts` (new looks), `use-reservation.ts` (`classic`), `reserve-selection.ts`, `order-form-validation.ts`, `customer-form-validation.ts`, `review-form-validation.ts`, `locale-document.tsx` |
 | Pages of `classic` | `_looks/classic/`: `home-page.tsx` (includes `.harvest-band`), `reserve-page.tsx`, `reviews-page.tsx`, `info-page.tsx`, `legal-page.tsx`, `not-found-page.tsx`, `no-shop-page.tsx` |
 | Reservation form of `classic` | `_looks/classic/`: `order-form.tsx`, `reservation-date-picker.tsx`, `customer-address-fields.tsx`, `field-error.tsx` |
 | Other parts of `classic` | `_looks/classic/`: `product-gallery.tsx`, `mobile-nav.tsx`, `paused-notice.tsx` (home, reserve and a refused form while the web shop is paused), `review-form.tsx`, `reviews-hub.tsx`, `review-modal.tsx`, `highlight-reviews.tsx` |
+| Sato | `_looks/sato/`: `home-page.tsx`, `reserve-page.tsx`, `frame.tsx`, `reservation.tsx` and its steps (`berry-list.tsx`, `day-step.tsx`, `details-step.tsx`, `sent-step.tsx`); its other pages are those of `classic` |
 | Text of the privacy notice and Cookies | `src/app/privacy-notice.tsx`, `src/app/cookies-page.tsx`; the look gives the frame |
 | Copy and formatting | `src/lib/i18n.ts` (fi/en strings), `src/lib/format.ts` |
 

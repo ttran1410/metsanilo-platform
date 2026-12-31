@@ -4,6 +4,7 @@ area: design
 code:
   - src/domain/storefront-themes.ts
   - src/app/[locale]/_looks
+  - src/app/[locale]/_looks/sato
   - src/app/[locale]/_shop
 last_verified: 2026-12-31
 ---
@@ -30,6 +31,17 @@ Look key `sato`: today's design, with the new reservation and larger text. Examp
 | Corners | 12 px, main buttons fully round |
 
 Exact sizes: [look.css](look.css), and [shared.css](../shared.css) for what several looks share.
+
+## Built so far
+
+| Part | State |
+|---|---|
+| Home and reservation | Built in `src/app/[locale]/_looks/sato/` ([#1141](https://github.com/ttran1410/metsanilo-platform/issues/1141)). Home also has "Näin varaat" in three steps, which the pictures lack and the [rules](../rules.md) ask for |
+| Every refusal as drawn below | Not built ([#1142](https://github.com/ttran1410/metsanilo-platform/issues/1142)) |
+| The other pages | Drawn by `classic` ([#1143](https://github.com/ttran1410/metsanilo-platform/issues/1143)) |
+| Area, slogan and season from Brand and texts | Not built: written in the code ([#1147](https://github.com/ttran1410/metsanilo-platform/issues/1147)) |
+
+Until #1142 and #1143 are done, staff can try Sato but not publish it.
 
 ## Theme
 

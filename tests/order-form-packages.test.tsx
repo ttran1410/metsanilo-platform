@@ -40,7 +40,7 @@ describe("a package that cannot be ordered (#1092)", () => {
   ])("looks different and says why in %s", async (locale, reason) => {
     await act(async () => root.render(createElement(OrderForm, {
       locale, products: [berry], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456",
-      contact: { phone: "", email: "", hours: "" }, country: "FI", usualCity: "Pori", today: "2099-08-01",
+      contact: { phone: "", email: "", hours: "" }, country: "FI", usualCity: "Pori", paymentMethods: [], today: "2099-08-01",
     })));
     const card = (id: string) => container.querySelector(`input[name="packageId"][value="${id}"]`)!.closest("label")!;
 
@@ -57,7 +57,7 @@ describe("a package that cannot be ordered (#1092)", () => {
   it("starts again from one when another package is chosen", async () => {
     await act(async () => root.render(createElement(OrderForm, {
       locale: "en", products: [{ ...berry, dates: [{ date: "2099-08-10", remainingMl: 50000, acceptsOrders: true, soldOut: false }] }], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456",
-      contact: { phone: "", email: "", hours: "" }, country: "FI", usualCity: "Pori", today: "2099-08-01",
+      contact: { phone: "", email: "", hours: "" }, country: "FI", usualCity: "Pori", paymentMethods: [], today: "2099-08-01",
     })));
     const quantity = () => container.querySelector<HTMLInputElement>('input[name="quantity"]');
     const choose = (id: string) => act(async () => container.querySelector<HTMLInputElement>(`input[name="packageId"][value="${id}"]`)!.click());

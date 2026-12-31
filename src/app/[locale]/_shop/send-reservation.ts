@@ -1,0 +1,42 @@
+import type { OrderReceipt } from "@/domain/orders";
+import type { Locale } from "@/lib/format";
+import { copy } from "@/lib/i18n";
+
+/** What the customer can do after a refusal, by server code. The server's own message can be meant for staff. */
+const refusalCopy = {
+  fi: {
+    SAME_DAY_CUTOFF: "Saman päivän varaukset ovat sulkeutuneet. Valitse toinen päivä.",
+    SOLD_OUT: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
+    CAPACITY_CHANGED: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
+    DATE_CLOSED: "Tätä päivää ei voi enää varata. Valitse toinen päivä tai marja, tai ota meihin yhteyttä.",
+    IDEMPOTENCY_CONFLICT: "Olemme ehkä jo saaneet varauksesi. Ota meihin yhteyttä ennen kuin lähetät uuden pyynnön.",
+  },
+  en: {
+    SAME_DAY_CUTOFF: "Same-day reservations are closed. Please choose another date.",
+    SOLD_OUT: "There is no longer enough capacity for this date. Please choose another date.",
+    CAPACITY_CHANGED: "There is no longer enough capacity for this date. Please choose another date.",
+    DATE_CLOSED: "This date can no longer be reserved. Please choose another date or berry, or contact us.",
+    IDEMPOTENCY_CONFLICT: "We may already have your reservation. Please contact us before you send another request.",
+  },
+} satisfies Record<Locale, Record<string, string>>;
+
+/** An unknown code, or no answer at all, says only that it could not be sent. */
+export const refusalText = (code: string | undefined, locale: Locale) => (refusalCopy[locale] as Record<string, string>)[code ?? ""] ?? copy[locale].error;
+
+/** Without a `code` the shop did not answer, so it is not known whether the reservation arrived. */
+type Answer = { receipt: OrderReceipt } | { receipt?: undefined; code?: string; fieldErrors?: Record<string, string> };
+
+/** Sends a reservation. The same `idempotencyKey` never makes two. */
+export async function sendReservation(payload: { idempotencyKey: string } & Record<string, unknown>): Promise<Answer> {
+  try {
+    const response = await fetch("/api/public/orders", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json();
+    return response.ok ? { receipt: body.data } : { code: body.code, fieldErrors: body.fieldErrors };
+  } catch {
+    return {};
+  }
+}

@@ -260,7 +260,7 @@ describe("history", () => {
 it("shows only the tabs the person may open, and offers to load again", async () => {
   down = true;
   await open("theme", { photos: false, theme: true });
-  expect([...document.querySelectorAll("nav a")].map((link) => link.textContent)).toEqual(["Theme", "History"]);
+  expect([...document.querySelectorAll("nav a")].map((link) => link.textContent)).toEqual(["Look and theme", "History"]);
   expect(text("main")).toContain("The themes did not load");
   down = false;
   await press("Try again");

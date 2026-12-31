@@ -1,11 +1,10 @@
 import type { orders } from "@/db/schema";
-import { formatEuros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
+import { formatShortEuros as euros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 
 /** What staff tell the customer about: the order is confirmed, ready, or on its way. */
 export type MessageMoment = "CONFIRMED" | "READY" | "OUT_FOR_DELIVERY";
 export type MessageOrder = Pick<typeof orders.$inferSelect, "locale" | "customerName" | "productNameFi" | "productNameEn" | "volumeMl" | "fulfillmentDate" | "fulfillmentMethod" | "pickupName" | "pickupTime" | "itemSubtotalCents" | "finalTotalCents">;
 
-const euros = (cents: number, locale: Locale) => formatEuros(cents, locale).replace(/[.,]00(?=\D|$)/, "");
 /** One sentence of parts, with one full stop, also after "12.8.". */
 const sentence = (start: string, ...parts: Array<string | null | undefined>) => `${start} ${parts.filter(Boolean).join(", ")}`.trim().replace(/\.?$/, ".");
 export const firstName = (name: string) => name.trim().split(/\s+/)[0];

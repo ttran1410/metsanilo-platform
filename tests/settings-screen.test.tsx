@@ -831,7 +831,7 @@ describe("sections", () => {
     await open("danger");
     expect(text(".ui-settings-nav [aria-current]")).toBe("Refunds and cutoff");
     await open("themes");
-    expect(control("Theme")!.getAttribute("href")).toBe("/admin/theme");
+    expect(control("Look and theme")!.getAttribute("href")).toBe("/admin/theme");
     await press("Payment methods");
     expect(section()).toBe("payments");
   });
