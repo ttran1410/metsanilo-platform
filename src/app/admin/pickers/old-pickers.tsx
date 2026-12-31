@@ -25,7 +25,9 @@ export function OldPickersNote({ old, onOpen }: { old: OldPicker[]; onOpen: () =
     text={`The privacy notice says that ${old.length === 1 ? "it is" : "they are"} deleted.`} action={<AdminButton size="small" onClick={onOpen}>See and delete</AdminButton>} />;
 }
 
-export function OldPickersDialog({ old, onClose, onDone, onFailed }: { old: OldPicker[]; onClose: () => void; onDone: (deleted: number) => void; /** Loads the list again, so the next try uses what changed. */ onFailed: () => void }) {
+export function OldPickersDialog({ old: loaded, onClose, onDone, onFailed }: { old: OldPicker[]; onClose: () => void; onDone: (deleted: number) => void; /** Loads the list again, so the next try uses what changed. */ onFailed: () => void }) {
+  // The list loads again after a failure; the dialog keeps the names the person saw. The server decides again on each try.
+  const [old] = useState(loaded);
   const [failure, setFailure] = useState<PickerFailure | null>(null);
   const { count, applications } = oldWords(old);
   async function confirm() {
