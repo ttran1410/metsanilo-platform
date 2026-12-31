@@ -13,7 +13,7 @@ export async function parseJson<T>(request: Request, options?: { maxBytes: numbe
   }
 }
 
-/** The visitor's network address, for `limitRequests` only: never store or log it. Vercel overwrites this header, so a visitor cannot choose it: https://vercel.com/docs/headers/request-headers */
+/** The visitor's network address, for `limitRequests` only: never store or log it. Vercel overwrites this header, so a visitor cannot choose it (docs/architecture/system.md, Request limits). */
 export const visitorAddress = (request: Request) => request.headers.get("x-forwarded-for")?.split(",")[0].trim() || null;
 
 async function readBoundedText(request: Request, maxBytes: number) {
