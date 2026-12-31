@@ -28,7 +28,7 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 | `NEW_ORDER_OVERDUE` | Automation: order `NEW` ≥ 15 minutes | `order:{id}:new-overdue:v1` |
 | `READY_REVIEW` | Automation: today's order still `PICKING` at/after 19:00 shop time | `order:{id}:ready-review:v1` |
 | `NEW_PICKER` | The "Become a picker" form, also new answers from a known number (#1186) | `picker:{id}:applied:{random}`, one per sign-up |
-| `WAITING_LIST_FREE` | A change that frees litres on a day when somebody on the waiting list is to be contacted now (#1197) | `waiting-list:{productId}:{date}:{hash of the people}`, one per group of people |
+| `WAITING_LIST_FREE` | A change that frees litres, or a harvest activated with free days, when somebody on the waiting list is to be contacted now (#1197, #1209). `{date}` is the day they wait for, or the one found for "any new day" | `waiting-list:{productId}:{date}:{hash of the people}`, one per group of people |
 
 - Event keys are unique per shop; re-creating the same event is a no-op.
 - Events are kept independently of linked orders.

@@ -23,7 +23,7 @@ Try each case at 1440 × 900 and 390 × 844. Try the shop in Finnish and English
 | The day frees up while the form is open | The customer can reserve at once | only in the prototype |
 | Shop paused, or season over | No button | only in the prototype |
 | Waiting list off in the shop, or on | The button is gone; staff still see everybody | [Set2](screens/Set2.webp) |
-| Shop state: some berries full or coming | "Tell me when there are new days" ([#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209)) | [PhSoon](screens/PhSoon.webp) |
+| Shop state: some berries full or coming | "Tell me when there are new days", or "when the harvest starts" before it ([#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209)) | [PhSoon](screens/PhSoon.webp) |
 
 ## Waiting list in the admin ([#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197))
 

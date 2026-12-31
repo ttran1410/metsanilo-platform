@@ -15,8 +15,10 @@ export const SOURCE: Record<Place["source"], string> = { WEBSITE: "Website", PHO
 export const STAFF_SOURCES: Array<{ value: (typeof WAITING_LIST_STAFF_SOURCES)[number]; label: string }> = (["PHONE", "SMS", "WHATSAPP", "FACEBOOK", "OTHER"] as const).map((value) => ({ value, label: SOURCE[value] }));
 export const firstName = (name: string) => name.trim().split(/\s+/)[0];
 
-/** "Fri 6 Aug", or what an "any new day" place waits for. */
-export const placeDay = ({ fulfillmentDate }: Pick<Place, "fulfillmentDate">) => fulfillmentDate ? sentence(orderDay(fulfillmentDate)) : "Any new day";
+/** "Fri 6 Aug": the day wanted, or the one found for "any new day" (#1209). */
+export const placeDay = ({ fulfillmentDate, suggestedDate }: Pick<Place, "fulfillmentDate" | "suggestedDate">) => { const day = fulfillmentDate ?? suggestedDate; return day ? sentence(orderDay(day)) : "Any new day"; };
+/** What somebody waits for, in a sentence: a day found for them can change. */
+export const wantedDay = ({ fulfillmentDate }: Pick<Place, "fulfillmentDate">) => fulfillmentDate ? sentence(orderDay(fulfillmentDate)) : "any new day";
 export const ordinal = (place: number) => `${place}${place % 10 === 1 && place % 100 !== 11 ? "st" : place % 10 === 2 && place % 100 !== 12 ? "nd" : place % 10 === 3 && place % 100 !== 13 ? "rd" : "th"}`;
 export const dayPassed = (place: Place) => !place.archivedAt && !place.orderId;
 /** Archived by staff, without an order, for a day that has not passed: what the server puts back. */
@@ -52,13 +54,13 @@ export function placeNote(place: Place): { kind: "needs" | "information" | "bloc
       const how = VIA[place.askedVia as AskedVia]?.toLowerCase() ?? "message";
       const title = `${place.askedOtherDay ? "Asked about another day" : "Asked"} at ${orderMoment(place.askedAt!)}, by ${how}.`;
       if (place.noAnswerDue) return { kind: "needs", title, text: "Two hours have passed. Press “No answer”, then write to the next in line." };
-      return { kind: "information", title, text: `${place.askedVia === "PHONE" ? "" : "The answer comes to the phone you wrote from. "}${name} keeps the place in line for ${day}.` };
+      return { kind: "information", title, text: `${place.askedVia === "PHONE" ? "" : "The answer comes to the phone you wrote from. "}${name} keeps the place in line for ${wantedDay(place)}.` };
     }
     case "waiting": {
-      if (!place.fulfillmentDate) return { kind: "information", text: `${name} waits for any new day. You can offer a day now.` };
       if (place.dayClosedBecause === "SOLD_OUT_BY_HAND") return { kind: "blocked", title: "The day is marked sold out.", text: `Nobody in line can be asked before it is opened in Availability. You can offer ${name} another day.` };
-      if (place.dayClosedBecause === "NOT_SOLD") return { kind: "blocked", title: "This berry or size is not sold now.", text: `Nobody in line can be asked for it. You can offer ${name} another day or archive the place.` };
+      if (place.dayClosedBecause === "NOT_SOLD") return { kind: "blocked", title: "This berry or size is not sold now.", text: `Nobody in line can be asked for it. You can ${place.fulfillmentDate ? `offer ${name} another day or ` : ""}archive the place.` };
       if (place.dayClosedBecause === "CLOSED") return { kind: "blocked", title: "The day does not take orders.", text: `Nobody in line can be asked before it is opened in Availability. You can offer ${name} another day.` };
+      if (!place.fulfillmentDate) return { kind: "information", text: `Nothing to do yet. ${name} waits for any new day, and moves to “To contact” when a day has ${litres} free.` };
       return { kind: "information", text: `Nothing to do yet. ${name} moves to “To contact” when ${litres} are free. You can also offer another day now.` };
     }
     case "archive":

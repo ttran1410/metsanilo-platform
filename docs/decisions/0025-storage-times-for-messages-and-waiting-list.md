@@ -24,6 +24,7 @@ The website chat and the waiting list store names, phone numbers and text of peo
 | What | Kept |
 |---|---|
 | Place in line | 7 days from the day it moves to the Archive, or from the day it was for |
+| Place in line without a day ([#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209), accepted on 31 December 2026) | Until its harvest ends, or 7 days from the day staff archived it, whichever is first |
 | Message and note | 24 months from each message, and never longer than the customer |
 | Customer | As ADR-0018: 24 months after the last activity. The last message counts too, and a customer without an order is covered |
 | Question that the bot missed | 30 days, without digits and email addresses |

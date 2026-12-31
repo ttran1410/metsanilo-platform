@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import { formatLitres } from "@/lib/format";
-import { canOrderVolume, canTakeSeveral, canWaitForBerry, isFull, mostBuckets, packageSizes, photosOf, type PublicProduct } from "../../_shop/catalog";
-import { waitingWords } from "../../_shop/waiting-words";
+import { canOrderVolume, canTakeSeveral, canWaitForBerry, isFull, mostBuckets, newDaysOffer, packageSizes, photosOf, type PublicProduct } from "../../_shop/catalog";
+import { newDaysLabel, waitingWords } from "../../_shop/waiting-words";
 import { price, reservationWords } from "../../_shop/reservation-words";
 import type { StepProps } from "./reservation";
 
@@ -16,6 +16,7 @@ export function BerryList({ setup: { locale }, steps, onChosen }: StepProps & { 
     const { main, smaller } = packageSizes(product);
     const { large } = photosOf(product);
     const quantity = main && canTakeSeveral(main) && steps.several ? Math.max(1, Math.min(steps.quantity, mostBuckets(product))) : 1;
+    const newDays = steps.waitingList ? newDaysOffer(product) : undefined;
     const isChosen = (id: string) => product.id === steps.productId && id === steps.packageId;
     const isFree = (volumeMl: number) => canOrderVolume(product, volumeMl);
     return <li key={product.id}>
@@ -25,6 +26,7 @@ export function BerryList({ setup: { locale }, steps, onChosen }: StepProps & { 
         <strong>{quantity > 1 && `${quantity} × `}{t.bucket(formatLitres(main.volumeMl, locale))}</strong><span>{price(main.priceCents * quantity, locale)}</span>
         {!isFree(main.volumeMl) ? <small>{isFull(product) ? t.full : t.noDaysNow}</small> : !steps.keepsDay(product, main.volumeMl * quantity) && <small>{t.otherDay}</small>}
       </button>}
+      {newDays && main && <button type="button" className="sato-button sato-quiet sato-new-days" onClick={() => steps.openNewDays(product)}><span className="sr-only">{product.name}: </span>{newDaysLabel(newDays, locale)}</button>}
       {/* Every day is full, and one can be waited for: step 2 lets the customer press it (#1196). */}
       {main && !isFree(main.volumeMl) && steps.waitingList && canWaitForBerry(product) && <button type="button" className="sato-link sato-wait-berry" onClick={() => choose(product, main.id)}><span className="sr-only">{product.name}: </span>{waitingWords[locale].askBerry}</button>}
       {smaller.length > 0 && <div className="sato-smaller"><p>{t.smaller}</p><ul>{smaller.map((size) => {

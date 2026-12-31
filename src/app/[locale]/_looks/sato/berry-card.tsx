@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
-import { availabilityStatus, canOrderVolume, canTakeSeveral, canWaitForBerry, isBestPrice, isFull, packageSizes, photosOf, type HomeProduct } from "../../_shop/catalog";
-import { waitingWords } from "../../_shop/waiting-words";
+import { availabilityStatus, canOrderVolume, canTakeSeveral, canWaitForBerry, isBestPrice, isFull, newDaysOffer, packageSizes, photosOf, type HomeProduct } from "../../_shop/catalog";
+import { newDaysLabel, waitingWords } from "../../_shop/waiting-words";
 import { price, pricePerLitre, reservationWords } from "../../_shop/reservation-words";
 import { Photos } from "./photos";
 
@@ -38,6 +38,9 @@ export function BerryCard({ product, locale, today, paused, contact, waitingList
   const address = (size: Size) => `/${locale}/reserve?product=${encodeURIComponent(product.id)}&package=${encodeURIComponent(size.id)}`;
   const litres = (size: Size) => `${formatLitres(size.volumeMl, locale)}\u00a0l`;
 
+  /** Nothing of it can be reserved now, and its harvest goes on or comes (#1209). */
+  const newDays = waitingList && (status === "upcoming" || status === "batches_updating") && product.reservable ? newDaysOffer(product) : undefined;
+
   const mainSize = main && <>
     <span className="sato-size-name"><strong>{litres(main)}</strong>{isBestPrice(product, main) && <em>{shared.bestPrice}</em>}<span>{canTakeSeveral(main) ? shared.severalNote : shared.oneNote}</span><span>{pricePerLitre(main, locale)}</span></span>
     <span className="sato-size-price">{price(main.priceCents, locale)}</span>
@@ -52,6 +55,7 @@ export function BerryCard({ product, locale, today, paused, contact, waitingList
       <h3>{product.name}</h3>
       {product.description?.trim() && <p className="sato-description">{product.description.trim()}</p>}
       {state.text && <p className="sato-why">{state.text}</p>}
+      {newDays && main && <Link className="sato-button sato-quiet sato-new-days" href={`${address(main)}&wait=new`} prefetch={false}><span className="sr-only">{product.name}: </span>{newDaysLabel(newDays, locale)}</Link>}
       {/* Every day is full, and one can be waited for: the reservation lets the customer press it (#1196). */}
       {waitingList && status === "batches_updating" && product.reservable && main && canWaitForBerry(product) && <Link className="sato-link" href={address(main)} prefetch={false}><span className="sr-only">{product.name}: </span>{waitingWords[locale].askBerry}</Link>}
       {status === "ask" && askHref && <a className="sato-link" href={askHref}>{t.message}</a>}

@@ -149,7 +149,7 @@ export async function loadReserve(locale: Locale, query: { product?: string; pac
         contact: { phone: shop.contactPhone, email: shop.contactEmail, hours: shop.contactHours },
         paymentMethods: await paymentMethodsOn(),
         waitingList: shop.waitingListVisible === true,
-        waitFor: waitable && (notice === "sold-out" || waitable.date) ? waitable : undefined,
+        waitFor: waitable && (notice === "sold-out" || waitable.date || waitable.newDays) ? waitable : undefined,
       }
     : undefined;
   return {

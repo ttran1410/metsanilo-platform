@@ -10,7 +10,7 @@ import { chatWords, type ChatWords } from "../../_shop/chat-words";
 import { closeChat, leaveChatForPage, restoreChatFocus, tookFocus, type ChatSetup } from "../../_shop/chat-place";
 import { price, pricePerLitre, shortDay } from "../../_shop/reservation-words";
 import { useChat, type ChatAsk, type ChatEntry } from "../../_shop/use-chat";
-import { waitingWords, wishDay } from "../../_shop/waiting-words";
+import { newDaysLabel, waitingWords, wishDay } from "../../_shop/waiting-words";
 import { ContactButtons } from "./contact";
 
 /** Below 960 px the chat fills the screen and the page waits behind it; on a computer it is a panel beside the page. */
@@ -127,11 +127,11 @@ function Next({ buttons, locale, ask }: EntryProps & { buttons: Button[] }) {
   if (buttons.length === 0) return null;
   const href = (button: Extract<Button, { kind: "link" }>) => button.page === "reserve" ? `/${locale}/reserve${button.productId ? `?product=${encodeURIComponent(button.productId)}` : ""}` : `/${locale}/${button.page === "how" ? "how-it-works" : "about"}`;
   // The reservation opens the waiting list form for that day, or the day step when the day can no longer wait (#1196).
-  const waitHref = ({ productId, packageId, date }: Extract<Button, { kind: "wait" }>) => `/${locale}/reserve?product=${encodeURIComponent(productId)}&package=${encodeURIComponent(packageId)}&wait=${date}`;
+  const waitHref = ({ productId, packageId, date }: Extract<Button, { kind: "wait" }>) => `/${locale}/reserve?product=${encodeURIComponent(productId)}&package=${encodeURIComponent(packageId)}&wait=${date ?? "new"}`;
   return <ul className="sato-chat-next">
     {buttons.map((button) => <li key={button.kind === "wait" ? `wait-${button.date}` : `${button.kind}-${button.label}`}>
       {button.kind === "wait"
-        ? <Link className="sato-button" href={waitHref(button)} prefetch={false} onClick={leaveChatForPage}>{waitingWords[locale].ask(wishDay(button.date, locale))}</Link>
+        ? <Link className="sato-button" href={waitHref(button)} prefetch={false} onClick={leaveChatForPage}>{button.date ? waitingWords[locale].ask(wishDay(button.date, locale)) : newDaysLabel({ coming: !!button.coming }, locale)}</Link>
         : button.kind === "link"
         ? <Link className="sato-button" href={href(button)} prefetch={false} onClick={leaveChatForPage}>{button.label}</Link>
         : <button type="button" className="sato-button sato-quiet" onClick={() => ask({ topic: button.topic, productId: button.productId, label: button.label })}>{button.label}</button>}

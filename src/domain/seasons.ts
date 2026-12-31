@@ -9,6 +9,7 @@ import { settingsConflict } from "./settings-conflict";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { shopToday } from "./shop-time";
 import { synchronizeProductAvailabilityWindow } from "./products";
+import { forgetPlacesIn, noteHarvestStatus } from "./waiting-list";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 
 type SeasonDatabase = Pick<Database, "select" | "query">;
@@ -356,6 +357,7 @@ export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: strin
   if (!updated) throw new DomainError("STALE_VERSION", "Harvest season changed", 409);
 
   await syncLegacyWindowUnlessEnforced(tx, existing.productId);
+  if (status !== existing.status) await noteHarvestStatus(tx, SHOP_ID, [seasonId], status);
   const changes = changedFields<typeof values>(existing, values);
   if (changes) {
     await writeSeasonAudit(tx, actor, "harvest_season.updated", "harvest_season", seasonId, {
@@ -397,6 +399,7 @@ export async function deleteHarvestSeason(database: Database, seasonId: string, 
     await assertParentNotArchived(tx, existing.sharedSeasonId);
     await assertHarvestSeasonUnused(tx, existing);
     const removedDays = await tx.delete(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.seasonId, seasonId))).returning({ date: availability.businessDate });
+    await forgetPlacesIn(tx, SHOP_ID, [seasonId], "HARVEST_DELETED");
 
     const [deleted] = await tx.delete(harvestSeasons).where(and(
       eq(harvestSeasons.id, seasonId),

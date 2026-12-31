@@ -112,3 +112,15 @@ it("offers the waiting list on a berry whose days are all full, only when one ca
   expect(on.card("marked")).not.toContain("Ilmoita minulle");
   expect(draw([full]).card("full")).not.toContain("Ilmoita minulle");
 });
+
+it("offers any new day on a berry that is coming or has no free day, with the full day's link below it (#1209)", () => {
+  const wants = (coming: boolean) => ({ newDays: { window: "harvest:a", coming } });
+  const full = berry("full", { dates: [day("2027-07-22", 0, true)], ...wants(false) });
+  const later = berry("later", { availableFrom: "2027-08-05", dates: [], ...wants(true) });
+  const on = draw([full, later, berry("five", { dates: [day("2027-07-22", 7)], ...wants(false) }), berry("ask", { reservable: false, dates: [], ...wants(false) })], { waitingList: true });
+  expect(on.links).toEqual(["/fi/reserve?product=full&package=s10&wait=new", "/fi/reserve?product=full&package=s10", "/fi/reserve?product=later&package=s10&wait=new", "/fi/reserve?product=five&package=s5"]);
+  expect(on.card("full")).toContain("Ilmoita minulle, kun uusia päiviä tulee");
+  expect(on.card("later")).toContain("Ilmoita minulle, kun sato alkaa");
+  expect(draw([full, later]).links).toEqual([]);
+  expect(draw([full, later], { waitingList: true, seasonOver: true }).links).toEqual([]);
+});

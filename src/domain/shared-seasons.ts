@@ -14,6 +14,7 @@ import { assertHarvestLitres, insertSeasonHarvests, type SeasonProductInput } fr
 import { shopToday } from "./shop-time";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 import { assertSeasonVersion, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { noteHarvestStatus } from "./waiting-list";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -182,6 +183,7 @@ export async function setSharedSeasonStatus(database: Database, seasonId: string
     const updated = await writeChange(tx, seasonId, season.version, { status: input.status, updatedAt: now });
     if (season.status !== input.status) await audit(tx, actor, "season.status_changed", seasonId, { from: season.status, to: input.status, reason }, now);
     await changeHarvests(tx, seasonId, starts.map((harvest) => ({ ...harvest, status: "ACTIVE" })), actor);
+    if (season.status !== input.status) await noteHarvestStatus(tx, env().SHOP_ID, await memberIds(tx, seasonId), input.status);
     return updated;
   });
 }

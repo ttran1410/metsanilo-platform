@@ -161,7 +161,8 @@ The waiting list and the inbox each keep their own tables. The link is three col
 | Column | Note |
 | --- | --- |
 | `shop_id`, `product_id`, `package_id`, `quantity` | What they want. Litres are worked out from these, in millilitres |
-| `fulfillment_date` | Empty only for "tell me when it starts" |
+| `fulfillment_date` | Empty only for "any new day" |
+| `harvest_id`, `waits_through` | Only without a day (#1209, migration 0075): the harvest it waits in, or the last sale date of a berry without a harvest |
 | `name`, `phone`, `language` | The number is normalized with the shared function. There is no `customer_id`: "Saved customer" is worked out from the number |
 | `asked_at`, `no_answer_at`, `asked_via`, `asked_other_day`, `asked_message_id` | The last question to this person |
 | `archived_at`, `order_id` | Closed, with or without an order |
@@ -170,7 +171,7 @@ The waiting list and the inbox each keep their own tables. The link is three col
 
 Unique: shop + idempotency key, and one active place for shop + number + product + day. At most 5 active places for one number.
 
-- SQLite treats empty values as different, so the unique index on number + product + day, where `archived_at` is empty, does not stop two open places for "any new day". [#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209) must check that in the code.
+- SQLite treats empty values as different, so the unique index on number + product + day, where `archived_at` is empty, does not stop two open places for "any new day". **Built in [#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209):** the code checks it inside the transaction that saves, one place per number, berry and harvest.
 - **Built in [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196):** the shop's form gets the same `201` for a sixth day, and nothing is saved, so nobody learns who waits. After sending, everybody sees the same text: one number can wait for at most 5 days, and a sixth is not added.
 - **Built in [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196):** the server takes a day as full when it takes orders and has fewer litres than wanted, and refuses a day marked sold out by hand. The public catalog has `markedSoldOut` beside `soldOut`, so the shop offers the waiting list only on days the server takes.
 

@@ -18,7 +18,7 @@ import "../orders/form/order-form.css";
 type Draft = { berries: string[]; from: string; to: string; weekdays: number[]; litres: string };
 type Entry = PlanPreview["entries"][number];
 type Checked = { key: string; reviewed: PlanPreview[] };
-export type PlanCapacityProps = { data: AvailabilityData; berries: ProductLabel[]; initial: Pick<Draft, "berries" | "from" | "to" | "litres">; phone: boolean; onClose: () => void; /** `days` counts each berry's days. */ onApplied: (days: number) => void; /** The days may have changed: load them again. */ onChanged: () => void };
+export type PlanCapacityProps = { data: AvailabilityData; berries: ProductLabel[]; initial: Pick<Draft, "berries" | "from" | "to" | "litres">; phone: boolean; onClose: () => void; /** `days` counts each berry's days. */ onApplied: (days: number, planned: { productIds: string[]; from: string; to: string }) => void; /** The days may have changed: load them again. */ onChanged: () => void };
 
 const BLOCKS: Record<PlanDateBlock, string> = {
   NO_ASSIGNMENT: "no harvest covers it", OUTSIDE_WINDOW: "outside the harvest", AMBIGUOUS_ASSIGNMENT: "more than one harvest covers it",
@@ -106,7 +106,7 @@ function usePlan({ data, berries, initial, phone, onApplied, onChanged }: PlanCa
     setApplying(true);
     try {
       await applyPlans(plans, reviewed);
-      onApplied(entries.length);
+      onApplied(entries.length, { productIds: plans.map(({ productId }) => productId), from: days[0], to: days[days.length - 1] });
     } catch (error) {
       setApplying(false);
       const outcome = outcomeOf(error);
