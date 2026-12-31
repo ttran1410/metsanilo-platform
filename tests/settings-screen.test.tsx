@@ -22,7 +22,7 @@ import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/custo
 import { shownText } from "./shown-text";
 
 type Row = Record<string, unknown>;
-const everything: SettingsPermissions = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true, canReadCustomers: true };
+const everything: SettingsPermissions = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true, canReadCustomers: true, canReadPickers: true, canManagePickers: true, canReadProducts: true };
 const nothing = Object.fromEntries(Object.keys(everything).map((name) => [name, false])) as SettingsPermissions;
 
 let container: HTMLDivElement;
@@ -30,6 +30,8 @@ let root: Root;
 let phone: boolean;
 let shop: Row;
 let lists: Record<string, Row[]>;
+let prices: Row[];
+let levels: Row;
 let writes: Array<{ method: string; path: string; body: Row }>;
 let reads: string[];
 /** Answers instead of the server, by "METHOD path". Used once, `"lost"` saves and then drops the answer. */
@@ -48,6 +50,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (planned) delete instead[`${method} ${name}`];
   if (planned === "offline") throw new TypeError("Failed to fetch");
   if (planned instanceof Response) return planned;
+  if (name === "picker-prices") return pickerPrices(method, id, init);
   if (method === "GET") {
     reads.push(name);
     return Response.json({ data: name === "shop-settings" ? shop : name === "customers" ? levelCounts(url.searchParams) : name === "media" ? [] : lists[PATHS[name].list] });
@@ -72,6 +75,22 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   }
   if (planned === "lost") throw new TypeError("Failed to fetch");
   return Response.json({ data: { ...answer } });
+}
+
+/** Usual prices by version, the texts by what was loaded, as the server checks them (#1188). */
+function pickerPrices(method: string, id: string, init?: RequestInit) {
+  if (method === "GET") { reads.push(id ? `picker-prices/${id}` : "picker-prices"); return Response.json({ data: id === "levels" ? levels : prices }); }
+  const body = JSON.parse(String(init?.body)) as Row;
+  writes.push({ method, path: `picker-prices/${id}`, body });
+  if (id === "levels") {
+    const { expected, ...values } = body;
+    const changed = Object.entries(expected as Row).filter(([field, value]) => levels[field] !== value).map(([field]) => field);
+    if (changed.length > 0) return stale(changed);
+    return Response.json({ data: Object.assign(levels, values) });
+  }
+  const row = prices.find((other) => other.productId === id)!;
+  if (body.expectedVersion !== row.version) return stale(["cleanCents"]);
+  return Response.json({ data: { ...Object.assign(row, { cleanCents: body.cleanCents, needsCleaningCents: body.needsCleaningCents, version: Number(row.version) + 1, updatedAt: stamp() }) } });
 }
 
 /** A regular customer becomes a VIP when four orders are enough. */
@@ -129,6 +148,8 @@ beforeEach(() => {
     places: [["market", "Market", "PICKUP", true], ["station", "Station", "PICKUP", false], ["farm", "Farm", "DELIVERY_ORIGIN", true]].map(([id, nameEn, kind, isDefault]) => ({ id, type: kind, nameFi: "Paikka", nameEn, address: "Tie 1, Pori", instructionsFi: "", instructionsEn: "", active: true, isDefault, updatedAt: "loaded" })),
     sources: [["web", "WEBSITE", "Website"], ["phone", "PHONE", "Phone"]].map(([id, key, labelEn], sortOrder) => ({ id, key, labelFi: labelEn, labelEn, active: true, sortOrder, updatedAt: "loaded" })),
   };
+  prices = [["blue", "Blueberry", "blue", 250, 200], ["lingon", "Lingonberry", "red", null, null]].map(([productId, nameEn, color, cleanCents, needsCleaningCents]) => ({ productId, nameFi: nameEn, nameEn, color, cleanCents, needsCleaningCents, version: cleanCents ? 1 : 0, updatedAt: cleanCents ? "loaded" : null }));
+  levels = { cleanFi: "Kypsiä ja ehjiä, ei juuri lehtiä.", cleanEn: "Ripe and whole, almost no leaves.", needsCleaningFi: "Hyviä marjoja, mukana lehtiä tai raakoja marjoja.", needsCleaningEn: "Good berries, with some leaves or unripe ones." };
   vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   vi.spyOn(globalThis, "fetch").mockImplementation(server as typeof fetch);
@@ -782,6 +803,112 @@ describe("places and sources", () => {
     await press("Delete");
     expect(text(".ui-settings-banner")).toBe("Phone was not deleted. Used in 3 orders.");
     expect(document.activeElement).toBe(container.querySelector(".ui-settings-banner"));
+  });
+});
+
+describe("picker prices (#1188)", () => {
+  it("shows the prices as typed, saves both prices of a berry as cents with its version, and a text with what was loaded", async () => {
+    await open("pickerPrices");
+    expect([field("Clean €", "Blueberry").value, field("Needs cleaning €", "Blueberry").value, field("Clean €", "Lingonberry").value]).toEqual(["2,50", "2,00", ""]);
+    expect(text('section[aria-label="Lingonberry"]')).toContain("Empty: you buy only clean ones.");
+    // The same price written another way is no change.
+    await type("Clean €", "2,5", "Blueberry");
+    await type("Needs cleaning €", "2.00", "Blueberry");
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+    await type("Needs cleaning €", "1,8", "Blueberry");
+    await type("Clean €", "4", "Lingonberry");
+    await type("English", " Ripe, whole, no leaves.", "What is clean");
+    expect(text(".ui-settings-save")).toContain("3 changes not saved");
+    await press("Save changes");
+    expect(writes).toEqual([
+      { method: "PUT", path: "picker-prices/blue", body: { cleanCents: 250, needsCleaningCents: 180, expectedVersion: 1, expectedUpdatedAt: "loaded" } },
+      { method: "PUT", path: "picker-prices/lingon", body: { cleanCents: 400, needsCleaningCents: null, expectedVersion: 0 } },
+      { method: "PUT", path: "picker-prices/levels", body: { cleanEn: " Ripe, whole, no leaves.", expected: { cleanEn: "Ripe and whole, almost no leaves." } } },
+    ]);
+    expect(text(".ui-toast")).toBe("3 changes saved");
+    expect(field("Needs cleaning €", "Blueberry").value).toBe("1,80");
+  });
+
+  it("empties both prices of a berry", async () => {
+    await open("pickerPrices");
+    await type("Needs cleaning €", "", "Blueberry");
+    await type("Clean €", "", "Blueberry");
+    await press("Save changes");
+    expect(writes).toEqual([{ method: "PUT", path: "picker-prices/blue", body: { cleanCents: null, needsCleaningCents: null, expectedVersion: 1, expectedUpdatedAt: "loaded" } }]);
+  });
+
+  it("sends nothing while a price breaks a rule, and says it at the field that changed", async () => {
+    await open("pickerPrices");
+    await type("Needs cleaning €", "2,60", "Blueberry");
+    await type("Needs cleaning €", "1", "Lingonberry");
+    await type("English", "", "What needs cleaning");
+    await press("Save changes");
+    expect(writes).toEqual([]);
+    expect(text(".ui-settings-banner")).toContain("Fix 3 fields: Blueberry: Needs cleaning, Lingonberry: Needs cleaning, What needs cleaning: English.");
+    expect(text('section[aria-label="Blueberry"]')).toContain("Use at most the price for Clean.");
+    expect(text('section[aria-label="Lingonberry"]')).toContain("Write the price for Clean first.");
+    await type("Needs cleaning €", "2", "Blueberry");
+    await type("Clean €", "0", "Blueberry");
+    await type("Clean €", "2,555", "Lingonberry");
+    await press("Save changes");
+    expect(text('section[aria-label="Blueberry"]')).toContain("Write more than 0 €.");
+    expect(text('section[aria-label="Lingonberry"]')).toContain("Write a price, such as 2,50.");
+    await type("Clean €", "101", "Blueberry");
+    await press("Save changes");
+    expect(text('section[aria-label="Blueberry"]')).toContain("Write at most 100 €.");
+    expect(writes).toEqual([]);
+  });
+
+  it("saves the rest when one berry was changed by somebody else, and loads only that berry again", async () => {
+    await open("pickerPrices");
+    await type("Clean €", "3", "Blueberry");
+    await type("Clean €", "4", "Lingonberry");
+    Object.assign(prices[0], { cleanCents: 270, version: 2, updatedAt: "newer" });
+    await press("Save changes");
+    expect(text(".ui-settings-banner")).toContain("Saved 1 of 2 changes. Maija changed Blueberry: Clean (1 Dec, 12.05). Load the latest version to see it. Your other changes stay.");
+    expect(prices[1]).toMatchObject({ cleanCents: 400, version: 1 });
+    await press("Load the latest version");
+    expect(field("Clean €", "Blueberry").value).toBe("2,70");
+    expect(field("Clean €", "Lingonberry").value).toBe("4,00");
+    expect(text(".ui-settings-save")).toContain("All changes saved");
+  });
+
+  it("shows the section with the pickers' permission, and lets only pickers.manage change it", async () => {
+    await open("pickerPrices", { ...everything, canReadPickers: false });
+    expect([...container.querySelectorAll(".ui-settings-nav a")].map((link) => link.textContent)).not.toContain("Picker prices");
+    expect(reads.filter((name) => name.startsWith("picker-prices"))).toEqual([]);
+    await open("pickerPrices", { ...nothing, canReadPickers: true });
+    expect(text(".ui-settings-nav [aria-current]")).toBe("Picker prices");
+    expect(text(".ui-settings-view-only")).toContain("Add and change pickers");
+    expect([field("Clean €", "Blueberry").disabled, field("Finnish", "What is clean").disabled]).toEqual([true, true]);
+    expect(control("Save changes")).toBeUndefined();
+    await open("pickerPrices", { ...nothing, canReadPickers: true, canManagePickers: true });
+    expect(field("Clean €", "Blueberry").disabled).toBe(false);
+    expect(document.querySelector(".ui-settings-view-only")).toBeNull();
+    // Settings' own permission changes nothing here.
+    await open("pickerPrices", { ...everything, canManagePickers: false });
+    expect(field("Clean €", "Blueberry").disabled).toBe(true);
+  });
+
+  it("waits for both parts, and loads again only the one that failed", async () => {
+    // The prices are asked first.
+    instead["GET picker-prices"] = Response.json({ code: "INTERNAL_ERROR", message: "Failed" }, { status: 500 });
+    await open("pickerPrices");
+    expect(text(".ui-settings-card")).toContain("These settings did not load");
+    reads = [];
+    await press("Try again");
+    expect(reads).toEqual(["picker-prices"]);
+    expect(field("Clean €", "Blueberry").value).toBe("2,50");
+  });
+
+  it("says where berries come from when none is in use, and keeps the texts", async () => {
+    prices = [];
+    await open("pickerPrices");
+    expect(text('section[aria-label="Berries"]')).toContain("No berries in use.");
+    expect(control("Open Products")!.getAttribute("href")).toBe("/admin/products");
+    expect(field("Finnish", "What is clean").value).toBe("Kypsiä ja ehjiä, ei juuri lehtiä.");
+    await open("pickerPrices", { ...everything, canReadProducts: false });
+    expect(control("Open Products")).toBeUndefined();
   });
 });
 

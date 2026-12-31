@@ -9,6 +9,8 @@ const NOTHING_ABOUT_A_CUSTOMER = [
   "shops", "storefront_theme_versions", "order_sources", "fulfillment_locations", "shop_payment_methods",
   "users", "auth_users", "auth_sessions", "auth_accounts", "auth_verifications", "user_permissions",
   "products", "seasons", "harvest_seasons", "media_assets", "media_attachments", "packages", "availability",
+  // Usual prices of a berry, with no person (#1188).
+  "picker_prices",
   // They name people by ID only (#742).
   "audit_entries", "notification_reads",
   // A visitor is a hash with a key that lasts a day, and no customer (#1194).

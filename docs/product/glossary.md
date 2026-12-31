@@ -92,7 +92,9 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Customer level | VIP, regular or none, worked out from handed-over orders by the shop's rule. For staff only ([customers](customers.md#customer-levels-srcdomaincustomer-levelsts-951)). |
 | Place in line | One person's wish for litres of a full day: berry, size, quantity, day, name, number and language (`waiting_list_entries`). It has no customer, and its turn is worked out on reading ([waiting list](waiting-list.md)). |
 | Picker | A person who picks berries with the shop's team and may sell the berries that pass the quality check to the shop (`pickers`). Never a user and never a customer, even when the same person is both ([pickers](pickers.md)). Statuses: New, Called, In the team, Not now. |
-| Trip | A planned day of picking for one berry, with a meeting place, places and its own prices for the two quality levels. Not built yet ([plan](../design/pickers/plan.md), #1188). |
+| Quality level | Clean (Puhdistetut) or Needs cleaning (Puhdistamattomat): how the shop judges a picker's berries. Spoiled berries are not bought. What each means is written in Settings, Picker prices ([pickers](pickers.md#picker-prices-1188)). |
+| Usual picker price | What the shop usually pays a picker for one litre of a berry at each quality level, in Settings (`picker_prices`, #1188). Only the starting value of a trip ([pickers](pickers.md#picker-prices-1188)). |
+| Trip | A planned day of picking for one berry, with a meeting place, places and its own copy of the usual prices for the two quality levels. Not built yet ([plan](../design/pickers/plan.md), #1189). |
 | Purchase | Berries the shop buys from one picker after the quality check: litres and price for each level, kept with the price of that day. Not built yet ([plan](../design/pickers/plan.md#buying-berries), #1191). Not an order. |
 | Possible duplicate | A profile that shares a phone, email or Facebook profile with another one that staff did not decide to keep apart (`customer_distinct_pairs`). |
 | Identity key | Hashed normalized phone, email, or Facebook ID that resolves to one customer (`customer_identity_keys`). |
