@@ -665,12 +665,14 @@ html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: cal
 .sato-chat-order .sato-chat-next { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); }
 .sato-chat-order .sato-chat-next > li:not(.sato-chat-short) { grid-column: 1 / -1; }
 .sato :is(.sato-chat-order, .sato-chat-sent) .sato-button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-/* The last button stays in view while the summary scrolls. What takes the focus stops above it. */
-:is(.sato-chat, .sato-chat-log):has(.sato-chat-last) { scroll-padding-bottom: 5.5rem; }
-.sato-chat-last { position: sticky; bottom: 0; z-index: 1; padding-block: .5rem; background: var(--sato-surface); }
+/* The price and the last button stay in view while the summary scrolls. What takes the focus stops above it. */
+:is(.sato-chat, .sato-chat-log):has(.sato-chat-last) { scroll-padding-bottom: 7.75rem; }
+.sato-chat-last { position: sticky; bottom: 0; z-index: 1; padding-block: .5rem; border-top: 1px solid var(--sato-line); background: var(--sato-surface); }
 /* The conversation scrolls inside its own padding: without this, the summary shows below the button. */
 @container (min-height: 30rem) { .sato-chat-last { bottom: -1rem; } }
 .sato .sato-chat-last .sato-button { width: 100%; }
+.sato-chat-price { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 .75rem; padding-bottom: .375rem; }
+.sato-chat-price span { color: var(--sato-quiet); font-size: var(--sato-small); }
 .sato-chat-sent ol { display: grid; gap: .875rem; }
 .sato-chat-sent li { padding-left: 1rem; border-left: 3px solid var(--sato-brand); overflow-wrap: break-word; }
 .sato-chat-answer:focus { outline: 0; }
@@ -679,6 +681,8 @@ html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: cal
   .sato-chat-answer { padding-inline: .5rem; }
   .sato-chat-summary > div { grid-template-columns: minmax(0, 1fr); }
   .sato-chat-summary dd + dd { grid-area: auto; }
+  /* The price and the button take more lines here, so what has the focus stops higher. */
+  .sato-chat-order > :not(.sato-chat-last) :is(a, button) { scroll-margin-bottom: 4rem; }
   .sato :is(.sato-chat-order, .sato-chat-sent) .sato-button { padding-inline: .5rem; }
   .sato-chat-sent .sato-receipt { padding-inline: .5rem; }
   .sato-chat-sent .sato-number { font-size: min(1.875rem, 7.5vw); }

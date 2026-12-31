@@ -85,6 +85,8 @@ async function say(text: string) {
   await settle();
 }
 const log = () => document.querySelector("[role=log]")!.textContent!;
+/** What stays in view while the summary scrolls. */
+const lastPart = () => document.querySelector(".sato-chat-last")?.textContent;
 const heading = () => document.querySelector("[data-step]")?.textContent;
 const sentOrders = () => sent.filter(({ url }) => url.endsWith("/orders")).map(({ body }) => body);
 const SEND = "Send reservation request";
@@ -126,7 +128,10 @@ describe("a reservation in the chat window (#1210)", () => {
     await press("Continue");
     expect(questionField()).not.toBeNull();
     expect(JSON.stringify(sent)).not.toMatch(/Aino|555/);
-    expect(document.querySelector("dl")!.textContent).toMatch(/Bilberry, 20 l.*Thursday 5 August.*Market, Square 1, 16:00.*Aino Laine.*€94/);
+    expect(document.querySelector("dl")!.textContent).toMatch(/Bilberry, 20 l.*Thursday 5 August.*Market, Square 1, 16:00.*Aino Laine/);
+    // The price stays in view with the button, before it, and is said once.
+    expect(lastPart()).toBe(`Price €94${SEND}`);
+    expect(document.querySelector(".sato-chat-order")!.textContent!.split("€94")).toHaveLength(2);
   });
 
   it("makes one reservation when the button is pressed twice, and shows the page's confirmation", async () => {
@@ -160,6 +165,8 @@ describe("a reservation in the chat window (#1210)", () => {
     expect([second.idempotencyKey, second.fulfillmentDate]).toEqual([first.idempotencyKey, SATURDAY]);
     expect(log()).toContain("We may already have your reservation");
     expect(named(SEND)).toBeUndefined();
+    // Without the button the price is in the list.
+    expect([lastPart(), document.querySelector("dl")!.textContent]).toEqual([undefined, expect.stringContaining("Price€94")]);
     await press("Stop reserving");
     expect(log()).not.toContain("Nothing was saved");
     // They were told, so the next one is meant.
@@ -237,7 +244,8 @@ describe("a reservation in the chat window (#1210)", () => {
     now = 9400;
     await press(SEND);
     expect(document.activeElement?.textContent).toBe(`The berries now cost €94The price was ${was} when you opened this page. No reservation has been made yet, and your details are kept. If the new price suits you, send again.`);
-    expect(document.querySelector("dl")!.textContent).toMatch(/Aino Laine.*€94/);
+    expect(document.querySelector("dl")!.textContent).toContain("Aino Laine");
+    expect(lastPart()).toBe("Price €94Send again");
     // A question in the middle does not hide it.
     await say("How do I pay?");
     expect(log()).toContain("The berries now cost €94");
@@ -349,6 +357,7 @@ describe("a reservation in the chat window (#1210)", () => {
     await fill("#sato-order-streetAddress", "Test Street 1");
     await press("Continue");
     expect(log()).toContain("We agree the time and the delivery fee with you before the delivery.");
+    expect(lastPart()).toBe(`Price €94, without delivery${SEND}`);
     await press(SEND);
     expect(sentOrders()[0]).toMatchObject({ fulfillmentMethod: "DELIVERY", streetAddress: "Test Street 1", city: "Pori" });
   });

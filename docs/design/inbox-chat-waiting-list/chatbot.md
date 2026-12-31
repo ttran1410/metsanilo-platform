@@ -101,7 +101,7 @@ The bot collects the facts, shows a summary and makes the order only after the c
 2. The bot reads the berry, the litres and the day from the words. It asks only for what is missing, one question at a time, with buttons.
 3. It asks for pickup or home delivery.
 4. It asks for a name and phone number. For delivery it also asks for the address.
-5. It shows everything with the price. Each line has a Change button.
+5. It shows everything with the price. Each fact has a Change button. The price stands right above the last button, and both stay in view while the rest scrolls.
 6. The customer presses “Send reservation request”. The server checks the litres again and makes the order.
 7. The customer sees the same confirmation as on the website: number, status, berry, day, place, price and how to pay. Under it is the private link to the reservation page, with a button to send or copy it. The customer follows the order there and writes the review there later.
 8. Staff see “To confirm, from the chat” on the dashboard, and confirm it like any other website order.
