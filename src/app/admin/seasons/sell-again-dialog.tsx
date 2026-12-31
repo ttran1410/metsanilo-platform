@@ -38,7 +38,7 @@ function result(harvest: Omit<SeasonAssignment, "product">, values: DateRange, p
  */
 export function SellAgainDialog({ berry, harvest, season, others, today, onSave, onClose, onLoadLatest }: {
   berry: string; harvest: Omit<SeasonAssignment, "product">; season: DateRange & { nameEn: string }; others: HeldDays[]; today: string;
-  onSave: (payload: SellAgainPayload) => Promise<void>; onClose: () => void; onLoadLatest: () => void;
+  onSave: (payload: SellAgainPayload) => Promise<void>; onClose: () => void; onLoadLatest: () => Promise<void>;
 }) {
   const [values, setValues] = useState<DateRange & LitresValues>({ ...NO_DAYS, ...NO_LITRES });
   const limits = { ...harvestLimits({ season, berry, others }), past: today, joins: harvest };
