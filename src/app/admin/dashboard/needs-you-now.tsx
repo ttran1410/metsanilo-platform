@@ -24,11 +24,12 @@ export type InboxWork = NonNullable<Dashboard["inbox"]>;
 const PHONE_ROWS = 4;
 
 /** Why the order is here, and whether it can still wait a moment. */
-function why({ reason, status, waitingMinutes = 0, outstandingCents, fulfillmentDate }: NeedsActionItem): { text: string; fresh?: true } {
+function why({ reason, status, waitingMinutes = 0, fromChat, outstandingCents, fulfillmentDate }: NeedsActionItem): { text: string; fresh?: true } {
   switch (reason) {
     case "NEW": {
       const time = waitingFor(waitingMinutes).replace(/ minutes?$/, " min");
-      return waitingMinutes >= TRIAGE_NEW_MINUTES ? { text: `New for ${time}` } : { text: waitingMinutes ? `New, ${time} ago` : "New, just now", fresh: true };
+      const chat = fromChat ? ", from the chat" : "";
+      return waitingMinutes >= TRIAGE_NEW_MINUTES ? { text: `New for ${time}${chat}` } : { text: `${waitingMinutes ? `New, ${time} ago` : "New, just now"}${chat}`, fresh: true };
     }
     case "OVERDUE": return { text: `Was due ${orderDay(fulfillmentDate, { names: false })}` };
     case "IDENTITY_REVIEW": return { text: "Customer not clear" };

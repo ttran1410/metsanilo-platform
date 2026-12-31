@@ -93,7 +93,8 @@ export { type OrderReceipt, toReceipt };
 /** `linkPath` is private: never log it. Missing while the page is off, and when staff turned the link off (#1220). */
 export type SentOrder = OrderReceipt & { linkPath?: string };
 
-export async function submitOrder(database: Database, unknownInput: unknown, busyRetry = 0): Promise<SentOrder> {
+/** The order as the customer sent it, or a refusal that names each wrong field. */
+export function readOrderInput(unknownInput: unknown): OrderInput {
   const parsed = orderInputSchema.safeParse(unknownInput);
   if (!parsed.success) {
     const fieldErrors = Object.fromEntries(
@@ -101,8 +102,12 @@ export async function submitOrder(database: Database, unknownInput: unknown, bus
     );
     throw new DomainError("VALIDATION_ERROR", "Invalid order request", 422, fieldErrors);
   }
+  return parsed.data;
+}
 
-  const input: OrderInput = parsed.data;
+/** `entryPoint` is the server's own word for where the order was made; the request can't set it (#1210). */
+export async function submitOrder(database: Database, unknownInput: unknown, { entryPoint }: { entryPoint?: "CHAT" } = {}, busyRetry = 0): Promise<SentOrder> {
+  const input = readOrderInput(unknownInput);
   const { SHOP_ID } = env();
 
   try {
@@ -124,6 +129,7 @@ export async function submitOrder(database: Database, unknownInput: unknown, bus
       city: input.city,
       notes: input.notes,
       marketingConsent: input.marketingConsent,
+      entryPoint,
       idempotencyKey: input.idempotencyKey,
     });
     const linkPath = await readLinkPath(database, result.order.id);
@@ -138,7 +144,7 @@ export async function submitOrder(database: Database, unknownInput: unknown, bus
     ) {
       if (busyRetry >= 4) throw new DomainError("CAPACITY_CHANGED", "Capacity changed", 409);
       await new Promise((resolve) => setTimeout(resolve, 15 * (busyRetry + 1)));
-      return submitOrder(database, unknownInput, busyRetry + 1);
+      return submitOrder(database, unknownInput, { entryPoint }, busyRetry + 1);
     }
     const replay = await database.query.orders.findFirst({
       where: and(eq(orders.shopId, SHOP_ID), eq(orders.idempotencyKey, input.idempotencyKey)),

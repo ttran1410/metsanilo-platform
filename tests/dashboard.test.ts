@@ -245,7 +245,7 @@ describe("Needs you now (#949)", () => {
       order("unpaid-gone", { status: "PICKED_UP", fulfillmentDate: addDays(today, -3) }),
       order("no-fee", { ...address, deliveryFeeCents: null, finalTotalCents: null }),
       order("no-address-or-fee", { ...address, streetAddress: null, deliveryFeeCents: null, finalTotalCents: null }),
-      order("just-in", { status: "NEW", createdAt: minutesAgo(0) }),
+      order("just-in", { status: "NEW", createdAt: minutesAgo(0), entryPoint: "CHAT" }),
       order("waiting", { status: "NEW", createdAt: minutesAgo(42), fulfillmentDate: tomorrow, version: 3 }),
       order("unknown-customer", { status: "NEW", createdAt: minutesAgo(60) }),
       order("new-but-late", { status: "NEW", createdAt: minutesAgo(3000), fulfillmentDate: addDays(today, -1) }),
@@ -262,7 +262,7 @@ describe("Needs you now (#949)", () => {
     ]);
     expect(total).toBe(9);
     expect(items[2]).toEqual({ orderId: "waiting", publicReference: "waiting", customerName: null, productId: "product-1", productNameEn: "Test", volumeMl: 1000, version: 3, status: "NEW", fulfillmentDate: tomorrow, reason: "NEW", waitingMinutes: 42 });
-    expect(items[3]).toMatchObject({ waitingMinutes: 0 });
+    expect(items[3]).toMatchObject({ waitingMinutes: 0, fromChat: true });
     expect(items[7]).toMatchObject({ volumeMl: 5000, outstandingCents: 4000 });
 
     const hidden = await list({ canReadOrders: true, canReadPayments: false });

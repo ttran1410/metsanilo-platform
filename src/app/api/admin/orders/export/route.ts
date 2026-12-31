@@ -43,6 +43,7 @@ export async function GET(request: Request) {
       "Total Amount (€)",
       // Last, so that the columns people already use keep their place.
       "Berry",
+      "Came In By",
     ];
 
     const csvRows = [headers.join(",")];
@@ -65,6 +66,7 @@ export async function GET(request: Request) {
         csvTextCell(o.paymentStatus ?? "UNPAID"),
         ((o.finalTotalCents ?? o.itemSubtotalCents) / 100).toFixed(2),
         csvTextCell(o.productNameFi || ""),
+        csvTextCell(o.cameIn),
       ];
       csvRows.push(row.join(","));
     }

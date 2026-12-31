@@ -2,7 +2,8 @@ import { getWaitingQuestion, pendingOrderIdentityReview } from "./order-customer
 import { randomUUID } from "node:crypto";
 import { and, count, eq, gte, inArray, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customers, orders } from "@/db/schema";
+import { auditEntries, customers, orders, orderSources } from "@/db/schema";
+import { cameInBy, DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { nameFits } from "./customer-search";
 import { orderOwedSql } from "./order-payment-summary";
@@ -226,7 +227,11 @@ export async function getAdminOrderQueue(database: Database, context: AdminActio
  */
 export async function getAdminOrdersForExport(database: Database, context: AdminActionContext, query: { selectedIds: string[]; q: string; sort: AdminOrdersSort; filters: AdminOrdersQueryFilters }) {
   assertAdminActionContext(context);
-  const all = await listManagerOrdersWithPaymentSummary(database);
+  const [orderRows, sources] = await Promise.all([
+    listManagerOrdersWithPaymentSummary(database),
+    database.select({ key: orderSources.key, labelEn: orderSources.labelEn }).from(orderSources).where(eq(orderSources.shopId, context.shop.id)),
+  ]);
+  const all = orderRows.map((order) => ({ ...order, cameIn: cameInBy(order, sources.length ? sources : DEFAULT_ORDER_SOURCES) }));
   if (query.selectedIds.length) {
     const selected = new Set(query.selectedIds);
     return all.filter((order) => selected.has(order.id));

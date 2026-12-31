@@ -116,6 +116,7 @@ Notes that a release operator must know about specific migrations:
 - **0076 berry purchases (#1191).** Adds the table `berry_purchases` with its indexes; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. No row is deleted with its picker, trip or berry: the database refuses that, so after a rollback the earlier release fails with an error, and deletes nothing, when somebody deletes one of them that has a purchase.
 - **0077 chat staff (#1205).** Adds `shops.chat_staff_enabled`, off by default; no table rebuild and no data change. Additive and safe with the earlier release, which never reads it. After a rollback customers cannot write from the website, and staff still have their conversations.
 - **0079 refused links (#1207).** Adds the table `waiting_list_refused_links` with one index; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. Its keys to the place and the conversation are `ON DELETE CASCADE`, so after a rollback that release can still delete either one.
+- **0080 chat orders (#1210).** Adds `orders.entry_point`, empty for every order so far, and `shops.chat_orders_enabled`, off by default; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them. After a rollback the marked orders stay ordinary website orders; the earlier release counts them in the Visits report.
 
 ## If a migration fails in production
 

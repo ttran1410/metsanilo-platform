@@ -152,7 +152,7 @@ describe("a customer who joins from the shop", () => {
     await database.run(sql`alter table channel_accounts rename to channel_accounts_away`);
     expect(await joinList({}, key)).toMatchObject({ status: 201, data: { received: true } });
     expect((await onlyPlace()).conversationId).toBeNull();
-    expect(log.mock.calls).toEqual([["Waiting list link failed", { errorType: expect.any(String) }]]);
+    expect(log.mock.calls).toEqual([["Own conversation lookup failed", { errorType: expect.any(String) }]]);
   });
 });
 

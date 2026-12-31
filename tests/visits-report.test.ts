@@ -98,6 +98,21 @@ describe("the visits report", () => {
     expect((await getVisitsReport(database, week)).visits.reservations).toBe(1);
   });
 
+  it("leaves out orders from the website chat, everywhere (#1210)", async () => {
+    await turn(true, "2027-07-01T09:00:00.000Z");
+    await count("2027-07-01", "HOME", "UNKNOWN", 1);
+    await count("2027-08-04", "RESERVE", "SMS", 10, "bilberry");
+    for (const [id, madeAt] of [["page", "2027-08-04T10:00:00.000Z"], ["page-before", "2027-07-30T10:00:00.000Z"]]) {
+      await reserve(id, madeAt);
+      await reserve(`${id}-chat`, madeAt, { entryPoint: "CHAT" });
+    }
+    const { visits, comparison } = await getVisitsReport(database, week);
+    expect([visits.reservations, visits.reservationsPer100, visits.byBerry[0].reservations, comparison!.reservations]).toEqual([1, 10, 1, 1]);
+    const [header, ...rows] = (await visitsCsv(database, week)).csv.split("\n").map((row) => row.split(","));
+    const column = header.findIndex((name) => /reservations/i.test(name));
+    expect(rows.map((row) => row[column].replaceAll('"', ""))).toEqual(["1"]);
+  });
+
   it("knows a reservation that the web shop really made", async () => {
     const today = new Date().toISOString().slice(0, 10);
     const from = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10); const to = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);

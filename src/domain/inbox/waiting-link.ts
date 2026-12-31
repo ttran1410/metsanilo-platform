@@ -1,15 +1,12 @@
 import { and, asc, desc, eq, inArray, isNull, notExists, or, sql, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, channelContacts, conversations, waitingListEntries, waitingListRefusedLinks } from "@/db/schema";
-import { env } from "@/lib/env";
 import { assertAdminActionContext, type AdminActionContext } from "../admin-action-context";
 import { DomainError } from "../errors";
-import { normalizeMobile } from "../order-input";
-import { shopCountry } from "../shop-location";
 import { addToWaitingList, audit, currentPlace, isOpen, joinWaitingList, notNow, placeChanged, placeLinked, readPlaces, shopClock, type WaitingPlace } from "../waiting-list";
 import type { WaitingLinkAction } from "../waiting-list-values";
 import { loadConversation, sendReply, type Reply } from "./conversations";
-import { assertStaffChat, findOpen } from "./visitor";
+import { assertStaffChat, ownConversation } from "./visitor";
 
 /**
  * What knows both the inbox and the waiting list (#1201, #1207). `src/domain/waiting-list.ts` never imports the inbox, so
@@ -21,24 +18,9 @@ type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 /** A list of IDs or a query that selects them. */
 type Ids = SQLWrapper | string[];
 
-/**
- * The conversation in the customer's browser, when the number is the same too (accepted by the owner on 31 December 2026).
- * On a shared computer another person can join with their own number. It is looked up before anybody knows whether the
- * place is new, and a lookup that fails links nothing and never stops the request. Only the type is logged: the text can hold data.
- */
-async function chatOf(database: Database, cookieKey: string | null, phone: string) {
-  try {
-    const chat = await findOpen(database, cookieKey);
-    return chat && !chat.blockedAt && chat.phone !== null && chat.phone === normalizeMobile(phone, await shopCountry(database, env().SHOP_ID)) ? chat.id : null;
-  } catch (error) {
-    if (!(error instanceof DomainError)) console.error("Waiting list link failed", { errorType: error instanceof Error ? error.name : typeof error });
-    return null;
-  }
-}
-
 /** A customer joins from the shop. A new place gets the link to their own chat; the answer never says so. */
 export async function joinFromShop(database: Database, wish: Parameters<typeof joinWaitingList>[1], cookieKey: string | null) {
-  return joinWaitingList(database, wish, await chatOf(database, cookieKey, wish.phone));
+  return joinWaitingList(database, wish, await ownConversation(database, cookieKey, wish.phone));
 }
 
 const blocked = () => new DomainError("CONTACT_BLOCKED", "This visitor is blocked", 409);

@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNotNull, lt, lte, max, min, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, lt, lte, max, min, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, orders, pageVisitCounts, products, shops } from "@/db/schema";
 import { addCalendarDays } from "@/lib/calendar-date";
@@ -36,9 +36,9 @@ async function loadVisits(database: Database, filters: VisitsReportFilters) {
       database.select({ day: pageVisitCounts.day, page: pageVisitCounts.page, source: pageVisitCounts.source, productId: pageVisitCounts.productId, visits: pageVisitCounts.visits }).from(pageVisitCounts)
         .where(and(eq(pageVisitCounts.shopId, shopId), gte(pageVisitCounts.day, days.from), lte(pageVisitCounts.day, days.to))),
       // Not by order source, because staff can also give an order the source Website. The history knows who made it.
-      // Orders from the website chat (#1210) will be "public" too and must be left out here.
+      // Orders from the website chat (#1210) are "public" too, but nobody opened the reservation page for them.
       database.select({ productId: orders.productId, madeAt: auditEntries.createdAt }).from(auditEntries)
-        .innerJoin(orders, and(eq(orders.id, auditEntries.entityId), eq(orders.shopId, shopId)))
+        .innerJoin(orders, and(eq(orders.id, auditEntries.entityId), eq(orders.shopId, shopId), isNull(orders.entryPoint)))
         .where(and(
           eq(auditEntries.shopId, shopId), eq(auditEntries.action, "order.created"), eq(auditEntries.actor, "public"),
           gte(auditEntries.createdAt, midnight(days.from)), lt(auditEntries.createdAt, midnight(addCalendarDays(days.to, 1))),

@@ -34,8 +34,8 @@ export async function readShop(database: Database, locale: Locale) {
   };
   const berries = catalog.rows.map(({ product }) => product).filter((product, index, all) => all.findIndex((other) => other.id === product.id) === index).map(berryWords);
   return { shopId: shop.id, chatOn: shop.chatEnabled, writeToStaff: shop.chatStaffEnabled === true,
-    /** Off for every shop until #1210 adds its switch in Settings. */
-    ordersOn: false as boolean,
+    /** Customers can reserve in the chat (#1210). */
+    ordersOn: shop.chatEnabled && shop.chatOrdersEnabled,
     promise: { fi: shop.chatPromiseFi, en: shop.chatPromiseEn }, country: countryOf(shop), today, facts, berries, staffWords: staffWordsOf(staff) };
 }
 

@@ -213,14 +213,14 @@ describe("answering", () => {
 
 describe("a visitor from the website chat (#1205)", () => {
   it("shows what they asked the bot in their words, with English topics, and an answer sent as a text message", async () => {
-    const { conversationId: id } = await write("kaisa", "Voiko joku muu hakea?", { asked: [{ question: "Milloin voin noutaa?", topic: "pickup" }, { question: "Onko mustikkaa?", topic: "berry" }, { question: "Entä koira?", topic: null }] });
+    const { conversationId: id } = await write("kaisa", "Voiko joku muu hakea?", { asked: [{ question: "Haluaisin 10 litraa", topic: "order" }, { question: "Milloin voin noutaa?", topic: "pickup" }, { question: "Onko mustikkaa?", topic: "berry" }, { question: "Entä koira?", topic: null }] });
     await write("kaisa", "Haloo?");
     expect(await call(NOTE, "POST", `/conversations/${id}/notes`, "staff", { kind: "NOTE", body: "Hei", via: "TEXT", idempotencyKey: key() }, id)).toMatchObject({ status: 422, body: { fieldErrors: { via: "ONLY_CALL" } } });
     expect((await call(NOTE, "POST", `/conversations/${id}/notes`, "staff", { kind: "CALL", via: "TEXT", idempotencyKey: key() }, id)).status).toBe(201);
     const items = (await call(MESSAGES, "GET", `/conversations/${id}/messages`, "staff", undefined, id)).body.data.items as Array<{ body: string | null; via?: string; asked?: Array<{ question: string; topic: string }> }>;
     const first = items.find(({ body }) => body === "Voiko joku muu hakea?")!;
-    expect(first.asked!.map(({ question }) => question)).toEqual(["Milloin voin noutaa?", "Onko mustikkaa?", "Entä koira?"]);
-    expect(first.asked!.map(({ topic }) => topic)).toEqual([expect.stringMatching(/^[A-Z][a-z].* /), "One berry", "No answer"]);
+    expect(first.asked!.map(({ question }) => question)).toEqual(["Haluaisin 10 litraa", "Milloin voin noutaa?", "Onko mustikkaa?", "Entä koira?"]);
+    expect(first.asked!.map(({ topic }) => topic)).toEqual(["Wanted to reserve", expect.stringMatching(/^[A-Z][a-z].* /), "One berry", "No answer"]);
     expect(items.filter(({ asked }) => asked)).toHaveLength(1);
     expect(items.filter(({ via }) => via)).toEqual([expect.objectContaining({ body: null, via: "TEXT" })]);
   });

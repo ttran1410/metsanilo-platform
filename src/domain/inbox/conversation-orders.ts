@@ -39,6 +39,11 @@ export async function linkNewOrder(tx: Transaction, input: { shopId: string; con
   await audit(tx, shopId, actor, "conversation.customer_linked", conversationId, { contactId: contact.id, customerId, orderId: input.orderId }, now);
 }
 
+/** An order that the customer made in the chat (#1210), linked after it was saved. It changes nothing about whose conversation it is. */
+export async function linkChatOrder(database: Database, input: { shopId: string; conversationId: string; orderId: string }) {
+  await database.transaction((tx) => link(tx, { ...input, actor: "system", now: new Date().toISOString() }));
+}
+
 /** Links an order that exists, by its ID or its whole number. */
 export async function linkOrder(database: Database, context: AdminActionContext, conversationId: string, input: { orderId: string } | { publicReference: string }) {
   assertAdminActionContext(context);

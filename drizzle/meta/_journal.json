@@ -561,6 +561,13 @@
       "when": 1798746848896,
       "tag": "0079_waiting_list_refused_links",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "6",
+      "when": 1798750488512,
+      "tag": "0080_chat_orders",
+      "breakpoints": true
     }
   ]
 }

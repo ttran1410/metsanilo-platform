@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Ban, Copy, HandCoins, Pencil, Printer, Tag, Trash2, TriangleAlert, Truck, Undo2, User, UserX } from "lucide-react";
 import { isCapacityReleasingStatus, type OrderStatus } from "@/domain/order-transitions";
+import { cameInBy } from "@/lib/order-sources";
 import { permissionLabel } from "@/lib/permissions";
 import { adminRequest } from "@/app/admin/shared/admin-response";
 import { AdminDialog } from "../../presentation";
@@ -175,7 +176,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   const progress = <OrderProgress detail={detail} facts={facts} phone={phone} />;
   const customer = <CustomerCard detail={detail} canReadCustomers={canReadCustomers} phone={phone} onChange={can.customer ? () => open("customer") : undefined} />;
   const message = <MessageCard detail={detail} />;
-  const berries = <BerriesCard detail={detail} products={products} source={sources.find(({ key }) => key === order.orderSource)?.labelEn ?? order.orderSource} phone={phone} />;
+  const berries = <BerriesCard detail={detail} products={products} source={cameInBy(order, sources)} phone={phone} />;
   const payment = <PaymentCard detail={detail} facts={facts} phone={phone} mainDialog={mainDialog} onOpen={open} />;
   const link = <CustomerLinkCard detail={detail} row={facts.row} access={{ canUpdate, canCreateReviews, canReadCustomers }} onLink={(customerLink) => setDetail((current) => ({ ...current, customerLink }))} onChanged={() => void reload().catch(() => undefined)} onAddAnswer={() => setAnswering(true)} />;
   const notes = <NotesCard detail={detail} canUpdate={canUpdate} saving={saving === "notes"} failure={failure?.kind === "notes" ? failure : null} onAdd={(body) => send({ kind: "notes", payload: { body } }, "Note added")} />;

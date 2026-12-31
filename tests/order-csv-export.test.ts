@@ -41,7 +41,7 @@ describe("orders CSV export", () => {
     return {
       publicReference: "MN-1", createdAt: "2026-07-01T10:00:00.000Z", customerName: "Test Customer", mobile: null, email: null,
       fulfillmentMethod: "PICKUP", fulfillmentDate: "2026-07-05", pickupTime: "10:00", streetAddress: null, city: null,
-      productNameFi: "Mustikka", packageLabelFi: "10 l", volumeMl: 10000, status: "CONFIRMED", paymentStatus: "UNPAID", finalTotalCents: 5000, itemSubtotalCents: 5000,
+      productNameFi: "Mustikka", packageLabelFi: "10 l", volumeMl: 10000, status: "CONFIRMED", paymentStatus: "UNPAID", finalTotalCents: 5000, itemSubtotalCents: 5000, cameIn: "Website",
       ...overrides,
     };
   }
@@ -63,11 +63,11 @@ describe("orders CSV export", () => {
     expect(delivery[cityIndex]).toBe('"Ulvila"');
   });
 
-  it("names the berry in the last column, as text (#919)", async () => {
-    getAdminOrdersForExport.mockResolvedValue([exportedOrder({ productNameFi: "=Mustikka" })]);
+  it("names the berry and how the order came in last, as text (#919, #1210)", async () => {
+    getAdminOrdersForExport.mockResolvedValue([exportedOrder({ productNameFi: "=Mustikka", cameIn: "=Fair" })]);
     const [header, row] = (await (await exportOrders(new Request("http://localhost/api/admin/orders/export"))).text()).split("\n").map((line) => line.split(","));
-    expect(header.at(-1)).toBe("Berry");
+    expect(header.slice(-2)).toEqual(["Berry", "Came In By"]);
     expect(row).toHaveLength(header.length);
-    expect(row.at(-1)).toBe('"\'=Mustikka"');
+    expect(row.slice(-2)).toEqual(['"\'=Mustikka"', '"\'=Fair"']);
   });
 });

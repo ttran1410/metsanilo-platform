@@ -50,6 +50,8 @@ export const shops = sqliteTable("shops", {
   chatEnabled: integer("chat_enabled", { mode: "boolean" }).notNull().default(false),
   /** Whether customers may write to staff in the chat (#1205). Only while `chat_enabled` is on; staff can always finish. Off until Settings has its tick. */
   chatStaffEnabled: integer("chat_staff_enabled", { mode: "boolean" }).notNull().default(false),
+  /** Whether customers may reserve in the chat (#1210). Only while `chat_enabled` is on. Off until Settings has its tick. */
+  chatOrdersEnabled: integer("chat_orders_enabled", { mode: "boolean" }).notNull().default(false),
   /** When staff usually answer, as the customer reads it before and after writing to them (#1206). */
   chatPromiseFi: text("chat_promise_fi").notNull().default("Vastaamme yleensä saman päivän aikana."),
   chatPromiseEn: text("chat_promise_en").notNull().default("We usually answer the same day."),
@@ -780,6 +782,8 @@ export const orders = sqliteTable(
     notes: text("notes"),
     facebookProfile: text("facebook_profile"),
     orderSource: text("order_source").notNull().default("WEBSITE"),
+    /** Where on the website a customer made it: `CHAT` (#1210), null on the reservation page and for staff's orders. Only the server sets it. */
+    entryPoint: text("entry_point", { enum: ["CHAT"] }),
 
     historicalEntry: integer("historical_entry", { mode: "boolean" }).notNull().default(false),
     statusReason: text("status_reason"),

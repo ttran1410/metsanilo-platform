@@ -14,3 +14,6 @@ export const VISITOR_MESSAGE_MAX_LENGTH = 1000;
 export const MESSAGES_KEPT_MONTHS = 24;
 /** The bell alert when a customer starts a conversation, or writes again after it was closed (#1203). It holds no name, number or text. */
 export const NEW_CONVERSATION = "NEW_CONVERSATION";
+
+/** In what the customer asked the bot: words that started or continued an order (#1210). No answer has this topic. */
+export const ORDER_TRAIL_TOPIC = "order";

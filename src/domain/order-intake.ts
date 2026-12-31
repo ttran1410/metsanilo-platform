@@ -88,6 +88,8 @@ export type PublicOrderChannelInput = {
   city?: string;
   notes?: string;
   marketingConsent?: boolean;
+  /** Set by the server, never from the request (#1210). */
+  entryPoint?: "CHAT";
   idempotencyKey: string;
 };
 
@@ -619,6 +621,7 @@ async function intakeOrder(
       notes: normalizedInput.notes?.trim() || null,
       facebookProfile: fbProfile,
       orderSource,
+      entryPoint: normalizedInput.channel === "PUBLIC" ? normalizedInput.entryPoint ?? null : null,
       historicalEntry: false,
       statusReason: isConfirmed ? "External intake confirmation" : null,
       contactedAt,

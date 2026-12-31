@@ -138,7 +138,7 @@ async function loadNeedsAction(database: Database, { canReadOrders, canReadPayme
       status: order.status,
       fulfillmentDate: order.fulfillmentDate,
       reason,
-      ...(reason === "NEW" && { waitingMinutes: Math.max(0, Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000)) }),
+      ...(reason === "NEW" && { waitingMinutes: Math.max(0, Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000)), ...(order.entryPoint === "CHAT" && { fromChat: true as const }) }),
       ...(reason === "READY_UNPAID" && { outstandingCents: owedCents }),
     }];
   });
