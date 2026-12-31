@@ -17,6 +17,8 @@ code:
   - src/domain/payment-retry.ts
   - src/domain/order-transitions.ts
   - src/domain/order-message.ts
+  - src/domain/order-links.ts
+  - src/lib/private-link.ts
   - src/domain/refund-window.ts
   - src/domain/shop-time.ts
   - src/domain/shop-location.ts
@@ -234,6 +236,7 @@ An order keeps its reservation context for life ([ADR-0021](../decisions/0021-sh
 - Delete (`orders.delete`): blocked when payments minus refunds > 0 (`PAYMENT_EXISTS`; refund the payment first, which for an open order means cancelling it first); releases capacity if the order is active (`NEW`–`OUT_FOR_DELIVERY`), the same rule as cancellation.
 - Deleting needs the order's number and a reason of 2–500 characters (#1120): `DELETE /orders/{id}` takes `{ publicReference, reason }`. The number is compared without spaces around it and in any letter case. A missing or wrong one is `422 VALIDATION_ERROR` and changes nothing. The reason is stored in the `order.permanently_deleted` audit entry, which is never purged, so the dialog asks staff not to write customer details there. The order page and the Orders list use the same dialog (`detail/delete-order-dialog.tsx`).
 - A review linked to the order stays, with its text, stars, state and verified badge, but without the order and its day (#738). A review that knew its customer only through the order keeps that customer, so erasing the customer still clears it. The audit entry counts them as `unlinkedReviews`.
+- The order's [private link](#the-customers-private-link-srcdomainorder-linksts-1217) is deleted with it (#1217).
 - A conversation linked to the order stays, without the link (#1201). The audit entry counts the links as `unlinkedConversations`.
 - Archive (`orders.archive`): only closed orders; active ones return `INVALID_TRANSITION`. An order in Unpaid is refused too (`409 PAYMENT_DUE`, #1169), because Unpaid leaves archived orders out; the answer names no amount. Archived orders still count in totals.
 - Batch archive/unarchive/delete (`/orders/batch-archive`, `/orders/batch-delete`): 1–100 unique non-empty IDs, unknown fields rejected. Not atomic — each order has its own transaction. Returns one outcome per ID (`succeeded`, `already_done`, `skipped`, `failed`, `not_processed`) plus counts; continues past expected business rejections, stops at an unexpected failure and marks the rest `not_processed`. Failure text never reveals cross-shop existence. `batch-delete` takes `{ orders: [{ id, publicReference }], reason }`: every order needs its own number, and the one reason goes to each entry. The Orders list sends one order at a time.
@@ -349,6 +352,37 @@ Any saved order can move to another customer, also a finished one. The order's r
 - `PATCH /orders/{id}` takes `customerId` (`null` means somebody else; left out, the customer stays) and `customerAnswers`. Without the answer that is needed it saves nothing and returns `409 CUSTOMER_QUESTION_OPEN` with `detail.question`. `POST /api/admin/orders/{id}/customer/check` (`orders.update`) returns that question and saves nothing.
 - Without `customers.read`, `customerId` can only be a customer who has a contact detail or the full name on the order, as in the questions. Another one is `403`.
 - A saved customer gets a phone, email or Facebook name from the edit only when they have none, the editor has `customers.write` and the order is not a past one.
+
+## The customer's private link (`src/domain/order-links.ts`, #1217)
+
+One link for each order, for the reservation and later the review ([ADR-0028](../decisions/0028-private-links.md)). No screen shows or opens it yet: the customer's page is #1218, the card on the order #1219, and making it with a reservation #1220. Links work only with `shops.orderPageVisible`, which is off until Settings has its tick (#1218).
+
+| Call | Does | Permission |
+|---|---|---|
+| `POST /api/admin/orders/{id}/link` | Gives the link, or makes it. `askForReview: true` also opens the review form and starts the 3 months again. Safe to repeat | `orders.update`; asking also `reviews.create` |
+| `DELETE /api/admin/orders/{id}/link` | Turns the link off. Safe to repeat | `orders.update` |
+
+Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each order in `GET /api/admin/customers/{id}` (with `orders.read`) also carry:
+
+- `link.state`: `NONE`, `OPEN` or `ENDED`. `path` is `null` without `orders.update`; `endsAt` is `null` while the order is open.
+- `review`: the order's review that is not rejected (`id`, `rating`, `status`), or `null`; always `null` without `reviews.read`.
+- `cannotAsk`: why staff cannot ask for a review, or `null`.
+
+| `cannotAsk` | Refusal (`409`) | Also stops the link |
+|---|---|---|
+| `PAGE_OFF` | `ORDER_PAGE_OFF` | Yes |
+| `CUSTOMER_ERASED` | `CUSTOMER_ERASED` | Yes |
+| `REVIEWS_HIDDEN` | `REVIEWS_HIDDEN` | No |
+| `REFUNDED` | `ORDER_REFUNDED` | No |
+| `HAS_REVIEW` | `ORDER_ALREADY_REVIEWED` | No |
+| `NOT_HANDED_OVER` | `ORDER_NOT_HANDED_OVER` | No |
+| `CUSTOMER_UNCLEAR` (the [identity review](#customer-identity-review) is open) | `CUSTOMER_IDENTITY_PENDING` | No |
+
+- **Last day** (`ORDER_LINK_MONTHS`, 3). The link of an open order has none. The link of a closed order works to the end of the day, by the shop's clock, 3 months after the latest of: the handover (without one, the planned day), the day the link was made, and the day staff last asked for a review.
+- **The review form** opens after the handover, when nobody has to answer who is ordering, Reviews are shown, and the order has no review. A review sent through the link closes it. When staff reject or delete that review, it stays closed until they ask again (owner, 31 December 2026). A new link, after the old one was turned off, starts with an open form.
+- **The page's data** (`readOrderLink`) has the first name, the short name, the order number, berry, size, quantity, day and method. Never the full name, phone, email, address or note. A wrong or turned-off link, another shop's, an erased customer's and a switched-off page all answer `NOT_FOUND`.
+- Erasing the customer and deleting the order delete the link.
+- Audit: `order.link_created`, `order.link_turned_off`, `order.review_asked`, with the order number and never the link's secret.
 
 ## Order page
 

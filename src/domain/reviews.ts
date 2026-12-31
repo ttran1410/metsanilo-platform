@@ -3,8 +3,11 @@ import { and, desc, eq, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customers, orderCustomerIdentityReviews, orders, products, reviews, shops } from "@/db/schema";
 import { env } from "@/lib/env";
+import { PrivateLinkToken } from "@/lib/private-link";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
+import { takeReviewRight } from "./order-links";
+import { withBusyRetry } from "./payment-retry";
 import { savedReviewContact } from "./review-contact";
 import { describeMatch, isHandedOver, isMatchedOnRead, matchReviews, reviewsOfOrders } from "./review-matching";
 import { loadOrderSeasons } from "./season-reporting";
@@ -153,6 +156,8 @@ export async function createPublicReview(
     contact?: string;
     productId?: string;
     locale: "fi" | "en";
+    /** From the customer's private link (#1217). The order then says who bought what, and `contact` and `productId` are not read. */
+    linkToken?: string;
   },
 ) {
   if (!input.publicationAcknowledgement) {
@@ -175,31 +180,25 @@ export async function createPublicReview(
   const { SHOP_ID } = env();
   const timestamp = now();
   const id = randomUUID();
-  const contact = savedReviewContact(input.contact, await shopCountry(database, SHOP_ID));
-  // Only the customer is saved, so that erasing them clears this review too. The order waits until staff publish (#1216).
-  const { customerId } = (await matchReviews(database, SHOP_ID, [{ id, contact, createdAt: timestamp }])).get(id)!;
-
-  await database.insert(reviews).values({
+  const source = input.linkToken === undefined ? "PUBLIC_FORM" as const : "ORDER_LINK" as const;
+  const written = {
     id,
     shopId: SHOP_ID,
     displayName: displayName || "Anonymous customer",
     reviewerName,
     isAnonymous,
     publicNameConsentAt: timestamp,
-    publicNameConsentSource: "PUBLIC_FORM",
+    publicNameConsentSource: source,
     publicNameConsentNote: isAnonymous ? "Anonymous publication selected." : "Named publication selected.",
     publicNameConsentBy: null,
-    contact,
     rating: input.rating,
     originalText,
     displayText: null,
-    source: "PUBLIC_FORM",
-    status: "PENDING",
+    source,
+    status: "PENDING" as const,
     publicationAcknowledgement: true,
-    acknowledgementSource: "PUBLIC_FORM",
+    acknowledgementSource: source,
     acknowledgedAt: timestamp,
-    verifiedBuyer: false,
-    verificationType: "UNVERIFIED",
     featured: false,
     moderationReason: null,
     rejectionReason: null,
@@ -208,13 +207,24 @@ export async function createPublicReview(
     sellerReplyText: null,
     sellerRepliedAt: null,
     sellerRepliedBy: null,
-    productId: input.productId || null,
-    customerId,
     createdAt: timestamp,
     updatedAt: timestamp,
-  });
+  };
 
-  return { id, status: "PENDING" as const };
+  if (input.linkToken !== undefined) {
+    const token = PrivateLinkToken.read(input.linkToken);
+    await withBusyRetry(() => database.transaction(async (tx) => {
+      const order = await takeReviewRight(tx, token, new Date(timestamp));
+      await tx.insert(reviews).values({ ...written, ...order, contact: null, verifiedBuyer: true, verificationType: "DIGITAL_ORDER" });
+    }));
+    return { id, status: written.status };
+  }
+
+  const contact = savedReviewContact(input.contact, await shopCountry(database, SHOP_ID));
+  // Only the customer is saved, so that erasing them clears this review too. The order waits until staff publish (#1216).
+  const { customerId } = (await matchReviews(database, SHOP_ID, [{ id, contact, createdAt: timestamp }])).get(id)!;
+  await database.insert(reviews).values({ ...written, contact, customerId, productId: input.productId || null, verifiedBuyer: false, verificationType: "UNVERIFIED" });
+  return { id, status: written.status };
 }
 
 export async function listManagerReviews(database: Database) {

@@ -993,4 +993,9 @@ describe("Change customer (#1178)", () => {
     expect(describeActivity({ ...entry, detailsJson: JSON.stringify({ previousCustomerId: null, customerId: "salo" }) }, { salo: "Hanna Salo" }).lines).toEqual(["To Hanna Salo"]);
     expect(describeActivity(entry).lines).toEqual([]);
   });
+
+  it("names what happened to the private link (#1217)", () => {
+    const titles = ["order.link_created", "order.link_turned_off", "order.review_asked"].map((action) => describeActivity({ action, actor: "boss", detailsJson: '{"publicReference":"R-1"}' }));
+    expect(titles).toEqual(["Made the customer's private link", "Turned off the customer's private link", "Asked the customer for a review"].map((title) => ({ title, lines: [] })));
+  });
 });

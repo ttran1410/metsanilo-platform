@@ -1,10 +1,17 @@
 import { z } from "zod";
 import { db } from "@/db/client";
 import { createPublicReview, getReviewRollup, getReviewsVisibility, listPublishedReviews } from "@/domain/reviews";
+import { parseJson, visitorAddress } from "../../request";
 import { failure, success } from "../../response";
-import { DomainError } from "@/domain/errors";
+import { DomainError, fromZodError } from "@/domain/errors";
+import { limitRequests } from "@/domain/request-limits";
 
 export const runtime = "nodejs";
+
+const MAX_BODY_BYTES = 16_384;
+/** Decided by the owner on 31 December 2026: 10 reviews an hour from one connection, from the open form and from private links together. */
+const LIMIT = { kind: "review", max: 10, windowMinutes: 60 };
+
 const input = z.object({
   displayName: z.string().max(80).optional(),
   isAnonymous: z.boolean().default(false),
@@ -14,6 +21,8 @@ const input = z.object({
   productId: z.string().max(100).optional(),
   publicationAcknowledgement: z.literal(true),
   locale: z.enum(["fi", "en"]),
+  /** From the customer's private link (#1217). The order then decides the customer and the berry. */
+  linkToken: z.string().max(100).optional(),
 });
 
 export async function GET(request: Request) {
@@ -32,9 +41,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    if (!(await getReviewsVisibility(db()))) throw new DomainError("NOT_FOUND", "Reviews are not available", 404);
-    const parsed = input.safeParse(await request.json());
-    if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid review", 422);
+    const parsed = input.safeParse(await parseJson<unknown>(request, { maxBytes: MAX_BODY_BYTES }));
+    if (!parsed.success) throw fromZodError(parsed.error, "Invalid review");
+    // The link itself says that reviews are hidden, and only to somebody with a working link.
+    if (parsed.data.linkToken === undefined && !(await getReviewsVisibility(db()))) throw new DomainError("NOT_FOUND", "Reviews are not available", 404);
+    // After the check of the fields, so that a mistake in the form costs nothing.
+    await limitRequests(db(), LIMIT, visitorAddress(request));
     const { id, status } = await createPublicReview(db(), {
       displayName: parsed.data.displayName,
       isAnonymous: parsed.data.isAnonymous,
@@ -44,6 +56,7 @@ export async function POST(request: Request) {
       contact: parsed.data.contact,
       productId: parsed.data.productId,
       locale: parsed.data.locale,
+      linkToken: parsed.data.linkToken,
     });
     // Never whether a phone number or an order was found: anyone could ask that about somebody else (#1143).
     return success({ id, status }, request, 201);

@@ -71,6 +71,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Fulfillment method | `PICKUP` or `DELIVERY`. |
 | Fulfillment date | Business date the order is handed over (`fulfillmentDate`). |
 | Order snapshot | Customer, product, package, price, and location facts copied onto the order at creation. |
+| Private link | An address with a secret that opens one order's page without an account, at most one per order (`order_links`; [orders](orders.md#the-customers-private-link-srcdomainorder-linksts-1217)). |
 | Order source | Channel the order came from (`orderSource`): defaults `WEBSITE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `PHONE`, `OTHER`; `WEBSITE` is the core source every shop always has. `MANUAL` and `HISTORICAL` are kinds of order entry, not sources. |
 | Item subtotal | Package price × quantity, or an agreed price (`itemSubtotalCents`). |
 | Delivery fee | Fee for a delivery order (`deliveryFeeCents`); `null` means pending. Pickup orders store `0`. |
@@ -188,6 +189,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | `403` | Signed in, not allowed |
 | `404` | Not found, or not in this shop |
 | `409` | Valid request, but a rule or a newer change stops it |
+| `410` | The private link has ended |
 | `413`, `422` | Too large; wrong input |
 | `429` | Too many requests from one connection. Try again later |
 | `500` | A bug. Always report it |
@@ -203,6 +205,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Product | `DUPLICATE_PRODUCT`, `PRODUCT_IN_USE`, `PRODUCT_WINDOW_CONFLICT`, `PRODUCT_DATES_MANAGED` (harvests set the dates), `DEFAULT_PACKAGE_REQUIRED`, `PACKAGE_IN_USE`, `MEDIA_LIMIT`, `PRIMARY_MEDIA_REQUIRED` |
 | Customer, review | `CUSTOMER_ALREADY_EXISTS`, `CUSTOMER_IDENTITY_AMBIGUOUS`, `CUSTOMER_IDENTITY_PENDING`, `CUSTOMER_MERGE_REVIEW_REQUIRED`, `CONFLICT_REVIEW` (records do not match), `CUSTOMER_RETENTION_HOLD_ACTIVE` and `CUSTOMER_HAS_OPEN_ORDERS` (cannot anonymize yet), `IDENTITY_REVIEW_NOT_PENDING`, `IDENTITY_REVIEW_BUSY`, `STALE_CONSENT`, `ORDER_NOT_HANDED_OVER` and `ORDER_ALREADY_REVIEWED` (the order cannot verify this review), `REVIEW_BUYER_CHANGED` (another order, or none, is found now) |
 | Picker | `PICKER_PHONE_TAKEN` (another picker has the number; `detail.pickerId`) |
+| Private link | `ORDER_LINK_NOT_FOUND`, `ORDER_LINK_ENDED`, `ORDER_LINK_REVIEW_SENT`, `ORDER_PAGE_OFF`, `REVIEWS_HIDDEN`, `ORDER_REFUNDED`, `CUSTOMER_ERASED` |
 | Website chat | `CHAT_OFF` (`409`: staff turned the chat off in Settings, Website chat) |
 | Users | `PERMISSION_REVIEW_REQUIRED`; reason `PASSWORD_CHANGE_REQUIRED` |
 

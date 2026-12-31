@@ -7,6 +7,7 @@ code:
   - src/domain/review-contact.ts
   - src/domain/review-matching.ts
   - src/domain/review-buyers.ts
+  - src/domain/order-links.ts
   - src/lib/short-name.ts
   - src/domain/customer-link-eligibility.ts
   - src/domain/order-customer-change.ts
@@ -34,6 +35,7 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 
 - `originalText` (never editable) vs `displayText` (public wording staff may change).
 - `status`: `PENDING`, `PENDING_CONFIRMATION`, `APPROVED`, `REJECTED`, `HIDDEN`, `ARCHIVED`.
+- `source`: `PUBLIC_FORM`, `MANUAL_IMPORT` or `ORDER_LINK`.
 - Publication identity: `isAnonymous`, `displayName`, `publicNameConsent*`; publication acknowledgement and source.
 - Verification: `verifiedBuyer` + `verificationType` (`DIGITAL_ORDER`, `HISTORICAL_MATCH`, `STAFF_MANUAL`, `UNVERIFIED`). The admin API sends only `verifiedBuyer` (#963).
 - Moderation actor/time/reason, `rejectionReason` (`SPAM`, `PROFANITY`, `UNRELATED`, `COMPETITOR`, `OTHER`), `featured`, seller reply text/actor/time.
@@ -46,12 +48,15 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 | Source | Endpoint | Initial status | Rules |
 | --- | --- | --- | --- |
 | Public form | `POST /api/public/reviews` | `PENDING` | Publication acknowledgement required; rating 1–5; name 2–80 chars unless anonymous; text 10–2000 chars |
+| Private link | `POST /api/public/reviews` with `linkToken` | `PENDING` | Same field rules as the public form. The order gives the customer, berry and day, `contact` and `productId` are not read, and the buyer is verified (`DIGITAL_ORDER`) |
 | Manual import | `POST /api/admin/reviews` (`reviews.create`) | `PENDING` with acknowledgement, else `PENDING_CONFIRMATION` | Staff record the acknowledgement source |
 
 - A review never creates a customer. A contact that matches nothing is kept with the review, which stays unlinked. `crmConsent` from an old page is ignored.
 - The public `POST` answers only `{ id, status }`, so it never tells whether an order or a customer was found.
-- The public form saves the contact (a phone number in its international form, an order number in capitals) and, when the contact belongs to exactly one customer, that customer. It never saves an order or a verified buyer: see below.
+- The public form without a link saves the contact (a phone number in its international form, an order number in capitals) and, when the contact belongs to exactly one customer, that customer. It never saves an order or a verified buyer: see below.
 - Staff send the order they chose as `orderId` (its ID or number), or a saved customer without one as `customerId`. A phone number or an email is not accepted there: `NOT_FOUND`.
+- **Private link** ([orders](orders.md#the-customers-private-link-srcdomainorder-linksts-1217)): one review for each order, saved in one transaction with closing the form, so two presses save one. Refused with `ORDER_LINK_NOT_FOUND` (404), `ORDER_LINK_ENDED` (410), `ORDER_NOT_HANDED_OVER`, `REVIEWS_HIDDEN` or `ORDER_LINK_REVIEW_SENT` (409).
+- **Limits of `POST /api/public/reviews`:** a body of at most 16 KB (`413`), and 10 reviews an hour from one connection, with and without a link together (`429`, [request limits](../architecture/system.md#request-limits); owner, 31 December 2026). A request that fails the field schema is not counted; its `422` names the fields. With Reviews hidden, a request without a link answers `404`.
 
 ### Which order a review belongs to (`src/domain/review-matching.ts`, #1216)
 
@@ -127,7 +132,7 @@ The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and o
 - **Link to a buyer**, **Add a review** and **Edit review** choose the buyer from one list (`review-buyer.tsx`, `GET /api/admin/reviews/buyers?q=`): by phone, email, Facebook username, name or order number. It shows the five newest orders, then five customers without an order, for berries bought before the website. An order that has a review or is not handed over is shown but cannot be chosen; cancelled orders are left out. A search that fails says so, instead of reporting no match.
 - In **Add a review** the choice fills in the short name, "Riitta A.", which can be changed (`src/lib/short-name.ts`). Without a choice the review has no "Verified buyer". The stars start empty.
 - While a published text or a reply is not saved, opening another review, closing the preview, Back, a change of view, search, filter or page, or a link to another page asks first. **Keep writing** returns to the same address. Before the tab closes or loads again, the browser asks in its own words. Signing out, and Back to the page before Reviews, do not ask (#1012). **Publish** and **Reject** stay off, with the reason in the preview, until the text is saved or cancelled.
-- **Came through** names the source with the shop's own label. A deleted source shows its code in plain words, and so does a source the shop added when the person has neither `orders.read` nor `settings.sources.read`, such as a content creator.
+- **Came through** names the source with the shop's own label; a review from a private link says "Order link". A deleted source shows its code in plain words, and so does a source the shop added when the person has neither `orders.read` nor `settings.sources.read`, such as a content creator.
 - Someone with only `reviews.read` sees everything and a note that names the permission to ask for. A note also says when reviews are hidden in the shop, for people with `reviews.visibility`.
 
 ## Rules
