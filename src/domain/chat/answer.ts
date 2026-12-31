@@ -58,6 +58,7 @@ const SAY = {
   paused: { fi: "Verkkovaraukset ovat tauolla. Jo tehdyt varaukset eivät muutu. Soita tai laita viesti, niin autamme.", en: "Online reservations are paused. Reservations already made do not change. Call or text us and we will help." },
   now: { fi: "Nyt voit varata:", en: "You can reserve now:" },
   inAdvance: { fi: "Et maksa mitään etukäteen.", en: "You pay nothing in advance." },
+  noDays: { fi: "Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti, niin autamme.", en: "There are no free days right now. Call or send a message and we will help." },
   whichBerry: { fi: "Mitä marjaa haluat?", en: "Which berry would you like?" },
   reserve: { fi: "Varaa marjoja", en: "Reserve berries" },
 } as const;
@@ -79,16 +80,19 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     return status === "upcoming" ? "upcoming" : status === "season_ended" ? "over" : status === "available" ? "available" : "full";
   };
   const open = shut ? [] : products.filter((product) => state(product) === "available");
-  // Nothing to reserve: every berry is full, or the first harvest has not started. Said as the shop pages say it.
-  const firstHarvest = products.filter((product) => product.reservable && state(product) === "upcoming" && product.availableFrom).map((product) => product.availableFrom!).sort()[0];
-  const nothingOpen = shut || open.length ? null : text(firstHarvest
-    ? fi ? `Vapaita päiviä ei ole juuri nyt. Sato alkaa ${formatStorefrontDate(firstHarvest, locale, { day: "numeric", month: "numeric" })}.` : `There are no free days right now. The harvest starts ${formatStorefrontDate(firstHarvest, locale, { day: "numeric", month: "long" })}.`
-    : fi ? "Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti, niin autamme." : "There are no free days right now. Call or send a message and we will help.");
   const smallest = (product: HomeProduct) => Math.min(...product.packages.map((item) => item.volumeMl));
   const daysOf = (product: HomeProduct, date?: string): ChatBlock => ({ kind: "days", productId: product.id, name: product.name, items: shopDays(product, smallest(product)).filter((day) => !date || day.date === date) });
   const prices = (list: HomeProduct[]): ChatBlock => ({ kind: "prices", items: list.map((product) => ({ productId: product.id, name: product.name, sizes: [...product.packages].sort((a, b) => b.volumeMl - a.volumeMl).map(({ volumeMl, priceCents }) => ({ volumeMl, priceCents })) })) });
   const from = (product: HomeProduct) => product.availableFrom ? formatStorefrontDate(product.availableFrom, locale, { day: "numeric", month: fi ? "numeric" : "long" }) : "";
-  const soon = (product: HomeProduct) => text(fi ? `${product.name}: sato alkaa ${from(product)}.` : `${product.name}: the harvest starts on ${from(product)}.`);
+  // A Finnish date ends in a full stop already: "20.8."
+  const soon = (product: HomeProduct) => text(fi ? `${product.name}: sato alkaa ${from(product)}` : `${product.name}: the harvest starts on ${from(product)}.`);
+  // Nothing to reserve: every berry is full, or a harvest has not started. Said as the shop pages say it. Before any
+  // harvest the first start is enough; once one has started, each berry still to come is named.
+  const coming = products.filter((product) => product.reservable && state(product) === "upcoming" && product.availableFrom).sort((a, b) => a.availableFrom!.localeCompare(b.availableFrom!));
+  const callUs = !shut && !open.length && (!coming.length || products.some((product) => product.reservable && state(product) !== "upcoming"));
+  const nothingOpen: ChatBlock[] = shut || open.length ? []
+    : callUs ? [say(SAY.noDays), ...coming.map(soon)]
+    : [text(fi ? `Vapaita päiviä ei ole juuri nyt. Sato alkaa ${from(coming[0])}` : `There are no free days right now. The harvest starts ${from(coming[0])}.`)];
   const byAsk = (product: HomeProduct) => text(fi ? `${product.name}: myymme vain sopimuksen mukaan, pieniä eriä. Kysy meiltä.` : `${product.name}: we sell it only by agreement, in small amounts. Ask us.`);
   const noDays = (product: HomeProduct) => text(isFull(product)
     ? fi ? `${product.name} on täynnä: kaikki päivät on varattu. Uusia päiviä tulee sadon mukaan.` : `${product.name} is full: every day is reserved. New days come with the harvest.`
@@ -97,7 +101,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
   const topic = (key: MatchKey, productId?: string): ChatButton => ({ kind: "topic", topic: key, productId, label: TOPICS.find((item) => item.key === key)!.question[locale] });
   const reserve = (productId?: string): ChatButton | null => !open.length ? null : { kind: "link", page: "reserve", productId: open.some((product) => product.id === productId) ? productId : undefined, label: SAY.reserve[locale] };
   const out = (key: TopicKey | null, blocks: (ChatBlock | null | false | undefined)[], next: (ChatButton | null | false | undefined)[] = [], { staff = false, askHelped = true } = {}): ChatAnswer =>
-    ({ topic: key, blocks: blocks.filter((block): block is ChatBlock => !!block), next: next.filter((button): button is ChatButton => !!button).slice(0, 3), staff, askHelped });
+    ({ topic: key, blocks: blocks.filter((block): block is ChatBlock => !!block), next: next.filter((button): button is ChatButton => !!button).slice(0, 3), staff: staff || (callUs && blocks.includes(nothingOpen[0])), askHelped });
 
   switch (match.kind) {
     case "hello": return out(null, [say(SAY.hello)], [topic("now"), topic("price"), topic("pickup")], { askHelped: false });
@@ -107,7 +111,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     case "which": return out(null, [say(SAY.which)], match.options.map((key) => topic(key)), { askHelped: false });
     case "off": return out(null, [say(SAY.off)], [topic("now"), topic("price"), topic("pickup")], { askHelped: false });
     case "none": return out(null, [say(SAY.none)], [...new Set([match.guess, "now", "price", "days"] as const)].filter((key): key is MatchKey => !!key).map((key) => topic(key)), { staff: true, askHelped: false });
-    case "other": return out(null, [say(SAY.other), shut ?? nothingOpen ?? text(fi ? `Nyt on myynnissä: ${open.map((product) => product.name).join(", ")}.` : `We sell these now: ${open.map((product) => product.name).join(", ")}.`)], [topic("now"), topic("season")]);
+    case "other": return out(null, [say(SAY.other), ...(shut ? [shut] : nothingOpen.length ? nothingOpen : [text(fi ? `Nyt on myynnissä: ${open.map((product) => product.name).join(", ")}.` : `We sell these now: ${open.map((product) => product.name).join(", ")}.`)])], [topic("now"), topic("season")]);
   }
 
   const berry = products.find((product) => product.id === match.productId);
@@ -126,7 +130,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
     case "now":
       return shut
         ? out("now", [shut], [topic("season"), topic("origin")], { staff: facts.paused })
-        : out("now", [nothingOpen ?? say(SAY.now), { kind: "berries", items: products.map((product) => {
+        : out("now", [...(nothingOpen.length ? nothingOpen : [say(SAY.now)]), { kind: "berries", items: products.map((product) => {
           const main = packageSizes(product).main;
           return { productId: product.id, name: product.name, imageUrl: (product.media.find((image) => image.isPrimary) ?? product.media[0])?.url ?? null, priceCents: main?.priceCents ?? 0, volumeMl: main?.volumeMl ?? 0, state: state(product), from: product.availableFrom };
         }) }], [reserve(), topic("days"), topic("price")]);
@@ -139,14 +143,14 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
       if (berry && state(berry) === "upcoming") return out("days", [soon(berry)], [topic("now")]);
       if (berry && state(berry) !== "available") return out("days", [noDays(berry)], [topic("now")]);
       const date = match.date;
-      if (!berry && nothingOpen) return out("days", [nothingOpen], [topic("now"), topic("season")], { staff: !firstHarvest });
+      if (!berry && nothingOpen.length) return out("days", nothingOpen, [topic("now"), topic("season")]);
       if (date) {
         const list = berry ? [berry] : open;
         const free = list.filter((product) => shopDays(product, smallest(product)).some((day) => day.date === date && !day.reason));
         if (free.length) return out("days", [text(fi ? `Kyllä, ${longDay(date, locale)} on vielä vapaata:` : `Yes, there are free litres on ${longDay(date, locale)}:`), ...free.map((product) => daysOf(product, date))], [reserve(berry?.id), topic("pickup"), topic("price", berry?.id)]);
         return out("days", [text(fi ? `${capital(longDay(date, locale))} ei ole vapaata. Nämä päivät ovat vapaana:` : `Nothing is free on ${longDay(date, locale)}. These days are free:`), ...list.map((product) => daysOf(product))], [reserve(berry?.id), topic("pickup")]);
       }
-      if (!berry) return out("days", [say(SAY.whichBerry)], open.map((product) => topic("days", product.id)), { askHelped: false });
+      if (!berry) return out("days", [say(SAY.whichBerry)], open.map((product) => ({ ...topic("days", product.id), label: product.name })), { askHelped: false });
       return out("days", [daysOf(berry)], [reserve(berry.id), topic("pickup"), topic("price", berry.id)]);
     }
     case "pickup":
@@ -166,5 +170,5 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
   }
   const followUps: Partial<Record<MatchKey, MatchKey[]>> = { delivery: ["price", "days"], reserve: ["days", "pay"], clean: ["origin", "price"], origin: ["clean", "now"], large: ["days"], change: [] };
   const linked = match.key === "reserve" || match.key === "large";
-  return out(match.key, [say(definition.text!), linked && (shut ?? nothingOpen)], [linked && reserve(), ...(followUps[match.key] ?? []).map((key) => topic(key))], { staff: !!definition.staff });
+  return out(match.key, [say(definition.text!), ...(linked ? (shut ? [shut] : nothingOpen) : [])], [linked && reserve(), ...(followUps[match.key] ?? []).map((key) => topic(key))], { staff: !!definition.staff });
 }
