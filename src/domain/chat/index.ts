@@ -25,7 +25,8 @@ export const ANSWER_TOPICS: readonly TopicKey[] = [...MATCH_KEYS.filter((key): k
 async function readOpenShop(database: Database, locale: Locale, preview = false) {
   const shop = await readShop(database, locale);
   if (!shop.chatOn && !preview) throw new DomainError("CHAT_OFF", "The chat is turned off", 409);
-  return shop;
+  // Every step of an order works in a preview too. The window sends no order from there, and the order's route has no preview (#1210).
+  return { ...shop, ordersOn: shop.ordersOn || preview };
 }
 
 /**

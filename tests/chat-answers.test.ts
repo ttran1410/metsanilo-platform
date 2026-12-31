@@ -82,7 +82,7 @@ describe("choosing a berry", () => {
     const berry = (id: string, name: string): HomeProduct => ({ id, name, description: "", media: [], reservable: true, availableFrom: "2027-07-01", availableThrough: "2027-08-31",
       packages: [{ id: `${id}-10`, label: "10 l", volumeMl: 10_000, priceCents: 4000 }], dates: [{ date: "2027-08-05", remainingMl: 20_000, acceptsOrders: true, soldOut: false }] });
     const products = [berry("a", "Bilberry"), berry("b", "Lingonberry"), berry("c", "Cranberry"), berry("d", "Cloudberry")];
-    const answer = buildAnswer({ kind: "topic", key: "days", found: [] }, { locale: "en", today: TUESDAY, paused: false, seasonOver: false, products, pickup: { name: "", address: "", instructions: "", time: "" }, contact: { phone: "", email: "", hours: "" }, paymentMethods: ["CASH"], waitingList: false });
+    const answer = buildAnswer({ kind: "topic", key: "days", found: [] }, { locale: "en", today: TUESDAY, paused: false, seasonOver: false, products, pickup: { name: "", address: "", instructions: "", time: "" }, contact: { phone: "", email: "", hours: "" }, paymentMethods: ["CASH"], country: "FI", usualCity: "", waitingList: false });
     expect([texts(answer), answer.next.map((button) => button.kind !== "wait" && button.label)]).toEqual([["Which berry would you like?"], ["Bilberry", "Lingonberry", "Cranberry", "Cloudberry"]]);
   });
 });

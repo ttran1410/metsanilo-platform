@@ -101,8 +101,10 @@ describe("one private folder for each look", () => {
     const window = `${LOOKS}/sato/chat-window`;
     const importers = sources.filter(({ code, file }) => importsOf(file, code).some((path) => path.replace(/\.tsx$/, "") === window)).map(({ file, code }) => ({ file, dynamic: /\bimport\(\s*["']\.\/chat-window["']\s*\)/.test(code), statically: /^\s*(?:import|export)\s[^;]*?(?:from\s*)?["']\.\/chat-window["']/m.test(code) }));
     expect(importers).toEqual([{ file: `${LOOKS}/sato/chat.tsx`, dynamic: true, statically: false }]);
-    // Its conversation and calls are reached only through the window.
-    expect(sources.filter(({ code, file }) => importsOf(file, code).includes(`${SHOP}/use-chat`)).map(({ file }) => file)).toEqual([`${window}.tsx`]);
+    // Its conversation, calls and reservation (#1210) are reached only through the window.
+    const importing = (path: string) => sources.filter(({ code, file }) => importsOf(file, code).includes(path)).map(({ file }) => file).sort();
+    expect(importing(`${SHOP}/use-chat`)).toEqual([`${LOOKS}/sato/chat-order.tsx`, `${window}.tsx`]);
+    expect(importing(`${LOOKS}/sato/chat-order`)).toEqual([`${window}.tsx`]);
   });
 
   it("keeps the shared part free of looks", () => {

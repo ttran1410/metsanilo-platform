@@ -48,6 +48,7 @@ export const shopSettingsFields = (country: PhoneCountry) => z.object({
   visitCountingEnabled: z.boolean().optional(),
   chatEnabled: z.boolean().optional(),
   chatStaffEnabled: z.boolean().optional(),
+  chatOrdersEnabled: z.boolean().optional(),
   chatPromiseFi: promise.optional(),
   chatPromiseEn: promise.optional(),
   active: z.boolean().optional(),

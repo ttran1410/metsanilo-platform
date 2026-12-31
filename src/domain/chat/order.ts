@@ -1,4 +1,5 @@
 import type { PaymentMethod } from "../payment-methods";
+import type { PhoneCountry } from "../phone-number";
 import { availabilityStatus, canTakeSeveral, MOST_IN_ONE, orderableDays, packageSizes, shopDays, type HomeProduct } from "../storefront-offer";
 import type { ChatFacts } from "./answer";
 import type { OrderFacts } from "./order-words";
@@ -23,7 +24,7 @@ export type OrderNote =
   | { kind: "two-berries" }
   | { kind: "berry-gone" }
   | { kind: "sizes"; volumesMl: number[]; /** The size that a customer can take many of. */ severalMl?: number }
-  | { kind: "too-much" }
+  | { kind: "too-much"; volumeMl: number }
   /** `again`: the customer asked for the same day once more. */
   | { kind: "day"; date: string; remainingMl: number; reason: "full" | "few" | "closed"; again: boolean }
   | { kind: "press-button" }
@@ -41,7 +42,7 @@ export type OrderTurn = {
   /** The first free days. `more`: the reservation page has others. `wait`: the missed day has a waiting list. */
   | { step: "day"; days: { date: string; remainingMl: number }[]; more: boolean; wait?: { productId: string; packageId: string; date: string } }
   | { step: "method"; pickup: ChatFacts["pickup"] }
-  | { step: "details"; pickup: ChatFacts["pickup"]; paymentMethods: PaymentMethod[] }
+  | { step: "details"; pickup: ChatFacts["pickup"]; paymentMethods: PaymentMethod[]; country: PhoneCountry; usualCity: string }
 );
 
 /** The most litres that a draft can hold. */
@@ -96,7 +97,7 @@ export function orderTurn(before: OrderDraft, facts: ChatFacts, read = NOTHING_R
     notes.push({ kind: "sizes", volumesMl: product.packages.map((item) => item.volumeMl).sort((a, b) => a - b), severalMl: product.packages.find(canTakeSeveral)?.volumeMl });
     volumeMl = undefined;
   } else if (volumeMl !== undefined && !orderableDays(product, volumeMl).length) {
-    notes.push({ kind: "too-much" });
+    notes.push({ kind: "too-much", volumeMl });
     volumeMl = size = undefined;
   }
 
@@ -131,5 +132,5 @@ export function orderTurn(before: OrderDraft, facts: ChatFacts, read = NOTHING_R
       ...(facts.waitingList && missed?.canWait && packageId && { wait: { productId: product.id, packageId, date: missed.date } }),
     };
   }
-  return method ? { draft: draft(), notes, berry, step: "details", pickup: facts.pickup, paymentMethods: facts.paymentMethods } : { draft: draft(), notes, berry, step: "method", pickup: facts.pickup };
+  return method ? { draft: draft(), notes, berry, step: "details", pickup: facts.pickup, paymentMethods: facts.paymentMethods, country: facts.country, usualCity: facts.usualCity } : { draft: draft(), notes, berry, step: "method", pickup: facts.pickup };
 }

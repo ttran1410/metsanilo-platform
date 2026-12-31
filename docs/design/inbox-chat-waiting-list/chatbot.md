@@ -10,6 +10,8 @@ code:
   - src/domain/chat
   - src/app/api/public/chat
   - src/app/[locale]/_shop/use-chat.ts
+  - src/app/[locale]/_shop/chat-order-words.ts
+  - src/app/[locale]/_looks/sato/chat-order.tsx
   - src/app/api/admin/chat
   - src/app/admin/inbox/bot-answers
   - src/domain/inbox/visitor.ts
@@ -20,7 +22,7 @@ last_verified: 2026-12-31
 
 # Website chatbot
 
-Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Staff's own version of the answers, its page Bot answers and the promised reply time ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206)). The server side of orders in the chat, and what staff see of them, are built; customers cannot reach them before the window and the switch ([#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210)). Both switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
+Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Staff's own version of the answers, its page Bot answers and the promised reply time ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206)). Orders in the chat, with their own switch ([#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210)). All three switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -93,18 +95,18 @@ In a test with 30 such questions, 27 got no shop answer. The other three were a 
 
 ## The bot makes a simple order
 
-The bot collects the facts, shows a summary and makes the order only after the customer presses Confirm. It uses the same order function as the reservation page, so the same rules decide.
+The bot collects the facts, shows a summary and makes the order only after the customer presses the last button, “Send reservation request”, called Confirm below. It uses the same order function as the reservation page, so the same rules decide.
 
 1. The customer writes “I would like 10 litres of bilberries for Thursday”, or presses “Reserve here”.
 2. The bot reads the berry, the litres and the day from the words. It asks only for what is missing, one question at a time, with buttons.
 3. It asks for pickup or home delivery.
 4. It asks for a name and phone number. For delivery it also asks for the address.
 5. It shows everything with the price. Each line has a Change button.
-6. The customer presses “Confirm the reservation”. The server checks the litres again and makes the order.
+6. The customer presses “Send reservation request”. The server checks the litres again and makes the order.
 7. The customer sees the same confirmation as on the website: number, status, berry, day, place, price and how to pay. Under it is the private link to the reservation page, with a button to send or copy it. The customer follows the order there and writes the review there later.
 8. Staff see “To confirm, from the chat” on the dashboard, and confirm it like any other website order.
 
-Before step 6 nothing is saved and no litres are held. The bot says so if the customer stops.
+Before step 6 nothing is saved and no litres are held. The bot says so if the customer stops. After a lost answer nobody knows, so it says “We may already have your reservation” instead, with the ways to contact the shop.
 
 | When | What the bot does |
 | --- | --- |
@@ -120,6 +122,9 @@ Before step 6 nothing is saved and no litres are held. The bot says so if the cu
 | Two berries | One order for each berry, as on the website today. “Reserve another berry” keeps the name and number |
 | The shop is paused or the season is over | No order |
 | Confirm is pressed twice | One order |
+| The price changed after the summary was shown | No order. The summary comes again with the new and the old price, also when it is lower, and the customer sends again |
+| The size has other litres now | No order. When the same litres can still be made, as above. Otherwise the bot says which sizes there are and asks how much. The name and number stay |
+| The connection breaks after Confirm | “Send again” makes no second order, also after a change |
 
 An order from the chat makes a customer, or joins the one with that number, as website orders do today. It makes no conversation, because nobody waits for an answer. When the same browser has a conversation with the same phone number, the order is linked to it, as for the waiting list; the owner accepted this on 31 December 2026.
 
@@ -127,15 +132,15 @@ An order from the chat makes a customer, or joins the one with that number, as w
 
 | Part | Detail |
 | --- | --- |
-| Reading the facts | `POST /questions` also takes the draft: berry, litres, day, pickup or delivery. It returns the draft and the next question. The draft stays in the browser. The server side is built ([system](../../architecture/system.md#website-chat-answers)) and off for every shop until the switch exists |
+| Reading the facts | `POST /questions` also takes the draft: berry, litres, day, pickup or delivery. It returns the draft and the next question. The draft stays in the browser. The server side is built ([system](../../architecture/system.md#website-chat-answers)) |
 | Name, phone and address | Sent only with Confirm, never with a question |
-| Making the order | `POST /api/public/chat/orders` checks the switch and the limit, then calls `submitOrder` (built). It needs `shownSubtotalCents` and `shownVolumeMl`, the price without delivery and the litres in the summary. `409 PACKAGE_CHANGED` means that they are no longer right: show the new summary and ask again (#1365) |
-| One order only | One `idempotencyKey` for each summary. A changed summary gets a new key |
+| Making the order | `POST /api/public/chat/orders` checks the switch and the limit, then calls `submitOrder` (built). It needs `shownSubtotalCents` and `shownVolumeMl`, the price without delivery and the litres in the summary. `409 PACKAGE_CHANGED` means that they are no longer right: show the new summary and ask again (#1365). `INVALID_QUANTITY` is handled the same way |
+| One order only | One `idempotencyKey` for the whole reservation, also after “Change”, as on the reservation page. If a request was saved but its answer was lost, a changed one gets `IDEMPOTENCY_CONFLICT`: the customer is asked to contact the shop, and there is no second order. A reservation started again in the same open chat after a lost answer keeps the key too. A new key comes after a confirmed reservation, or once the customer has read that conflict and stopped. Decided on 31 December 2026 |
 | Where it came from | The order source stays `WEBSITE`. A new empty-by-default column, `orders.entry_point`, holds `CHAT` (built, migration 0080) |
 | Visits report | Leaves chat orders out (built). The chat uses `submitOrder`, so their history has the actor `public`, like a web shop reservation. `src/domain/visits-report.ts` leaves out every order with an `entry_point` |
-| Switch | Settings, Website chat, “Customers can reserve in the chat” |
-| Private link | Made together with the order, as in the reservation link plan. The answer to Confirm carries linkPath. The chat must wait for steps 2 and 4 of that plan. The live shop has no private link yet |
-| Same confirmation | The website and the chat use the same facts and texts, so they cannot say different things |
+| Switch | Settings, Website chat, “Customers can reserve in the chat” (built, `shops.chat_orders_enabled`). Off by default, and shown while the chat is on |
+| Private link | Made together with the order, as in the reservation link plan. The answer to Confirm carries `linkPath` (built) |
+| Same confirmation | `Receipt` of the look draws both, so they cannot say different things (built) |
 
 The reservation page stays the main way to reserve. “Open the reservation page” is always beside “Reserve here”.
 
@@ -181,7 +186,7 @@ A page called **Bot answers**, a view inside the Inbox, lets a manager:
 - add a new question and answer in both languages;
 - type a question and see what the bot would say and which words it used;
 - see the questions it did not know, and choose which words should lead to which answer;
-- turn off the whole chat, or only the messages to staff, in Settings under Website chat. The switch for orders comes with #1210.
+- turn off the whole chat, or only the messages to staff or the orders, in Settings under Website chat.
 
 **What staff can never change (built in #1206).** A live answer always comes from the shop's data at that moment. Staff's sentence is one more line after the facts. It is left out while the shop is paused, after the season, and when the bot asks which berry.
 
@@ -254,7 +259,7 @@ The chat is a new channel, `WEB_CHAT`, in the tables of the Technical design tab
 
 The first texts live in the code. “Use the original text” only removes the staff version; added words and on or off stay, and so does the row with its version, so an old open form is always noticed.
 
-There is no table for settings. Chat on or off (`chat_enabled`, #1199), messages to staff (`chat_staff_enabled`, #1205) and the promised reply time (`chat_promise_fi`, `chat_promise_en`, #1206) are columns of `shops`, saved with the shop's other settings. The column for orders in the chat, `chat_orders_enabled`, is there; its switch comes with the window of [#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210), so that no switch promises something that does not work yet.
+There is no table for settings. Chat on or off (`chat_enabled`, #1199), messages to staff (`chat_staff_enabled`, #1205), orders in the chat (`chat_orders_enabled`, #1210) and the promised reply time (`chat_promise_fi`, `chat_promise_en`, #1206) are columns of `shops`, saved with the shop's other settings.
 
 ### The answer
 

@@ -27,7 +27,7 @@ const pickup = { name: "Market", address: "Square 1", instructions: "", time: "1
 function shop(facts: Partial<ChatFacts> = {}, ordersOn = true): ChatShop {
   return {
     shopId: "shop-main", chatOn: true, writeToStaff: true, ordersOn, promise: { fi: "", en: "" }, country: "FI", today: TUESDAY, berries: BERRIES, staffWords: { topics: [], off: [] },
-    facts: { locale: "en", today: TUESDAY, paused: false, seasonOver: false, products: PRODUCTS, pickup, contact: { phone: "+358401234567", email: "", hours: "" }, paymentMethods: ["CASH"], waitingList: true, ...facts },
+    facts: { locale: "en", today: TUESDAY, paused: false, seasonOver: false, products: PRODUCTS, pickup, contact: { phone: "+358401234567", email: "", hours: "" }, paymentMethods: ["CASH"], country: "FI", usualCity: "Pori", waitingList: true, ...facts },
   };
 }
 const say = (message: Omit<Extract<ChatMessage, { question: string }>, "locale"> | { draft: OrderDraft }, facts?: Partial<ChatFacts>, ordersOn?: boolean) => replyTo(shop(facts, ordersOn), { locale: "en", ...message } as ChatMessage);
@@ -187,7 +187,7 @@ describe("the steps of an order", () => {
 
   it("explains an amount that is not sold or that no day has", () => {
     expect(start("I want 7 litres of bilberries")).toMatchObject({ step: "amount", notes: [{ kind: "sizes", volumesMl: [2_000, 5_000, 10_000], severalMl: 10_000 }], draft: { productId: "mu" } });
-    expect(start("I want 50 litres of bilberries")).toMatchObject({ step: "amount", notes: [{ kind: "too-much" }] });
+    expect(start("I want 50 litres of bilberries")).toMatchObject({ step: "amount", notes: [{ kind: "too-much", volumeMl: 50_000 }] });
     // 1,010 litres is more buckets than one reservation takes.
     expect(start("I want 1010 litres of bilberries")).toMatchObject({ step: "amount", notes: [{ kind: "sizes" }] });
   });

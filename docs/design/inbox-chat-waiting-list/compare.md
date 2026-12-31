@@ -84,7 +84,7 @@ Built. The differences that stay are in [#1211](https://github.com/ttran1410/met
 | Bot answers | Where each answer comes from, how often it was asked and helped | [Bot1](screens/Bot1.webp) |
 | Not understood | Teach the bot with words from the question | [Bot2](screens/Bot2.webp) |
 | Try a question | Saves and counts nothing | [Bot3](screens/Bot3.webp) |
-| Settings, Website chat | Two switches, built in #1199 and #1205, and the promised reply time (#1206). The third one, orders in the chat, comes with #1210 | [Set1](screens/Set1.webp) |
+| Settings, Website chat | Three switches, built in #1199, #1205 and #1210, and the promised reply time (#1206) | [Set1](screens/Set1.webp) |
 
 ## The list and the inbox together ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207))
 
@@ -96,6 +96,8 @@ Built. The differences that stay are in [#1211](https://github.com/ttran1410/met
 | The same number on another device | "Same number", and staff decide | only in the prototype |
 
 ## Orders in the chat ([#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210))
+
+Built. The differences that stay are in [#1211](https://github.com/ttran1410/metsanilo-platform/issues/1211).
 
 | In the prototype | What we agreed | Picture |
 |---|---|---|

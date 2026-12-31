@@ -650,11 +650,47 @@ html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: cal
 .sato-chat-end { flex: none; padding: 0 1rem calc(.5rem + env(safe-area-inset-bottom)); }
 .sato .sato-chat-link { min-height: 3rem; padding: 0; border: 0; background: none; color: var(--sato-brand); font-family: inherit; font-size: 1.1875rem; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 
+/* Reserving in the chat (#1210). */
+.sato-chat-order, .sato-chat-sent { display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; }
+.sato :is(.sato-chat-order, .sato-chat-sent) h3 { font: 700 1.1875rem/1.35 var(--sato-text); letter-spacing: 0; }
+.sato :is(.sato-chat-order, .sato-chat-sent) h3:focus { outline: 0; }
+.sato .sato-chat-sent h4 { font: 700 1.1875rem/1.35 var(--sato-text); }
+.sato-chat-summary > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 .75rem; padding: .5rem 0; border-top: 1px solid var(--sato-line); }
+.sato-chat-summary dt { color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato-chat-summary dt + dd { grid-row: 2; font-weight: 700; overflow-wrap: anywhere; }
+.sato-chat-summary dd + dd { grid-area: 1 / 2 / span 2; }
+.sato-chat-order .sato-fine { margin: 0; }
+.sato-chat-order .sato-chat-said:focus { outline: 0; }
+/* Days and amounts are short, so two fit beside each other. */
+.sato-chat-order .sato-chat-next { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); }
+.sato-chat-order .sato-chat-next > li:not(.sato-chat-short) { grid-column: 1 / -1; }
+.sato :is(.sato-chat-order, .sato-chat-sent) .sato-button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+/* The last button stays in view while the summary scrolls. What takes the focus stops above it. */
+:is(.sato-chat, .sato-chat-log):has(.sato-chat-last) { scroll-padding-bottom: 5.5rem; }
+.sato-chat-last { position: sticky; bottom: 0; z-index: 1; padding-block: .5rem; background: var(--sato-surface); }
+/* The conversation scrolls inside its own padding: without this, the summary shows below the button. */
+@container (min-height: 30rem) { .sato-chat-last { bottom: -1rem; } }
+.sato .sato-chat-last .sato-button { width: 100%; }
+.sato-chat-sent ol { display: grid; gap: .875rem; }
+.sato-chat-sent li { padding-left: 1rem; border-left: 3px solid var(--sato-brand); overflow-wrap: break-word; }
+.sato-chat-answer:focus { outline: 0; }
+/* A phone with large text: one thing under another, with less room lost at the sides. */
+@container (max-width: 17rem) {
+  .sato-chat-answer { padding-inline: .5rem; }
+  .sato-chat-summary > div { grid-template-columns: minmax(0, 1fr); }
+  .sato-chat-summary dd + dd { grid-area: auto; }
+  .sato :is(.sato-chat-order, .sato-chat-sent) .sato-button { padding-inline: .5rem; }
+  .sato-chat-sent .sato-receipt { padding-inline: .5rem; }
+  .sato-chat-sent .sato-number { font-size: min(1.875rem, 7.5vw); }
+  .sato-chat-sent .sato-receipt-line { flex-wrap: wrap; }
+}
+
 @media (max-width: 21.875rem) {
   .sato-chat-top, .sato-chat-form { padding-inline: .625rem; }
   .sato .sato-chat-form .sato-button { padding-inline: .75rem; }
   .sato-chat-log, .sato-chat-staff, .sato-chat-end { padding-inline: .625rem; }
 }
+@container (max-width: 17rem) { .sato-chat-log { padding-inline: .375rem; } }
 @media (min-width: 60rem) {
   .sato .sato-chat-menu { display: inline-grid; }
   .sato-chat-bar { display: none; }
