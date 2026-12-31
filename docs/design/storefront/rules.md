@@ -130,6 +130,16 @@ A day is offered only when at least the smallest package on sale fits. "Next pic
 
 A link at the bottom of every page, only while Settings shows the page ([#1186](https://github.com/ttran1410/metsanilo-platform/issues/1186), [plan](../pickers/README.md)). The page and its form are shared (`_shop/picker-sign-up.tsx`, texts in `_shop/picker-words.ts`), in every look and in `classic`.
 
+## The website chat
+
+Built for every new look ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200), [plan](../inbox-chat-waiting-list/chatbot.md)); `classic` never shows it. Only while Website chat is on in Settings, or while staff try a look.
+
+- "Kysy meiltä" / "Ask us" is a button in the top menu on a computer and a bar at the bottom of a phone. A reservation step with "Continue" or "Send" has it as a line in its help box instead, so nothing covers those buttons; the other steps, the sent page and the paused page keep the bar. The page leaves room under the bar and scrolls a focused field above it.
+- The window's code loads with the first press (`import()` in the look's `chat.tsx`), never with the page. The conversation and its calls are `_shop/use-chat.ts`, the words `_shop/chat-words.ts`, and where it may open and whether it is open `_shop/chat-place.tsx`. The look draws the button and the window.
+- On a phone the window fills the screen (a modal `<dialog>`); on a computer it is a panel at the top right and the page still works. Opening moves the focus to its heading; Escape, Close and Back on Android close it and give the focus back to the button. A link in an answer closes it, also on a computer, and the new page's heading takes the focus.
+- New answers are read aloud (`role="log"`), and the conversation scrolls to the question an answer belongs to. With large text the whole window scrolls as one; otherwise only the conversation scrolls and the field stays at the bottom. A list of days shows at most 7, from the first free one; "Reserve berries" leads to the rest. Enter sends. A failure keeps what was typed and says why in one line above the field.
+- The conversation stays while the customer moves between pages and languages, and is gone after a reload: nothing is stored in the browser. Old answers keep their language.
+
 ## Later, with their own plans
 
 These have a place in the design, but are built and drawn in their own work. Leave no empty space for them.
@@ -138,7 +148,6 @@ These have a place in the design, but are built and drawn in their own work. Lea
 |---|---|---|
 | The order's own page, and its link on the sent page | A page of its own; on the sent page a block right under the reservation, before what happens next | [../private-order-link/](../private-order-link/README.md), [#1214](https://github.com/ttran1410/metsanilo-platform/issues/1214) |
 | "Tell me if this day frees up" | On a full day, on step 2 | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196) |
-| Chat with the shop | A button in the top menu on a computer, in the bottom bar on a phone | [../inbox-chat-waiting-list/](../inbox-chat-waiting-list/README.md), [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) |
 
 ## Area, season and slogan
 

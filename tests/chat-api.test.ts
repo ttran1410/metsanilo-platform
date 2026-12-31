@@ -10,6 +10,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { chatDailyCounts, chatUnknownQuestions, requestLimitKeys, requestLimits, shops } from "@/db/schema";
 import { cleanUpOldData } from "@/domain/data-cleanup";
 import { resetEnvForTests } from "@/lib/env";
+import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
 const SHOP = "shop-main";
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-chat-api-"));
@@ -20,17 +21,21 @@ let visitor = 0;
 const use = (values: Record<string, string>) => { Object.assign(process.env, values); resetEnvForTests(); };
 const shop = (id: string) => ({ id, slug: id, nameFi: "Kauppa", nameEn: "Shop", timezone: "Europe/Helsinki", active: true, chatEnabled: true, contactPhone: "+358401234567", pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Tie 1", pickupInstructionsFi: "", pickupInstructionsEn: "" });
 
-type Sent = { origin?: string | null; address?: string; raw?: string; site?: string };
-async function send(route: (request: Request) => Promise<Response>, path: string, body: object, { origin = "http://localhost", address = `198.51.100.${++visitor % 250}`, raw }: Sent = {}) {
+type Sent = { origin?: string | null; address?: string; raw?: string; site?: string; cookie?: string; preview?: boolean };
+async function send(route: (request: Request) => Promise<Response>, path: string, body: object, { origin = "http://localhost", address = `198.51.100.${++visitor % 250}`, raw, cookie }: Sent = {}) {
   const headers: Record<string, string> = { "content-type": "application/json", "x-forwarded-for": address, host: "localhost" };
   if (origin) headers.origin = origin;
+  if (cookie) headers.cookie = cookie;
   const response = await route(new Request(`http://localhost/api/public/chat/${path}`, { method: "POST", headers, body: raw ?? JSON.stringify(body) }));
   return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() };
 }
 const ask = (body: object, sent?: Sent) => send(postQuestion, "questions", body, sent);
 const rate = (body: object, sent?: Sent) => send(postFeedback, "feedback", body, sent);
-async function start(locale = "fi", { site }: Sent = {}) {
-  const response = await getStart(new Request(`http://localhost/api/public/chat/start?locale=${locale}`, { headers: site ? { "sec-fetch-site": site } : {} }));
+async function start(locale = "fi", { site, cookie, preview }: Sent = {}) {
+  const headers: Record<string, string> = {};
+  if (site) headers["sec-fetch-site"] = site;
+  if (cookie) headers.cookie = cookie;
+  const response = await getStart(new Request(`http://localhost/api/public/chat/start?locale=${locale}${preview ? "&preview=1" : ""}`, { headers }));
   return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() };
 }
 const counts = () => database.select().from(chatDailyCounts).orderBy(chatDailyCounts.shopId, chatDailyCounts.day, chatDailyCounts.topic);
@@ -165,5 +170,31 @@ describe("what the chat refuses (#1199)", () => {
     expect(await ask({ locale: "fi", topic: "pay" }, { address: "203.0.113.9" })).toMatchObject({ status: 429, cache: "no-store", body: { code: "TOO_MANY_REQUESTS" } });
     expect((await rate({ locale: "fi", topic: "pay", helped: true }, { address: "203.0.113.9" })).status).toBe(200);
     expect((await ask({ locale: "fi", topic: "pay" }, { address: "203.0.113.10" })).status).toBe(200);
+  });
+});
+
+describe("a preview of a look (#1200)", () => {
+  let staff: string;
+  let looks: string;
+  beforeAll(async () => {
+    looks = (await provisionAuthenticatedTestUser(database, { shopId: SHOP, email: "looks@example.test", password: "Disposable-test-password-435!", role: "CONTENT_CREATOR" })).headers.get("cookie")!;
+    staff = (await provisionAuthenticatedTestUser(database, { shopId: SHOP, email: "staff@example.test", password: "Disposable-test-password-435!", role: "STAFF" })).headers.get("cookie")!;
+  });
+
+  it("answers staff who may change the look while the chat is off, and saves nothing", async () => {
+    await database.update(shops).set({ chatEnabled: false });
+    expect(await start("en", { cookie: looks, preview: true })).toMatchObject({ status: 200, body: { data: { questions: expect.any(Array) } } });
+    expect(await ask({ locale: "en", topic: "pay", preview: true }, { cookie: looks })).toMatchObject({ status: 200, body: { data: { topic: "pay" } } });
+    expect((await ask({ locale: "en", question: "Do you sell honey jars?", preview: true }, { cookie: looks })).status).toBe(200);
+    expect([await counts(), await stored()]).toEqual([[], []]);
+  });
+
+  it("is refused without the permission or a session, and counts nothing", async () => {
+    for (const [cookie, status] of [[staff, 403], [undefined, 401]] as const) {
+      expect((await start("en", { cookie, preview: true })).status).toBe(status);
+      const asked = await ask({ locale: "en", question: "Do you sell honey jars?", preview: true }, { cookie });
+      expect([asked.status, asked.cache]).toEqual([status, "no-store"]);
+    }
+    expect([await counts(), await stored()]).toEqual([[], []]);
   });
 });

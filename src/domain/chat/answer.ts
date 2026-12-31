@@ -81,6 +81,8 @@ const GREETING = {
   fi: "Hei! Olen automaattinen avustaja, en ihminen. Vastaan kysymyksiin marjoista, hinnoista, vapaista päivistä, noudosta ja maksamisesta.",
   en: "Hello! I am an automatic assistant, not a person. I answer questions about berries, prices, free days, pickup and paying.",
 };
+/** The rows of days one answer shows at most. */
+const MOST_DAYS = 7;
 const COMMON: MatchKey[] = ["now", "price", "days", "pickup", "pay", "delivery"];
 
 export function buildStart({ locale, paused, seasonOver, contact }: Pick<ChatFacts, "locale" | "paused" | "seasonOver" | "contact">): ChatStart {
@@ -107,7 +109,13 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
   };
   const open = shut ? [] : products.filter((product) => state(product) === "available");
   const smallest = (product: HomeProduct) => Math.min(...product.packages.map((item) => item.volumeMl));
-  const daysOf = (product: HomeProduct, date?: string): ChatBlock => ({ kind: "days", productId: product.id, name: product.name, items: shopDays(product, smallest(product)).filter((day) => !date || day.date === date) });
+  // A season can have 60 days: the window shows the first ones, and "Reserve berries" leads to the rest (#1200). The list
+  // starts at the first free day, so seven full days never hide the free ones after them.
+  const daysOf = (product: HomeProduct, { date, free = false }: { date?: string; free?: boolean } = {}): ChatBlock => {
+    const days = shopDays(product, smallest(product)).filter((day) => (!date || day.date === date) && (!free || !day.reason));
+    const first = date ? 0 : Math.max(0, days.findIndex((day) => !day.reason));
+    return { kind: "days", productId: product.id, name: product.name, items: days.slice(first, first + MOST_DAYS) };
+  };
   const prices = (list: HomeProduct[]): ChatBlock => ({ kind: "prices", items: list.map((product) => ({ productId: product.id, name: product.name, sizes: [...product.packages].sort((a, b) => b.volumeMl - a.volumeMl).map(({ volumeMl, priceCents }) => ({ volumeMl, priceCents })) })) });
   const from = (product: HomeProduct) => product.availableFrom ? formatStorefrontDate(product.availableFrom, locale, { day: "numeric", month: fi ? "numeric" : "long" }) : "";
   // A Finnish date ends in a full stop already: "20.8."
@@ -175,8 +183,8 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
       if (date) {
         const list = berry ? [berry] : open;
         const free = list.filter((product) => shopDays(product, smallest(product)).some((day) => day.date === date && !day.reason));
-        if (free.length) return out("days", [text(fi ? `Kyllä, ${longDay(date, locale)} on vielä vapaata:` : `Yes, there are free litres on ${longDay(date, locale)}:`), ...free.map((product) => daysOf(product, date))], [reserve(berry?.id), topic("pickup"), topic("price", berry?.id)]);
-        return out("days", [text(fi ? `${capital(longDay(date, locale))} ei ole vapaata. Nämä päivät ovat vapaana:` : `Nothing is free on ${longDay(date, locale)}. These days are free:`), ...list.map((product) => daysOf(product))], [reserve(berry?.id), topic("pickup")]);
+        if (free.length) return out("days", [text(fi ? `Kyllä, ${longDay(date, locale)} on vielä vapaata:` : `Yes, there are free litres on ${longDay(date, locale)}:`), ...free.map((product) => daysOf(product, { date }))], [reserve(berry?.id), topic("pickup"), topic("price", berry?.id)]);
+        return out("days", [text(fi ? `${capital(longDay(date, locale))} ei ole vapaata. Nämä päivät ovat vapaana:` : `Nothing is free on ${longDay(date, locale)}. These days are free:`), ...list.map((product) => daysOf(product, { free: true })).filter((block) => block.kind === "days" && block.items.length > 0)], [reserve(berry?.id), topic("pickup")]);
       }
       if (!berry) return out("days", [say(SAY.whichBerry)], open.map((product) => ({ ...topic("days", product.id), label: product.name })), { askHelped: false, most: Infinity });
       return out("days", [daysOf(berry)], [reserve(berry.id), topic("pickup"), topic("price", berry.id)]);

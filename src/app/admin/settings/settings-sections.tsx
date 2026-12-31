@@ -129,7 +129,7 @@ export function OrderSources({ form, onAdd, onDelete }: { form: SettingsForm; on
 
 export function WebsiteChat({ form }: { form: SettingsForm }) {
   const at = { form, part: "shop" as const, row: form.state.draft.shop![0] };
-  return <Block title="Chat on the website" help="Turn off to hide “Ask us” from every page at once.">
+  return <Block title="Chat on the website" help="Turn off to hide “Ask us” from every page at once. The Classic look never shows it.">
     <Check {...at} field="chatEnabled">Show the chat on the website</Check>
   </Block>;
 }

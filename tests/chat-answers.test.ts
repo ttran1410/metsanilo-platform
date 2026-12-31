@@ -171,6 +171,23 @@ describe("the answer comes from the shop's data", () => {
     ] });
   });
 
+  it("shows seven days at most, the first ones, and leaves the rest to the reservation page (#1200)", async () => {
+    await database.insert(availability).values(Array.from({ length: 10 }, (_, index) => day(`2027-07-${16 + index}`, 20_000, 0)));
+    const answer = await ask("en", "Which days are free for bilberry?");
+    const days = answer.blocks.find((block) => block.kind === "days") as { items: { date: string }[] };
+    expect(days.items.map(({ date }) => date)).toEqual(["2027-07-12", "2027-07-13", "2027-07-14", "2027-07-15", "2027-07-16", "2027-07-17", "2027-07-18"]);
+    expect(answer.next).toContainEqual(expect.objectContaining({ kind: "link", page: "reserve" }));
+  });
+
+  it("starts the seven days at the first free one, so full days never hide it (#1200)", async () => {
+    await database.update(availability).set({ reservedMl: 40_000 }).where(eq(availability.id, "blue-2027-07-12"));
+    await database.insert(availability).values([...Array.from({ length: 7 }, (_, index) => day(`2027-07-${16 + index}`, 20_000, 20_000)), day("2027-07-23", 20_000, 0)]);
+    for (const question of ["Which days are free for bilberry?", "Do you have bilberries?"]) {
+      const days = (await ask("en", question)).blocks.find((block) => block.kind === "days") as { items: { date: string; reason?: string }[] };
+      expect(days.items.map(({ date, reason }) => [date, reason ?? "free"])).toEqual([["2027-07-23", "free"]]);
+    }
+  });
+
   it("answers a day with that day only, and names the free days when it has nothing", async () => {
     const monday = await ask("fi", "Onko mustikkaa maanantaina?");
     expect(texts(monday)).toEqual(["Kyllä, maanantaina 12.7. on vielä vapaata:"]);
@@ -178,7 +195,9 @@ describe("the answer comes from the shop's data", () => {
     for (const question of ["Is there bilberry on Tuesday?", "Is there bilberry on Thursday?"]) {
       const answer = await ask("en", question);
       expect(texts(answer)[0]).toMatch(/^Nothing is free on (Tuesday 13|Thursday 15) July\. These days are free:$/);
-      expect(answer.blocks[1]).toMatchObject({ kind: "days", items: [{ date: "2027-07-12" }, {}, {}, {}] });
+      // Only the free days follow "These days are free" (#1200).
+      expect(answer.blocks[1]).toMatchObject({ kind: "days", items: [{ date: "2027-07-12" }] });
+      expect((answer.blocks[1] as { items: { reason?: string }[] }).items.every((day) => !day.reason)).toBe(true);
     }
   });
 

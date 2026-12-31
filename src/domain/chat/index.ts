@@ -43,9 +43,10 @@ async function readShop(database: Database, locale: Locale) {
   return { shopId: shop.id, chatOn: shop.chatEnabled, today, facts, berries };
 }
 
-async function readOpenShop(database: Database, locale: Locale) {
+/** `preview`: staff trying a look see the chat also while it is off (#1200). */
+async function readOpenShop(database: Database, locale: Locale, preview = false) {
   const shop = await readShop(database, locale);
-  if (!shop.chatOn) throw new DomainError("CHAT_OFF", "The chat is turned off", 409);
+  if (!shop.chatOn && !preview) throw new DomainError("CHAT_OFF", "The chat is turned off", 409);
   return shop;
 }
 
@@ -64,9 +65,9 @@ export async function answerQuestion(database: Database, input: ChatQuestion): P
   return answer(input, await readShop(database, input.locale)).answer;
 }
 
-/** What the chat window shows first (#1199). Refused while the chat is off. */
-export async function chatStart(database: Database, locale: Locale): Promise<ChatStart> {
-  return buildStart((await readOpenShop(database, locale)).facts);
+/** What the chat window shows first (#1199). Refused while the chat is off, except in a preview of a look (#1200). */
+export async function chatStart(database: Database, locale: Locale, { preview = false } = {}): Promise<ChatStart> {
+  return buildStart((await readOpenShop(database, locale, preview)).facts);
 }
 
 /** What a question without a topic did: complaints and questions about one person all go to staff. */
@@ -76,9 +77,11 @@ const countedAs = (match: Match, topic: TopicKey | null) => topic ?? (match.kind
  * A customer's question to the chat (#1199). It counts the question for the shop's day and its topic. A typed question the
  * chat did not understand is kept for staff, cleaned by `cleanQuestion`, unless nothing is left of it.
  */
-export async function askChat(database: Database, input: ChatQuestion): Promise<ChatAnswer> {
-  const shop = await readOpenShop(database, input.locale);
+export async function askChat(database: Database, input: ChatQuestion, { preview = false } = {}): Promise<ChatAnswer> {
+  const shop = await readOpenShop(database, input.locale, preview);
   const { match, answer: reply } = answer(input, shop);
+  // A preview of a look answers, also while the chat is off, and saves nothing (#1200).
+  if (preview) return reply;
   await countDay(database, shop, countedAs(match, reply.topic), { asked: 1 });
   const missed = "question" in input && match.kind === "none" ? cleanQuestion(input.question, shop.berries) : "";
   if (missed) {

@@ -47,7 +47,7 @@ const button = (name: string) => [...document.querySelectorAll("button")].find((
 async function fillIn() {
   await act(async () => root.render(createElement(PickerSignUp, {
     locale: "fi", country: "FI", idempotencyKey: "00000000-0000-4000-8000-000000000001", today: "2027-07-01",
-    shop: { contactPhone: "+358401234567", contactEmail: "", logoUrl: null, storefrontLook: "sato", storefrontTheme: "forest-harvest", reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true, pickersVisible: true },
+    shop: { contactPhone: "+358401234567", contactEmail: "", logoUrl: null, storefrontLook: "sato", storefrontTheme: "forest-harvest", reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true, pickersVisible: true, chatEnabled: false },
     levels: { clean: "Kypsiä ja ehjiä.", needsCleaning: "Hyviä, lehtiä mukana." }, parts: sato.picker.parts,
   })));
   // The quality texts come from Settings.

@@ -17,13 +17,15 @@ import type { ReservationSetup } from "./use-reservation";
 export const storefrontShop = cache(async () => getStorefrontShop(db()));
 
 type StorefrontShop = NonNullable<Awaited<ReturnType<typeof storefrontShop>>>;
-export type ShopInfo = Pick<StorefrontShop, "contactPhone" | "contactEmail" | "logoUrl" | "storefrontLook" | "storefrontTheme" | "reviewsVisible" | "howItWorksVisible" | "aboutUsVisible" | "pickersVisible">;
+export type ShopInfo = Pick<StorefrontShop, "contactPhone" | "contactEmail" | "logoUrl" | "storefrontLook" | "storefrontTheme" | "reviewsVisible" | "howItWorksVisible" | "aboutUsVisible" | "pickersVisible" | "chatEnabled">;
 
 /** Only what a look may show, so the rest of the shop's settings cannot reach a browser. */
-const shopInfo = ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible, pickersVisible }: ShopInfo): ShopInfo => ({
+const shopInfo = ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible, pickersVisible, chatEnabled }: ShopInfo): ShopInfo => ({
   contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible,
   // Only `true` shows the page and its links: a value that cannot be read counts as off (#1186).
   pickersVisible: pickersVisible === true,
+  // The website chat (#1200): only `true` shows its button.
+  chatEnabled: chatEnabled === true,
 });
 
 /** The payment methods that are on in Settings. */

@@ -9,12 +9,13 @@ code:
   - src/domain/storefront-offer.ts
   - src/domain/chat
   - src/app/api/public/chat
+  - src/app/[locale]/_shop/use-chat.ts
 last_verified: 2026-12-31
 ---
 
 # Website chatbot
 
-Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). No chat window uses it yet.
+Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks, still off for customers until the privacy notice has its part ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200), [#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -182,7 +183,7 @@ It follows the rules of the approved storefront looks: normal text 19 px, nothin
 
 | Part | Behaviour |
 | --- | --- |
-| Button | “Kysy meiltä” or “Ask us”. On a phone it is a bar at the bottom that covers nothing. On a computer it is a button in the corner. On reservation pages it is a line in the help box, so it never covers “Continue”. |
+| Button | “Kysy meiltä” or “Ask us”. On a phone it is a bar at the bottom that covers nothing. On a computer it is a button in the top menu. On a reservation step with “Continue” or “Send” it is a line in the help box, so it never covers them. |
 | Phone | The chat fills the screen. |
 | Computer | A panel in the corner. The page behind it still works. |
 | Top bar | The name, “Automatic assistant”, a Call button and Close. |

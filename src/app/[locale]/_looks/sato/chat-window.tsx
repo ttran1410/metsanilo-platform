@@ -1,0 +1,169 @@
+"use client";
+
+import { useEffect, useRef, type FormEvent, type ReactNode, type RefObject } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import type { ChatAnswer, ChatBlock, ChatButton as Button } from "@/domain/chat";
+import { formatPhone } from "@/domain/phone-number";
+import { formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
+import { chatWords, type ChatWords } from "../../_shop/chat-words";
+import { closeChat, leaveChatForPage, restoreChatFocus, tookFocus, type ChatSetup } from "../../_shop/chat-place";
+import { price, pricePerLitre, shortDay } from "../../_shop/reservation-words";
+import { useChat, type ChatAsk, type ChatEntry } from "../../_shop/use-chat";
+import { ContactButtons } from "./contact";
+
+/** Below 960 px the chat fills the screen and the page waits behind it; on a computer it is a panel beside the page. */
+const PHONE = "(max-width: 59.99rem)";
+
+/** The website chat (#1200). Loaded only when the customer first opens it. */
+export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boolean; focus: boolean }) {
+  const { locale, phone, email } = setup;
+  const t = chatWords[locale];
+  const chat = useChat(setup);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const latest = useRef<HTMLDivElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const lastId = chat.entries.at(-1)?.id;
+  const seen = useRef(lastId);
+  const contact = { phone: phone ?? "", email: email ?? "" };
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (open && !element.open) {
+      if (window.matchMedia(PHONE).matches) element.showModal();
+      else element.show();
+    }
+    if (!open) {
+      if (element.open) element.close();
+      restoreChatFocus();
+    }
+    if (open && focus) {
+      heading.current?.focus();
+      tookFocus();
+    }
+  }, [open, focus]);
+
+  // A long answer starts at the top, under the question it answers, so nobody has to scroll back up.
+  useEffect(() => {
+    const answer = latest.current;
+    const top = (answer?.previousElementSibling ?? answer) as HTMLElement | null;
+    // Only the conversation moves: `scrollIntoView` would also move the window and the page behind it.
+    // A greeting that comes late goes first, so only a new last entry moves the conversation.
+    if (lastId !== seen.current && top && log.current) {
+      log.current.scrollTop = top.offsetTop - 8;
+      // With large text the whole window scrolls instead (sato.css).
+      if (dialog.current) dialog.current.scrollTop = log.current.offsetTop + top.offsetTop - 8;
+    }
+    seen.current = lastId;
+  }, [lastId]);
+
+  const ask = (asked: ChatAsk) => void chat.ask(asked);
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    ask({ question: chat.typed });
+  };
+  const lastAnswer = chat.entries.findLast((entry) => entry.kind === "answer")?.id;
+
+  return <dialog ref={dialog} id="sato-chat" className="sato-chat" aria-labelledby="sato-chat-title" aria-describedby="sato-chat-greeting"
+    onClose={() => closeChat()} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); closeChat(); } }}>
+    <header className="sato-chat-top">
+      <div><h2 id="sato-chat-title" ref={heading} tabIndex={-1}>{t.title}</h2><p>{t.automatic}</p></div>
+      {phone ? <a className="sato-chat-call" href={`tel:${phone}`}>{t.call}</a> : email && <a className="sato-chat-call" href={`mailto:${email}`}>{t.email}</a>}
+      <button type="button" className="sato-chat-close" onClick={() => closeChat()}>{t.close}</button>
+    </header>
+    <div ref={log} className="sato-chat-log" role="log" aria-live="polite" aria-relevant="additions">
+      {chat.entries.map((entry, index) => <Entry key={entry.id} entry={entry} first={chat.entries.findIndex((item) => item.kind === "start") === index}
+        latest={entry.id === lastAnswer ? latest : undefined} t={t} locale={locale} contact={contact} ask={ask} rate={chat.rate} />)}
+    </div>
+    <div role="alert" className="sato-chat-problem">{chat.problem && <Problem kind={chat.problem.kind} t={t} contact={contact} locale={locale} retry={chat.problem.start ? chat.retryStart : undefined} />}</div>
+    <form className="sato-chat-form" onSubmit={send}>
+      <label htmlFor="sato-chat-question" className="sr-only">{t.question}</label>
+      <input id="sato-chat-question" name="question" value={chat.typed} onChange={(event) => chat.setTyped(event.target.value)} placeholder={t.question} maxLength={500} autoComplete="off" enterKeyHint="send" aria-describedby="sato-chat-no-names" />
+      <button type="submit" className="sato-button" aria-disabled={chat.sending || undefined}>{chat.sending ? t.sending : t.send}</button>
+      <p id="sato-chat-no-names">{t.noNames}</p>
+    </form>
+  </dialog>;
+}
+
+type EntryProps = { t: ChatWords; locale: Locale; contact: { phone: string; email: string }; ask: (asked: ChatAsk) => void };
+
+function Entry({ entry, first, latest, rate, ...props }: EntryProps & { entry: ChatEntry; first: boolean; latest?: RefObject<HTMLDivElement | null>; rate: (id: number, helped: boolean) => void }) {
+  const { t, contact, locale } = props;
+  if (entry.kind === "me") return <p className="sato-chat-me"><span className="sr-only">{t.you}: </span>{entry.text}</p>;
+  if (entry.kind === "start") {
+    const { greeting, notice, questions } = entry.start;
+    return <div className="sato-chat-answer">
+      {notice && <p className="sato-note">{notice}</p>}
+      <p className="sato-chat-who">{t.assistant}</p>
+      <p id={first ? "sato-chat-greeting" : undefined}>{greeting}</p>
+      <Next buttons={questions} {...props} />
+    </div>;
+  }
+  const { answer, helped } = entry;
+  return <div className="sato-chat-answer" ref={latest}>
+    <p className="sato-chat-who">{t.assistant}</p>
+    {answer.blocks.map((block, index) => <Block key={index} block={block} t={t} locale={entry.locale} contact={contact} />)}
+    <Next buttons={answer.next} {...props} />
+    {answer.staff && <ContactButtons locale={locale} {...contact} main />}
+    {answer.askHelped && <Helped answer={answer} helped={helped} rate={(value) => rate(entry.id, value)} t={t} locale={locale} contact={contact} />}
+  </div>;
+}
+
+/** The next steps. A link leaves the chat for the page, also on a computer, where the panel would cover it. */
+function Next({ buttons, locale, ask }: EntryProps & { buttons: Button[] }) {
+  if (buttons.length === 0) return null;
+  const href = (button: Extract<Button, { kind: "link" }>) => button.page === "reserve" ? `/${locale}/reserve${button.productId ? `?product=${encodeURIComponent(button.productId)}` : ""}` : `/${locale}/${button.page === "how" ? "how-it-works" : "about"}`;
+  return <ul className="sato-chat-next">
+    {buttons.map((button) => <li key={`${button.kind}-${button.label}`}>
+      {button.kind === "link"
+        ? <Link className="sato-button" href={href(button)} prefetch={false} onClick={leaveChatForPage}>{button.label}</Link>
+        : <button type="button" className="sato-button sato-quiet" onClick={() => ask({ topic: button.topic, productId: button.productId, label: button.label })}>{button.label}</button>}
+    </li>)}
+  </ul>;
+}
+
+function Helped({ answer, helped, rate, t, locale, contact }: { answer: ChatAnswer; helped?: boolean; rate: (helped: boolean) => void; t: ChatWords; locale: Locale; contact: { phone: string; email: string } }) {
+  if (helped === true) return <p className="sato-chat-helped">{t.thanks}</p>;
+  if (helped === false) return <div className="sato-chat-helped"><p>{contact.phone ? t.sorry : contact.email ? t.sorryEmail : t.sorryAlone}</p>{!answer.staff && <ContactButtons locale={locale} {...contact} main />}</div>;
+  return <div className="sato-chat-helped" role="group" aria-label={t.helped}>
+    <p>{t.helped}</p>
+    <div><button type="button" className="sato-button sato-quiet" onClick={() => rate(true)}>{t.yes}</button><button type="button" className="sato-button sato-quiet" onClick={() => rate(false)}>{t.no}</button></div>
+  </div>;
+}
+
+function Problem({ kind, t, contact, locale, retry }: { kind: "offline" | "busy" | "off" | "other"; t: ChatWords; contact: { phone: string; email: string }; locale: Locale; retry?: () => void }) {
+  const line: ReactNode = kind === "offline" ? t.offline : kind === "busy" ? t.busy(contact.phone ? formatPhone(contact.phone) : null) : kind === "off" ? `${t.off}${contact.phone ? ` ${t.offHelp}` : contact.email ? ` ${t.offHelpEmail}` : ""}` : t.other;
+  return <div className="sato-note sato-note-bad">
+    <p>{line}</p>
+    {retry && kind !== "off" && <button type="button" className="sato-button sato-quiet" onClick={retry}>{t.tryAgain}</button>}
+    {kind === "off" && <ContactButtons locale={locale} {...contact} main />}
+  </div>;
+}
+
+/** One part of an answer, drawn the same way in Finnish and English. */
+function Block({ block, t, locale, contact }: { block: ChatBlock; t: ChatWords; locale: Locale; contact: { phone: string; email: string } }) {
+  const day = (date: string) => formatStorefrontDate(date, locale, { day: "numeric", month: locale === "fi" ? "numeric" : "short" });
+  switch (block.kind) {
+    case "text": return <p>{block.text}</p>;
+    case "berries": return <ul className="sato-chat-rows">{block.items.map((item) => <li key={item.productId}>
+      {item.imageUrl && <Image src={item.imageUrl} alt="" width={56} height={56} unoptimized />}
+      <span><strong>{item.name}</strong><span>{formatLitres(item.volumeMl, locale)} l: {price(item.priceCents, locale)}</span></span>
+      <span>{item.state === "available" ? t.available : item.state === "full" ? t.full : item.state === "upcoming" ? `${t.coming}${item.from ? ` ${t.from(day(item.from))}` : ""}` : item.state === "ask" ? t.byAsk : t.over}</span>
+    </li>)}</ul>;
+    case "prices": return <>{block.items.map((item) => <div key={item.productId} className="sato-chat-group">
+      <p><strong>{item.name}</strong></p>
+      <ul className="sato-chat-rows">{item.sizes.map((size) => <li key={size.volumeMl}><span>{formatLitres(size.volumeMl, locale)} l: <strong>{price(size.priceCents, locale)}</strong></span><span>{pricePerLitre(size, locale)}</span></li>)}</ul>
+    </div>)}</>;
+    case "days": return <div className="sato-chat-group">
+      <p><strong>{block.name}</strong></p>
+      <ul className="sato-chat-rows">{block.items.map((item) => <li key={item.date} className={item.reason ? "sato-chat-off" : undefined}>
+        <span>{item.reason ? shortDay(item.date, locale) : <strong>{shortDay(item.date, locale)}</strong>}</span>
+        <span>{item.reason === "full" ? t.full : item.reason === "closed" ? t.closed : item.reason === "few" ? t.few(formatLitres(item.remainingMl, locale)) : t.left(formatLitres(item.remainingMl, locale))}</span>
+      </li>)}</ul>
+    </div>;
+    case "place": return <div className="sato-chat-group"><p><strong>{block.name}</strong></p><p>{[block.address, block.time].filter(Boolean).join(", ")}</p>{block.note && <p>{block.note}</p>}</div>;
+    case "contact": return <div className="sato-chat-group">{block.hours && <p>{block.hours}</p>}<ContactButtons locale={locale} phone={block.phone ?? contact.phone} email={block.email ?? contact.email} main /></div>;
+  }
+}

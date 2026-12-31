@@ -3,6 +3,7 @@ import { chatStart } from "@/domain/chat";
 import { DomainError } from "@/domain/errors";
 import { isLocale } from "@/lib/format";
 import { failure, success } from "../../../response";
+import { assertMayPreview } from "../preview";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,9 +12,13 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   try {
     if (request.headers.get("sec-fetch-site") === "cross-site") throw new DomainError("FORBIDDEN", "Cross-origin request forbidden", 403);
-    const locale = new URL(request.url).searchParams.get("locale") ?? "";
+    const query = new URL(request.url).searchParams;
+    const locale = query.get("locale") ?? "";
     if (!isLocale(locale)) throw new DomainError("VALIDATION_ERROR", "Unknown language", 422, { locale: "INVALID" });
-    const response = success(await chatStart(db(), locale), request);
+    // `preview=1`: staff trying a look see the chat also while it is off (#1200).
+    const preview = query.get("preview") === "1";
+    if (preview) await assertMayPreview(request);
+    const response = success(await chatStart(db(), locale, { preview }), request);
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch (error) {

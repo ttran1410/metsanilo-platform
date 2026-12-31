@@ -34,7 +34,7 @@ export function Reservation({ setup, notice, footer, children }: { setup: Reserv
       {step === "day" && linkNote}
       {step === "berry" && <LostNote setup={setup} steps={steps} />}
       {step === "berry" ? <BerryList setup={setup} steps={steps} /> : <DayStep setup={setup} steps={steps} />}
-      <HelpLine locale={locale} contact={setup.contact} />
+      <HelpLine locale={locale} contact={setup.contact} chat={step === "day"} />
       {step === "day" && <div className="sato-facts">{children}</div>}
       <p className="sato-legal"><LegalLinks locale={locale} /></p>
     </>}

@@ -140,7 +140,7 @@ it("shows the chosen reviews on the home and reservation pages only while the sh
 });
 
 it("gives a look only the settings it may show, because a look can pass them to the browser", async () => {
-  const shown = ["aboutUsVisible", "contactEmail", "contactPhone", "howItWorksVisible", "logoUrl", "pickersVisible", "reviewsVisible", "storefrontLook", "storefrontTheme"];
+  const shown = ["aboutUsVisible", "chatEnabled", "contactEmail", "contactPhone", "howItWorksVisible", "logoUrl", "pickersVisible", "reviewsVisible", "storefrontLook", "storefrontTheme"];
   expect(Object.keys((await loadHome("en"))!.shop).sort()).toEqual(shown);
   expect(Object.keys((await loadReserve("en", {}))!.shop).sort()).toEqual(shown);
 });
