@@ -20,6 +20,7 @@ Approved by the owner on 30 December 2026. **Not built yet.** Feature: [#1192](h
 | [inbox.md](inbox.md) | What staff see and do, and what "New" and "Needs reply" mean |
 | [technical.md](technical.md) | Tables, rules for each event, API, rights. Also what Messenger and WhatsApp need later |
 | [side-effects.md](side-effects.md) | What changes or could break in the parts that exist, and what we do about it |
+| [limits-and-cleanup/](limits-and-cleanup/README.md) | What people see of the request limits and the cleanup (#1194): a proposal with pictures and its own prototype |
 | [compare.md](compare.md) | Every case to try beside the prototype when a part is built |
 | [screens/](screens) | The pictures. Names that start with `Ph` are the phone |
 | [prototype.tar.xz](prototype.tar.xz) | The clickable prototype, its source and its checks. Unpack outside the repository: `mkdir -p <folder> && tar -xf prototype.tar.xz -C <folder>`, then open `index.html` |

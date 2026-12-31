@@ -104,11 +104,22 @@ Try each case at 1440 × 900 and 390 × 844. Try the shop in Finnish and English
 | For staff | "To confirm, from the chat" | [Today1](screens/Today1.webp) |
 | Customer opens the link: confirmed, ready, review | The page follows the order | only in the prototype |
 
+## Limits and cleanup ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194))
+
+These have [a prototype of their own](limits-and-cleanup/README.md), proposed on 31 December 2026.
+
+| In the prototype | What it proposes | Picture |
+|---|---|---|
+| Settings, after 1194 | "Deleted by itself" names request counts. A profile is never erased by itself | [Settings](limits-and-cleanup/screens/settings-computer.webp) |
+| Audit log, one cleanup | By System, with what started it and counts only | [List](limits-and-cleanup/screens/audit-list-computer.webp) [Entry](limits-and-cleanup/screens/audit-entry-computer.webp) |
+| Waiting list form, too many requests ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)) | The shop's number comes first, and the name and number stay | [English](limits-and-cleanup/screens/waiting-form-en-phone.webp) [Finnish](limits-and-cleanup/screens/waiting-form-fi-phone.webp) |
+| Chat, too many messages ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)) | One line with the shop's number, and the message stays | [Chat](limits-and-cleanup/screens/chat-fi-phone.webp) |
+
 ## Not in the prototype
 
 These are only in the text, so check them against the rules:
 
 - The privacy notice, and the conversation shown on the order page and the customer page.
-- Erasing and joining customers, storage times and the retention script.
-- Limits, and every row of [side-effects.md](side-effects.md).
+- Erasing and joining customers, and the retention script.
+- Every row of [side-effects.md](side-effects.md).
 - The other parts of the dashboard, New order and Settings. They stay as they are.
