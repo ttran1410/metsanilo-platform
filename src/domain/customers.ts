@@ -1,5 +1,6 @@
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { findDuplicateCustomers, forgetDistinctPairs, type DuplicateReason } from "./customer-duplicates";
+import { distinctSecondNames, forgetSecondNames, loadSecondNames, saveSecondNames, secondNamesOf } from "./customer-second-names";
 import { customerLevel, levelRuleOf, type CustomerLevelRule } from "./customer-levels";
 import { canonicalMobile, resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
 import { randomUUID } from "node:crypto";
@@ -15,7 +16,7 @@ import { normalizeEmail, normalizeMobile } from "./order-input";
 import { CLOSED_ORDER_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { orderRevenueCentsSql } from "./order-payment-summary";
 import { reportingHarvestId } from "./season-reporting";
-import { customerIncludes, matchCustomer, type CustomerSearchField } from "./customer-search";
+import { customerIncludes, isSameName, matchCustomer, type CustomerSearchField } from "./customer-search";
 import { shopCountry } from "./shop-location";
 import { shopTimezone, shopToday } from "./shop-time";
 
@@ -115,6 +116,8 @@ export async function anonymizeCustomer(database: Database, customerId: string, 
       columns: { mobile: true, retentionHoldUntil: true },
     });
     if (!current) throw new DomainError("NOT_FOUND", "Customer not found", 404);
+    // Also for an erased profile: an earlier release may have erased it without these names (#1175).
+    await forgetSecondNames(tx, SHOP_ID, customerId);
     // Retention batches may be retried; an already anonymized record is a no-op.
     if (current.mobile?.startsWith("ANONYMIZED-")) return { anonymized: false };
     // The hold lasts through the day staff chose, by the shop's date. The time saved with that day does not count (#1157).
@@ -239,7 +242,7 @@ export async function listCustomers(
     .from(reviews)
     .where(eq(reviews.shopId, SHOP_ID));
 
-  const [duplicates, { rule, today }] = await Promise.all([findDuplicateCustomers(database, SHOP_ID), loadLevelShop(database, SHOP_ID)]);
+  const [duplicates, { rule, today }, secondNames] = await Promise.all([findDuplicateCustomers(database, SHOP_ID), loadLevelShop(database, SHOP_ID), loadSecondNames(database, SHOP_ID)]);
   const ordersByCustomer = Map.groupBy(customerOrders, (order) => order.customerId);
 
   const allWithMetrics = rows.map((customer) => {
@@ -253,6 +256,7 @@ export async function listCustomers(
 
     return {
       ...customer,
+      secondNames: secondNames.get(customer.id) ?? [],
       duplicate: matches ? { pairedWith: [...matches.keys()], reasons: [...new Set([...matches.values()].flat())] } : null,
       metrics: {
         ...orderTotals(related),
@@ -386,6 +390,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
         status: orders.status,
         fulfillmentDate: orders.fulfillmentDate,
         fulfillmentMethod: orders.fulfillmentMethod,
+        customerName: orders.customerName,
         streetAddress: orders.streetAddress,
         postalCode: orders.postalCode,
         city: orders.city,
@@ -403,14 +408,15 @@ export async function getCustomerProfile(database: Database, customerId: string)
     .where(and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId)))
     .orderBy(desc(orders.createdAt), desc(orders.id));
   const anonymized = !isCustomerLinkEligible(customer);
-  // An order keeps its address; the page of an erased customer does not show it.
-  if (anonymized) for (const { order } of orderRows) Object.assign(order, { streetAddress: null, postalCode: null, city: null });
+  // An order keeps its name and address; the page of an erased customer does not show them.
+  if (anonymized) for (const { order } of orderRows) Object.assign(order, { customerName: "", streetAddress: null, postalCode: null, city: null });
   const customerOrders = orderRows.map((row) => row.order);
 
-  const [duplicates, shop, [erasable]] = await Promise.all([
+  const [duplicates, shop, [erasable], secondNames] = await Promise.all([
     findDuplicateCustomers(database, SHOP_ID),
     loadLevelShop(database, SHOP_ID),
     database.select({ count: count() }).from(reviews).where(reviewsOfCustomer(database, SHOP_ID, customerId)),
+    secondNamesOf(database, SHOP_ID, customerId),
   ]);
   const matches = duplicates.get(customerId) ?? new Map<string, DuplicateReason[]>();
   const identityConflicts = matches.size === 0 ? [] : (await database
@@ -487,7 +493,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
     : null;
 
   return {
-    customer,
+    customer: { ...customer, secondNames },
     anonymized,
     levelRule: shop.rule,
     /** Reviews that lose their name when the customer is erased. */
@@ -531,7 +537,7 @@ export async function updateCustomer(
   database: Database,
   customerId: string,
   input: Partial<CustomerProfileFields> & {
-    name?: string; mobile?: string | null; email?: string | null; facebookProfile?: string | null; notes?: string | null;
+    name?: string; /** All of them, as they should be. */ secondNames?: string[]; mobile?: string | null; email?: string | null; facebookProfile?: string | null; notes?: string | null;
     /** `expectedUpdatedAt` is the `updatedAt` loaded with that version; a conflict then names who changed what since. */
     expectedVersion?: number; expectedUpdatedAt?: string; expectedConsentVersion?: number; marketingConsent?: boolean;
   },
@@ -573,8 +579,12 @@ export async function updateCustomer(
     const changedProfileFields = Object.keys(profile).filter((field) => existing[field as keyof CustomerProfileFields] !== profile[field as keyof CustomerProfileFields]);
     const profileChanged = changedProfileFields.length > 0;
     const nameChanged = input.name !== undefined && input.name.trim() !== existing.name;
+    // A first name that was a second one until now is not kept twice.
+    const secondNamesBefore = input.secondNames || nameChanged ? await secondNamesOf(tx, SHOP_ID, customerId) : [];
+    const secondNames = distinctSecondNames(input.secondNames ?? secondNamesBefore, input.name ?? existing.name);
+    const secondNamesChanged = secondNames.length !== secondNamesBefore.length || secondNames.some((name) => !secondNamesBefore.includes(name));
     const notesChanged = input.notes !== undefined && (input.notes?.trim() || null) !== existing.notes;
-    if (!contactChanged && !profileChanged && !nameChanged && !notesChanged && !consentChanged) return existing;
+    if (!contactChanged && !profileChanged && !nameChanged && !secondNamesChanged && !notesChanged && !consentChanged) return existing;
     const [updated] = await tx.update(customers).set({
       name: input.name?.trim(),
       mobile: normalizedMobile,
@@ -594,11 +604,12 @@ export async function updateCustomer(
       updatedAt: now,
     }).where(and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID), eq(customers.version, existing.version))).returning();
     if (!updated) throw new DomainError("STALE_VERSION", "Customer profile changed. Reload and try again.", 409);
+    await saveSecondNames(tx, existing, secondNamesBefore, secondNames, now);
 
     await tx.insert(auditEntries).values({
       id: randomUUID(), shopId: SHOP_ID, actor,
       action: "customer.updated", entityType: "customer", entityId: customerId,
-      detailsJson: JSON.stringify({ changedFields: [...changedProfileFields, ...(contactChanged ? ["contact"] : []), ...(nameChanged ? ["name"] : []), ...(notesChanged ? ["notes"] : [])] }), createdAt: now,
+      detailsJson: JSON.stringify({ changedFields: [...changedProfileFields, ...(contactChanged ? ["contact"] : []), ...(nameChanged ? ["name"] : []), ...(secondNamesChanged ? ["secondNames"] : []), ...(notesChanged ? ["notes"] : [])] }), createdAt: now,
     });
     if (consentChanged) await tx.insert(auditEntries).values({
       id: randomUUID(), shopId: SHOP_ID, actor,
@@ -627,7 +638,7 @@ export async function mergeCustomers(
   duplicateId: string,
   actor: string,
   reason: string,
-  options: { requireMatchingMobile?: boolean; confirmProfilePrecedence?: boolean; primaryVersion?: number; primaryUpdatedAt?: string; duplicateVersion?: number; duplicateUpdatedAt?: string } = {},
+  options: { /** Two people share the profile, so the name of the one that goes away becomes a second name. Required when nothing else says it. */ keepOtherName?: boolean; requireMatchingMobile?: boolean; confirmProfilePrecedence?: boolean; primaryVersion?: number; primaryUpdatedAt?: string; duplicateVersion?: number; duplicateUpdatedAt?: string } = {},
 ) {
   if (primaryId === duplicateId) {
     throw new DomainError("VALIDATION_ERROR", "A customer cannot be merged into itself", 422);
@@ -671,6 +682,12 @@ export async function mergeCustomers(
     if (competingFields.length && !options.confirmProfilePrecedence) {
       throw new DomainError("CUSTOMER_MERGE_REVIEW_REQUIRED", "Review the saved defaults and consent before keeping the primary profile values.", 409);
     }
+    const secondNamesBefore = await secondNamesOf(tx, SHOP_ID, primaryId);
+    const otherNameIsNew = ![primary.name, ...secondNamesBefore].some((name) => isSameName(name, duplicate.name));
+    if (otherNameIsNew && options.keepOtherName === undefined) {
+      throw new DomainError("VALIDATION_ERROR", "Say whether the other name stays on the profile.", 422, { keepOtherName: "REQUIRED" });
+    }
+    const secondNames = distinctSecondNames([...secondNamesBefore, ...(options.keepOtherName ? [duplicate.name] : []), ...await secondNamesOf(tx, SHOP_ID, duplicateId)], primary.name);
 
     const now = new Date().toISOString();
 
@@ -758,6 +775,8 @@ export async function mergeCustomers(
       .returning({ id: customerIdentityKeys.id });
 
     await forgetDistinctPairs(tx, SHOP_ID, [primaryId, duplicateId]);
+    await forgetSecondNames(tx, SHOP_ID, duplicateId);
+    await saveSecondNames(tx, primary, secondNamesBefore, secondNames, now);
 
     // Delete duplicate customer record
     await tx
@@ -781,6 +800,7 @@ export async function mergeCustomers(
         retainedConsentStatus: primary.marketingConsentStatus,
         retainedProfileFields: profileFields.filter((field) => primary[field] !== null),
         filledContactFields,
+        addedSecondNames: secondNames.length - secondNamesBefore.length,
         retainedProtections,
         reassignedIdentityKeys: reassignedIdentityKeys.length,
         reason: normalizedReason,

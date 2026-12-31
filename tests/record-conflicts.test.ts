@@ -90,11 +90,11 @@ describe("a customer that somebody else changed", () => {
 
   it("names the person before two profiles are joined, and after", async () => {
     const [aino, double] = [await load(), (await call(getCustomer, ville, "GET", { id: "double" })).body.data.customer as Loaded];
-    const join = (cookie: string, one: Loaded, other: Loaded) => save(cookie, { action: "merge", duplicateId: "double", reason: "Same person", primaryVersion: one.version, primaryUpdatedAt: one.updatedAt, duplicateVersion: other.version, duplicateUpdatedAt: other.updatedAt });
+    const join = (cookie: string, one: Loaded, other: Loaded) => save(cookie, { action: "merge", duplicateId: "double", reason: "Same person", keepOtherName: true, primaryVersion: one.version, primaryUpdatedAt: one.updatedAt, duplicateVersion: other.version, duplicateUpdatedAt: other.updatedAt });
     const changed = await call(patchCustomer, maija, "PATCH", { id: "double" }, { ...loadedOf(double), city: "Pori" });
     expect(await join(ville, aino, double)).toMatchObject(stale(["city"]));
     expect(await join(maija, aino, changed.body.data)).toMatchObject({ status: 200 });
-    expect(await save(ville, { ...loadedOf(aino), city: "Rauma" })).toMatchObject(stale(["contact"]));
+    expect(await save(ville, { ...loadedOf(aino), city: "Rauma" })).toMatchObject(stale(["contact", "secondNames"]));
   });
 });
 

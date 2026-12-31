@@ -263,6 +263,26 @@ describe("a new order (#947, #937)", () => {
     expect(sent[0].body).toMatchObject({ profileSaveIntent: "ORDER_ONLY", mobile: "+358401234567" });
   });
 
+  describe("a second name (#1175)", () => {
+    const matti = { ...anna, id: "matti", name: "Matti Virtanen", mobile: "+358405550121", email: null, secondNames: ["Sari Virtanen"] };
+    beforeEach(() => { onGet = customersAre([matti]); });
+    const nameAfter = async (label: string, text: string) => { await openNew(); await type(label, text); expect(options()[0]).toContain("Also orders: Sari Virtanen"); await pick("Matti"); await settle(); return field("Name").value; };
+
+    it("puts the person who orders on the order", async () => {
+      expect([await nameAfter("Name", "sari"), await nameAfter("Name", "Sari vir"), await nameAfter("Phone", "sari"), await nameAfter("Name", "virtanen"), await nameAfter("Phone", "040 555")])
+        .toEqual(["Sari Virtanen", "Sari Virtanen", "Sari Virtanen", "Matti Virtanen", "Matti Virtanen"]);
+    });
+
+    it("completes a name that was written before the number", async () => {
+      await openNew();
+      await type("Name", "Sari");
+      await type("Phone", "040 555");
+      await pick("Matti");
+      await settle();
+      expect([field("Name").value, field("Phone").value]).toEqual(["Sari Virtanen", "40 555 0121"]);
+    });
+  });
+
   describe("suggestions of saved customers (#1174)", () => {
     const hanna = { ...anna, id: "hanna", name: "Hanna Koski", mobile: "+358405550112", email: null, city: "Ulvila", metrics: { totalOrders: 1, level: null, lastFulfillmentDate: "2025-08-08" } };
     const liisa = { ...hanna, id: "liisa", name: "Liisa Korhonen", mobile: null, facebookProfile: "Lissu Marjanen" };

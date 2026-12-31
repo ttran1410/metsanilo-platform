@@ -4,7 +4,10 @@ import { phoneSearch, readPhone, type PhoneCountry } from "./phone-number";
 
 export const CUSTOMER_SEARCH_FIELDS = ["name", "mobile", "email", "facebookProfile"] as const;
 export type CustomerSearchField = typeof CUSTOMER_SEARCH_FIELDS[number];
-export type SearchedCustomer = { name: string; mobile: string | null; email?: string | null; facebookProfile?: string | null };
+export type SearchedCustomer = { name: string; secondNames?: string[]; mobile: string | null; email?: string | null; facebookProfile?: string | null };
+/** What can match. Somebody who searches by name also searches the second names (#1175). */
+const MATCHED_FIELDS = [...CUSTOMER_SEARCH_FIELDS, "secondNames"] as const;
+export type CustomerMatchedField = typeof MATCHED_FIELDS[number];
 
 /** Capital letters and the marks on letters do not matter: "makela" is "Mäkelä". */
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -42,8 +45,10 @@ function placeInPhone(mobile: string | null, word: string, country: PhoneCountry
   return { rank: !starts ? 1 : at + digits.length === mobile.length ? 3 : 2, at, length: digits.length };
 }
 
-const placeIn = (customer: SearchedCustomer, field: CustomerSearchField, word: string, country: PhoneCountry) =>
-  field === "mobile" ? placeInPhone(customer.mobile, word, country) : placeInText(customer[field] ?? "", word);
+const placeIn = (customer: SearchedCustomer, field: CustomerMatchedField, word: string, country: PhoneCountry) =>
+  field === "mobile" ? placeInPhone(customer.mobile, word, country) : placeInText(field === "secondNames" ? secondNamesText(customer) : customer[field] ?? "", word);
+
+export const secondNamesText = ({ secondNames = [] }: Pick<SearchedCustomer, "secondNames">) => secondNames.join(", ");
 
 const POINTS = { 1: 1, 2: 4, 3: 6 };
 /** A match in the field somebody writes in beats the next better place in another field. */
@@ -53,13 +58,13 @@ const IN_USE = 4;
 export function matchCustomer(query: string, customer: SearchedCustomer, country: PhoneCountry, inUse: CustomerSearchField) {
   const words = wordsOf(query, country);
   let score = 0;
-  const fields = new Set<CustomerSearchField>();
+  const fields = new Set<CustomerMatchedField>();
   for (const word of words) {
     let best = 0;
-    let bestField: CustomerSearchField = "name";
-    for (const field of CUSTOMER_SEARCH_FIELDS) {
+    let bestField: CustomerMatchedField = "name";
+    for (const field of MATCHED_FIELDS) {
       const place = placeIn(customer, field, word, country);
-      const points = place ? POINTS[place.rank] + (field === inUse ? IN_USE : 0) : 0;
+      const points = place ? POINTS[place.rank] + ((field === "secondNames" ? "name" : field) === inUse ? IN_USE : 0) : 0;
       if (points > best) { best = points; bestField = field; }
     }
     if (best === 0) return null;
@@ -72,7 +77,7 @@ export function matchCustomer(query: string, customer: SearchedCustomer, country
 /** For the customers list, which also looks in the note and has its own order. */
 export function customerIncludes(query: string, customer: SearchedCustomer & { notes?: string | null }, country: PhoneCountry) {
   const { name, mobile, email, facebookProfile, notes } = customer;
-  const text = [name, mobile, email, facebookProfile, notes].map((value) => value ?? "").join(" ");
+  const text = [name, secondNamesText(customer), mobile, email, facebookProfile, notes].map((value) => value ?? "").join(" ");
   return wordsOf(query, country).every((word) => placeInText(text, word) || placeInPhone(mobile, word, country));
 }
 
@@ -94,6 +99,20 @@ export function markMatches(query: string, text: string, country: PhoneCountry, 
   }
   return parts;
 }
+
+/** The one of the customer's names that was searched for: a second name when it matches better than the first one. */
+export function searchedName(query: string, { name, secondNames = [] }: Pick<SearchedCustomer, "name" | "secondNames">, country: PhoneCountry) {
+  const words = wordsOf(query, country);
+  const score = (text: string) => words.reduce((sum, word) => sum + (placeInText(text, word)?.rank ?? 0), 0);
+  return secondNames.reduce((best, other) => score(other) > score(best) ? other : best, name);
+}
+
+/** A name is on a customer once: capital letters, the marks on letters and extra spaces do not make another one. */
+export function isSameName(one: string, other: string) {
+  const comparable = (name: string) => plain(name).trim().replace(/\s+/g, " ");
+  return comparable(one) === comparable(other);
+}
+export const MAX_SECOND_NAMES = 20;
 
 /** "Anna L." and "laine anna" are Anna Laine, "Sari" is not. */
 export function nameFits(written: string, saved: string) {

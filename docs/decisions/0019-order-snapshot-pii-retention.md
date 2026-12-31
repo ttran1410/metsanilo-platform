@@ -4,7 +4,7 @@ area: customers
 code:
   - src/domain/customers.ts
   - src/db/schema.ts
-last_verified: 2026-12-28
+last_verified: 2026-12-31
 ---
 
 # ADR-0019: Order snapshots keep their personal data until legal retention periods are known
@@ -26,4 +26,4 @@ Each order copies the customer's name, contact details, and address into its sna
 
 ## Code evidence
 
-- `src/domain/customers.ts` (`anonymizeCustomer` updates `customers`, `reviews`, and identity matching data, never `orders`)
+- `src/domain/customers.ts` (`anonymizeCustomer` updates `customers`, `reviews`, and identity matching data, deletes second names, never changes `orders`)

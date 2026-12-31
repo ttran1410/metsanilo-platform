@@ -10,7 +10,7 @@ const send = <Answer = unknown>(path: string, method: string, body?: unknown) =>
 export const loadCustomer = (id: string) => adminRequest<CustomerProfile>(customerPath(id), { cache: "no-store" });
 
 export type CustomerValues = {
-  name: string; /** Left out unless it changed. */ mobile?: string | null; email: string | null; facebookProfile: string | null;
+  name: string; /** All of them. Only a saved customer has any. */ secondNames?: string[]; /** Left out unless it changed. */ mobile?: string | null; email: string | null; facebookProfile: string | null;
   streetAddress: string | null; postalCode: string | null; city: string | null;
   preferredFulfillmentMethod: "PICKUP" | "DELIVERY" | null; preferredLanguage: "fi" | "en" | null;
   notes: string | null; /** Left out unless it changed: it needs its own permission. */ marketingConsent?: boolean;
@@ -19,7 +19,7 @@ export const createCustomer = (values: CustomerValues) => send<CustomerRow>("/ap
 export const saveCustomer = ({ id, version, updatedAt, consentVersion }: CustomerRow, values: CustomerValues) => send<CustomerRow>(customerPath(id), "PATCH", { action: "update", expectedVersion: version, expectedUpdatedAt: updatedAt, expectedConsentVersion: consentVersion, ...values });
 export const saveCustomerNote = (id: string, notes: string, { version, updatedAt }: Partial<Pick<CustomerRow, "version" | "updatedAt">>) => send<CustomerRow>(customerPath(id), "PATCH", { action: "notes", notes, expectedVersion: version, expectedUpdatedAt: updatedAt });
 
-export const joinCustomers = (keep: CustomerRow, other: CustomerRow, reason: string, confirmProfilePrecedence: boolean) => send<CustomerRow>(customerPath(keep.id), "PATCH", { action: "merge", duplicateId: other.id, reason, confirmProfilePrecedence, primaryVersion: keep.version, primaryUpdatedAt: keep.updatedAt, duplicateVersion: other.version, duplicateUpdatedAt: other.updatedAt });
+export const joinCustomers = (keep: CustomerRow, other: CustomerRow, reason: string, { keepOtherName, confirmProfilePrecedence }: { /** Undefined when nobody had to say it. */ keepOtherName?: boolean; confirmProfilePrecedence: boolean }) => send<CustomerRow>(customerPath(keep.id), "PATCH", { action: "merge", duplicateId: other.id, reason, keepOtherName, confirmProfilePrecedence, primaryVersion: keep.version, primaryUpdatedAt: keep.updatedAt, duplicateVersion: other.version, duplicateUpdatedAt: other.updatedAt });
 export const keepBothCustomers = (id: string, duplicateId: string, reason: string) => send(`${customerPath(id)}/identity`, "POST", { action: "KEEP_SEPARATE", duplicateId, reason });
 
 export type ContactChannel = "PHONE" | "WHATSAPP" | "SMS" | "OTHER";

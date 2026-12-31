@@ -3,6 +3,7 @@ import { z } from "zod";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
 import { getAdminCustomerProfile } from "@/domain/admin-customer-actions";
 import { anonymizeAdminCustomer, executeAdminCustomerCommand, visibleChangedCustomer } from "@/domain/admin-customer-actions";
+import { MAX_SECOND_NAMES } from "@/domain/customer-search";
 import { DomainError } from "@/domain/errors";
 import { hasUserPermission } from "@/domain/access";
 
@@ -11,6 +12,7 @@ export const runtime = "nodejs";
 const updateSchema = customerProfileSchema.extend({
   action: z.enum(["update", "notes", "merge"]).optional().default("update"),
   name: z.string().min(2).max(120).optional(),
+  secondNames: z.array(z.string().trim().min(2).max(120)).max(MAX_SECOND_NAMES).optional(),
   mobile: z.string().max(40).optional().nullable().or(z.literal("")),
   email: z
     .preprocess(
@@ -25,6 +27,7 @@ const updateSchema = customerProfileSchema.extend({
   expectedUpdatedAt: z.string().optional(),
   expectedConsentVersion: z.number().int().positive().optional(),
   marketingConsent: z.boolean().optional(),
+  keepOtherName: z.boolean().optional(),
   confirmProfilePrecedence: z.boolean().optional(),
   primaryVersion: z.number().int().positive().optional(),
   primaryUpdatedAt: z.string().optional(),
@@ -82,7 +85,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         if (!input.duplicateId) {
           throw new DomainError("VALIDATION_ERROR", "duplicateId is required to merge customers", 422);
         }
-        return answer(executeAdminCustomerCommand(database, actionContext, { action: "merge", id, duplicateId: input.duplicateId, reason: input.reason!, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, primaryUpdatedAt: input.primaryUpdatedAt, duplicateVersion: input.duplicateVersion, duplicateUpdatedAt: input.duplicateUpdatedAt }));
+        return answer(executeAdminCustomerCommand(database, actionContext, { action: "merge", id, duplicateId: input.duplicateId, reason: input.reason!, keepOtherName: input.keepOtherName, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, primaryUpdatedAt: input.primaryUpdatedAt, duplicateVersion: input.duplicateVersion, duplicateUpdatedAt: input.duplicateUpdatedAt }));
       }
 
       if (input.action === "notes") {

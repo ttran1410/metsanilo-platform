@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, sql } from "drizzle-orm";
 import { GET, POST } from "@/app/api/admin/customers/[id]/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, customers, orders, packages, products, reviews, shops } from "@/db/schema";
+import { auditEntries, customers, customerSecondNames, orders, packages, products, reviews, shops } from "@/db/schema";
 import { anonymizeCustomer, clearCustomerRetentionHold, confirmCustomerContact, findRetentionEligibleCustomers, renewCustomerContact, setCustomerRetentionHold } from "@/domain/customers";
 import { CLOSED_ORDER_STATUSES, ORDER_STATUSES, isClosedOrderStatus } from "@/domain/order-transitions";
 import { archiveManagerOrder, unarchiveManagerOrder } from "@/domain/orders";
@@ -76,6 +76,32 @@ const post = (id = "c1", requestCookie = cookie) => POST(new Request(`http://loc
 const customer = async (id = "c1") => (await database.query.customers.findFirst({ where: eq(customers.id, id) }))!;
 const review = async (id: string) => (await database.query.reviews.findFirst({ where: eq(reviews.id, id) }))!;
 const state = async () => ({ customers: await database.select().from(customers), reviews: await database.select().from(reviews), orders: await database.select().from(orders), audit: await database.select().from(auditEntries) });
+
+it("erases every second name, and only of this customer (#1175)", async () => {
+  await insertCustomer("c2");
+  await database.insert(customerSecondNames).values([["c1", "Sari Private"], ["c1", "Olli Private"], ["c2", "Ville Other"]].map(([customerId, name]) => ({ shopId: "shop-main", customerId, name, createdAt })));
+  expect((await post()).status).toBe(200);
+  expect(await database.select({ name: customerSecondNames.name }).from(customerSecondNames)).toEqual([{ name: "Ville Other" }]);
+  expect(JSON.stringify(await database.select().from(auditEntries))).not.toContain("Private");
+});
+
+it("removes second names that an earlier release left on an erased profile, and nothing else (#1175)", async () => {
+  await post();
+  const erased = await customer();
+  await database.insert(customerSecondNames).values({ shopId: "shop-main", customerId: "c1", name: "Sari Private", createdAt });
+  expect((await post()).status).toBe(200);
+  expect(await database.select().from(customerSecondNames)).toEqual([]);
+  expect(await customer()).toEqual(erased);
+});
+
+it("shows no name on the orders of an erased profile, while the orders keep it (#1175)", async () => {
+  await insertOrder("o1", "c1", "PICKED_UP");
+  const profile = async () => (await GET(new Request("http://localhost/api/admin/customers/c1", { headers: { cookie } }), { params: Promise.resolve({ id: "c1" }) })).text();
+  expect(await profile()).toContain("Snapshot name");
+  await post();
+  expect(await profile()).not.toContain("Snapshot name");
+  expect(await database.query.orders.findFirst({ columns: { customerName: true } })).toEqual({ customerName: "Snapshot name" });
+});
 
 describe("anonymization waits for holds and open orders (#819)", () => {
   it("refuses an active hold and changes nothing, then works after the hold is released", async () => {

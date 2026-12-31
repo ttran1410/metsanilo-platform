@@ -52,7 +52,7 @@ export async function visibleChangedCustomer(database: Database, context: AdminA
 export type AdminCustomerCommand =
   | { action: "update"; id: string; values: AdminCustomerUpdateInput }
   | { action: "notes"; id: string; values: AdminCustomerNotesInput }
-  | { action: "merge"; id: string; duplicateId: string; reason: string; confirmProfilePrecedence?: boolean; primaryVersion?: number; primaryUpdatedAt?: string; duplicateVersion?: number; duplicateUpdatedAt?: string };
+  | { action: "merge"; id: string; duplicateId: string; reason: string; keepOtherName?: boolean; confirmProfilePrecedence?: boolean; primaryVersion?: number; primaryUpdatedAt?: string; duplicateVersion?: number; duplicateUpdatedAt?: string };
 
 export async function executeAdminCustomerCommand(database: Database, context: AdminActionContext, command: AdminCustomerCommand) {
   assertAdminActionContext(context);
@@ -90,7 +90,7 @@ export async function updateAdminCustomerNotes(
 }
 
 
-export type AdminCustomerIdentityInput = { id: string; action: "KEEP_SEPARATE" | "MERGE"; duplicateId?: string; reason: string; confirmProfilePrecedence?: boolean; primaryVersion?: number; duplicateVersion?: number };
+export type AdminCustomerIdentityInput = { id: string; action: "KEEP_SEPARATE" | "MERGE"; duplicateId?: string; reason: string; keepOtherName?: boolean; confirmProfilePrecedence?: boolean; primaryVersion?: number; duplicateVersion?: number };
 export async function resolveAdminCustomerIdentity(database: Database, context: AdminActionContext, input: AdminCustomerIdentityInput) {
   const actor = actorId(context);
   const reason = input.reason.trim();
@@ -113,6 +113,6 @@ export async function resolveAdminCustomerIdentity(database: Database, context: 
     return { resolved: true, action: input.action };
   }
 
-  await mergeCustomers(database, input.id, duplicateId, actor, reason, { requireMatchingMobile: true, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, duplicateVersion: input.duplicateVersion });
+  await mergeCustomers(database, input.id, duplicateId, actor, reason, { requireMatchingMobile: true, keepOtherName: input.keepOtherName, confirmProfilePrecedence: input.confirmProfilePrecedence, primaryVersion: input.primaryVersion, duplicateVersion: input.duplicateVersion });
   return { resolved: true, action: input.action };
 }
