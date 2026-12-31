@@ -38,6 +38,7 @@ let pending: Pending[];
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-08-20T08:32:00Z") });
   phone = false;
   pending = [];
   vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);

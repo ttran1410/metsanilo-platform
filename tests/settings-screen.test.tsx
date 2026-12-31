@@ -138,7 +138,7 @@ const section = () => new URLSearchParams(window.location.search).get("section")
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date("2026-12-20T10:00:00Z") });
   phone = false; clock = 0; writes = []; reads = []; instead = {};
   replace.mockReset();
   refresh.mockReset();
