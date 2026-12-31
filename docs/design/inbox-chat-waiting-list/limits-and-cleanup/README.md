@@ -24,7 +24,7 @@ The admin screens are the repository's own components with a server that is only
 
 | Place | With #1194 | Added later |
 |---|---|---|
-| Settings, Customer data | A new block, "Deleted by itself", with request counts | [#1195](https://github.com/ttran1410/metsanilo-platform/issues/1195) adds places in line, [#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201) adds messages |
+| Settings, Customer data | A new block, "Deleted by itself", with request counts | [#1195](https://github.com/ttran1410/metsanilo-platform/issues/1195) adds places in line (built), [#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201) adds messages |
 | Audit log | The words for a cleanup. The first entry comes when a form counts requests | The same two issues add their numbers to the same entry |
 | Shop | Nothing: no form uses the limit yet | The waiting list form ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)), then the chat ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)) |
 | Dashboard | No change. The cleanup runs unseen | The waiting list and the inbox start it too |

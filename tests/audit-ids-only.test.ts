@@ -63,7 +63,7 @@ it("stores no name, email or review text, and still says who did what to which r
   const details = (action: string) => JSON.parse(stored.find((entry) => entry.action === action)!.detailsJson);
   expect(details("review.updated")).toMatchObject({ rating: 4, changedFields: ["displayText", "rating", "displayName"] });
 
-  const log = async (search?: string) => (await listAuditEntries(database, { customers: true, orders: true, pickers: true }, { search, limit: 100 })).items;
+  const log = async (search?: string) => (await listAuditEntries(database, { customers: true, orders: true, pickers: true, waitingList: true }, { search, limit: 100 })).items;
   const shown = await log();
   expect(new Set(shown.map(({ actorInfo }) => actorInfo.name))).toEqual(new Set(["Maija Mäkinen-Salo"]));
   const labelOf = (action: string) => shown.find((entry) => entry.action === action)!.targetInfo.label;

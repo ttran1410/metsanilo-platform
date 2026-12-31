@@ -15,7 +15,7 @@ import {
   parseAuditDiff,
 } from "@/domain/audit";
 
-const EVERYTHING = { customers: true, orders: true, pickers: true };
+const EVERYTHING = { customers: true, orders: true, pickers: true, waitingList: true };
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-audit-test-"));
 let databaseUrl = "";
 let database: Database;

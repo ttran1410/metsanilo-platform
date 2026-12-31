@@ -35,6 +35,8 @@ const command = z.object({
   agreedItemSubtotalCents: z.number().int().nonnegative().optional(),
   adjustmentReason: z.string().optional(),
   idempotencyKey: z.string().trim().min(EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH),
+  /** The place in line this order answers; it closes with the order or not at all (#1195). */
+  waitingEntry: z.object({ id: z.string().min(1), expectedVersion: z.number().int().positive() }).optional(),
 });
 
 export async function POST(request: Request) {
@@ -51,6 +53,7 @@ export async function POST(request: Request) {
       await assertMayAnswer(context, input.customerAnswers);
       // The same right as confirming an order that is already saved (#937).
       if (input.status === "CONFIRMED") await assertAdminPermission(context, "orders.transition");
+      if (input.waitingEntry) await assertAdminPermission(context, "waiting_list.write");
     },
     run: async (input, { database, context }) => {
       const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };

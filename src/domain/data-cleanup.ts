@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, requestLimitKeys, requestLimits } from "@/db/schema";
+import { auditEntries, requestLimitKeys, requestLimits, waitingListEntries } from "@/db/schema";
 import { env } from "@/lib/env";
 import { shopToday } from "./shop-time";
+import { expiredWaitingPlaces } from "./waiting-list";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Step = {
@@ -26,6 +27,13 @@ const STEPS = {
       const { rowsAffected } = await tx.delete(requestLimits).where(oldRequestCounts(shopId, today));
       await tx.delete(requestLimitKeys).where(and(eq(requestLimitKeys.shopId, shopId), lt(requestLimitKeys.day, today)));
       return rowsAffected;
+    },
+  },
+  waitingPlaces: {
+    count: async (database, shopId, today) => (await expiredWaitingPlaces(database, shopId, today)).length,
+    remove: async (tx, shopId, today) => {
+      const ids = await expiredWaitingPlaces(tx, shopId, today);
+      return ids.length ? (await tx.delete(waitingListEntries).where(and(eq(waitingListEntries.shopId, shopId), inArray(waitingListEntries.id, ids)))).rowsAffected : 0;
     },
   },
 } satisfies Record<string, Step>;

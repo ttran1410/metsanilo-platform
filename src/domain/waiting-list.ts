@@ -1,0 +1,413 @@
+import { randomUUID } from "node:crypto";
+import { and, count, eq, gte, inArray, isNull, or } from "drizzle-orm";
+import type { Database } from "@/db/client";
+import { auditEntries, customerIdentityKeys, customers, packages, products, shops, waitingListEntries } from "@/db/schema";
+import { addCalendarDays } from "@/lib/calendar-date";
+import { paged, type AdminListQuery } from "@/lib/admin-list-query";
+import { dateKeyInTimezone, todayInTimezone } from "@/lib/format";
+import { env } from "@/lib/env";
+import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
+import { findClaimHolders, mobileClaimHash } from "./customer-identity";
+import { DomainError } from "./errors";
+import { DELETION_REASON_LENGTH } from "./order-deletion";
+import { normalizeMobile } from "./order-input";
+import { resolveSaleDay } from "./order-intake";
+import { shopCountry } from "./shop-location";
+import { shopTimezone } from "./shop-time";
+import { ARCHIVE_DAYS, MAX_OPEN_PLACES, WAITING_LIST_VIEWS, type WAITING_LIST_ASKED_VIA, type WAITING_LIST_STAFF_SOURCES, type WaitingListAction, type WaitingListView } from "./waiting-list-values";
+
+/**
+ * The waiting list (#1195): people who want litres of a full day. It works without the inbox; the link to a conversation
+ * comes with #1207. What is saved is the wish and the last question. The place in line, the view and who fits now are
+ * worked out on reading, so every way litres come free counts and nothing is held for anybody.
+ */
+
+type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type Reader = Database | Transaction;
+type Entry = typeof waitingListEntries.$inferSelect;
+
+export type WaitingWish = { productId: string; packageId: string; quantity: number; fulfillmentDate: string; name: string; phone: string; language: "fi" | "en" };
+
+const placeChanged = () => new DomainError("STALE_VERSION", "Somebody else changed this place in line. Reload and try again.", 409);
+const notFound = () => new DomainError("NOT_FOUND", "Place in line not found", 404);
+
+/** The first day of the Archive: when staff archived it, or the day after the day it waited for, whichever came first. */
+function archivedOn(entry: Pick<Entry, "archivedAt" | "fulfillmentDate">, timezone: string) {
+  const days = [entry.archivedAt && dateKeyInTimezone(timezone, entry.archivedAt), entry.fulfillmentDate && addCalendarDays(entry.fulfillmentDate, 1)].filter((day): day is string => !!day);
+  return days.length ? days.sort()[0] : null;
+}
+
+/** The day the place is deleted, or null while it is open. */
+function deletedOn(entry: Pick<Entry, "archivedAt" | "fulfillmentDate">, timezone: string, today: string) {
+  const from = archivedOn(entry, timezone);
+  return from && from <= today ? addCalendarDays(from, ARCHIVE_DAYS) : null;
+}
+
+const isOpen = (entry: Pick<Entry, "archivedAt" | "fulfillmentDate">, today: string) => !entry.archivedAt && (!entry.fulfillmentDate || entry.fulfillmentDate >= today);
+const openPlaces = (shopId: string, today: string) => and(eq(waitingListEntries.shopId, shopId), isNull(waitingListEntries.archivedAt), or(isNull(waitingListEntries.fulfillmentDate), gte(waitingListEntries.fulfillmentDate, today)));
+
+async function shopClock(reader: Pick<Database, "select">, shopId: string, now = new Date()) {
+  const timezone = await shopTimezone(reader, shopId);
+  return { timezone, today: todayInTimezone(timezone, now) };
+}
+
+/**
+ * The litres free on the day, by the rules of an order without "Take this order anyway": a customer's on the website,
+ * staff's in the admin, who may also order while the shop is paused and a berry hidden from the reservation page.
+ * Throws why nobody can wait for the day: closed, past, today after the cutoff, or marked sold out.
+ */
+async function dayRoom(reader: Reader, shopId: string, wish: Pick<WaitingWish, "productId" | "packageId" | "quantity" | "fulfillmentDate">, forStaff: boolean) {
+  const { current, totalVolumeMl } = await resolveSaleDay(reader, { shopId, ...wish, allowOverride: false, forStaff });
+  // Without an override a day without a plan is refused, so `current` is set. Staff already got the reason for a day sold out by hand.
+  if (!current || current.manualSoldOut) throw new DomainError("DATE_CLOSED", "This day is marked sold out", 409);
+  return { freeMl: Math.max(0, current.capacityMl - current.reservedMl), wantedMl: totalVolumeMl };
+}
+
+async function readPhone(reader: Pick<Database, "select">, shopId: string, phone: string) {
+  const saved = normalizeMobile(phone, await shopCountry(reader, shopId));
+  if (!saved) throw new DomainError("VALIDATION_ERROR", "Invalid phone number", 422, { phone: "REQUIRED" });
+  return saved;
+}
+
+function audit(tx: Pick<Database, "insert">, shopId: string, actor: string, action: string, entryId: string, details: Record<string, unknown>, createdAt: string) {
+  // Never the name or the number: the audit log is kept longer than the place.
+  return tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: `waiting_list.${action}`, entityType: "waiting_list_entry", entityId: entryId, detailsJson: JSON.stringify(details), createdAt });
+}
+
+const sameWish = (entry: Entry, wish: WaitingWish & { phone: string }) =>
+  entry.productId === wish.productId && entry.packageId === wish.packageId && entry.quantity === wish.quantity && entry.fulfillmentDate === wish.fulfillmentDate
+  && entry.name === wish.name && entry.phone === wish.phone && entry.language === wish.language;
+
+type Saving = { shopId: string; actor: string; createdBy: string | null; source: Entry["source"]; idempotencyKey: string; forStaff: boolean };
+
+/**
+ * Saves a wish for a full day. The same number, berry and day again changes the first place and keeps its turn and its
+ * question. Returns null when the number already waits for `MAX_OPEN_PLACES` days and nothing was saved.
+ */
+async function savePlace(database: Database, wish: WaitingWish, saving: Saving): Promise<Entry | null> {
+  const { shopId } = saving;
+  const name = wish.name.trim();
+  if (name.length < 2) throw new DomainError("VALIDATION_ERROR", "Write a name", 422, { name: "REQUIRED" });
+  const wanted = { ...wish, name, phone: await readPhone(database, shopId, wish.phone) };
+  return database.transaction(async (tx) => {
+    const prior = await tx.query.waitingListEntries.findFirst({ where: and(eq(waitingListEntries.shopId, shopId), eq(waitingListEntries.idempotencyKey, saving.idempotencyKey)) });
+    if (prior) {
+      // A key is saved only with a new place. Refusing another wish under it would tell a customer whether the number
+      // already waited, so the shop's form answers as if it was saved; staff are told.
+      if (!sameWish(prior, wanted) && saving.forStaff) throw new DomainError("IDEMPOTENCY_CONFLICT", "Idempotency key already used with different data", 409);
+      return prior;
+    }
+    const { freeMl, wantedMl } = await dayRoom(tx, shopId, wanted, saving.forStaff);
+    if (freeMl >= wantedMl) throw new DomainError("DAY_HAS_ROOM", "This day has enough litres. Reserve it now.", 409);
+    const { today } = await shopClock(tx, shopId);
+    const now = new Date().toISOString();
+    const details = { productId: wanted.productId, fulfillmentDate: wanted.fulfillmentDate, volumeMl: wantedMl, source: saving.source };
+    const same = await tx.query.waitingListEntries.findFirst({
+      where: and(openPlaces(shopId, today), eq(waitingListEntries.phone, wanted.phone), eq(waitingListEntries.productId, wanted.productId), eq(waitingListEntries.fulfillmentDate, wanted.fulfillmentDate)),
+    });
+    if (same) {
+      const [updated] = await tx.update(waitingListEntries)
+        .set({ packageId: wanted.packageId, quantity: wanted.quantity, name: wanted.name, language: wanted.language, version: same.version + 1, updatedAt: now })
+        .where(and(eq(waitingListEntries.id, same.id), eq(waitingListEntries.shopId, shopId), eq(waitingListEntries.version, same.version))).returning();
+      if (!updated) throw placeChanged();
+      await audit(tx, shopId, saving.actor, "updated", same.id, details, now);
+      return updated;
+    }
+    const [{ open }] = await tx.select({ open: count() }).from(waitingListEntries).where(and(openPlaces(shopId, today), eq(waitingListEntries.phone, wanted.phone)));
+    if (open >= MAX_OPEN_PLACES) return null;
+    const id = randomUUID();
+    const [created] = await tx.insert(waitingListEntries).values({
+      id, shopId, productId: wanted.productId, packageId: wanted.packageId, quantity: wanted.quantity, fulfillmentDate: wanted.fulfillmentDate,
+      name: wanted.name, phone: wanted.phone, language: wanted.language, source: saving.source, createdBy: saving.createdBy,
+      idempotencyKey: saving.idempotencyKey, createdAt: now, updatedAt: now,
+    }).onConflictDoNothing().returning();
+    // Another request saved the same key or place at the same moment.
+    if (!created) throw placeChanged();
+    await audit(tx, shopId, saving.actor, "created", id, details, now);
+    return created;
+  });
+}
+
+/**
+ * A customer joins from the shop. The answer is the same whether the number waited before, is already waiting for this
+ * day, or already waits for `MAX_OPEN_PLACES` days, so nobody can find out who waits.
+ */
+export async function joinWaitingList(database: Database, wish: WaitingWish & { idempotencyKey: string }) {
+  const { SHOP_ID } = env();
+  const shop = await database.query.shops.findFirst({ columns: { waitingListVisible: true }, where: eq(shops.id, SHOP_ID) });
+  if (shop?.waitingListVisible !== true) throw new DomainError("NOT_AVAILABLE", "The waiting list is not open", 404);
+  const { idempotencyKey, ...rest } = wish;
+  await savePlace(database, rest, { shopId: SHOP_ID, actor: "public", createdBy: null, source: "WEBSITE", idempotencyKey, forStaff: false });
+  return { received: true };
+}
+
+/** Staff add somebody who called or wrote. Staff are told when the number already waits for too many days. */
+export async function addToWaitingList(database: Database, context: AdminActionContext, wish: WaitingWish & { source: (typeof WAITING_LIST_STAFF_SOURCES)[number]; idempotencyKey: string }) {
+  assertAdminActionContext(context);
+  const { source, idempotencyKey, ...rest } = wish;
+  const saved = await savePlace(database, rest, { shopId: context.shop.id, actor: context.actor.id, createdBy: context.actor.id, source, idempotencyKey, forStaff: true });
+  if (!saved) throw new DomainError("TOO_MANY_PLACES", `This number already waits for ${MAX_OPEN_PLACES} days. Archive one first.`, 409);
+  return getWaitingPlace(database, context, saved.id);
+}
+
+type Room = { open: boolean; freeMl: number };
+/** Who asked first keeps the offer; who did not answer comes after those who were not asked. */
+const turn = (entry: Entry) => entry.noAnswerAt ? 2 : entry.askedAt && !entry.askedOtherDay ? 0 : 1;
+/** The order of the line. A wish for an exact day comes before one for "any new day" (#1209). */
+export const lineOrder = (a: Entry, b: Entry) =>
+  Number(a.fulfillmentDate === null) - Number(b.fulfillmentDate === null) || turn(a) - turn(b) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+
+/** The day's room, with the first size of the line that is still sold: a size taken out of use closes no line. */
+async function roomOf(reader: Reader, shopId: string, line: Entry[]): Promise<Room> {
+  const day = line[0].fulfillmentDate;
+  if (day === null) return { open: false, freeMl: 0 };
+  for (const packageId of new Set(line.map((entry) => entry.packageId))) {
+    try {
+      return { open: true, freeMl: (await dayRoom(reader, shopId, { productId: line[0].productId, packageId, quantity: 1, fulfillmentDate: day }, true)).freeMl };
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error;
+      if (error.code !== "NOT_AVAILABLE") return { open: false, freeMl: 0 };
+    }
+  }
+  return { open: false, freeMl: 0 };
+}
+
+type Line = Map<string, { place: number; fits: boolean; passedOver: Array<{ id: string; name: string; wantedMl: number }>; room: Room }>;
+
+/**
+ * Walks each line with the litres free now. Somebody who was asked keeps their litres. A person who wants more than is
+ * left is passed over, and those after them who fit are told so. Places for "any new day" wait for #1209 and never fit.
+ */
+async function walkLines(reader: Reader, shopId: string, open: Array<Entry & { volumeMl: number }>): Promise<Line> {
+  const groups = new Map<string, typeof open>();
+  for (const entry of open) groups.set(`${entry.productId}|${entry.fulfillmentDate}`, [...groups.get(`${entry.productId}|${entry.fulfillmentDate}`) ?? [], entry]);
+  const result: Line = new Map();
+  for (const group of groups.values()) {
+    const line = [...group].sort(lineOrder);
+    const room = await roomOf(reader, shopId, line);
+    let left = room.freeMl;
+    const passed: Array<{ id: string; name: string; wantedMl: number }> = [];
+    line.forEach((entry, index) => {
+      const wantedMl = entry.volumeMl * entry.quantity;
+      const fits = room.open && wantedMl <= left;
+      result.set(entry.id, { place: index + 1, fits, passedOver: fits ? [...passed] : [], room });
+      if (fits || turn(entry) === 0) left = Math.max(0, left - wantedMl);
+      else if (room.open) passed.push({ id: entry.id, name: entry.name, wantedMl });
+    });
+  }
+  return result;
+}
+
+function viewOf(entry: Entry, fits: boolean, today: string): WaitingListView {
+  if (!isOpen(entry, today)) return "archive";
+  // Offered another day, and the day they wanted has room again: staff can now offer that one.
+  if ((entry.askedAt || entry.noAnswerAt) && !(entry.askedOtherDay && fits)) return "contacted";
+  return fits ? "to_contact" : "waiting";
+}
+
+export type WaitingPlace = Awaited<ReturnType<typeof readPlaces>>[number];
+
+/** Every place the shop still keeps, with its line, newest data first. A place past its deletion day is never shown. */
+async function readPlaces(database: Database, context: AdminActionContext, onlyIds?: string[]) {
+  const shopId = context.shop.id;
+  const { timezone, today } = await shopClock(database, shopId);
+  const rows = await database.select({ entry: waitingListEntries, product: { nameFi: products.nameFi, nameEn: products.nameEn }, pack: { labelFi: packages.labelFi, labelEn: packages.labelEn, volumeMl: packages.volumeMl, priceCents: packages.priceCents } })
+    .from(waitingListEntries)
+    .innerJoin(products, and(eq(products.id, waitingListEntries.productId), eq(products.shopId, waitingListEntries.shopId)))
+    .innerJoin(packages, and(eq(packages.id, waitingListEntries.packageId), eq(packages.shopId, waitingListEntries.shopId)))
+    .where(eq(waitingListEntries.shopId, shopId));
+  const kept = rows.filter(({ entry }) => { const end = deletedOn(entry, timezone, today); return !end || end > today; });
+  const lines = await walkLines(database, shopId, kept.filter(({ entry }) => isOpen(entry, today)).map(({ entry, pack }) => ({ ...entry, volumeMl: pack.volumeMl })));
+  return kept.filter(({ entry }) => !onlyIds || onlyIds.includes(entry.id)).map(({ entry, product, pack }) => {
+    const line = lines.get(entry.id);
+    const fits = line?.fits ?? false;
+    return {
+      id: entry.id,
+      version: entry.version,
+      view: viewOf(entry, fits, today),
+      productId: entry.productId,
+      productName: { fi: product.nameFi, en: product.nameEn },
+      packageId: entry.packageId,
+      packageLabel: { fi: pack.labelFi, en: pack.labelEn },
+      quantity: entry.quantity,
+      wantedMl: pack.volumeMl * entry.quantity,
+      /** At today's price. */
+      priceCents: pack.priceCents * entry.quantity,
+      fulfillmentDate: entry.fulfillmentDate,
+      name: entry.name,
+      phone: entry.phone,
+      language: entry.language,
+      source: entry.source,
+      /** Null in the Archive. */
+      place: line?.place ?? null,
+      fits,
+      /** Whether staff can take an order for that day now. */
+      dayOpen: line?.room.open ?? false,
+      freeMl: line?.room.freeMl ?? 0,
+      passedOver: line?.passedOver ?? [],
+      askedAt: entry.askedAt,
+      askedVia: entry.askedVia,
+      askedOtherDay: entry.askedOtherDay,
+      noAnswerAt: entry.noAnswerAt,
+      archivedAt: entry.archivedAt,
+      orderId: entry.orderId,
+      createdAt: entry.createdAt,
+      deletesOn: deletedOn(entry, timezone, today),
+    };
+  });
+}
+
+/** The saved customer with this number, only for a reader of customers. A place itself never has one. */
+async function withSavedCustomers<T extends { phone: string }>(database: Database, context: AdminActionContext, rows: T[], canReadCustomers: boolean) {
+  if (!canReadCustomers) return rows;
+  const holders = new Map<string, string | null>();
+  for (const phone of new Set(rows.map((row) => row.phone))) holders.set(phone, (await findClaimHolders(database, context.shop.id, { mobile: phone })).mobile ?? null);
+  return rows.map((row) => ({ ...row, savedCustomerId: holders.get(row.phone) ?? null }));
+}
+
+const digitsOf = (text: string) => text.replace(/\D/g, "");
+function matches(row: WaitingPlace, q: string) {
+  if (!q) return true;
+  if (row.name.toLowerCase().includes(q.toLowerCase())) return true;
+  const digits = digitsOf(q).replace(/^0/, "");
+  return digits.length >= 4 && digitsOf(row.phone).includes(digits);
+}
+
+export async function listWaitingList(database: Database, context: AdminActionContext, query: AdminListQuery, filters: { view?: WaitingListView; productId?: string; date?: string; canReadCustomers: boolean }) {
+  assertAdminActionContext(context);
+  const all = await readPlaces(database, context);
+  const shown = all
+    .filter((row) => (!filters.view || row.view === filters.view) && (!filters.productId || row.productId === filters.productId) && (!filters.date || row.fulfillmentDate === filters.date) && matches(row, query.q))
+    .sort((a, b) => (a.fulfillmentDate ?? "9999").localeCompare(b.fulfillmentDate ?? "9999") || a.productId.localeCompare(b.productId) || (a.place ?? 0) - (b.place ?? 0) || b.createdAt.localeCompare(a.createdAt));
+  const page = Math.min(query.page, Math.max(1, Math.ceil(shown.length / query.pageSize)));
+  const effective = { ...query, page, offset: (page - 1) * query.pageSize };
+  const items = await withSavedCustomers(database, context, shown.slice(effective.offset, effective.offset + query.pageSize), filters.canReadCustomers);
+  // The tabs count the whole shop, whatever the search and filters.
+  const summary = Object.fromEntries(WAITING_LIST_VIEWS.map((view) => [view, all.filter((row) => row.view === view).length])) as Record<WaitingListView, number>;
+  return { ...paged(items, shown.length, effective), summary };
+}
+
+export async function getWaitingPlace(database: Database, context: AdminActionContext, id: string, canReadCustomers = false) {
+  assertAdminActionContext(context);
+  const [row] = await readPlaces(database, context, [id]);
+  if (!row) throw notFound();
+  return (await withSavedCustomers(database, context, [row], canReadCustomers))[0];
+}
+
+/** The place, after a check that it is the one the person read. */
+async function current(tx: Transaction, shopId: string, id: string, expectedVersion: number) {
+  const entry = await tx.query.waitingListEntries.findFirst({ where: and(eq(waitingListEntries.id, id), eq(waitingListEntries.shopId, shopId)) });
+  const { timezone, today } = await shopClock(tx, shopId);
+  const end = entry && deletedOn(entry, timezone, today);
+  // Past its deletion day it is never shown, also before the cleanup has run.
+  if (!entry || (end && end <= today)) throw notFound();
+  if (entry.version !== expectedVersion) throw placeChanged();
+  return entry;
+}
+
+const notNow = (message: string) => new DomainError("INVALID_TRANSITION", message, 409);
+
+export type WaitingPlaceChange = { action: WaitingListAction; expectedVersion: number; via?: (typeof WAITING_LIST_ASKED_VIA)[number]; otherDay?: boolean };
+
+/** One step of staff's work with a place. The screen never sets the fields itself. */
+export async function changeWaitingPlace(database: Database, context: AdminActionContext, id: string, change: WaitingPlaceChange) {
+  assertAdminActionContext(context);
+  const shopId = context.shop.id;
+  await database.transaction(async (tx) => {
+    const before = await current(tx, shopId, id, change.expectedVersion);
+    const { today } = await shopClock(tx, shopId);
+    const open = isOpen(before, today);
+    const contacted = !!(before.askedAt || before.noAnswerAt);
+    const now = new Date().toISOString();
+    let values: Partial<Entry>;
+    let details: Record<string, unknown> = {};
+    switch (change.action) {
+      case "ASKED":
+        if (!open) throw notNow("This place is in the Archive. Put it back first.");
+        if (!change.via) throw new DomainError("VALIDATION_ERROR", "Say how the person was asked", 422, { via: "REQUIRED" });
+        values = { askedAt: now, askedVia: change.via, askedOtherDay: change.otherDay === true, noAnswerAt: null };
+        details = { via: change.via, otherDay: change.otherDay === true };
+        break;
+      case "NO_ANSWER":
+        if (!open || !before.askedAt) throw notNow("Only a person who was asked can be marked as not answering.");
+        values = { noAnswerAt: now };
+        break;
+      case "KEEP_WAITING":
+        if (!open || !contacted) throw notNow("Only a contacted person can go back to waiting.");
+        values = { askedAt: null, askedVia: null, askedOtherDay: false, askedMessageId: null, noAnswerAt: null };
+        break;
+      case "ARCHIVE":
+        if (before.archivedAt) throw notNow("This place is already in the Archive.");
+        values = { archivedAt: now };
+        break;
+      case "PUT_BACK": {
+        if (!before.archivedAt) throw notNow("This place is not archived.");
+        if (before.orderId) throw notNow("This place ended with an order.");
+        if (before.fulfillmentDate && before.fulfillmentDate < today) throw new DomainError("DATE_CLOSED", "The day has passed", 409);
+        const others = await tx.select({ phone: waitingListEntries.phone, productId: waitingListEntries.productId, fulfillmentDate: waitingListEntries.fulfillmentDate })
+          .from(waitingListEntries).where(and(openPlaces(shopId, today), eq(waitingListEntries.phone, before.phone)));
+        if (before.fulfillmentDate && others.some((other) => other.productId === before.productId && other.fulfillmentDate === before.fulfillmentDate)) {
+          throw new DomainError("WAITING_PLACE_TAKEN", "This number already waits for this berry and day", 409);
+        }
+        if (others.length >= MAX_OPEN_PLACES) throw new DomainError("TOO_MANY_PLACES", `This number already waits for ${MAX_OPEN_PLACES} days. Archive one first.`, 409);
+        values = { archivedAt: null };
+        break;
+      }
+    }
+    const [updated] = await tx.update(waitingListEntries).set({ ...values, version: before.version + 1, updatedAt: now })
+      .where(and(eq(waitingListEntries.id, id), eq(waitingListEntries.shopId, shopId), eq(waitingListEntries.version, before.version))).returning({ id: waitingListEntries.id });
+    if (!updated) throw placeChanged();
+    const action = { ASKED: "asked", NO_ANSWER: "no_answer", KEEP_WAITING: "kept_waiting", ARCHIVE: "archived", PUT_BACK: "put_back" }[change.action];
+    await audit(tx, shopId, context.actor.id, action, id, details, now);
+  });
+  return getWaitingPlace(database, context, id);
+}
+
+/** "Delete now", only from the Archive. The audit entry keeps the reason, never the name or the number (ADR-0016). */
+export async function deleteWaitingPlace(database: Database, context: AdminActionContext, id: string, input: { expectedVersion: number; reason: string }) {
+  assertAdminActionContext(context);
+  const shopId = context.shop.id;
+  const reason = input.reason.trim();
+  if (reason.length < DELETION_REASON_LENGTH.min || reason.length > DELETION_REASON_LENGTH.max) {
+    throw new DomainError("VALIDATION_ERROR", `Give a reason of ${DELETION_REASON_LENGTH.min} to ${DELETION_REASON_LENGTH.max} characters.`, 422, { reason: "Write a short reason." });
+  }
+  return database.transaction(async (tx) => {
+    const before = await current(tx, shopId, id, input.expectedVersion);
+    const { today } = await shopClock(tx, shopId);
+    if (isOpen(before, today)) throw notNow("Archive the place before deleting it.");
+    const deleted = await tx.delete(waitingListEntries).where(and(eq(waitingListEntries.id, id), eq(waitingListEntries.shopId, shopId), eq(waitingListEntries.version, before.version))).returning({ id: waitingListEntries.id });
+    if (!deleted.length) throw placeChanged();
+    await audit(tx, shopId, context.actor.id, "deleted", id, { reason, productId: before.productId, fulfillmentDate: before.fulfillmentDate }, new Date().toISOString());
+    return { deleted: true, id };
+  });
+}
+
+/** Closes the place with the order that answers it, inside the order's transaction (#1195). A changed place refuses the order. */
+export async function closeWaitingPlace(tx: Transaction, input: { id: string; expectedVersion: number; shopId: string; actor: string; orderId: string; now: string }) {
+  const [closed] = await tx.update(waitingListEntries).set({ archivedAt: input.now, orderId: input.orderId, version: input.expectedVersion + 1, updatedAt: input.now })
+    .where(and(eq(waitingListEntries.id, input.id), eq(waitingListEntries.shopId, input.shopId), eq(waitingListEntries.version, input.expectedVersion), isNull(waitingListEntries.archivedAt)))
+    .returning({ id: waitingListEntries.id });
+  if (!closed) {
+    const exists = await tx.query.waitingListEntries.findFirst({ columns: { id: true }, where: and(eq(waitingListEntries.id, input.id), eq(waitingListEntries.shopId, input.shopId)) });
+    throw exists ? placeChanged() : notFound();
+  }
+  await audit(tx, input.shopId, input.actor, "ordered", input.id, { orderId: input.orderId }, input.now);
+}
+
+/** For erasing a customer: the places with the profile's number or a number it holds a claim on. */
+export async function forgetWaitingPlacesOf(tx: Transaction, shopId: string, customerId: string) {
+  const [profile] = await tx.select({ mobile: customers.mobile }).from(customers).where(and(eq(customers.shopId, shopId), eq(customers.id, customerId)));
+  const claims = new Set((await tx.select({ hash: customerIdentityKeys.identifierHash }).from(customerIdentityKeys)
+    .where(and(eq(customerIdentityKeys.shopId, shopId), eq(customerIdentityKeys.customerId, customerId), eq(customerIdentityKeys.identifierType, "MOBILE")))).map(({ hash }) => hash));
+  const places = await tx.select({ id: waitingListEntries.id, phone: waitingListEntries.phone }).from(waitingListEntries).where(eq(waitingListEntries.shopId, shopId));
+  const ids = places.filter(({ phone }) => phone === profile?.mobile || claims.has(mobileClaimHash(phone))).map(({ id }) => id);
+  if (!ids.length) return 0;
+  return (await tx.delete(waitingListEntries).where(and(eq(waitingListEntries.shopId, shopId), inArray(waitingListEntries.id, ids)))).rowsAffected;
+}
+
+/** Places whose 7 days in the Archive are over, for the cleanup. */
+export async function expiredWaitingPlaces(reader: Pick<Database, "select">, shopId: string, today: string) {
+  const timezone = await shopTimezone(reader, shopId);
+  const rows = await reader.select({ id: waitingListEntries.id, archivedAt: waitingListEntries.archivedAt, fulfillmentDate: waitingListEntries.fulfillmentDate }).from(waitingListEntries).where(eq(waitingListEntries.shopId, shopId));
+  return rows.filter((row) => { const end = deletedOn(row, timezone, today); return !!end && end <= today; }).map(({ id }) => id);
+}

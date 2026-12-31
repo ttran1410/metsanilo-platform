@@ -13,6 +13,24 @@ export async function parseJson<T>(request: Request, options?: { maxBytes: numbe
   }
 }
 
+/** Refuses a request that another website sent, or that names no origin. Browsers send `Origin` with every POST. */
+export function assertSameOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("host") ?? new URL(request.url).host;
+  if (!origin) {
+    throw new DomainError("FORBIDDEN", "Same-origin request required", 403);
+  }
+  try {
+    const originUrl = new URL(origin);
+    if (host && originUrl.host !== host) {
+      throw new DomainError("FORBIDDEN", "Cross-origin request forbidden", 403);
+    }
+  } catch (e) {
+    if (e instanceof DomainError) throw e;
+    throw new DomainError("FORBIDDEN", "Invalid origin header", 403);
+  }
+}
+
 /** The visitor's network address, for `limitRequests` only: never store or log it. Vercel overwrites this header, so a visitor cannot choose it (docs/architecture/system.md, Request limits). */
 export const visitorAddress = (request: Request) => request.headers.get("x-forwarded-for")?.split(",")[0].trim() || null;
 

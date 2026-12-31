@@ -1,0 +1,81 @@
+---
+status: current
+area: orders
+code:
+  - src/domain/waiting-list.ts
+  - src/domain/waiting-list-values.ts
+  - src/app/api/public/waiting-list
+  - src/app/api/admin/waiting-list
+  - src/app/api/admin/orders/external/route.ts
+last_verified: 2026-12-31
+---
+
+# Waiting list
+
+People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). **Only the base is built:** the table, the rights, the rules and the API. Nobody sees it yet: the button in the shop is [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196), the admin screen [#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197), and the link to the inbox [#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+
+## Who sees it
+
+| Permission | Gives | Default |
+|---|---|---|
+| `waiting_list.read` | The list, with names and numbers | Admin, Manager, Staff |
+| `waiting_list.write` | Add a person, mark who was asked, archive, put back, delete; close a place with an order | Admin, Manager, Staff |
+
+Content creators get neither. The saved customer with the same number shows only with `customers.read`.
+
+## A place in line
+
+One place holds the berry, the size, the quantity, the day, a name, a number and the language. It has no customer: "saved customer" is worked out from the number when it is read. The number is saved as orders save it, so one number typed in any way is one person.
+
+- **Full** is decided on the server, by the rules of an order without "Take this order anyway". The day takes orders and has a plan, and fewer litres are left than the person wants. A closed day, a day marked sold out by hand, a past day and today after the cutoff are refused (`DATE_CLOSED`, `SAME_DAY_CUTOFF`). A day with enough litres is refused with `DAY_HAS_ROOM`, because the person can reserve at once.
+- A customer gets the rules of the website: the shop must not be paused (`SHOP_PAUSED`) and the berry must be on the reservation page (`NOT_AVAILABLE`). Staff get the rules of an order they type in, so they can add somebody while the shop is paused or for a berry that only staff sell.
+- One number waits for at most 5 days at once. Only places that are not archived and whose day has not passed count.
+- The same number, berry and day again changes the first place: the size, quantity, name and language. It keeps its turn and its question.
+- The price is always today's.
+
+## First in line
+
+Nothing about the line is saved. It is worked out each time the list is read, per berry and day, with the litres free at that moment:
+
+1. A person who was asked for this day keeps the offer, and their litres are taken first.
+2. Then those who were not asked, oldest first. Somebody who was offered another day keeps their turn here.
+3. Then those who did not answer.
+
+The litres are read with the first size in the line that is still sold, so taking a size out of use closes no line. Walking the line, a person fits when their litres fit in what is left, and takes them. A person who wants more is passed over, and each person after them who fits carries `passedOver`, so the screen can say "Timo is before her but wants 20 L". Freed litres are never held: anybody can reserve them in the shop meanwhile. A place for "any new day" ([#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209)) comes after every exact day and never fits until #1209 is built.
+
+| View | Who |
+|---|---|
+| To contact | Fits now, and nobody has asked |
+| Contacted | Was asked or did not answer. Somebody offered another day comes back to To contact when their own day fits |
+| Waiting | The rest |
+| Archive | Archived, closed with an order, or the day has passed |
+
+## What staff do
+
+`PATCH /api/admin/waiting-list/{id}` takes one action and `expectedVersion`: `ASKED` (with `via`: `TEXT`, `WHATSAPP` or `PHONE`, and `otherDay`), `NO_ANSWER`, `KEEP_WAITING`, `ARCHIVE` and `PUT_BACK`. Putting back checks the 5 days, the one place per number, berry and day (`WAITING_PLACE_TAKEN`), and that the day has not passed. A place that ended with an order cannot be put back.
+
+`POST /api/admin/orders/external` takes `waitingEntry {id, expectedVersion}` and needs `waiting_list.write` too. The place closes with the order in one transaction, also when the order is for another day. When the place changed meanwhile, or the question who orders (#1176) is not answered, no order is saved and the place stays open.
+
+`DELETE /api/admin/waiting-list/{id}` with `expectedVersion` and a reason deletes a place in the Archive at once ("Delete now"). The audit entry keeps the reason.
+
+## API
+
+| Method and path | Permission | Purpose |
+|---|---|---|
+| `POST /api/public/waiting-list` | Public | Join. Answers `201 {received: true}` |
+| `GET /api/admin/waiting-list?view&productId&date&q&page&pageSize` | `waiting_list.read` | The list, with counts per view for the whole shop |
+| `POST /api/admin/waiting-list` | `waiting_list.write` | Add somebody who called or wrote, with `source` and `idempotencyKey` |
+| `GET /api/admin/waiting-list/{id}` | `waiting_list.read` | One place |
+| `PATCH /api/admin/waiting-list/{id}` | `waiting_list.write` | One action |
+| `DELETE /api/admin/waiting-list/{id}` | `waiting_list.write` | Delete now, from the Archive |
+
+The public route works only when `shops.waiting_list_visible` is on. It is off until Settings has its tick ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)); staff use the list either way. The route refuses another website and a request without `Origin` (`403`), a body over 16 KB (`413`), and more than 5 sends an hour from one connection (`429`, [request limits](../architecture/system.md#request-limits)).
+
+**Nobody can find out who waits.** The answer is the same for a new place, the same number again, a repeated key, another wish under a used key, and a sixth day. A sixth day and another wish under a used key are not saved. Staff get `409 TOO_MANY_PLACES` and `409 IDEMPOTENCY_CONFLICT` instead.
+
+## Storage and personal data
+
+- A place is deleted 7 days after it moves to the Archive: after staff archived it, or after the day it waited for, whichever is first ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). The [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) does it. Until then a place past that day is never shown and cannot be changed.
+- Erasing a customer deletes the places with the customer's number or a number the profile holds a claim on. Joining customers changes nothing, because a place has no customer.
+- A product or size that a place uses, also an archived one, cannot be deleted.
+- Audit actions `waiting_list.created`, `.updated`, `.asked`, `.no_answer`, `.kept_waiting`, `.archived`, `.put_back`, `.ordered` and `.deleted` (HIGH), under Orders and Personal data. They hold IDs, the berry, the day, litres and how staff asked, never the name or the number. Without `waiting_list.read` their details are hidden.

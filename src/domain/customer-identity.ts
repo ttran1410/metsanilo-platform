@@ -113,6 +113,9 @@ function identifierHash(identifierType: IdentityType, value: string) {
   return createHash("sha256").update(`${identifierType}\0${value.toLowerCase()}`).digest("hex");
 }
 
+/** The hash a customer's claim on a saved mobile number has, for tables that know a person only by number. */
+export const mobileClaimHash = (mobile: string) => identifierHash("MOBILE", mobile);
+
 function identityConditions(normalized: NormalizedIdentity) {
   return [
     ...(normalized.mobile ? [eq(customers.mobile, normalized.mobile)] : []),
