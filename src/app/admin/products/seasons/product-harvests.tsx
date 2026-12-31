@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import type { SaleGap } from "@/domain/harvest-sale-state";
-import { availabilityHref, canSellAgain, gapReasons, gapsAfterHarvestStart, harvestDates, harvestSaleText, litres, loadedOf, loadedQuery, seasonDates, sendSeasonCommand, targetProgress, toFormFailure, type HeldDays } from "../../seasons/season-model";
-import { CloseHarvestDialog, HarvestDialog, PauseDialog } from "../../seasons/season-dialogs";
+import { availabilityHref, canSellAgain, gapReasons, gapsAfterHarvestStart, harvestDates, harvestSaleText, litres, loadedOf, loadedQuery, seasonDates, sendSeasonCommand, stillApplies, targetProgress, toFormFailure, type HeldDays } from "../../seasons/season-model";
+import { CloseHarvestDialog, HarvestDialog, LATEST_LOADED, PauseDialog } from "../../seasons/season-dialogs";
 import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, startHarvestLabel, StateBadge } from "../../seasons/season-parts";
 import { seasonUrl } from "../../seasons/season-url";
 import { SellAgainDialog } from "../../seasons/sell-again-dialog";
@@ -72,7 +72,17 @@ export function ProductHarvests({ productId, berry, canManage, canPlanCapacity, 
   const reload = () => setRequest((current) => current + 1);
   /** Closes only the dialog this render shows, so a harvest that finishes starting leaves a form opened meanwhile. */
   const close = () => setDialog((current) => current === dialog ? null : current);
-  const loadLatest = () => { setDialog(null); setFailure(null); reload(); };
+  /** The open form goes on with the latest version of its harvest, or closes when it no longer applies (#1287). */
+  async function loadLatest() {
+    if (!dialog || (dialog.kind !== "edit" && dialog.kind !== "pause" && dialog.kind !== "again")) return;
+    const latest = await adminRequest<ProductHarvest[]>(`/api/admin/products/${encodeURIComponent(productId)}/seasons`);
+    const harvest = latest.find(({ id }) => id === dialog.harvest.id);
+    const next = harvest && stillApplies(dialog.kind, harvest, harvest.season, today) ? { ...dialog, harvest } : null;
+    setHarvests(latest);
+    setDialog((current) => current === dialog ? next : current);
+    if (next) showAdminToast(LATEST_LOADED);
+    setFailure(null);
+  }
   /** The form in use stays open. */
   const seasonSaved = () => { reload(); onChanged(); };
   function succeed(text: string) { setFailure(null); close(); showAdminToast(text); reload(); onChanged(); }

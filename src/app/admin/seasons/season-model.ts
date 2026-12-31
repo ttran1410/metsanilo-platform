@@ -193,6 +193,22 @@ export const NO_DAYS: DateRange = { startDate: "", endDate: "" };
 /** Values of a form with their days cut to what `limits` still allow. Empty days when none is free. */
 export const withFittingDays = <Values extends DateRange>(values: Values, limits: CalendarLimits): Values => ({ ...values, ...(fitDays(values, limits) ?? NO_DAYS) });
 
+/**
+ * What a form shows after its record's latest version loaded (#1287): a field somebody else changed has their value, the
+ * others keep what was typed. Days that then run backwards are the latest ones.
+ */
+export function onLatestVersion<Values extends DateRange>(typed: Values, before: Values, latest: Values): Values {
+  const kept = { ...typed };
+  for (const name of Object.keys(typed) as Array<keyof Values>) if (latest[name] !== before[name]) kept[name] = latest[name];
+  return kept.endDate && kept.endDate < kept.startDate ? { ...kept, startDate: latest.startDate, endDate: latest.endDate } : kept;
+}
+
+/** Whether a form about a harvest still makes sense on its latest version. */
+export function stillApplies(action: "edit" | "pause" | "again", harvest: Omit<SeasonAssignment, "product">, season: SharedSeason | null, today: string) {
+  if (harvest.archivedAt || season?.archivedAt) return false;
+  return action === "edit" || (action === "pause" ? harvest.status === "ACTIVE" : canSellAgain(harvest, season, today));
+}
+
 /** A harvest moved by as many days as its season's first day, then cut to fit the season. */
 export function suggestHarvestDates(from: DateRange, to: DateRange, harvest: DateRange): DateRange {
   const days = Math.round((Date.parse(to.startDate) - Date.parse(from.startDate)) / 86_400_000);
