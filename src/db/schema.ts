@@ -42,6 +42,8 @@ export const shops = sqliteTable("shops", {
   aboutUsVisible: integer("about_us_visible", { mode: "boolean" }).notNull().default(true),
   /** Whether customers may join the waiting list (#1195). Off until Settings has its tick (#1196); staff use the list either way. */
   waitingListVisible: integer("waiting_list_visible", { mode: "boolean" }).notNull().default(false),
+  /** Whether customers may ask the website chat (#1199). Off until staff turn it on in Settings, Website chat. */
+  chatEnabled: integer("chat_enabled", { mode: "boolean" }).notNull().default(false),
   /** What the two quality levels mean; pickers read them next to the price (#1188). See `src/domain/picker-prices.ts`. */
   pickerCleanFi: text("picker_clean_fi").notNull().default("Kypsiä ja ehjiä, ei juuri lehtiä."),
   pickerCleanEn: text("picker_clean_en").notNull().default("Ripe and whole, almost no leaves."),
@@ -796,6 +798,35 @@ export const requestLimits = sqliteTable("request_limits", {
   windowStart: text("window_start").notNull(),
   count: integer("count").notNull(),
 }, (table) => [primaryKey({ columns: [table.shopId, table.day, table.kind, table.visitorHash, table.windowStart] })]);
+
+/** How many questions the website chat got on one shop day for one topic, and how many said the answer helped (#1199). Only counts; the cleanup deletes them after 15 months. See `src/domain/chat`. */
+export const chatDailyCounts = sqliteTable("chat_daily_counts", {
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  day: text("day").notNull(),
+  /** A topic of the chat, or what it did with a question that has none: `none`, `off`, `staff`, `which`, `other`, `hello`, `thanks`. */
+  topic: text("topic").notNull(),
+  asked: integer("asked").notNull().default(0),
+  helped: integer("helped").notNull().default(0),
+  notHelped: integer("not_helped").notNull().default(0),
+}, (table) => [primaryKey({ columns: [table.shopId, table.day, table.topic] })]);
+
+/**
+ * A question the chat did not understand, cleaned of numbers, email and web addresses and words that look like names (#1199).
+ * The same cleaned text in the same language adds to `count`. The cleanup deletes it 30 days after `firstDay`, however often it is asked.
+ */
+export const chatUnknownQuestions = sqliteTable("chat_unknown_questions", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  language: text("language", { enum: ["fi", "en"] }).notNull(),
+  text: text("text").notNull(),
+  count: integer("count").notNull().default(1),
+  /** The shop's date when it was first asked. */
+  firstDay: text("first_day").notNull(),
+  lastAskedAt: text("last_asked_at").notNull(),
+}, (table) => [
+  uniqueIndex("chat_unknown_questions_shop_language_text_unique").on(table.shopId, table.language, table.text),
+  index("chat_unknown_questions_shop_first_day_idx").on(table.shopId, table.firstDay),
+]);
 
 /** The random key of each day's `visitorHash`, deleted together with that day's counts. */
 export const requestLimitKeys = sqliteTable("request_limit_keys", {

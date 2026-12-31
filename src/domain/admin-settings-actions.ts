@@ -10,7 +10,7 @@ import { isRefundWindowDays } from "./refund-window";
 import { settingsConflict } from "./settings-conflict";
 import { countryOf, countryTimeZones } from "./shop-location";
 
-type AdminSettingsField = "country" | "usualCity" | "timezone" | "contactPhone" | "contactEmail" | "contactHours" | "nameFi" | "nameEn" | "businessName" | "businessId" | "howItWorksVisible" | "aboutUsVisible" | "reviewsVisible" | "active" | "sameDayCutoffEnabled" | "sameDayCutoffTime" | "refundWindowDays" | "customerLevelPeriodMonths" | "vipMinOrders" | "vipMinVolumeMl" | "regularMinOrders";
+type AdminSettingsField = "country" | "usualCity" | "timezone" | "contactPhone" | "contactEmail" | "contactHours" | "nameFi" | "nameEn" | "businessName" | "businessId" | "howItWorksVisible" | "aboutUsVisible" | "reviewsVisible" | "chatEnabled" | "active" | "sameDayCutoffEnabled" | "sameDayCutoffTime" | "refundWindowDays" | "customerLevelPeriodMonths" | "vipMinOrders" | "vipMinVolumeMl" | "regularMinOrders";
 export type AdminSettingsUpdate = Partial<Pick<typeof shops.$inferInsert, AdminSettingsField>>;
 
 /** The names the settings API uses where they differ from the columns. */

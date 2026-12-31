@@ -1,4 +1,4 @@
-import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
+import { CHAT_COUNTS_KEPT_MONTHS, CHAT_QUESTIONS_KEPT_DAYS, CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import type { CleanedKind } from "@/domain/data-cleanup";
 import { MESSAGES_KEPT_MONTHS } from "@/domain/inbox/inbox-values";
 import { ARCHIVE_DAYS } from "@/domain/waiting-list-values";
@@ -11,6 +11,8 @@ const DELETED_BY_ITSELF: Record<CleanedKind, string> = {
   requestCounts: "Request counts: the next day. They count how often one visitor sends a form, to stop misuse. No network address is kept.",
   waitingPlaces: `Places in the waiting list: ${ARCHIVE_DAYS} days after they move to the Archive.`,
   inboxMessages: `Messages and notes in the inbox: ${MESSAGES_KEPT_MONTHS} months after each one came, unless the customer has a hold. A conversation left without messages goes with them.`,
+  chatCounts: `Chat counts: ${CHAT_COUNTS_KEPT_MONTHS} months after their day. They say how often each topic was asked and whether the answer helped, nothing about who asked.`,
+  chatQuestions: `Questions the chat did not understand: ${CHAT_QUESTIONS_KEPT_DAYS} days after the first time. Numbers, addresses and words that look like names are taken out before they are kept.`,
 };
 
 /** Text only: ADR-0016, 0018, 0019 and 0025 decide the periods, not a setting (#1120). */

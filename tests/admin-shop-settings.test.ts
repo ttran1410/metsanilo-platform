@@ -64,6 +64,15 @@ describe("shop settings saves", () => {
     expect(await stored()).toMatchObject({ contactPhone: "+358401234567", howItWorksVisible: false, active: true, sameDayCutoffTime: "15:00" });
   });
 
+  it("keeps the website chat off until somebody turns it on, audited like the other fields (#1199)", async () => {
+    expect(await stored()).toMatchObject({ chatEnabled: false });
+    const response = await save({ chatEnabled: true, expected: { chatEnabled: false } });
+    expect(await response.json()).toMatchObject({ data: { chatEnabled: true } });
+    expect(await stored()).toMatchObject({ chatEnabled: true });
+    expect(JSON.parse((await audits())[0].detailsJson!)).toMatchObject({ before: { chatEnabled: false }, after: { chatEnabled: true } });
+    expect((await save({ chatEnabled: false, expected: { chatEnabled: false } })).status).toBe(409);
+  });
+
   it("refuses a save of a field another session changed since it was loaded", async () => {
     expect((await save({ sameDayCutoffEnabled: true, sameDayCutoffTime: "12:00", expected: { sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00" } })).status).toBe(200);
     const response = await save({ sameDayCutoffTime: "13:00", expected: { sameDayCutoffTime: "15:00" } });
