@@ -4,7 +4,6 @@ import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { CUTOVER_CLOSE_REASON, effectiveAssignmentStatus } from "./availability-resolver";
-import { DomainError } from "./errors";
 import { CAPACITY_RELEASING_STATUSES, CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { getMappingInvariants } from "./season-mapping";
 import { shopToday } from "./shop-time";
@@ -12,7 +11,6 @@ import { shopToday } from "./shop-time";
 /** One batch is one transaction of three calls; Turso ends an interactive transaction after 5 seconds. */
 const CLOSE_BATCH_SIZE = 100;
 
-type Reader = Pick<Database, "select">;
 type Day = typeof availability.$inferSelect;
 
 export type CutoverIssue = {

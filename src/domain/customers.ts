@@ -9,7 +9,7 @@ import { and, count, desc, eq, inArray, isNotNull, max, notInArray, sql } from "
 import type { Database } from "@/db/client";
 import { auditEntries, customers, harvestSeasons, orders, reviews, seasons, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
-import { dateKeyInTimezone, todayInTimezone } from "@/lib/format";
+import { todayInTimezone } from "@/lib/format";
 import { CONTACT_CONFIRMATION_MONTHS, customerDataEnd } from "./customer-data-periods";
 import { DomainError } from "./errors";
 import { settingsConflict } from "./settings-conflict";
