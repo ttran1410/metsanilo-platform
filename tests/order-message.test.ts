@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderMessage, publishQuestion, waitingMessage, type MessageMoment, type MessageOrder, type MessagePlace } from "@/domain/order-message";
+import { blankIn, orderMessage, publishQuestion, readyText, waitingMessage, type MessageMoment, type MessageOrder, type MessagePlace } from "@/domain/order-message";
 
 const order = (values: Partial<MessageOrder> = {}): MessageOrder => ({
   publicReference: "R-1001", locale: "fi", customerName: "Aino Maria Korhonen", productNameFi: "Mustikka", productNameEn: "Blueberry", volumeMl: 10_000, fulfillmentDate: "2027-08-12",
@@ -63,5 +63,30 @@ describe("the message to somebody on the waiting list (#1197)", () => {
     ["the day found for any new day", { fulfillmentDate: null, suggestedDate: "2027-08-06", freeMl: 10_000 }, undefined, "Hei Kaisa! Meillä on nyt vapaana Mustikka 10 l perjantaina 6.8. Haluatko ne vielä? Vastaathan pian, koska marjoja voi varata myös verkkokaupasta.\nTerveisin Metsänilo"],
   ])("%s", (_case, values, days, expected) => {
     expect(waitingMessage(place(values), days ? { days } : {})).toBe(expected);
+  });
+});
+
+describe("the ready texts of the inbox (#1204)", () => {
+  const fi = { language: "fi", name: "Aino", pickup: { name: "Kauppatori", address: "Pori", time: "20:00" } } as const;
+  const en = { ...fi, language: "en" } as const;
+  it.each([
+    ["we call", "WE_CALL", fi, "Hei Aino! Kiitos viestistä. Soitamme sinulle vielä tänään."],
+    ["we call, in English", "WE_CALL", en, "Hello Aino! Thank you for the message. We will call you today."],
+    ["pickup", "PICKUP", fi, "Hei Aino! Noutopaikka: Kauppatori, Pori. Nouto klo 20.00 mennessä. Kerro myyjälle varausnumerosi."],
+    ["pickup, in English", "PICKUP", en, "Hello Aino! Pickup place: Kauppatori, Pori. Pick up by 20:00. Tell the seller your reservation number."],
+    ["pickup without an address", "PICKUP", { ...fi, pickup: { ...fi.pickup, address: "" } }, "Hei Aino! Noutopaikka: Kauppatori. Nouto klo 20.00 mennessä. Kerro myyjälle varausnumerosi."],
+    ["pickup without a place", "PICKUP", { ...fi, pickup: { ...fi.pickup, name: " " } }, "Hei Aino! Noutopaikka: [paikka]. Nouto klo 20.00 mennessä. Kerro myyjälle varausnumerosi."],
+    ["pickup without a place, in English", "PICKUP", { ...en, pickup: { ...en.pickup, name: "" } }, "Hello Aino! Pickup place: [place]. Pick up by 20:00. Tell the seller your reservation number."],
+    ["cancelled", "CANCELLED", fi, "Hei Aino! Varauksesi on nyt peruttu. Tervetuloa uudelleen!"],
+    ["cancelled, in English", "CANCELLED", en, "Hello Aino! Your reservation is now cancelled. Welcome back another time!"],
+    ["a visitor without a name", "WE_CALL", { ...fi, name: "" }, "Hei! Kiitos viestistä. Soitamme sinulle vielä tänään."],
+    ["a visitor without a name, in English", "WE_CALL", { ...en, name: "" }, "Hello! Thank you for the message. We will call you today."],
+  ] as const)("%s", (_case, key, facts, expected) => {
+    expect(readyText(key, facts)).toBe(expected);
+  });
+
+  it("finds the first blank of its own, and no other brackets", () => {
+    expect(blankIn("Pick up at [place] or [paikka].")).toBe("[place]");
+    expect(blankIn("Noutopaikka: [torilla] (ks. [linkki]).")).toBeUndefined();
   });
 });

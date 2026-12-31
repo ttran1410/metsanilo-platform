@@ -271,7 +271,7 @@ Until step 2 you agree trips by phone or WhatsApp.
 
 ### Step 2: trips and the private link
 
-Built in #1188–1190. [The picker's own page](../../product/pickers.md#the-pickers-own-page-1190) takes answers until the trip starts by the shop's clock. Until purchases arrive, the 24 months for former members start on the later of leaving and the last trip they answered.
+Built in #1188–1190. [The picker's own page](../../product/pickers.md#the-pickers-own-page-1190) takes answers until the trip starts by the shop's clock. The 24 months for former members start on the later of leaving and the last trip they answered. No purchase can be later than both.
 
 The usual prices in Settings, planning and moving trips, answers by phone, the picker's own page, “I'm coming” and “I can't come”, ready messages, and a new link when needed.
 
@@ -281,7 +281,7 @@ Shares its base with the order link you already agreed on. Whichever comes first
 
 Recording litres for each level, berries without a trip, To pay, marking as paid, cancelling a wrong record, the staff permission, and a list your accountant can open in Excel.
 
-Recording, paying and cancelling are built in part A of #1191. The list for the accountant and the deleting are part B. Your accountant confirms the rules before the release.
+Built in #1191. Your accountant confirms the rules before the release.
 
 The shop page should follow the new shop design, so it waits for #1139. The admin part does not have to wait.
 

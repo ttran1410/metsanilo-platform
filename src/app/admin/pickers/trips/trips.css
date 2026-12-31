@@ -10,6 +10,8 @@
 .ui-trip-people .ui-trip-people-head { min-height: 38px; background: var(--ui-sunk); color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-weight: 600; }
 .ui-trip-people-head > span:last-child { padding-right: 42px; }
 .ui-trip-people .ui-trip-litres { min-width: 0; flex: 0 1 auto; font-weight: 600; text-align: right; }
+/* Without a menu beside them they stay under their heading. */
+@media (min-width: 640px) { .ui-trip-people .ui-trip-litres:last-child { margin-right: 42px; } }
 .ui-trip-people li[aria-busy] { opacity: .6; }
 @media (max-width: 639px) {
   .ui-trip-people li { grid-template-columns: minmax(0, 1fr) auto 44px; padding-left: 14px; }

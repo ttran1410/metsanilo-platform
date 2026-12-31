@@ -37,6 +37,7 @@ const talk = (id: string, name: string, values: Partial<ConversationDetail> = {}
     id, version: 1, channel: "WEB_CHAT", name, preview: { kind: "TEXT", text: `Hei, ${name} kysyy`, from: "CUSTOMER", sender: null }, status: "OPEN", waitingSince: at(185), snoozedUntil: null, lastMessageAt: at(185),
     assignee: null, unread: 1, answerNotSeen: false, blocked: false, customerLink: { status: "LINKED", checked: false, customerId: `c-${id}`, nameFits: true },
     contact: { id: `contact-${id}`, version: 1, name, phone: "+358405550131", blocked: false }, reply: { allowed: true, until: null },
+    pickup: { fi: { name: "Kauppatori", address: "Pori", instructions: "", time: "20:00" }, en: { name: "Market square", address: "Pori", instructions: "", time: "20:00" } },
     customer: { id: `c-${id}`, name, phone: "+358405550131", language: "fi", note: null }, question: null, suggestedCustomers: 0, openOrders: [], ...values,
   },
 });
@@ -45,6 +46,7 @@ let container: HTMLDivElement;
 let root: Root;
 let talks: Talk[];
 let canReply: boolean;
+let canManage: boolean;
 let requests: Array<{ request: string; body: Record<string, unknown> }>;
 /** Answers instead of the server, by "METHOD path after inbox/". Used once. */
 let instead: Record<string, () => Response | Promise<Response>>;
@@ -67,11 +69,18 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     const open = url.searchParams.get("conversationId");
     const found = open ? talks.find(({ detail }) => detail.id === open) : undefined;
     const summary = Object.fromEntries(INBOX_VIEWS.map((view) => [view, view === "needs_reply" ? talks.filter(({ detail }) => detail.waitingSince).length : 0]));
-    const shown = structuredClone({ list: { items: talks.map(({ detail }) => detail), total: talks.length, page: 1, summary, watcher: null }, canReply, ...(open && { conversation: found ? { detail: found.detail, messages: { items: found.messages.toReversed(), hasMore: false } } : null }) });
+    const shown = structuredClone({ list: { items: talks.map(({ detail }) => detail), total: talks.length, page: 1, summary, watcher: null }, canReply, canManage, ...(open && { conversation: found ? { detail: found.detail, messages: { items: found.messages.toReversed(), hasMore: false } } : null }) });
     const token = JSON.stringify(shown);
     return Response.json({ data: url.searchParams.get("since") === token ? { changed: false, token } : { changed: true, token, ...shown } });
   }
   const [, id, step] = path.split("/");
+  if (step === "block") {
+    const { detail } = talks.find((one) => one.detail.contact.id === id)!;
+    const blocked = request.startsWith("POST");
+    detail.contact = { ...detail.contact, blocked, version: detail.contact.version + 1 };
+    Object.assign(detail, { blocked, status: "CLOSED", waitingSince: null, reply: blocked ? { allowed: false, reason: "BLOCKED" } : { allowed: true, until: null } });
+    return Response.json({ data: { version: detail.contact.version } });
+  }
   const found = find(id);
   if (!found) return refusal("NOT_FOUND", 404);
   const { detail } = found;
@@ -82,11 +91,17 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     return Response.json({ data: { message: reply } }, { status: 201 });
   }
   if (step === "notes") {
-    const note = message(`mine-${String(body.idempotencyKey)}`, 0, { direction: "INTERNAL", type: body.kind as "NOTE" | "CALL", sender: me.name, body: body.body as string | null, status: "SENT" });
-    if (!found.messages.some((one) => one.id === note.id)) { found.messages.push(note); if (body.kind === "CALL") { detail.version += 1; detail.waitingSince = null; } }
+    const note = message(`mine-${String(body.idempotencyKey)}`, 0, { direction: "INTERNAL", type: body.kind as "NOTE" | "CALL", sender: me.name, body: body.body as string | null, status: "SENT", ...(body.via === "TEXT" && { via: "TEXT" as const }) });
+    if (!found.messages.some((one) => one.id === note.id)) { found.messages.push(note); if (body.kind === "CALL") { detail.version += 1; detail.waitingSince = null; detail.answerNotSeen = false; } }
     return Response.json({ data: { message: note } }, { status: 201 });
   }
+  if (step === "customer") {
+    if (body.expectedVersion !== detail.contact.version) return refusal("STALE_VERSION");
+    detail.contact.version += 1;
+    return Response.json({ data: { contact: { version: detail.contact.version } } });
+  }
   if (body.expectedVersion !== detail.version) return refusal("STALE_VERSION");
+  if (request.startsWith("DELETE")) { talks = talks.filter((one) => one !== found); return Response.json({ data: null }); }
   detail.version += 1;
   detail.status = body.action === "close" ? "CLOSED" : body.action === "snooze" ? "SNOOZED" : "OPEN";
   detail.waitingSince = body.action === "reopen" ? at(185) : null;
@@ -120,7 +135,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
   vi.useFakeTimers({ now: new Date(NOW) });
-  hidden = false; phone = false; canReply = true; requests = []; instead = {};
+  hidden = false; phone = false; canReply = true; canManage = true; requests = []; instead = {};
   talks = [talk("mikko", "Mikko Koski"), talk("sari", "Sari Niemi")];
   vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: phone && query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
@@ -403,6 +418,295 @@ describe("notes and calls", () => {
     expect(box()).toBeNull();
     // The writing box is gone, so the keyboard goes on from the choice.
     expect(document.activeElement).toBe(document.querySelector('.ui-inbox-composer input[value="REPLY"]'));
+  });
+});
+
+describe("who is writing (#1205)", () => {
+  const ANSWERS = "PUT conversations/pekka/customer";
+  const liisa = { id: "liisa", name: "Liisa Koskinen", version: 4, orders: 3 };
+  const person = { id: "liisa", name: "Liisa Koskinen", phone: "+358405550131", language: "fi" as const, note: null };
+  const pekka = (values: Partial<ConversationDetail>) => { talks = [talk("pekka", "Pekka Niemi", { customer: person, customerLink: { status: "LINKED", checked: false, customerId: "liisa", nameFits: false }, canChangeCustomers: true, madeHere: false, ...values })]; };
+  const answers = () => [...document.querySelectorAll(".ui-entry-answers button")].map((button) => shownText(button));
+  const owner = { kind: "OWNER" as const, customer: liisa, fields: ["mobile" as const], emptied: ["mobile" as const] };
+
+  it("asks when the name fits, and Same person links with the version that was shown", async () => {
+    pekka({ question: { kind: "FITS", customer: liisa } });
+    find("pekka").detail.contact.name = "Liisa Koskinen";
+    await open("?open=pekka");
+    expect(text()).toContain("Who is writing? They wrote the name “Liisa Koskinen”. The number was typed, and nobody has checked it.");
+    expect(text()).not.toContain("Nobody has checked that this is the customer");
+    expect(answers()).toEqual(["Same person", "Somebody else"]);
+    await press("Same person");
+    expect(sent(ANSWERS)).toEqual([{ expectedVersion: 1, answer: { answer: "CUSTOMER", customerId: "liisa", version: 4 } }]);
+    expect(text()).toContain("Linked to Liisa Koskinen");
+    expect(control("Undo")).toBeUndefined();
+  });
+
+  it("names the customer it asks about when the conversation is linked to another", async () => {
+    pekka({ question: { kind: "FITS", customer: { id: "pekka-2", name: "Pekka Niemi", version: 1, orders: 2 } } });
+    await open("?open=pekka");
+    expect(text()).toContain("The name and number fit Pekka Niemi, 2 orders.");
+  });
+
+  it("takes the new-owner question away when a colleague answered meanwhile, and never brings it back by itself", async () => {
+    pekka({ question: owner });
+    await open("?open=pekka");
+    await press("Pekka, new owner of the number");
+    Object.assign(find("pekka").detail, { question: null, customerLink: { status: "LINKED", checked: true, customerId: "liisa", nameFits: false } });
+    find("pekka").detail.contact.version = 2;
+    await wait(5_100);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    find("pekka").detail.question = owner;
+    await wait(5_100);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(sent(ANSWERS)).toEqual([]);
+  });
+
+  it("says that Undo failed also after the person opened another conversation, and the note can be closed", async () => {
+    pekka({ question: { kind: "FITS", customer: liisa } });
+    talks.push(talk("sari", "Sari Niemi"));
+    await open("?open=pekka");
+    await press("Somebody else");
+    await act(async () => row("sari").click());
+    await wait(10);
+    instead[ANSWERS] = () => refusal("NOTHING_TO_UNDO");
+    await press("Undo");
+    expect(text()).toContain("Not undone. Something changed since");
+    await press("Close message");
+    expect(text()).not.toContain("Not undone.");
+  });
+
+  it("undoes Somebody else with the version that was saved, and says when something changed since", async () => {
+    pekka({ question: { kind: "FITS", customer: liisa } });
+    await open("?open=pekka");
+    await press("Somebody else");
+    await press("Undo");
+    expect(sent(ANSWERS)).toEqual([{ expectedVersion: 1, answer: { answer: "NOT_THEM" } }, { expectedVersion: 2, answer: { answer: "UNDO" } }]);
+    await press("Somebody else");
+    instead[ANSWERS] = () => refusal("NOTHING_TO_UNDO");
+    await press("Undo");
+    expect(text()).toContain("Not undone. Something changed since, so it stays as it is now.");
+  });
+
+  it("asks once more before the number moves to a new owner, and changes nothing before that", async () => {
+    pekka({ question: owner });
+    await open("?open=pekka");
+    expect(answers()).toEqual(["Liisa Koskinen", "Pekka, they share the number", "Pekka, new owner of the number", "Wrong number"]);
+    await press("Pekka, new owner of the number");
+    expect(sent(ANSWERS)).toEqual([]);
+    expect(text()).toContain("The number leaves the profile of Liisa Koskinen. Liisa then has no phone number saved.");
+    await act(async () => document.querySelector<HTMLFormElement>("[role=dialog] form")!.requestSubmit());
+    await wait(10);
+    expect(sent(ANSWERS)).toEqual([{ expectedVersion: 1, answer: { answer: "NEW_OWNER", customerId: "liisa", version: 4 } }]);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    await press("Pekka, they share the number");
+    expect(sent(ANSWERS)[1]).toEqual({ expectedVersion: 2, answer: { answer: "SHARED", customerId: "liisa", version: 4 } });
+  });
+
+  it("offers nothing that changes a saved customer without the right, and names the right", async () => {
+    pekka({ question: owner, canChangeCustomers: false });
+    await open("?open=pekka");
+    expect(answers()).toEqual(["Liisa Koskinen", "Wrong number"]);
+    expect(text()).toMatch(/Another answer needs the permission “.+”/);
+  });
+
+  it("lets staff choose between several customers, and keeps the question when it changed meanwhile", async () => {
+    pekka({ customer: null, customerLink: { status: "SUGGESTED", checked: false }, suggestedCustomers: 2, question: { kind: "CHOOSE", field: "mobile", customers: [liisa, { id: "ville", name: "Ville Koskinen", version: 1, orders: 1 }] } });
+    await open("?open=pekka");
+    expect(answers()).toEqual(["Liisa Koskinen, 3 orders", "Ville Koskinen, 1 order", "Somebody else"]);
+    instead[ANSWERS] = () => refusal("CUSTOMER_QUESTION_OPEN");
+    await press("Ville Koskinen, 1 order");
+    expect(text()).toContain("Not saved. A saved customer changed meanwhile.");
+    expect(answers()).toHaveLength(3);
+  });
+
+  it("asks again after Somebody else, without that answer", async () => {
+    pekka({ customer: null, customerLink: { status: "UNLINKED", checked: true }, question: { kind: "FITS", customer: liisa } });
+    await open("?open=pekka");
+    expect(text()).toContain("The name and number fit Liisa Koskinen, 3 orders.");
+    expect(answers()).toEqual(["Same person"]);
+  });
+
+  it("asks nobody who may only read, and nothing about a customer this message made", async () => {
+    canReply = false;
+    pekka({ question: owner, reply: { allowed: false, reason: "NO_PERMISSION" } });
+    await open("?open=pekka");
+    expect(answers()).toEqual([]);
+    expect(text()).toContain("Nobody has checked that this is the customer");
+    canReply = true;
+    pekka({ madeHere: true, customerLink: { status: "LINKED", checked: false, customerId: "liisa", nameFits: true } });
+    await wait(5_100);
+    expect(answers()).toEqual([]);
+    expect(text()).not.toContain("Nobody has checked");
+  });
+});
+
+describe("an answer the customer has not seen (#1205)", () => {
+  const NOTES = "POST conversations/mikko/notes";
+  const unseen = (values: Partial<ConversationDetail> = {}) => Object.assign(find("mikko").detail, { waitingSince: null, answerNotSeen: true, ...values });
+
+  it("offers to call or text, and writes down which, once for a double press and for another try after a lost answer", async () => {
+    unseen();
+    await open("?open=mikko");
+    expect(text()).toContain("10 minutes have passed. The answer is not seen yet.");
+    expect(control("Call")!.getAttribute("href")).toBe("tel:+358405550131");
+    instead[NOTES] = () => Promise.reject(new TypeError("Failed to fetch"));
+    await act(async () => { control("Sent as text")!.click(); control("Sent as text")!.click(); });
+    await wait(10);
+    expect(text()).toContain("It is not known if this was saved. Pressing again saves it only once.");
+    await press("Sent as text");
+    const [lost, saved, ...more] = sent(NOTES);
+    expect([saved, more]).toEqual([lost, []]);
+    expect(saved).toEqual({ kind: "CALL", via: "TEXT", body: null, idempotencyKey: expect.any(String) });
+    expect(control("I called")).toBeUndefined();
+    expect(shownText(document.querySelector(".ui-inbox-message:last-child")!)).toContain("Sent as text");
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it("writes down a call", async () => {
+    unseen();
+    await open("?open=mikko");
+    await press("I called");
+    expect(sent(NOTES)).toEqual([{ kind: "CALL", body: null, idempotencyKey: expect.any(String) }]);
+  });
+
+  it("offers it at once after the customer ended the chat, also while they wait for the first answer, and keeps what was being written", async () => {
+    await open("?open=mikko");
+    expect(control("I called")).toBeUndefined();
+    await write("Luonnos");
+    find("mikko").detail.reply = { allowed: false, reason: "ENDED" };
+    await wait(5_100);
+    expect(text()).toContain("The customer still waits for an answer.");
+    expect(text()).toContain("The customer ended the chat on their device.");
+    expect([box().readOnly, box().value]).toEqual([true, "Luonnos"]);
+    await press("I called");
+    expect(control("I called")).toBeUndefined();
+  });
+
+  it("shows no buttons to somebody who may only read, or for a blocked visitor", async () => {
+    canReply = false;
+    unseen({ reply: { allowed: false, reason: "NO_PERMISSION" } });
+    await open("?open=mikko");
+    expect(control("I called")).toBeUndefined();
+    canReply = true;
+    unseen({ blocked: true, reply: { allowed: false, reason: "BLOCKED" } });
+    await wait(5_100);
+    expect(control("I called")).toBeUndefined();
+  });
+});
+
+it("shows what the customer asked the bot before their first message (#1205)", async () => {
+  find("mikko").messages[0].asked = [{ question: "Entä koira?", topic: "No answer" }];
+  await open("?open=mikko");
+  const log = text();
+  expect(log.indexOf("First the customer asked the bot")).toBeGreaterThan(-1);
+  expect(log.indexOf("Entä koira?")).toBeLessThan(log.lastIndexOf("Hei, Mikko Koski kysyy"));
+});
+
+describe("ready texts", () => {
+  const REPLIES = "POST conversations/mikko/messages";
+  const pick = (title: string) => act(async () => [...document.querySelectorAll<HTMLElement>(".ui-inbox-ready button")].find((item) => shownText(item)!.startsWith(title))!.click());
+
+  it("puts a text under what is written, keeps the focus in the box and sends nothing by itself", async () => {
+    await open("?open=mikko");
+    await write("Hei taas.");
+    await press("Ready texts");
+    await pick("Thanks, we call today");
+    expect(box().value).toBe("Hei taas.\n\nHei Mikko! Kiitos viestistä. Soitamme sinulle vielä tänään.");
+    expect(document.activeElement).toBe(box());
+    expect(readInboxDraft(me.id, "mikko").text).toBe(box().value);
+    expect(sent(REPLIES)).toEqual([]);
+  });
+
+  it("greets with the typed name and in Finnish while nobody has checked another person's details", async () => {
+    Object.assign(find("mikko").detail, { name: "Pekka Niemi", customerLink: { status: "LINKED", checked: false, customerId: "c-mikko", nameFits: false } });
+    find("mikko").detail.contact.name = "Pekka Niemi";
+    find("mikko").detail.customer!.language = "en";
+    await open("?open=mikko");
+    await press("Ready texts");
+    expect(document.querySelector(".ui-inbox-ready")!.textContent).toContain("Hei Pekka! Varauksesi");
+    expect(document.querySelector(".ui-inbox-ready")!.textContent).not.toContain("Mikko");
+  });
+
+  it("never greets a visitor without a name by the saved name that nobody has checked", async () => {
+    Object.assign(find("mikko").detail, { customerLink: { status: "LINKED", checked: false, customerId: "c-mikko", nameFits: null } });
+    find("mikko").detail.contact.name = null;
+    find("mikko").detail.customer!.language = "en";
+    await open("?open=mikko");
+    await press("Ready texts");
+    expect(document.querySelector(".ui-inbox-ready")!.textContent).toContain("Hello! Your reservation is now cancelled.");
+    expect(document.querySelector(".ui-inbox-ready")!.textContent).not.toContain("Mikko");
+  });
+
+  it("stops Send, also with the keys, until the blank is filled in, and leaves other brackets alone", async () => {
+    find("mikko").detail.pickup.fi.name = "";
+    await open("?open=mikko");
+    await press("Ready texts");
+    await pick("Pickup place and time");
+    await press("Send");
+    await act(async () => { box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })); });
+    expect(text()).toContain("Fill in [paikka] first.");
+    expect(box().value.slice(box().selectionStart, box().selectionEnd)).toBe("[paikka]");
+    expect(sent(REPLIES)).toEqual([]);
+    await write("Nouto torilta [katso kartta].");
+    expect(text()).not.toContain("Fill in");
+    await press("Send");
+    expect(sent(REPLIES)).toHaveLength(1);
+  });
+
+  it("offers none for a note or a call", async () => {
+    await open("?open=mikko");
+    await act(async () => document.querySelector<HTMLElement>('.ui-inbox-composer input[value="NOTE"]')!.click());
+    expect(control("Ready texts")).toBeUndefined();
+  });
+});
+
+describe("blocking and deleting", () => {
+  const submit = async () => { await act(async () => document.querySelector<HTMLFormElement>("[role=dialog] form")!.requestSubmit()); await wait(10); };
+
+  it("blocks after a question, says so where the reply was, and unblocks with the new version", async () => {
+    await open("?open=mikko");
+    await press("Block");
+    expect(sent("POST contacts/contact-mikko/block")).toEqual([]);
+    expect(text()).toContain("Reservations and the place in line stay.");
+    await submit();
+    expect(sent("POST contacts/contact-mikko/block")).toEqual([{ expectedVersion: 1 }]);
+    expect(text()).toContain("This person is blocked.");
+    await press("Unblock");
+    expect(sent("DELETE contacts/contact-mikko/block")).toEqual([{ expectedVersion: 2 }]);
+    expect(text()).toContain("This visitor can write again.");
+    expect(control("Block")).toBeDefined();
+  });
+
+  it("deletes only with a reason, and takes the conversation and its draft away", async () => {
+    await open("?open=mikko");
+    await write("Luonnos");
+    await press("Delete conversation");
+    await submit();
+    expect(text()).toContain("Choose a reason.");
+    expect(sent("DELETE conversations/mikko")).toEqual([]);
+    await act(async () => { const select = document.querySelector<HTMLSelectElement>("[role=dialog] select")!; select.value = "Spam or a test"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    await submit();
+    expect(sent("DELETE conversations/mikko")).toEqual([{ reason: "Spam or a test", expectedVersion: 1 }]);
+    expect(row("mikko")).toBeNull();
+    expect(window.location.search).not.toContain("mikko");
+    expect(readInboxDraft(me.id, "mikko").text).toBe("");
+  });
+
+  it("keeps the question open and says why when it was not deleted", async () => {
+    await open("?open=mikko");
+    await press("Delete conversation");
+    await act(async () => { const select = document.querySelector<HTMLSelectElement>("[role=dialog] select")!; select.value = "Spam or a test"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    instead["DELETE conversations/mikko"] = () => refusal("STALE_VERSION");
+    await submit();
+    expect(shownText(document.querySelector("[role=dialog]")!)).toContain("Not deleted.");
+    expect(row("mikko")).not.toBeNull();
+  });
+
+  it("shows neither without the right", async () => {
+    canManage = false;
+    await open("?open=mikko");
+    for (const label of ["Block", "Delete conversation"]) expect(control(label), label).toBeUndefined();
   });
 });
 

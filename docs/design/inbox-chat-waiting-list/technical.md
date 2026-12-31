@@ -60,7 +60,7 @@ interface ChannelAdapter {
 
 IDs are text and times are ISO text, as in `src/db/schema.ts`. Every table has `shop_id`. Tables that staff edit have `version`.
 
-**Built** ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)): `channel_accounts` (without the three columns for a quiet channel), `channel_contacts`, `conversations`, `messages`, `conversation_orders` and `conversation_reads`; `inbox_watch` ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202), migration 0073); `shops.chat_staff_enabled`, the switch for messages to staff ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)). `channel` and `provider` have no CHECK, so Messenger can add values without rebuilding a table; the other fixed lists have one. `linked_by` says who decided the link last, so `system` means that nobody has checked it, and a contact that staff unlinked is told apart from one the system could not link. The rest comes with the issue that uses it: `quick_replies` with #1204, `message_attachments` and `webhook_events` with Messenger, `orders.entry_point` with #1210. What it does today: [inbox](../../product/inbox.md).
+**Built** ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)): `channel_accounts` (without the three columns for a quiet channel), `channel_contacts`, `conversations`, `messages`, `conversation_orders` and `conversation_reads`; `inbox_watch` ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202), migration 0073); `shops.chat_staff_enabled`, the switch for messages to staff ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)). `channel` and `provider` have no CHECK, so Messenger can add values without rebuilding a table; the other fixed lists have one. `linked_by` says who decided the link last, so `system` means that nobody has checked it, and a contact that staff unlinked is told apart from one the system could not link. The rest comes with the issue that uses it: `message_attachments` and `webhook_events` with Messenger, `orders.entry_point` with #1210. What it does today: [inbox](../../product/inbox.md).
 
 ### `channel_accounts`
 
@@ -112,7 +112,7 @@ Indexes: shop + status + waiting since, and shop + status + last message.
 | `direction` | `IN`, `OUT`, `INTERNAL` |  |
 | `type` | `TEXT`, `IMAGE`, `AUDIO`, `VIDEO`, `DOCUMENT`, `STICKER`, `LOCATION`, `CONTACT`, `NOTE`, `CALL`, BOT_SUMMARY, `UNSUPPORTED` |  |
 | `body` | text, null | Up to 4,000 characters |
-| `meta_json` | text, null | Location, contact card, reactions. Validated with Zod. **Built:** what the customer asked the bot, on their first message: `{ asked: [{ question, topic }] }` (#1205) |
+| `meta_json` | text, null | Location, contact card, reactions. Validated with Zod. **Built:** what the customer asked the bot, on their first message: `{ asked: [{ question, topic }], madeCustomer }`, with the ID of the customer that the message made, and on a call that was sent as a text message: `{ via: "TEXT" }` (#1205) |
 | `reply_to_message_id` | text, null |  |
 | `provider_message_id` | text, null |  |
 | `idempotency_key` | text, null | From the client, for sending |
@@ -132,7 +132,6 @@ Unique: account + provider message ID, and shop + idempotency key. Index: conver
 | `conversation_orders` | conversation, order, `linked_by`, `created_at` | Conversation + order |
 | conversation_reads | shop, conversation, user, last_read_message_id, read_at; deleted with the conversation or the user | Conversation + user |
 | `webhook_events` | account, `payload_json`, `status` (`PENDING`, `DONE`, `FAILED`), `attempts`, `received_at`, `processed_at` | Account + hash of the raw body |
-| `quick_replies` | `title`, `body_fi`, `body_en`, `sort_order`, `active`, `version` | Shop + title |
 | inbox_watch | shop, date in Finland, user, created_at; who watches the chat that day. No row means nobody | Shop + date |
 
 All of it is new tables, and one new column on orders that can be empty (entry_point, for orders made in the chat), so the live code keeps working during the release. `outbox_jobs` stays unused; open question Q3 is still separate.
@@ -203,7 +202,7 @@ Unread is personal and worked out on reading. It is the number of IN messages th
 - **Mark as unread** moves your own mark to just before the customer’s last message. It shows only while the customer waits for an answer.
 - **A new colleague** has no mark. They see only unanswered messages as new, never the whole history.
 - **waiting_since does not change** when somebody reads. Only an answer, Close or Later clears it.
-- **Answer not seen.** A website chat also counts as Needs reply when it is OPEN, the last OUT message is older than 10 minutes and not READ, and staff have not written down a call or text. This is worked out on reading, so it needs no timer.
+- **Answer not seen.** A website chat also counts as Needs reply when it is OPEN, the last OUT message is older than 10 minutes and not READ, and staff have not written down a call or text. After the customer ended the chat on their device it counts at once (#1205). This is worked out on reading, so it needs no timer.
 - **No audit entry** for reading. The mark says only how far a person has read, and it is not used to follow staff.
 
 ## Receiving
@@ -284,7 +283,7 @@ Everything is under `/api/admin/inbox`, uses `success` and `failure`, and is nev
 | `GET /conversations/{id}/messages?before&limit` | `inbox.read` | 50 at a time, newest first |
 | `GET /updates?view&q&page&pageSize&conversationId&since` | `inbox.read` | The list and the open conversation, with a fingerprint `token`; nothing more while `since` is that token. Catches what does not change `updated_at` and wakes later times |
 | `POST /conversations/{id}/messages` | `inbox.reply` | Send |
-| `POST /conversations/{id}/notes` | `inbox.reply` | Note or phone call |
+| `POST /conversations/{id}/notes` | `inbox.reply` | Note or phone call. A call can have `via: "TEXT"`, an answer sent as a text message |
 | `PATCH /conversations/{id}` | `inbox.reply` | Status, later, assign; needs `expectedVersion` |
 | PUT /conversations/{id}/read | inbox.read | Your own mark: seen up to a message, or unread again |
 | `PUT /conversations/{id}/customer` | `inbox.reply` and `customers.read`; `SHARED` and `NEW_OWNER` also `customers.write` | The answers of website orders, `NOT_THEM` and `UNDO`; `expectedVersion` is the contact's |
@@ -293,8 +292,6 @@ Everything is under `/api/admin/inbox`, uses `success` and `failure`, and is nev
 | `POST /attachments`, `GET /attachments/{id}` | `inbox.reply`, `inbox.read` | Upload; download through our server |
 | `POST`, `DELETE /contacts/{id}/block` | `inbox.manage` | Block or unblock; `expectedVersion` is the contact's |
 | `DELETE /conversations/{id}` | `inbox.manage` | Delete with a reason |
-| `GET /quick-replies` | `inbox.read` | Ready texts |
-| `POST`, `PATCH`, `DELETE /quick-replies` | `inbox.manage` | Edit them |
 | `GET /channels` | `inbox.read` | State without keys |
 | `PATCH /channels/{id}` | `inbox.channels.manage` | Pause or resume |
 | PUT, DELETE /watch | inbox.reply | “I’m watching today”, Take over, Stop. The person is the one logged in, never a name from the page. Take over sends who was shown (`{ shown }`: null or a user ID); if that has changed, 409 `WATCH_CHANGED` with who watches now. The list carries `watcher` |
@@ -356,7 +353,7 @@ Example of sending:
 | `REPLY_WINDOW_CLOSED` | 409 | Free text after the window |
 | `CONVERSATION_MOVED_ON` | 409 | Somebody replied after `lastSeenMessageId` |
 | `CONTACT_BLOCKED` | 409 | Sending to a blocked contact |
-| `CHANNEL_NOT_AVAILABLE` | 409 | Paused, not connected or in error |
+| `CHANNEL_NOT_AVAILABLE` | 409 | Paused, not connected or in error, or the customer ended the website chat on their device |
 | `ATTACHMENT_NOT_ALLOWED` | 422 | Wrong type or too large |
 
 A provider’s refusal is not an API error: the message is saved, and the answer carries `status: "FAILED"`.
@@ -403,7 +400,7 @@ Manager gets every permission except a short list, so `inbox.channels.manage` mu
 
 ## Screen
 
-What staff see and do is in [inbox.md](inbox.md). This is how it is built. **Built in [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203)** in `src/app/admin/inbox/`: `inbox-workspace.tsx` with the shared list, `use-inbox.ts` (refreshing), `conversation.tsx`, `composer.tsx`, `customer-panel.tsx` and `later-dialog.tsx`. Its rows on the dashboard are in `needs-you-now.tsx`, and `receiveCustomerMessage` writes the bell alert. Notes and calls are in `composer.tsx` ([#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204)). The other parts come with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204) and [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206).
+What staff see and do is in [inbox.md](inbox.md). This is how it is built. **Built in [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203)** in `src/app/admin/inbox/`: `inbox-workspace.tsx` with the shared list, `use-inbox.ts` (refreshing), `conversation.tsx`, `composer.tsx`, `customer-panel.tsx` and `later-dialog.tsx`. Its rows on the dashboard are in `needs-you-now.tsx`, and `receiveCustomerMessage` writes the bell alert. Ready texts are in the code, in `src/domain/order-message.ts` and `ready-texts.tsx`: there is no table, because nobody edits them yet. Block and Delete are in `problem-dialogs.tsx`. Notes and calls are in `composer.tsx` ([#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204)). The other parts come with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204) and [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206).
 
 | Part | Built from |
 | --- | --- |
@@ -412,7 +409,7 @@ What staff see and do is in [inbox.md](inbox.md). This is how it is built. **Bui
 | `composer.tsx` | New. Reply or note, time left, ready texts, photo, draft |
 | `customer-panel.tsx` | New. Uses the order and customer read models that exist |
 | `find-customer.tsx`, `ready-texts.tsx` | The shared dialog, from the bottom on a phone |
-| `settings/` | Channels, ready texts, storage times |
+| `settings/` | Channels, storage times |
 
 - The address holds the view, the search and the conversation. The search words stay out of logs.
 - `/updates` is asked every 5 seconds with a conversation open and every 15 seconds on the list, never while the page is hidden. Each row carries your own number of new messages. The menu count is Needs reply, never unread, and joins `navigation-summary`.

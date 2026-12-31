@@ -87,10 +87,10 @@ export const visitorHash = (visitorKey: string) => createHash("sha256").update(v
  * link that `system` made.
  */
 async function customerLink(tx: Transaction, shopId: string, name: string, phone: string | null, now: string) {
-  if (!phone) return { customerId: null, linkStatus: "UNLINKED" as const, linkedBy: null, linkedAt: null };
+  if (!phone) return { link: { customerId: null, linkStatus: "UNLINKED" as const, linkedBy: null, linkedAt: null }, madeCustomer: null };
   const found = await resolveCustomerIdentity(tx, { shopId, name, mobile: phone, preserveExistingProfile: true, actor: "system", source: "WEB_CHAT" });
-  if (found.kind === "CONFLICT") return { customerId: null, linkStatus: "SUGGESTED" as const, linkedBy: "system", linkedAt: now };
-  return { customerId: found.customer.id, linkStatus: "LINKED" as const, linkedBy: "system", linkedAt: now };
+  if (found.kind === "CONFLICT") return { link: { customerId: null, linkStatus: "SUGGESTED" as const, linkedBy: "system", linkedAt: now }, madeCustomer: null };
+  return { link: { customerId: found.customer.id, linkStatus: "LINKED" as const, linkedBy: "system", linkedAt: now }, madeCustomer: found.kind === "NEW" ? found.customer.id : null };
 }
 
 export type CustomerMessage = {
@@ -111,12 +111,15 @@ export type CustomerMessage = {
 };
 /** A question to the bot in the visitor's words, and the topic it reached. Never an answer, so nobody can make up what the bot said. */
 export type AskedBot = { question: string; topic: string | null };
-/** `meta_json` of the first message. */
-export type MessageMeta = { asked?: AskedBot[] };
+/** `meta_json`: `asked` on the first message, with the ID of the customer that this message made, and `via` on a call that was really a text message from a phone (#1205). */
+export type MessageMeta = { asked?: AskedBot[]; madeCustomer?: string; via?: "TEXT" };
 
 /** The visitor's key works this long after their last message, as its cookie does (#1205). */
 export const visitorKeyWorks = (lastInboundAt: string | null, now: Date) => lastInboundAt !== null && Date.parse(lastInboundAt) > now.getTime() - VISITOR_KEY_DAYS * 86_400_000;
 export const conversationEnded = () => new DomainError("CONVERSATION_ENDED", "This chat has ended here. Start a new one.", 404);
+
+/** The visitor ended the website chat on their device, so nothing written here can reach them any more. */
+export const endedByVisitor = (account: Pick<typeof channelAccounts.$inferSelect, "channel">, contact: Pick<typeof channelContacts.$inferSelect, "externalId">) => account.channel === "WEB_CHAT" && contact.externalId === null;
 
 /** A customer writes in the website chat. The same key twice stores the message once. */
 export async function receiveCustomerMessage(database: Database, input: CustomerMessage) {
@@ -145,16 +148,18 @@ export async function receiveCustomerMessage(database: Database, input: Customer
       const [open] = contact ? await tx.select({ lastInboundAt: conversations.lastInboundAt }).from(conversations).where(and(eq(conversations.shopId, shopId), eq(conversations.contactId, contact.id))) : [];
       if (!open || !visitorKeyWorks(open.lastInboundAt, new Date(now))) throw conversationEnded();
     }
+    const meta: MessageMeta = input.asked?.length ? { asked: input.asked } : {};
     if (!contact) {
-      const link = await customerLink(tx, shopId, name ?? "", phone, now);
+      const { link, madeCustomer } = await customerLink(tx, shopId, name ?? "", phone, now);
       await tx.insert(channelContacts).values({ id: randomUUID(), shopId, channelAccountId: account.id, externalId, phone, displayName: name, ...link, createdAt: now, updatedAt: now }).onConflictDoNothing();
+      if (madeCustomer) meta.madeCustomer = madeCustomer;
       contact = (await tx.query.channelContacts.findFirst({ where: contactWhere }))!;
     }
     if (contact.blockedAt) throw new DomainError("CONTACT_BLOCKED", "Messages from here are not accepted. Call the shop.", 409);
     await tx.insert(conversations).values({ id: randomUUID(), shopId, contactId: contact.id, lastMessageAt: now, createdAt: now, updatedAt: now }).onConflictDoNothing();
     const conversation = (await tx.query.conversations.findFirst({ where: and(eq(conversations.shopId, shopId), eq(conversations.contactId, contact.id)) }))!;
     const messageId = randomUUID();
-    await tx.insert(messages).values({ id: messageId, shopId, conversationId: conversation.id, channelAccountId: account.id, direction: "IN", type: "TEXT", body, metaJson: input.asked?.length ? JSON.stringify({ asked: input.asked } satisfies MessageMeta) : null, idempotencyKey, status: "RECEIVED", sentAt: now, createdAt: now });
+    await tx.insert(messages).values({ id: messageId, shopId, conversationId: conversation.id, channelAccountId: account.id, direction: "IN", type: "TEXT", body, metaJson: Object.keys(meta).length ? JSON.stringify(meta) : null, idempotencyKey, status: "RECEIVED", sentAt: now, createdAt: now });
     await tx.update(conversations).set({
       status: "OPEN", waitingSince: conversation.waitingSince ?? now, snoozedUntil: null, closedAt: null, closedBy: null,
       lastInboundAt: now, lastMessageAt: now, lastMessageId: messageId, version: sql`${conversations.version} + 1`, updatedAt: now,
@@ -214,7 +219,7 @@ export async function sendReply(database: Database, context: AdminActionContext,
     const { conversation, contact, account } = await loadConversation(tx, shopId, id);
     const prior = await repeated(tx, shopId, id, idempotencyKey, (message) => message.direction === "OUT" && message.body === body && message.actor === me);
     if (prior) return { message: shownMessage(prior), conversation: shownConversation(conversation) };
-    if (account.status !== "CONNECTED" || (account.provider === "FAKE" && isProduction())) throw channelNotAvailable();
+    if (account.status !== "CONNECTED" || (account.provider === "FAKE" && isProduction()) || endedByVisitor(account, contact)) throw channelNotAvailable();
     if (contact.blockedAt) throw new DomainError("CONTACT_BLOCKED", "This contact is blocked", 409);
     if (!input.sendAnyway) {
       const seen = await tx.query.messages.findFirst({ where: and(eq(messages.shopId, shopId), eq(messages.conversationId, id), eq(messages.id, input.lastSeenMessageId ?? "")) });
@@ -240,19 +245,20 @@ export async function sendReply(database: Database, context: AdminActionContext,
  * Something only staff see. A note changes nothing. A phone call that staff write down is an answer: the customer no
  * longer waits, and the conversation is given to the person if nobody has it.
  */
-export async function writeNote(database: Database, context: AdminActionContext, id: string, input: { kind: "NOTE" | "CALL"; body?: string | null; idempotencyKey: string }) {
+export async function writeNote(database: Database, context: AdminActionContext, id: string, input: { kind: "NOTE" | "CALL"; body?: string | null; /** Sent as a text message instead: it counts as a call. */ via?: "TEXT"; idempotencyKey: string }) {
   assertAdminActionContext(context);
   const shopId = context.shop.id;
   const me = context.actor.id;
   const body = readBody(input.body, input.kind === "NOTE");
+  const metaJson = input.via ? JSON.stringify({ via: input.via } satisfies MessageMeta) : null;
   const idempotencyKey = readKey(input.idempotencyKey);
   return database.transaction(async (tx) => {
     const { conversation, contact, account } = await loadConversation(tx, shopId, id);
-    const prior = await repeated(tx, shopId, id, idempotencyKey, (message) => message.type === input.kind && message.body === body && message.actor === me);
+    const prior = await repeated(tx, shopId, id, idempotencyKey, (message) => message.type === input.kind && message.body === body && message.metaJson === metaJson && message.actor === me);
     if (prior) return { message: shownMessage(prior), conversation: shownConversation(conversation) };
     const now = new Date().toISOString();
     const [message] = await tx.insert(messages).values({
-      id: randomUUID(), shopId, conversationId: id, channelAccountId: account.id, direction: "INTERNAL", type: input.kind, body, idempotencyKey, actor: me, status: "SENT", sentAt: now, createdAt: now,
+      id: randomUUID(), shopId, conversationId: id, channelAccountId: account.id, direction: "INTERNAL", type: input.kind, body, metaJson, idempotencyKey, actor: me, status: "SENT", sentAt: now, createdAt: now,
     }).returning();
     // A call to a blocked visitor is kept, but the conversation stays closed: nobody could answer it.
     if (input.kind === "NOTE" || contact.blockedAt) {

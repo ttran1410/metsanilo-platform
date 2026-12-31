@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CircleCheck, CircleX, FileQuestion, Plus } from "lucide-react";
+import { CircleCheck, CircleX, Download, FileQuestion, Plus } from "lucide-react";
 import { PURCHASE_VIEWS, levelCents, type PurchaseView } from "@/domain/berry-purchase-values";
 import type { BerryPurchase, listBerryPurchases } from "@/domain/berry-purchases";
 import { PAYMENT_METHOD_NAMES } from "@/domain/payment-method-names";
@@ -14,11 +14,13 @@ import { useAdminListAddress, useAdminListData, useOpenRecord, type AdminListAdd
 import { AdminBadge, AdminButton, AdminProductName } from "../../ui/admin-controls";
 import { AdminHeaderActions } from "../../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState, usePhone, type AdminListColumn } from "../../ui/admin-list";
-import { AdminNote } from "../../ui/admin-messages";
+import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { adminRequest } from "../../shared/admin-response";
 import { CancelPurchaseDialog, litresWords, NewPurchaseDialog, PayPurchaseDialog, PURCHASE_FORM_PATH, purchasePath, type PurchaseForm } from "../purchase-dialogs";
 import { tripDay, tripUrl } from "../trips/trip-model";
+import { DownloadPurchasesDialog } from "./download-purchases";
+import { OLD_PURCHASES_PATH, OldPurchasesDialog, oldPurchasesDeleted, OldPurchasesNote, type OldPurchases } from "./old-purchases";
 
 /** Who the shop owes for berries, what it paid, and wrong records (#1191). */
 
@@ -48,7 +50,7 @@ function PaymentState({ purchase }: { purchase: BerryPurchase }) {
   return <strong className="ui-purchase-due">{orderMoney(purchase.totalCents)} due</strong>;
 }
 
-type Dialog = { kind: "new"; form: PurchaseForm } | { kind: "pay" | "cancel"; purchase: BerryPurchase };
+type Dialog = { kind: "download" } | { kind: "old" } | { kind: "new"; form: PurchaseForm } | { kind: "pay" | "cancel"; purchase: BerryPurchase };
 
 export function PurchasesWorkspace({ canOpenTrips }: { canOpenTrips: boolean }) {
   const router = useRouter();
@@ -59,6 +61,8 @@ export function PurchasesWorkspace({ canOpenTrips }: { canOpenTrips: boolean }) 
   // A link can name a purchase on another page or in another view.
   const detail = useAdminListData<BerryPurchase>(address.open && list.data && !row ? purchasePath(address.open) : null, "purchase-detail", "The purchase");
   const purchase = useOpenRecord(row ?? detail.data, address.open, detail.failure !== null);
+  // When it does not load, the list works without the note.
+  const old = useAdminListData<OldPurchases>(OLD_PURCHASES_PATH, "purchases-old", "Old purchases");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -66,7 +70,7 @@ export function PurchasesWorkspace({ canOpenTrips }: { canOpenTrips: boolean }) 
   const missing = detail.failure?.code === "NOT_FOUND";
 
   const close = () => change({ open: "" });
-  const reload = () => { list.reload(); detail.reload(); window.dispatchEvent(new Event("metsanilo:pickers-updated")); };
+  const reload = () => { list.reload(); detail.reload(); old.reload(); window.dispatchEvent(new Event("metsanilo:pickers-updated")); };
   const saved = () => { setDialog(null); reload(); };
 
   const loadForm = () => adminRequest<PurchaseForm>(PURCHASE_FORM_PATH, { cache: "no-store" });
@@ -79,7 +83,7 @@ export function PurchasesWorkspace({ canOpenTrips }: { canOpenTrips: boolean }) 
 
   /** After somebody else's change: the dialog goes on with the record as it is now, or closes when it no longer applies. */
   async function loadLatest() {
-    if (!dialog) return;
+    if (!dialog || dialog.kind === "download" || dialog.kind === "old") return;
     if (dialog.kind === "new") return setDialog({ kind: "new", form: await loadForm() });
     const latest = await adminRequest<BerryPurchase>(purchasePath(dialog.purchase.id));
     setDialog(latest.cancelledAt || (dialog.kind === "pay" && latest.paidMethod) ? null : { ...dialog, purchase: latest });
@@ -102,11 +106,18 @@ export function PurchasesWorkspace({ canOpenTrips }: { canOpenTrips: boolean }) 
     { id: "payment", label: "Payment", width: "20%", cell: (item) => <><PaymentState purchase={item} />{item.cancelReason && <small className="ui-purchase-under">{item.cancelReason}</small>}</> },
     { id: "more", label: "", width: "52px", align: "right", cell: (item) => { const items = menuItems(item); return <AdminRowActionMenu compact="row" label={`More actions for ${item.sellerName}, ${item.number}`} items={items} />; } },
   ];
+  const thisYear = Number(shopToday().slice(0, 4));
+  const years = [...new Set([thisYear, ...(list.latest?.years ?? [])])].sort((a, b) => b - a);
   const newButton = <AdminButton onClick={() => void openNew()}>New purchase</AdminButton>;
 
   return (
     <main className="contents">
-      <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} aria-busy={opening || undefined} onClick={() => void openNew()}><span>New<span> purchase</span></span></AdminButton></AdminHeaderActions>
+      <AdminHeaderActions>
+        {phone
+          ? <AdminRowActionMenu compact="header" label="More actions" items={[{ id: "download", label: "Download list", onClick: () => setDialog({ kind: "download" }) }]} />
+          : <AdminButton icon={<Download aria-hidden="true" />} onClick={() => setDialog({ kind: "download" })}>Download list</AdminButton>}
+        <AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} aria-busy={opening || undefined} onClick={() => void openNew()}><span>New<span> purchase</span></span></AdminButton>
+      </AdminHeaderActions>
       <AdminList
         one="purchase"
         many="purchases"
@@ -133,7 +144,10 @@ export function PurchasesWorkspace({ canOpenTrips }: { canOpenTrips: boolean }) 
           <span><AdminProductName color={item.color} amount={orderLitres(allMl(item))}>{item.berry}</AdminProductName><small>{day(item.businessDate)}</small></span>
         </span>}
         empty={{ ...EMPTY[address.view], action: address.view === "to_pay" ? newButton : <AdminButton onClick={() => change({ view: "to_pay" })}>See who to pay</AdminButton> }}
-        notice={failure && <AdminNote kind="partial-failure" title="The form did not open." text={failure} onClose={() => setFailure(null)} />}
+        notice={<>
+          {failure && <AdminNote kind="partial-failure" title="The form did not open." text={failure} onClose={() => setFailure(null)} />}
+          {!!old.latest?.count && <OldPurchasesNote old={old.latest} onOpen={() => setDialog({ kind: "old" })} />}
+        </>}
         openId={address.open}
         preview={address.open && (purchase
           ? <PurchasePreview purchase={purchase} menu={menuItems(purchase, { inPreview: true })} onPay={() => setDialog({ kind: "pay", purchase })} onClose={close} />
@@ -141,6 +155,13 @@ export function PurchasesWorkspace({ canOpenTrips }: { canOpenTrips: boolean }) 
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This purchase does not exist" : "The purchase did not load"} text={missing ? "The link may be wrong." : formatAdminQueryError(detail.failure, "The purchase did not load")}>{missing ? <AdminButton onClick={close}>Back to the list</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}
       />
+      {dialog?.kind === "download" && <DownloadPurchasesDialog years={years} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "old" && old.latest && <OldPurchasesDialog old={old.latest} onClose={() => setDialog(null)} onFailed={reload} onDone={(deleted) => {
+        // The open record may be one of them.
+        close();
+        showAdminToast(oldPurchasesDeleted(deleted));
+        saved();
+      }} />}
       {dialog?.kind === "new" && <NewPurchaseDialog form={dialog.form} onClose={() => setDialog(null)} onLoadLatest={loadLatest} onSaved={saved} />}
       {dialog?.kind === "pay" && <PayPurchaseDialog key={dialog.purchase.version} purchase={dialog.purchase} today={shopToday()} onClose={() => setDialog(null)} onLoadLatest={loadLatest} onSaved={saved} />}
       {dialog?.kind === "cancel" && <CancelPurchaseDialog purchase={dialog.purchase} onClose={() => setDialog(null)} onLoadLatest={loadLatest} onSaved={saved} />}

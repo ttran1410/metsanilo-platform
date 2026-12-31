@@ -3,7 +3,7 @@
 import type { InboxView } from "@/domain/inbox/inbox-values";
 import { orderMoment } from "../orders/list/order-presentation";
 import { initials } from "../ui/admin-controls";
-import type { InboxRow } from "./inbox-requests";
+import type { ConversationDetail, InboxRow } from "./inbox-requests";
 
 export type Me = { id: string; name: string };
 
@@ -19,6 +19,8 @@ export const EMPTY: Record<InboxView, { title: string; text: string; done?: bool
 
 /** Somebody who gave no name. */
 export const shownName = (name: string | null) => name?.trim() || "Website visitor";
+/** The saved customer, unless it may be another person: nobody checked the link, and the typed name does not fit. */
+export const knownCustomer = ({ customer, customerLink }: ConversationDetail) => customer && (customerLink.checked || customerLink.nameFits !== false) ? customer : null;
 /** For "Write to Mikko". */
 export const greetedName = (name: string | null) => name?.trim().split(/\s+/)[0] || "the customer";
 
@@ -35,6 +37,7 @@ export function waitedFor(since: string, now: number) {
 
 function previewOf({ preview }: InboxRow, me: Me) {
   if (!preview) return "";
+  if (preview.via) return "Sent as text";
   if (preview.kind === "CALL") return preview.text ? `Phone call: ${preview.text}` : "Phone call";
   if (preview.from === "NOTE") return `Note: ${preview.text ?? ""}`;
   const text = preview.text ?? "A message without text";

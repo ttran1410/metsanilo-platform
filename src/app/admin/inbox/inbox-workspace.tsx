@@ -13,9 +13,10 @@ import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import type { Attempts } from "./composer";
 import { Conversation } from "./conversation";
 import { CustomerPanel } from "./customer-panel";
-import { ConversationRow, EMPTY, shownName, VIEW_LABELS, type Me } from "./inbox-presentation";
-import { changeConversation, codeOf, inboxFailure, markConversation, stopWatching, watchToday, type Change, type ConversationDetail, type InboxFailure } from "./inbox-requests";
+import { ConversationRow, EMPTY, knownCustomer, shownName, VIEW_LABELS, type Me } from "./inbox-presentation";
+import { blockVisitor, changeConversation, codeOf, inboxFailure, markConversation, stopWatching, watchToday, type Change, type ConversationDetail, type InboxFailure } from "./inbox-requests";
 import { LaterDialog } from "./later-dialog";
+import { BlockDialog, DeleteConversationDialog } from "./problem-dialogs";
 import { inboxListQuery, INBOX_ADDRESS } from "./url-state";
 import { useInbox } from "./use-inbox";
 import { WatchLine } from "./watch-line";
@@ -35,6 +36,8 @@ export function InboxWorkspace({ me }: { me: Me }) {
   const covering = !!openId && address.filters.customer === "1";
   const [busy, setBusy] = useState<string | null>(null);
   const [later, setLater] = useState<ConversationDetail | null>(null);
+  /** Which conversation, so a dialog never moves to the next one. */
+  const [problem, setProblem] = useState<{ id: string; step: "block" | "delete" } | null>(null);
   const [failure, setFailure] = useState<(InboxFailure & { id: string }) | null>(null);
   const attempts = useRef<Attempts>(new Map());
   const openedByKey = useRef(false);
@@ -113,7 +116,7 @@ export function InboxWorkspace({ me }: { me: Me }) {
 
   if (inbox.forbidden) return <main><AdminListState icon={<Lock aria-hidden="true" />} title="You can no longer open Inbox" text="Your rights have changed. Ask an admin if you need this page."><AdminButton kind="main" onClick={inbox.retry}>Try again</AdminButton></AdminListState></main>;
 
-  const { list, latest, canReply } = inbox;
+  const { list, latest, canReply, canManage } = inbox;
   const summary = latest?.summary;
   const row = list?.items.find(({ id }) => id === openId);
   const name = detail ?? row ? shownName((detail ?? row)!.name) : gone ? "Conversation" : "Loading…";
@@ -121,13 +124,14 @@ export function InboxWorkspace({ me }: { me: Me }) {
   const failureHere = failure?.id === openId ? note : null;
   const steps = detail && canReply && !detail.blocked;
   // The saved language may be another person's.
-  const language = detail?.customer?.language && (detail.customerLink.checked || detail.customerLink.nameFits !== false) ? languageText(detail.customer.language) : "";
+  const saved = detail && knownCustomer(detail)?.language;
+  const language = saved ? languageText(saved) : "";
   const about = detail && [detail.snoozedUntil ? `Until ${orderMoment(detail.snoozedUntil)}, website chat` : "Website chat", language && `in ${language}`, detail.assignee && `with ${detail.assignee.id === me.id ? "you" : detail.assignee.name}`, detail.status === "CLOSED" && "closed"].filter(Boolean).join(", ");
 
   const reopen = detail && (() => void act(detail.id, "reopen", "Not opened again.", () => changeConversation(detail, { action: "reopen" })));
 
   let body: ReactNode;
-  if (detail) body = <Conversation key={detail.id} open={conversation!} me={me} visible={inbox.visible && !(phone && covering)} attempts={attempts} failure={failureHere} onReload={reload} />;
+  if (detail) body = <Conversation key={detail.id} open={conversation!} me={me} visible={inbox.visible && !(phone && covering)} attempts={attempts} failure={covering ? null : failureHere} onReload={reload} />;
   else if (gone) body = <AdminListState icon={<FileQuestion aria-hidden="true" />} title="This conversation is gone" text="It was deleted, or its messages are too old to keep."><AdminButton onClick={close}>Back to the list</AdminButton></AdminListState>;
   else if (inbox.failure) body = <AdminListFailure many="the messages" failure={inbox.failure} onRetry={inbox.retry} />;
   else body = <div className="ui-inbox-loading" aria-hidden="true">{[46, 60, 38].map((width) => <i key={width} className="ui-list-shape" style={{ width: `${width}%` }} />)}</div>;
@@ -171,15 +175,32 @@ export function InboxWorkspace({ me }: { me: Me }) {
                 </>}
                 {steps && detail.status !== "OPEN" && (phone && detail.status === "SNOOZED" ? null : <AdminButton icon={<RotateCcw aria-hidden="true" />} saving={busy === "reopen"} onClick={reopen}>{detail.status === "CLOSED" ? "Open again" : "Bring back now"}</AdminButton>)}
               </>}
-              customer={detail && <CustomerPanel detail={detail} me={me} canReply={canReply && !detail.blocked} phone={phone} covering={covering} busy={busy} onClose={closeCustomer}
+              customer={detail && <CustomerPanel detail={detail} me={me} canReply={canReply && !detail.blocked} phone={phone} covering={covering} busy={busy} onReload={reload} failure={covering && failureHere} onFailure={(problem) => setFailure(problem && { ...problem, id: detail.id })} onClose={closeCustomer}
                 onTake={() => void act(detail.id, "assign", "Not taken.", () => changeConversation(detail, { action: "assign", userId: me.id }))}
                 onUnread={() => void markUnread(detail)}
                 onLater={phone && steps && detail.status !== "CLOSED" ? () => setLater(detail) : undefined}
-                onBringBack={phone && steps && detail.status === "SNOOZED" ? reopen : undefined} />}
+                onBringBack={phone && steps && detail.status === "SNOOZED" ? reopen : undefined}
+                {...(canManage && {
+                  onBlock: () => {
+                    if (!detail.contact.blocked) { setProblem({ id: detail.id, step: "block" }); return; }
+                    void act(detail.id, "unblock", "Not unblocked.", () => blockVisitor(detail.contact, false)).then((done) => { if (done) showAdminToast("This visitor can write again."); });
+                  },
+                  onDelete: () => setProblem({ id: detail.id, step: "delete" }),
+                })} />}
             >{body}</ConversationPane>
             : !phone && <div className="ui-inbox-none"><AdminListState icon={<Inbox aria-hidden="true" />} title="Choose a conversation" text="It opens here." /></div>}
         />
       </div>
+      {detail && canManage && problem?.id === detail.id && (problem.step === "block"
+        ? <BlockDialog detail={detail} onClose={() => setProblem(null)} onFailed={reload} onDone={() => { setProblem(null); showAdminToast("Blocked. New messages from this browser are refused."); reload(); }} />
+        : <DeleteConversationDialog detail={detail} onClose={() => setProblem(null)} onFailed={reload} onDone={() => {
+          setProblem(null);
+          saveInboxDraft(me.id, detail.id, "");
+          customerPushed.current = false;
+          close();
+          showAdminToast("The conversation is deleted.");
+          reload();
+        }} />)}
       {later && <LaterDialog name={shownName(later.name)} busy={busy === "snooze"} onClose={() => setLater(null)} onChoose={(until) => {
         void putAway(later, { action: "snooze", until: until.toISOString() }, `${shownName(later.name)} comes back ${orderMoment(until.toISOString())}`, "Not set for later.").finally(() => setLater(null));
       }} />}

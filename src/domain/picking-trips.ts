@@ -86,7 +86,7 @@ export async function getPickingTrip(database: Database, context: AdminActionCon
   if (!trip) throw new DomainError("NOT_FOUND", "Trip not found", 404);
   const answers = await database.select().from(pickingTripAnswers).where(and(eq(pickingTripAnswers.tripId, id), eq(pickingTripAnswers.shopId, shopId)));
   const litres = await litresOnTrip(database, shopId, id);
-  const answered = [...answers.map(({ pickerId }) => pickerId), ...litres.keys()];
+  const answered = [...answers, ...litres].flatMap(({ pickerId }) => pickerId ?? []);
   const levels = await database.query.shops.findFirst({ columns: { pickerCleanEn: true, pickerNeedsCleaningEn: true }, where: eq(shops.id, shopId) });
   const people = await database.select({ id: pickers.id, name: pickers.name, status: pickers.status }).from(pickers)
     .where(and(eq(pickers.shopId, shopId), answered.length ? sql`(${pickers.status} = 'TEAM' or ${inArray(pickers.id, answered)})` : eq(pickers.status, "TEAM")))
@@ -96,9 +96,12 @@ export async function getPickingTrip(database: Database, context: AdminActionCon
     usual: { cleanCents: trip.usualCleanCents ?? null, needsCleaningCents: trip.usualNeedsCleaningCents ?? null },
     levels: { clean: levels?.pickerCleanEn ?? "", needsCleaning: levels?.pickerNeedsCleaningEn ?? "" },
     today: await shopToday(database, shopId),
+    /** Litres of people whose details were deleted. No name: it is kept for the bookkeeping only (#1191). */
+    deletedSellers: litres.filter(({ pickerId }) => !pickerId).map(({ cleanMl, needsCleaningMl }) => ({ cleanMl, needsCleaningMl })),
     people: people.map((person) => {
+      const own = litres.find(({ pickerId }) => pickerId === person.id);
       const answer = answers.find(({ pickerId }) => pickerId === person.id);
-      return { pickerId: person.id, name: person.name, inTeam: person.status === "TEAM", answer: answer?.answer ?? null, answeredAt: answer?.answeredAt ?? null, byPhone: answer?.source === "STAFF", litres: litres.get(person.id) ?? null };
+      return { pickerId: person.id, name: person.name, inTeam: person.status === "TEAM", answer: answer?.answer ?? null, answeredAt: answer?.answeredAt ?? null, byPhone: answer?.source === "STAFF", litres: own ? { cleanMl: own.cleanMl, needsCleaningMl: own.needsCleaningMl } : null };
     }),
   };
 }

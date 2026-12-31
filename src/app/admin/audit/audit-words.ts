@@ -37,7 +37,7 @@ export function fieldLabel(field: string, action = "") {
 
 const CODES: Readonly<Record<string, string>> = {
   PICKUP: "Pickup", DELIVERY: "Delivery", ADMIN: "Admin", MANAGER: "Manager", STAFF: "Staff", CONTENT_CREATOR: "Content creator",
-  CONSENTED: "Yes", NOT_CONSENTED: "No", REVOKED: "Withdrawn",
+  CONSENTED: "Yes", NOT_CONSENTED: "No", REVOKED: "Withdrawn", ALL: "All",
 };
 
 /** Text for any stored value. Codes become words, and anything else stays as it was written. */

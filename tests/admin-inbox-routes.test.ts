@@ -19,8 +19,9 @@ import { DELETE as STOP, PUT as WATCH } from "@/app/api/admin/inbox/watch/route"
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, channelContacts, conversations, customers, inboxWatch, messages, notifications, shops, users } from "@/db/schema";
 import type { AdminActionContext } from "@/domain/admin-action-context";
+import { mergeCustomers } from "@/domain/customers";
 import { answerWhoIsWriting } from "@/domain/inbox/contacts";
-import { closeConversation, receiveCustomerMessage, sendReply, snoozeConversation } from "@/domain/inbox/conversations";
+import { closeConversation, receiveCustomerMessage, sendReply, snoozeConversation, type CustomerMessage } from "@/domain/inbox/conversations";
 import { countNeedingReply, hasConversations, inboxUpdates, listConversations, type DetailRights } from "@/domain/inbox/views";
 import { watchToday } from "@/domain/inbox/watch";
 import { resetEnvForTests } from "@/lib/env";
@@ -86,7 +87,7 @@ const answer = (who: Person, id: string, body: unknown) => call(ANSWER, "PUT", `
 
 let keyNumber = 0;
 const key = () => `key-${++keyNumber}`;
-const write = (who: string, body: string, extra: { name?: string; phone?: string; now?: Date } = {}) =>
+const write = (who: string, body: string, extra: Partial<CustomerMessage> = {}) =>
   receiveCustomerMessage(database, { visitorKey: `visitor-key-of-${who}-0123456789`, body, idempotencyKey: key(), provider: "FAKE", ...extra });
 const contactOf = async (conversationId: string) => {
   const [row] = await database.select({ contact: channelContacts }).from(conversations).innerJoin(channelContacts, eq(channelContacts.id, conversations.contactId)).where(eq(conversations.id, conversationId));
@@ -96,7 +97,7 @@ const conversation = async (id: string) => (await database.select().from(convers
 const as = (id: string): AdminActionContext => ({ actor: { id, role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } });
 /** What the inbox wrote in the audit log; signing in and new customers write there too. */
 const inboxAudit = () => database.select().from(auditEntries).where(eq(auditEntries.entityType, "conversation"));
-const everything: DetailRights = { canReadCustomers: true, canReadOrders: true, canReply: true };
+const everything: DetailRights = { canReadCustomers: true, canReadOrders: true, canReply: true, canManage: true };
 
 /** Liisa is a saved customer; Pekka writes with her number, so the system linked him to her and nobody has checked. */
 async function pekkaWithLiisasNumber() {
@@ -210,6 +211,30 @@ describe("answering", () => {
   });
 });
 
+describe("a visitor from the website chat (#1205)", () => {
+  it("shows what they asked the bot in their words, with English topics, and an answer sent as a text message", async () => {
+    const { conversationId: id } = await write("kaisa", "Voiko joku muu hakea?", { asked: [{ question: "Milloin voin noutaa?", topic: "pickup" }, { question: "Onko mustikkaa?", topic: "berry" }, { question: "Entä koira?", topic: null }] });
+    await write("kaisa", "Haloo?");
+    expect(await call(NOTE, "POST", `/conversations/${id}/notes`, "staff", { kind: "NOTE", body: "Hei", via: "TEXT", idempotencyKey: key() }, id)).toMatchObject({ status: 422, body: { fieldErrors: { via: "ONLY_CALL" } } });
+    expect((await call(NOTE, "POST", `/conversations/${id}/notes`, "staff", { kind: "CALL", via: "TEXT", idempotencyKey: key() }, id)).status).toBe(201);
+    const items = (await call(MESSAGES, "GET", `/conversations/${id}/messages`, "staff", undefined, id)).body.data.items as Array<{ body: string | null; via?: string; asked?: Array<{ question: string; topic: string }> }>;
+    const first = items.find(({ body }) => body === "Voiko joku muu hakea?")!;
+    expect(first.asked!.map(({ question }) => question)).toEqual(["Milloin voin noutaa?", "Onko mustikkaa?", "Entä koira?"]);
+    expect(first.asked!.map(({ topic }) => topic)).toEqual([expect.stringMatching(/^[A-Z][a-z].* /), "One berry", "No answer"]);
+    expect(items.filter(({ asked }) => asked)).toHaveLength(1);
+    expect(items.filter(({ via }) => via)).toEqual([expect.objectContaining({ body: null, via: "TEXT" })]);
+  });
+
+  it("cannot be answered after they ended the chat, and a refused reply leaves them waiting", async () => {
+    const { conversationId: id, messageId } = await write("kaisa", "Hei");
+    await database.update(channelContacts).set({ externalId: null });
+    expect((await detail("staff", id)).body.data).toMatchObject({ reply: { allowed: false, reason: "ENDED" }, waitingSince: expect.any(String) });
+    expect(await call(REPLY, "POST", `/conversations/${id}/messages`, "staff", { body: "Kyllä", idempotencyKey: key(), lastSeenMessageId: messageId }, id)).toMatchObject({ status: 409, body: { code: "CHANNEL_NOT_AVAILABLE" } });
+    expect((await conversation(id)).waitingSince).not.toBeNull();
+    expect(await database.$count(messages)).toBe(1);
+  });
+});
+
 describe("without customers.read", () => {
   it("shows the typed name only, and never finds a conversation by the saved name or number", async () => {
     const { conversationId: id } = await pekkaWithLiisasNumber();
@@ -292,6 +317,22 @@ describe("who is writing", () => {
     expect(owner).toMatchObject({ name: "Pekka Niemi" });
     expect(await contactOf(id)).toMatchObject({ customerId: owner!.id, linkStatus: "LINKED", linkedBy: "staff" });
     expect((await detail("staff", id)).body.data.question).toBeNull();
+  });
+
+  it("asks nothing about a customer that this message made, and asks when somebody else writes with the number", async () => {
+    const { conversationId: id } = await write("kaisa", "Hei", { name: "Kaisa Virta", phone: "040 555 0101" });
+    expect((await detail("staff", id)).body.data).toMatchObject({ customer: { name: "Kaisa Virta" }, madeHere: true, question: null, canChangeCustomers: true });
+    const { conversationId: other } = await write("timo", "Hei", { name: "Timo Ranta", phone: "040 555 0101" });
+    expect((await detail("clerk", other)).body.data).toMatchObject({ customer: { name: "Kaisa Virta" }, madeHere: false, question: { kind: "OWNER" }, canChangeCustomers: false });
+    const hidden = (await detail("reader", other)).body.data;
+    for (const field of ["customer", "question", "madeHere", "canChangeCustomers"]) expect(hidden).not.toHaveProperty(field);
+  });
+
+  it("still asks after the customer was joined with a newer profile", async () => {
+    const { conversationId: id } = await pekkaWithLiisasNumber();
+    await database.insert(customers).values({ id: "liisa-2", shopId: "shop-main", name: "Liisa Koski", email: "liisa@example.test", createdAt: "2999-01-01T00:00:00.000Z", updatedAt: "2999-01-01T00:00:00.000Z" });
+    await mergeCustomers(database, "liisa", "liisa-2", "admin", "Same person", { keepOtherName: false, confirmProfilePrecedence: true, primaryVersion: 1, duplicateVersion: 1 });
+    expect((await detail("staff", id)).body.data).toMatchObject({ customer: { id: "liisa" }, madeHere: false, question: { kind: "OWNER" } });
   });
 
   it("refuses to link a visitor who left no number", async () => {
@@ -435,6 +476,9 @@ describe("updates", () => {
     const { conversationId: id } = await write("kaisa", "Hei", { name: "Kaisa Virta", phone: "040 555 0101" });
     const first = await call(UPDATES, "GET", `/updates?conversationId=${id}`, "admin");
     expect(first.body.data).toMatchObject({ changed: true, list: { items: [{ id }] }, conversation: { detail: { id }, messages: { items: [{ body: "Hei" }] } } });
+    // For the ready texts, and who sees Block and Delete (#1204).
+    expect(first.body.data).toMatchObject({ canReply: true, canManage: true, conversation: { detail: { pickup: { fi: { name: "T", address: "T", time: "20:00" }, en: { name: "T" } } } } });
+    expect((await call(UPDATES, "GET", "/updates", "staff")).body.data).toMatchObject({ canReply: true, canManage: false });
     expect((await call(UPDATES, "GET", `/updates?conversationId=${id}&since=${first.body.data.token}`, "admin")).body.data).toEqual({ changed: false, token: first.body.data.token });
     await write("kaisa", "Haloo?");
     expect((await call(UPDATES, "GET", `/updates?conversationId=${id}&since=${first.body.data.token}`, "admin")).body.data.changed).toBe(true);

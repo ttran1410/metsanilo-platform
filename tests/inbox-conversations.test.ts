@@ -12,7 +12,7 @@ import {
   sendReply, snoozeConversation, writeNote, type CustomerMessage,
 } from "@/domain/inbox/conversations";
 import type { InboxView } from "@/domain/inbox/inbox-values";
-import { listConversations } from "@/domain/inbox/views";
+import { countNeedingReply, listConversations } from "@/domain/inbox/views";
 import { normalizeMobile } from "@/domain/order-input";
 import { resetEnvForTests } from "@/lib/env";
 
@@ -190,6 +190,17 @@ describe("needs reply", () => {
     expect(await conversation(conversationId)).toMatchObject({ waitingSince: null, status: "OPEN", assignedUserId: "ben" });
     await expect(writeNote(database, anna, conversationId, { kind: "NOTE", body: " ", idempotencyKey: key() })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });
+
+  it("counts an answer sent as a text message like a call, once for the same key, which a call cannot use again", async () => {
+    const { conversationId } = await first("kaisa", "Kaisa Virta", "040 555 0101");
+    const text = { kind: "CALL" as const, via: "TEXT" as const, idempotencyKey: "text-key" };
+    const { message } = await writeNote(database, ben, conversationId, text);
+    expect(await conversation(conversationId)).toMatchObject({ waitingSince: null, assignedUserId: "ben" });
+    expect((await writeNote(database, ben, conversationId, text)).message.id).toBe(message.id);
+    await expect(writeNote(database, ben, conversationId, { kind: "CALL", idempotencyKey: "text-key" })).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    expect(await database.$count(messages)).toBe(2);
+    expect((await list(anna, "answered")).items[0].preview).toMatchObject({ kind: "CALL", via: "TEXT" });
+  });
 });
 
 describe("later, close and undo", () => {
@@ -316,6 +327,25 @@ describe("answer not seen", () => {
     at("2027-07-01T09:11:00.000Z");
     await writeNote(database, anna, conversationId, { kind: "CALL", idempotencyKey: key() });
     expect((await list(anna, "needs_reply")).summary).toMatchObject({ needs_reply: 0, answered: 1 });
+  });
+
+  it("shows it at once when the visitor ended the chat, but not an answer they saw, and refuses another reply", async () => {
+    at("2027-07-01T09:00:00.000Z");
+    const kaisa = await first("kaisa", "Kaisa Virta", "040 555 0101");
+    const timo = await first("timo", "Timo Ranta", "040 555 0104");
+    const { message } = await reply(anna, timo.conversationId, timo.messageId);
+    await database.update(messages).set({ status: "READ" }).where(eq(messages.id, message.id));
+    at("2027-07-01T09:01:00.000Z");
+    const answer = await reply(anna, kaisa.conversationId, kaisa.messageId);
+    expect((await list(anna, "needs_reply")).summary).toMatchObject({ needs_reply: 0, answered: 2 });
+    await database.update(channelContacts).set({ externalId: null });
+    expect((await list(anna, "needs_reply")).items.map(({ id, answerNotSeen }) => ({ id, answerNotSeen }))).toEqual([{ id: kaisa.conversationId, answerNotSeen: true }]);
+    expect(await countNeedingReply(database, anna)).toBe(1);
+    await expect(reply(anna, kaisa.conversationId, answer.message.id, "Haloo?")).rejects.toMatchObject({ code: "CHANNEL_NOT_AVAILABLE" });
+    at("2027-07-01T09:02:00.000Z");
+    await writeNote(database, anna, kaisa.conversationId, { kind: "CALL", via: "TEXT", idempotencyKey: key() });
+    expect((await list(anna, "needs_reply")).summary).toMatchObject({ needs_reply: 0, answered: 2 });
+    expect(await countNeedingReply(database, anna)).toBe(0);
   });
 
   it("lists the longest wait first", async () => {
