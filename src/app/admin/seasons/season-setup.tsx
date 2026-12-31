@@ -25,8 +25,12 @@ type SeasonValues = DateRange & { nameFi: string; nameEn: string; notes: string 
 type Saved = SharedSeason & { assignments: Array<Loaded & { id: string; productId: string; version: number; updatedAt?: string }> };
 
 const EMPTY: SeasonValues = { nameFi: "", nameEn: "", startDate: "", endDate: "", notes: "" };
-/** Every year in a name one later: "Kesä 2026" becomes "Kesä 2027". A name without a year stays. */
-const nextYearName = (name: string) => name.replace(/\b(?:19|20)\d{2}\b/g, (year) => String(Number(year) + 1));
+/** Every year in a name one later: "Kesä 2026" becomes "Kesä 2027", and "Talvi 2026–27" becomes "Talvi 2027–28" (#1290). A name without a year stays. */
+const nextYearName = (name: string) => name.replace(/\b((?:19|20)\d{2})(?:([–/-])(\d{2}))?\b/g, (_text, year: string, dash = "", short = "") => {
+  const next = Number(year) + 1;
+  // Two digits that are not the year after, such as a month, stay.
+  return `${next}${dash}${short && Number(short) === next % 100 ? String((next + 1) % 100).padStart(2, "0") : short}`;
+});
 const copyOf = (source: SharedSeason): SeasonValues => ({ nameFi: nextYearName(source.nameFi), nameEn: nextYearName(source.nameEn), startDate: nextYear(source.startDate), endDate: nextYear(source.endDate), notes: source.notes ?? "" });
 const dayCount = ({ startDate, endDate }: DateRange) => count(Math.round((Date.parse(endDate) - Date.parse(startDate)) / 86_400_000) + 1);
 
