@@ -87,6 +87,8 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "picker.status_changed": "Changed the status of the picker",
   "picker.deleted": "Deleted a picker for good",
   "picker.old_deleted": "Deleted old pickers",
+  "picker_price.changed": "Changed the usual picker price",
+  "picker_levels.changed": "Changed what the picker levels mean",
 
   "waiting_list.created": "Joined the waiting list",
   "waiting_list.updated": "Changed the place in line",
@@ -205,7 +207,7 @@ export function auditActionTitle(action: string, details?: Record<string, unknow
 export const AUDIT_VIEW_ACTIONS: Readonly<Record<Exclude<AuditView, "all">, readonly string[]>> = {
   money: [
     "order.pricing_updated", "order.delivery_fee_set", "order.payment_recorded", "order.refund_recorded",
-    "package.updated", "payment_method.enabled", "payment_method.disabled", "payment_method.deleted",
+    "package.updated", "picker_price.changed", "payment_method.enabled", "payment_method.disabled", "payment_method.deleted",
     "order.price_adjusted", "order.price_override", "order.refund",
   ],
   permissions: [

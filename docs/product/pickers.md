@@ -4,6 +4,10 @@ area: pickers
 code:
   - src/domain/pickers.ts
   - src/domain/picker-values.ts
+  - src/domain/picker-prices.ts
+  - src/domain/picker-price-values.ts
+  - src/app/api/admin/picker-prices
+  - src/app/admin/settings/picker-prices.tsx
   - src/app/privacy-notice.tsx
   - src/app/api/admin/pickers
   - src/app/admin/pickers
@@ -106,6 +110,28 @@ It works like [Customers](customers.md): the same list, preview, note and dialog
 ## Audit
 
 `picker.created`, `picker.updated` (field names only), `picker.note_saved`, `picker.status_changed` (from and to), `picker.deleted` and `picker.old_deleted` (`count`, `applications`, `formerTeam`, and no picker IDs), with the real actor. They never hold the name, phone, town, message or note. Their details show only to readers with `pickers.read`, the audit log's area Pickers filters them, and they are in the Personal data view.
+
+## Picker prices (#1188)
+
+What the shop usually pays a picker for one litre of each berry, by the two quality levels, and what the levels mean. Settings, [Picker prices](settings-and-themes.md#settings-workspace-adminsettings) shows them to readers with `settings.read` and `pickers.read`; `pickers.manage` changes them. Somebody with only `pickers.read` sees them read-only, with the usual note; `settings.operational` decides nothing here.
+
+- **These are only starting values.** A trip (#1189) must copy both prices when it is made, and a purchase (#1191) keeps its own, so changing a usual price never touches a trip or a purchase.
+- `picker_prices` has one row for each berry that ever had a price: `cleanCents` and `needsCleaningCents`, cents for one litre, and a version. After the release there are no rows, so every price is empty.
+- Each price is empty or more than 0 and at most 10000 cents (100 €). Needs cleaning may be empty, which means the shop buys only clean ones; it is never above Clean and never filled in without Clean. The page and the server check the same rules (`pickerPriceProblems`), and the table has the same check.
+- The page shows a price as `2,50` and takes `2,50`, `2.50` or `2,5`. Emptying both keeps the row and counts up its version.
+- The list has every berry that is not archived, hidden ones too, in the products' order. An archived berry keeps its row, so its price is back when it is restored. Deleting a berry deletes its row with it.
+- What the two levels mean, in Finnish and English, are four columns of `shops` (`pickerCleanFi`, …), 1 to 200 letters. They start with the texts the owner approved with the plan. Pickers will read them next to the price.
+- The section has no search, so it has no "no match" state. Without berries it says to add one in Products, with a link for readers with `catalog.product.read`.
+- Each berry and the texts are separate records of the one Save button. When only one berry was changed by somebody else meanwhile, the rest is saved and the message names that berry, the person and the time.
+
+| Route | Permission | Does |
+|---|---|---|
+| `GET /api/admin/picker-prices` | `pickers.read` | Every berry not archived: `productId`, `nameFi`, `nameEn`, `color`, `cleanCents`, `needsCleaningCents`, `version` (0 without a row) and `updatedAt` |
+| `PUT /api/admin/picker-prices/{productId}` | `pickers.manage` | Both prices, `expectedVersion` (0 for a berry without a price) and `expectedUpdatedAt`. An archived or unknown berry answers `NOT_FOUND` |
+| `GET /api/admin/picker-prices/levels` | `pickers.read` | `cleanFi`, `cleanEn`, `needsCleaningFi`, `needsCleaningEn` |
+| `PUT /api/admin/picker-prices/levels` | `pickers.manage` | The changed texts, and `expected` with the texts that were loaded. A text somebody else changed answers `STALE_VERSION` naming only that text |
+
+`picker_price.changed` (entity `picker_price`, the berry's ID, its English name, and `before` and `after` cents of the prices that changed) and `picker_levels.changed` (entity `picker_levels`, `before` and `after` of the texts that changed) are in the audit log's area Pickers, and price changes also in the Money view. Neither holds any picker's data.
 
 ## Release
 

@@ -152,6 +152,7 @@ async function loadTargets(database: Database, shopId: string, access: AuditAcce
 /** What a record without a name of its own is called. */
 const ENTITY_NAMES: Readonly<Record<string, string>> = {
   order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review", picker: "Picker", waiting_list_entry: "Place in line",
+  picker_price: "Picker price", picker_levels: "Picker levels",
   shop: "Shop", storefront_theme: "Storefront theme", notification: "Notifications", automation_run: "Daily run", shop_payment_method: "Payment method",
   data_cleanup: "Storage times",
 };
@@ -162,6 +163,8 @@ function auditTarget(row: AuditRow, targets: Map<string, AuditTarget>, details: 
   const type = row.entityType.toLowerCase();
   // A cleanup has no record of its own. The times it followed are in Settings (#1194).
   if (type === "data_cleanup") return { label: ENTITY_NAMES[type], href: "/admin/settings?section=data" };
+  if (type === "picker_levels") return { label: ENTITY_NAMES[type], href: "/admin/settings?section=pickerPrices" };
+  if (type === "picker_price") return { label: typeof details.nameEn === "string" && details.nameEn ? details.nameEn : ENTITY_NAMES[type], href: "/admin/settings?section=pickerPrices" };
   if (type === "shop_payment_method") {
     const method = [row.entityId, details.method].find((value): value is PaymentMethod => typeof value === "string" && Object.hasOwn(PAYMENT_METHOD_NAMES, value));
     return { label: method ? PAYMENT_METHOD_NAMES[method] : ENTITY_NAMES[type] };
@@ -239,7 +242,7 @@ const AUDIT_CATEGORY_ENTITY_TYPES: Readonly<Record<Exclude<AuditCategory, "SYSTE
   ORDERS: ["order", "waiting_list_entry"],
   USERS: ["user", "permission", "role"],
   CUSTOMERS: ["customer"],
-  PICKERS: ["picker"],
+  PICKERS: ["picker", "picker_price", "picker_levels"],
   AVAILABILITY: ["product", "availability", "package", "season", "harvest_season"],
 };
 

@@ -47,6 +47,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | – Shop logo, in Shop details | The [logo](catalog-and-media.md#photos-in-the-admin-953), the same as on `/admin/media` | `media.read` | `media.write` |
 | Pickup and delivery (`fulfillment`) | [Fulfillment locations](#fulfillment-locations-fulfillment_locations) | `settings.fulfillment.read` | `settings.fulfillment.manage` |
 | Payment methods (`payments`) | [Payment methods](#payment-methods-shop_payment_methods) | `settings.read` | `settings.operational` |
+| Picker prices (`pickerPrices`) | The usual [picker price](pickers.md#picker-prices-1188) of each berry and what the two quality levels mean | `settings.read` and `pickers.read` | `pickers.manage`; `settings.operational` plays no part |
 | Order sources (`channels`) | [Order channels](#order-channels-order_sources) | `settings.sources.read` | `settings.sources.manage` |
 | Refunds and cutoff (`limits`) | Refund window, same-day cutoff | `settings.read` | `settings.operational` |
 | Customer levels (`levels`) | Who is a VIP or a regular, with the result before saving | `settings.read`; the result also needs `settings.operational` and `customers.read` | `settings.operational` |

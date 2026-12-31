@@ -102,7 +102,7 @@ While the web shop is paused, the home and reserve pages keep their menu, review
 | [availability.md](availability.md) | Capacity, seasons, resolver, sold-out, cutoff, planning |
 | [catalog-and-media.md](catalog-and-media.md) | Products, packages, product copy, media |
 | [customers.md](customers.md) | Identity matching, merge, consent, retention, anonymization |
-| [pickers.md](pickers.md) | People who want to pick with the shop: list, statuses, note, adding by hand |
+| [pickers.md](pickers.md) | People who want to pick with the shop: list, statuses, note, adding by hand, and the usual picker prices |
 | [waiting-list.md](waiting-list.md) | Places in line for a full day: rules, first in line, API. No screen yet |
 | [reviews.md](reviews.md) | Submission, moderation, verification, rollup |
 | [access-control.md](access-control.md) | Roles, permissions, overrides, UI rule, sessions, audit log |
