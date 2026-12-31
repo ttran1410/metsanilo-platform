@@ -3,8 +3,8 @@ import { formatStorefrontDate, type Locale } from "@/lib/format";
 import { dayAlone, longDay, reservationWords, shortDay } from "./reservation-words";
 
 export type OpenOrder = Extract<OrderLinkPage, { state: "OPEN" }>;
-/** `byEmail`: the shop has an email but no phone number. */
 type Stage = OpenOrder["stage"];
+/** `byEmail`: the shop has an email but no phone number. */
 type Heading = { title: string; text?: string; byEmail?: string };
 
 /** The words of the page of an order (#1218). Every look says the same. */

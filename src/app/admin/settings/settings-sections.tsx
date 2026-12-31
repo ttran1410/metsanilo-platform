@@ -2,6 +2,7 @@
 
 import type { InputHTMLAttributes, ReactNode } from "react";
 import { ExternalLink, Image as ImageIcon, MapPin, Palette, Plus, Trash2 } from "lucide-react";
+import { mapLink } from "@/lib/map-link";
 import { paymentText } from "@/domain/payment-method-names";
 import { REFUND_WINDOW_DAYS } from "@/domain/refund-window";
 import { BROWSER_STORAGE } from "@/lib/browser-storage";
@@ -63,7 +64,6 @@ export function TakingOrdersSwitch({ form }: { form: SettingsForm }) {
   return <label className="ui-settings-switch"><span><strong>The web shop takes orders</strong><small>{PAUSE_HELP}</small></span><input type="checkbox" role="switch" checked={row.active} disabled={!form.canEdit("shop")} onChange={(event) => change({ form, part: "shop", row }, { active: event.target.checked })} /></label>;
 }
 
-const mapUrl = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 export const PLACE_KINDS: Record<Place["type"], string> = { PICKUP: "Pickup place", DELIVERY_ORIGIN: "Start of deliveries" };
 
 export function Places({ form, onAdd, onDelete }: { form: SettingsForm; onAdd: () => void; onDelete: (place: Place) => void }) {
@@ -81,7 +81,7 @@ export function Places({ form, onAdd, onDelete }: { form: SettingsForm; onAdd: (
         <TextField {...at} field="instructionsFi" label="Finnish directions" optional /><TextField {...at} field="instructionsEn" label="English directions" optional />
         <div className="ui-settings-line">
           <label className="ui-settings-check"><input type="checkbox" checked={isDefault} disabled={!canEdit} onChange={(event) => form.setRows("places", setDefaultPlace(form.state, row, event.target.checked))} /><span>{row.type === "PICKUP" ? "The place customers see" : "The place deliveries start from"}</span></label>
-          <a className="ui-button ui-button-quiet ui-button-small" href={mapUrl(row.address)} target="_blank" rel="noreferrer">Open map<ExternalLink aria-hidden="true" /></a>
+          <a className="ui-button ui-button-quiet ui-button-small" href={mapLink(row.address)} target="_blank" rel="noreferrer">Open map<ExternalLink aria-hidden="true" /></a>
         </div>
       </Block>;
     })}

@@ -174,6 +174,7 @@ describe("the customer's private link (#1220)", () => {
     await database.update(availability).set({ capacityMl: 50000 });
     const other = "22222222-2222-4222-8222-222222222222";
     expect((await send(other)).data.linkPath).toMatch(/^\/fi\/order\/[0-9a-f]{32}$/);
+    expect((await send("33333333-3333-4333-8333-333333333333", { locale: "en" })).data.linkPath).toMatch(/^\/en\/order\/[0-9a-f]{32}$/);
     await pageOn(false);
     expect("linkPath" in (await send(other)).data).toBe(false);
     await pageOn();

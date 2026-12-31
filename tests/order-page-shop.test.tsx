@@ -15,7 +15,7 @@ vi.mock("next/server", async (original) => ({ ...await original<object>(), after
 import OrderLinkPage, { dynamic, generateMetadata } from "@/app/[locale]/order/[token]/page";
 import FinnishPrivacyNoticePage from "@/app/fi/tietosuoja/page";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { orderCustomerIdentityReviews, orderLinks, orders, packages, products, reviews, shops } from "@/db/schema";
+import { orderCustomerIdentityReviews, orderLinks, orderPayments, orders, packages, products, reviews, shops } from "@/db/schema";
 import { STOREFRONT_LOOK_KEYS } from "@/domain/storefront-looks";
 import { resetEnvForTests } from "@/lib/env";
 import nextConfig from "../next.config";
@@ -38,7 +38,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-08-15T09:00:00.000Z") });
   request.headers = new Headers({ "user-agent": "Mozilla/5.0 (iPhone)", host: "shop.example" });
-  for (const table of [reviews, orderCustomerIdentityReviews, orderLinks, orders]) await database.delete(table);
+  for (const table of [reviews, orderCustomerIdentityReviews, orderLinks, orderPayments, orders]) await database.delete(table);
   await database.update(shops).set({ orderPageVisible: true, reviewsVisible: true, visitCountingEnabled: true, active: true, storefrontLook: "sato", contactPhone: "+358405550123", contactEmail: "shop@example.fi" });
   await database.insert(orders).values({
     id: "one", shopId: "shop-main", publicReference: "R-EE57FDC16A", idempotencyKey: "one", productId: "blue", packageId: "box", productNameFi: "Mustikka", productNameEn: "Blueberry", packageLabelFi: "10 litraa", packageLabelEn: "10 litres",
@@ -148,6 +148,29 @@ describe.each(STOREFRONT_LOOK_KEYS)("in the look %s", (storefrontLook) => {
     ({ text } = await read());
     expect(text).toContain("Hinta 102 € Sisältää kuljetuksen 8 € Sinun");
     expect(text).toMatch(/Vahvistettu , Valmis Matkalla , Valmis Toimitettu/);
+    await change({ deliveryFeeCents: 0, finalTotalCents: 9400 });
+    expect((await read()).text).toContain("Hinta 94 € Sisältää kuljetuksen Sinun");
+  });
+
+  it("asks people to say when a delivery does not suit them, until it is on the way", async () => {
+    await change({ ...place, ...DELIVERY, status: "CONFIRMED" });
+    expect((await read()).text).toContain("Jos päivä ei sovi, kerro meille mahdollisimman pian.");
+    expect((await read("en")).text).toContain("If the day does not suit you, please tell us as soon as possible.");
+    await change({ status: "OUT_FOR_DELIVERY" });
+    expect((await read()).text).not.toMatch(/Jos päivä ei sovi|Jos et pääse/);
+  });
+
+  it("says that the order is paid, or what is left, and how to pay only while something is", async () => {
+    await change({ ...place, status: "CONFIRMED" });
+    const pay = (id: string, amountCents: number) => database.insert(orderPayments).values({ id, shopId: "shop-main", orderId: "one", kind: "PAYMENT", amountCents, method: "CASH", idempotencyKey: id, recordedAt: "2027-08-09T09:00:00.000Z", actor: "u1" });
+    await pay("first", 5000);
+    let { text } = await read();
+    expect(text).toContain("Hinta 94 € Maksamatta 44 €");
+    expect(text).toContain("Voit maksaa");
+    await pay("rest", 4400);
+    ({ text } = await read());
+    expect(text).toContain("Hinta 94 € Maksettu");
+    expect(text).not.toMatch(/Voit maksaa|Maksamatta/);
   });
 
   it("leads back to reserving after a cancelled or missed order, but not while the shop is paused", async () => {

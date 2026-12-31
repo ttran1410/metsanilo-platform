@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Ban, Clock, Copy, EyeOff, Link2, MessageSquare, Plus, Unlink } from "lucide-react";
 import type { CustomerLink } from "@/domain/order-links";
 import { ORDER_LINK_MONTHS } from "@/domain/order-link-values";
-import { firstName, LINK_PLACE, orderMessage, type MessageMoment } from "@/domain/order-message";
+import { firstName, orderMessage, type MessageMoment } from "@/domain/order-message";
 import type { OrderStatus } from "@/domain/order-transitions";
 import { dateKeyInTimezone } from "@/lib/format";
 import { AdminConfirmDialog, AdminDialog } from "../../presentation";
@@ -91,7 +91,7 @@ export function LinkMessageDialog({ order, link: given, moment, onLink, onClose 
   return <AdminDialog title={TITLES[moment]} description={`To ${order.customerName}${contact ? `, ${contact}` : ""}. In ${order.locale === "fi" ? "Finnish" : "English"}, like the order.`} onClose={onClose} onSubmit={() => undefined}>
     {failure && <AdminNote kind="blocking-error" {...failure} action={<AdminButton size="small" onClick={() => { setFailure(null); if (address) void use(); else setAttempt(attempt + 1); }}>Try again</AdminButton>} />}
     {address
-      ? <ReadyMessage order={order} ways={waysToWrite(order)} text={text} onText={setText} onUse={() => void use()} page={{ path: address, hint: `${linkHint(order)}${moment === "REVIEW" ? ` It then works for ${ORDER_LINK_MONTHS} months.` : ""} You send the message yourself.` }} />
+      ? <ReadyMessage order={order} ways={waysToWrite(order)} takeFocus={link !== given} text={text} onText={setText} onUse={() => void use()} page={{ path: address, hint: `${linkHint(order)}${moment === "REVIEW" ? ` It then works for ${ORDER_LINK_MONTHS} months.` : ""} You send the message yourself.` }} />
       : !failure && <p role="status">Getting the link…</p>}
     {moment === "REVIEW" && <p className="ui-field-hint" role="status">{asked === "YES" ? "Saved as asked." : ""}</p>}
   </AdminDialog>;

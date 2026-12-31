@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { paymentText } from "@/domain/payment-method-names";
+import { mapLink } from "@/lib/map-link";
 import { ContactLinks } from "./contact-links";
 import type { OrderPageData } from "./load";
 import { latest, orderDay, orderHeading, orderWords, stepName, stepTime, type OpenOrder } from "./order-words";
@@ -77,8 +78,6 @@ export function OrderPage({ locale, shop, today, country, order: loaded, payment
     </section>}
   </div>;
 }
-
-const mapLink = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
 /** People leave the page open on their phone, so it loads again when they come back to it, until the berries are handed over (owner, 31 December 2026). */
 function KeepFresh() {

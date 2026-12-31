@@ -28,12 +28,14 @@ export const contactOf = ({ mobile, email, facebookProfile }: AdminOrder) => mob
 
 const OPEN: Partial<Record<MessageWay, string>> = { SMS: "Open text message", WHATSAPP: "Open WhatsApp", EMAIL: "Open email", FACEBOOK: "Open Facebook" };
 /** The ready message, which can be changed, and the ways to send it. Nothing is sent or kept by the system. */
-export function ReadyMessage({ order, ways, text, onText, page, secondary = !page, onUse }: {
+export function ReadyMessage({ order, ways, text, onText, page, secondary = !page, takeFocus, onUse }: {
   order: AdminOrder; ways: MessageWay[]; text: string; onText: (text: string) => void;
   /** The address of the customer's page, which takes the place of `LINK_PLACE` (#1219). */
   page?: { path: string; hint: string };
   /** The window has its own main button. */
   secondary?: boolean;
+  /** For a message that shows after the window opened, when only the close button was there to take the focus. */
+  takeFocus?: boolean;
   /** Staff opened or copied the message. Nobody can know if it was sent. */
   onUse?: () => void;
 }) {
@@ -44,7 +46,7 @@ export function ReadyMessage({ order, ways, text, onText, page, secondary = !pag
   // A computer often cannot send a text message, and Facebook takes no text.
   const mainWay = !secondary && phone ? ways.find((way) => way !== "FACEBOOK" && messageLink(order, way, message)) : null;
   return <>
-    <AdminField label="Message" hint={page?.hint} error={missing ? `The message has no link now. Write ${LINK_PLACE} where it should be.` : undefined}>{(control) => <textarea {...control} rows={5} lang={order.locale} value={text} onChange={(event) => onText(event.target.value)} />}</AdminField>
+    <AdminField label="Message" hint={page?.hint} error={missing ? `The message has no link now. Write ${LINK_PLACE} where it should be.` : undefined}>{(control) => <textarea {...control} autoFocus={takeFocus} rows={5} lang={order.locale} value={text} onChange={(event) => onText(event.target.value)} />}</AdminField>
     <div className="ui-contact-ways">
       {ways.map((way) => {
         const link = messageLink(order, way, message);
@@ -65,7 +67,7 @@ function StepMessage({ order, moment, ways, typed, onType, secondary }: {
 }) {
   const address = useLinkForMessage(order.id);
   if (address === undefined) return <p role="status">Getting the link…</p>;
-  return <ReadyMessage order={order} ways={ways} secondary={secondary} text={typed ?? orderMessage(order, moment, shopToday(), { withLink: address !== null })} onText={onType}
+  return <ReadyMessage order={order} ways={ways} secondary={secondary} takeFocus={!secondary} text={typed ?? orderMessage(order, moment, shopToday(), { withLink: address !== null })} onText={onType}
     page={address ? { path: address, hint: linkHint(order) } : undefined} />;
 }
 

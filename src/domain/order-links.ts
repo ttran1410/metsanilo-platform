@@ -236,9 +236,9 @@ async function comingOrder(database: LinkDatabase, { order, shop }: LinkedOrder)
   const place = (locale: "fi" | "en") => ({ pickupName: order.pickupName, pickupInstructions: order.pickupInstructions, ...(locale === order.locale ? {} : pickupPlaceIn(locale, order, shop)) });
   const [fi, en] = [place("fi"), place("en")];
 
-  const now = STAGES[order.status];
+  const current = STAGES[order.status];
   const steps = isPickup ? PICKUP_STEPS : DELIVERY_STEPS;
-  const reached = steps.indexOf(!isPickup && now === "READY" ? "CONFIRMED" : now);
+  const reached = steps.indexOf(!isPickup && current === "READY" ? "CONFIRMED" : current);
   const times: Partial<Record<Stage, string | null>> = { RECEIVED: order.createdAt, CONFIRMED: order.contactedAt, READY: order.readyAt, ON_THE_WAY: order.dispatchedAt };
   return {
     pickup: isPickup ? { name: { fi: fi.pickupName ?? "", en: en.pickupName ?? "" }, address: order.pickupAddress ?? "", instructions: { fi: fi.pickupInstructions ?? "", en: en.pickupInstructions ?? "" }, time: order.pickupTime ?? "" } : null,

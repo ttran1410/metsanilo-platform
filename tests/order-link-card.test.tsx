@@ -219,6 +219,21 @@ describe("the ready message of a step (#1220)", () => {
     await press("Confirm order");
     expect(writes.at(-1)).toMatchObject({ path: "/api/admin/orders/order-1/status", body: { status: "CONFIRMED", contactChannel: "SMS" } });
   });
+
+  it("waits 5 seconds for the link, then comes without it", async () => {
+    const wait = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(wait.signal);
+    await confirming();
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation((input, init) => String(input).endsWith("/link")
+      ? new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason))) : answer(input, init));
+    await choose("Text message");
+    expect(timeout).toHaveBeenCalledWith(5000);
+    expect(dialog()!.textContent).toContain("Getting the link…");
+    await act(async () => wait.abort());
+    expect(box().value).toContain("Varauksesi on vahvistettu");
+    expect(box().value).not.toContain("[linkki]");
+  });
 });
 
 describe("asking for a review", () => {
