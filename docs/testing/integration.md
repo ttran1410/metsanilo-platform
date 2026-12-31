@@ -11,7 +11,7 @@ code:
   - src/domain/dashboard.ts
   - src/domain/reviews.ts
   - src/domain/customers.ts
-last_verified: 2026-12-29
+last_verified: 2026-12-31
 ---
 
 # Integration tests
@@ -70,11 +70,11 @@ Repeat INT-12 with two orders at the same moment for the last 5 L: one is accept
 | INT-18 | Pick up and pay an order | Sales report for the **fulfillment date**; payments report for the **day of payment** | Order and litres; the money |
 | INT-19 | Refund it in full | Order; sales report; payments report | `REFUNDED`; no longer in fulfilled sales; refund listed on the day it was made |
 | INT-20 | Finish an order | Customer page | Listed under its season |
-| INT-21 | Write a review with the order reference | Review in admin | Linked to the order, verified buyer |
+| INT-21 | Write a review with the reference of an order that is ready; hand the order over; publish the review | Review in admin before and after the handover; the shop | Not matched, with the reason; then verified buyer by itself; linked to the order when it is published |
 | INT-22 | Merge two customers | Orders and reviews of the second | Belong to the first |
 | INT-23 | Approve a review | Public reviews page | Shown; average and count change |
 | INT-24 | Link an old order to a season | Season report; season page | Counted there; reserved litres do not change |
-| INT-30 | Anonymize a customer with an approved named review | Public reviews page; review in admin; order | Shown as anonymous with the same rating and text; no name or contact; the order keeps its snapshot |
+| INT-30 | Anonymize a customer with an approved named review and a waiting one with their phone number | Public reviews page; reviews in admin; order | Shown as anonymous with the same rating and text; no name or contact on either; the order keeps its snapshot |
 
 ## Settings and users
 

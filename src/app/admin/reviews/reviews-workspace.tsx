@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleCheck, FileQuestion, Plus } from "lucide-react";
+import { FileQuestion, Plus } from "lucide-react";
 import { readAdminResponse } from "@/app/admin/shared/admin-response";
 import { permissionLabel } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
@@ -9,13 +9,14 @@ import { formatAdminQueryError } from "../shared/admin-query-result";
 import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../shared/reference-data-cache";
 import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/use-admin-list";
 import { useListDraft } from "../shared/use-list-draft";
-import { AdminBadge, AdminButton, AdminButtonLink } from "../ui/admin-controls";
+import { AdminButton, AdminButtonLink } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import { BuyerBadge, isWaiting } from "./review-buyer";
 import { AddReviewDialog, EditReviewDialog, LinkBuyerDialog, PublicNameDialog, PublishDialog, RejectDialog } from "./review-dialogs";
 import { ReviewPreview, ReviewStars, ReviewStatus, draftedText, reviewDate, reviewerName, type Review, type ReviewDialog, type ReviewDraft, type ReviewPermissions } from "./review-preview";
-import { loadReview, readCopy, sendReview, type ReviewRefusal } from "./review-requests";
+import { loadReview, readCopy, readDetail, sendReview, type ReviewDetail, type ReviewRefusal } from "./review-requests";
 import { REVIEWS_ADDRESS, reviewsRequestPath, type ReviewView } from "./url-state";
 import "./reviews.css";
 
@@ -30,8 +31,13 @@ export function readReviewsVisibility(body: unknown): boolean | null {
   return typeof visible === "boolean" ? visible : null;
 }
 
-export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpenSettings = false, ...permissions }: ReviewPermissions & {
+/** The publishing names the order that the popup showed, or that there was none, so nobody publishes with another one (#1216). */
+const foundBuyer = ({ match }: Review, verified: boolean) => match && { foundOrderId: match.kind === "FOUND" ? match.orderId : null, ...(match.kind === "FOUND" && !verified && { verifiedBuyer: false }) };
+
+export function ReviewsWorkspace({ canCreate, canChooseBuyer = false, canReadVisibility = false, canOpenSettings = false, ...permissions }: ReviewPermissions & {
   canCreate: boolean;
+  /** Who bought the berries is chosen from orders and customers, so it needs `orders.read` and `customers.read` (#1216). */
+  canChooseBuyer?: boolean;
   /** The storefront visibility state needs `reviews.visibility`; its Settings link needs `settings.read` (#604 C7). */
   canReadVisibility?: boolean;
   canOpenSettings?: boolean;
@@ -41,8 +47,8 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
   const list = useAdminListData<ReviewPage>(reviewsRequestPath(address), "reviews-list", "Reviews");
   const row = list.data?.items.find(({ id }) => id === address.open);
   // A link can name a review on another page, and a change can move the open review out of the view.
-  const detail = useAdminListData<{ review: Review; season: Review["season"]; order: Review["order"] }>(address.open && list.data && !row ? `/api/admin/reviews?id=${encodeURIComponent(address.open)}` : null, "reviews-detail", "The review");
-  const detailReview = useMemo(() => detail.data && { ...detail.data.review, season: detail.data.season, order: detail.data.order }, [detail.data]);
+  const detail = useAdminListData<ReviewDetail>(address.open && list.data && !row ? `/api/admin/reviews?id=${encodeURIComponent(address.open)}` : null, "reviews-detail", "The review");
+  const detailReview = useMemo(() => detail.data && readDetail(detail.data), [detail.data]);
   const review = useOpenRecord(row ?? detailReview, address.open, detail.failure !== null);
 
   const phone = usePhone();
@@ -184,9 +190,9 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
           { id: "text", label: "Review", cell: (item) => <span className="ui-list-line">{item.displayText || item.originalText}</span> },
           address.view === "all"
             ? { id: "status", label: "Status", width: "20%", cell: (item) => <ReviewStatus review={item} /> }
-            : { id: "buyer", label: "Buyer", width: "20%", cell: (item) => item.verifiedBuyer ? <AdminBadge icon={<CircleCheck aria-hidden="true" />}>Verified buyer</AdminBadge> : <small>Not matched</small> },
+            : { id: "buyer", label: "Buyer", width: "20%", cell: (item) => <BuyerBadge review={item} /> },
         ]}
-        phoneRow={(item) => <><span className="ui-list-phone-first"><strong>{reviewerName(item)}</strong><ReviewStars rating={item.rating} /></span><span>{item.displayText || item.originalText}</span></>}
+        phoneRow={(item) => <><span className="ui-list-phone-first"><strong>{reviewerName(item)}</strong><ReviewStars rating={item.rating} /></span><span>{item.displayText || item.originalText}</span>{isWaiting(item) && <span><BuyerBadge review={item} /></span>}</>}
         empty={address.view === "pending"
           ? { done: true, title: "All reviews are decided", text: "New reviews appear here, and the number shows in the menu.", action: <AdminButton onClick={() => change({ view: "approved" })}>See published</AdminButton> }
           : { title: address.view === "all" ? "No reviews yet" : `No ${VIEW_LABELS[address.view].toLowerCase()} reviews`, text: address.view === "featured" ? "Open a published review and choose Feature to show it on the home page." : "Reviews come here after a decision.", action: address.view !== "all" && <AdminButton onClick={() => change({ view: "pending" })}>See reviews to decide</AdminButton> }}
@@ -196,18 +202,18 @@ export function ReviewsWorkspace({ canCreate, canReadVisibility = false, canOpen
         </>}
         openId={address.open}
         preview={address.open && (review
-          ? <ReviewPreview review={review} sources={sources} permissions={permissions} busy={busy} error={error} draft={draft} onDraft={onDraft} onUpdate={update} onSaveDraft={(written) => void saveDraft(written)} onDialog={(next) => { setError(""); setOpened({ dialog: next, review }); }} onClose={() => open("")} />
+          ? <ReviewPreview review={review} sources={sources} permissions={permissions} busy={busy} error={error} draft={draft} onDraft={onDraft} onUpdate={update} onSaveDraft={(written) => void saveDraft(written)} onDialog={(next) => { setError(""); setOpened({ dialog: next, review }); }} onOpen={open} onClose={() => open("")} />
           : detail.failure && <AdminListPreview id={address.open} title="Review" onClose={() => open("")}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This review does not exist" : "The review did not load"} text={missing || !detail.failure ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The review did not load")}>{missing ? <AdminButton onClick={() => open("")}>Back to reviews</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}
       />
 
       {question && <AdminConfirmDialog open title="Leave without saving?" description="The text you wrote is not saved." confirmLabel="Discard the text" cancelLabel="Keep writing" destructive onCancel={question.onStay} onConfirm={question.onDiscard} />}
-      {adding && <AddReviewDialog sources={sources} onClose={() => setAdding(false)} onSaved={added} />}
-      {asked && dialog === "approve" && <PublishDialog review={asked} hidden={visible === false} busy={busy} onClose={() => setOpened(null)} onPublish={() => void decide({ status: "APPROVED" }, visible === false ? "Review published" : phone ? "Review is on the shop page" : `Review by ${reviewerName(asked)} is on the shop page`)} />}
+      {adding && <AddReviewDialog sources={sources} canChooseBuyer={canChooseBuyer} onClose={() => setAdding(false)} onSaved={added} />}
+      {asked && dialog === "approve" && <PublishDialog review={asked} hidden={visible === false} busy={busy} onClose={() => setOpened(null)} onPublish={(verified) => void decide({ status: "APPROVED", ...foundBuyer(asked, verified) }, visible === false ? "Review published" : phone ? "Review is on the shop page" : `Review by ${reviewerName(asked)} is on the shop page`)} />}
       {asked && dialog === "reject" && <RejectDialog busy={busy} onClose={() => setOpened(null)} onReject={(rejectionReason) => void decide({ status: "REJECTED", rejectionReason }, "Review rejected")} />}
       {asked && dialog === "delete" && <AdminConfirmDialog open title="Delete this review for good?" description={`The review by ${reviewerName(asked)} cannot be brought back. ${asked.status === "APPROVED" || asked.status.startsWith("PENDING") ? "Reject it instead to keep its history." : "Visitors do not see it now, so you can also leave it as it is to keep its history."}`} confirmLabel="Delete for good" destructive onCancel={() => setOpened(null)} onConfirm={() => remove(asked)} />}
-      {asked && dialog === "edit" && <EditReviewDialog review={asked} sources={sources} onRefused={reload} onClose={() => setOpened(null)} onSaved={() => finish("Review saved")} />}
+      {asked && dialog === "edit" && <EditReviewDialog review={asked} sources={sources} canChooseBuyer={canChooseBuyer} onRefused={reload} onClose={() => setOpened(null)} onSaved={() => finish("Review saved")} />}
       {asked && dialog === "identity" && <PublicNameDialog review={asked} sources={sources} onRefused={reload} onClose={() => setOpened(null)} onSaved={(updated) => finish(updated.isAnonymous ? "Reviewer is now anonymous" : "Reviewer name saved. Decide the review again.")} />}
       {asked && dialog === "link" && <LinkBuyerDialog review={asked} onRefused={reload} onClose={() => setOpened(null)} onLinked={() => finish("Review linked")} />}
     </main>

@@ -6,12 +6,12 @@ code:
   - src/app/admin/reviews
   - src/app/[locale]
   - src/domain/reviews.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Private order link
 
-**Not built yet.** Each order gets one private link. The customer follows the reservation with it. After pickup or delivery the same page asks for a review, and the buyer is already verified. Agreed with the owner on 30 December 2026. Main issue: #1214.
+**Not built yet**, except how a review from the shop's form finds its order (#1216, [open-form.md](open-form.md)). Each order gets one private link. The customer follows the reservation with it. After pickup or delivery the same page asks for a review, and the buyer is already verified. Agreed with the owner on 30 December 2026. Main issue: #1214.
 
 | File | Holds |
 |---|---|

@@ -4,6 +4,7 @@ import { customerIdentityKeys, orderCustomerIdentityReviews, orders, reviews } f
 import { forgetDistinctPairs } from "./customer-duplicates";
 import { forgetSecondNames } from "./customer-second-names";
 import { eraseConversationsOf, joinConversations } from "./inbox/retention";
+import { unlinkedReviewsAbout } from "./review-matching";
 import { forgetWaitingPlacesOf } from "./waiting-list";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -34,9 +35,14 @@ export const CUSTOMER_RECORDS = {
     join: async (tx, { shopId, primaryId, duplicateId }) => (await tx.update(orders).set({ customerId: primaryId }).where(and(eq(orders.shopId, shopId), eq(orders.customerId, duplicateId)))).rowsAffected,
   },
   reviews: {
-    erase: async (tx, { shopId, customerId, now }) => (await tx.update(reviews).set({
-      displayName: "Anonymous customer", reviewerName: null, isAnonymous: true, contact: null, publicNameConsentNote: null, updatedAt: now,
-    }).where(reviewsOfCustomer(tx, shopId, customerId))).rowsAffected,
+    erase: async (tx, { shopId, customerId, now }) => {
+      // Two customers can share a username. Nobody knows which of them wrote, so only the contact goes (#1216).
+      const unlinked = await unlinkedReviewsAbout(tx, shopId, customerId);
+      const cleared = unlinked.length ? (await tx.update(reviews).set({ contact: null, updatedAt: now }).where(and(eq(reviews.shopId, shopId), inArray(reviews.id, unlinked)))).rowsAffected : 0;
+      return cleared + (await tx.update(reviews).set({
+        displayName: "Anonymous customer", reviewerName: null, isAnonymous: true, contact: null, publicNameConsentNote: null, updatedAt: now,
+      }).where(reviewsOfCustomer(tx, shopId, customerId))).rowsAffected;
+    },
     join: async (tx, { shopId, primaryId, duplicateId }) => (await tx.update(reviews).set({ customerId: primaryId }).where(and(eq(reviews.shopId, shopId), eq(reviews.customerId, duplicateId)))).rowsAffected,
   },
   customer_second_names: {

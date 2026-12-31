@@ -233,7 +233,7 @@ describe("anonymization clears linked reviews (#818)", () => {
     await insertReview("other-customer", { customerId: "c2" });
     await insertReview("other-order", { customerId: null, orderId: "order-c2" });
     await insertReview("other-customer-on-c1-order", { customerId: "c2", orderId: "order-c1" });
-    await insertReview("unlinked", { customerId: null });
+    await insertReview("unlinked", { customerId: null, contact: "+358407654321" });
     await insertReview("other-shop", { shopId: "shop-other", productId: null });
     const before = (await state()).reviews;
 

@@ -12,16 +12,31 @@
 .ui-review-order:not(#_) { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ui-review-form { display: grid; gap: 12px; }
 .ui-review-form > div:last-child { display: flex; justify-content: flex-end; gap: 8px; }
+.ui-review-match { align-items: flex-start; }
+.ui-review-match > div { display: grid; min-width: 0; flex: 1; justify-items: start; gap: 8px; }
+.ui-review-choices { display: grid; gap: 8px; }
+.ui-review-choices p { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
 
 /* Dialogs */
 .ui-review-quote:not(#_) { display: grid; gap: 6px; margin: 0; padding: 14px 16px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-sunk); overflow-wrap: anywhere; }
 .ui-review-quote > p:not(#_) { margin: 0; color: var(--ui-ink); font-size: 16px; line-height: 1.45; white-space: pre-line; }
 .ui-review-quote > footer { color: var(--ui-ink-quiet); font-size: 13px; }
 .ui-review-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
-.ui-review-fields > :is(.ui-review-check, .ui-note, :has(textarea)) { grid-column: 1 / -1; }
+.ui-review-fields > :is(.ui-review-check, .ui-review-buyer, .ui-note, :has(textarea)) { grid-column: 1 / -1; }
 .ui-dialog:has(.ui-review-fields):not(#_) { width: 560px; max-width: calc(100vw - 32px); }
 .ui-review-check:not(#_) { display: flex; min-height: 0; align-items: flex-start; gap: 10px; color: var(--ui-ink); font-size: inherit; font-weight: 400; cursor: pointer; }
 .ui-review-check input:not(#_) { width: 18px; height: 18px; min-height: 0; flex: none; margin: 1px 0 0; accent-color: var(--ui-action); }
+.ui-review-check small { display: block; margin-top: 2px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-review-buyer { display: grid; min-width: 0; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--ui-line); }
+.ui-review-buyer:last-child { padding-bottom: 0; border-bottom: 0; }
+.ui-review-buyer p { margin: 0; }
+.ui-review-chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-sunk); }
+.ui-review-chosen > p { display: grid; min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; }
+.ui-review-chosen small { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-review-picker { display: grid; min-width: 0; gap: 10px; }
+/* In a form the list grows with what is found, and the fields below it stay close. */
+.ui-review-buyer .ui-review-found { min-height: 0; }
+.ui-review-closed { flex: none; }
 .ui-review-search:not(#_) { width: 100%; max-width: none; }
 .ui-review-found { display: grid; min-height: 220px; align-content: start; gap: 14px; }
 .ui-review-found p { margin: 0; color: var(--ui-ink-quiet); }

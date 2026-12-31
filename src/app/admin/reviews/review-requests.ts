@@ -13,8 +13,11 @@ const CONFLICT_WORDS: Record<string, string> = {
   source: "how it came through", acknowledgementSource: "how it came through", publicationAcknowledgement: "the agreement to publish",
 };
 /** The review as it is now, or null when it did not load. */
-export const loadReview = (id: string) => adminRequest<{ review: Review; season: Review["season"]; order: Review["order"] }>(`/api/admin/reviews?id=${encodeURIComponent(id)}`, { cache: "no-store" })
-  .then(({ review, season, order }): Review => ({ ...review, season, order }), () => null);
+export const loadReview = (id: string) => adminRequest<ReviewDetail>(`/api/admin/reviews?id=${encodeURIComponent(id)}`, { cache: "no-store" }).then(readDetail, () => null);
+
+/** One review comes with its links beside it, and a row of the list has them inside. */
+export type ReviewDetail = { review: Review } & Pick<Review, "season" | "order" | "customer" | "match">;
+export const readDetail = ({ review, season, order, customer, match }: ReviewDetail): Review => ({ ...review, season, order, customer, match });
 
 /** The copy of a review that a change is made on. The server refuses the change when there is a newer one (#1112). */
 export const readCopy = ({ id, updatedAt }: Pick<Review, "id" | "updatedAt">) => ({ id, expectedUpdatedAt: updatedAt });
