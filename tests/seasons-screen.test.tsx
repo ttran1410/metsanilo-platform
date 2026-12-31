@@ -1393,6 +1393,33 @@ describe("the guided setup of a new season (#830)", () => {
     await submit();
   }
 
+  it("puts the keyboard on the title of each step, so a second Enter starts nothing (#1285)", async () => {
+    options = [option("blue")];
+    await open();
+    const onTitle = () => document.activeElement?.tagName === "H2" && document.activeElement.textContent;
+    const enter = async () => { await act(async () => { (document.activeElement as HTMLElement).click(); }); await settle(); };
+    const next = async (name: string) => { await act(async () => [...dialog()!.querySelectorAll("button")].find((item) => nameOf(item) === name)!.focus()); await enter(); };
+    await press("New season");
+    await next("Next: berries");
+    expect(document.activeElement).toBe(field("Name in Finnish"));
+    await type(field("Name in Finnish"), "Kesä");
+    await type(field("Name in English"), "Summer");
+    await pressDays(SEASON_DAYS, "2027-06-01", "2027-06-30");
+    await next("Next: berries");
+    expect(onTitle()).toBe("Which berries do you sell?");
+    await tick("blue");
+    await type(field("Litres per day", row("blue")), "10");
+    dialog()!.querySelector(".ui-dialog-body")!.scrollTop = 300;
+    instead = saves;
+    await next("Next: check");
+    expect(onTitle()).toBe("Check and start");
+    expect(dialog()!.querySelector(".ui-dialog-body")!.scrollTop).toBe(0);
+    await enter();
+    expect(writes()).toEqual([]);
+    await next("Back");
+    expect(onTitle()).toBe("Which berries do you sell?");
+  });
+
   it("opens at once while the list of seasons is loading, empty", async () => {
     instead = (request) => request.method === "GET" && request.path === "/api/admin/seasons" ? new Promise(() => {}) : undefined;
     await open();
