@@ -15,7 +15,7 @@ import { findDefaultLocation, pickupDetails } from "../pickup-details";
 import { shopCountry } from "../shop-location";
 import { shopToday } from "../shop-time";
 import { matchesText } from "../text-search";
-import { cameAfter, endedByVisitor, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
+import { cameAfter, chatClosedToVisitor, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
 import { linkedOrders, orderSummary } from "./conversation-orders";
 import { ANSWER_NOT_SEEN_MINUTES, type InboxView } from "./inbox-values";
 import { todaysWatcher } from "./watch";
@@ -32,7 +32,7 @@ export const MESSAGES_PAGE = 50;
 
 const notFound = () => new DomainError("NOT_FOUND", "Conversation not found", 404);
 
-/** `endedByVisitor` in SQL (#1205). */
+/** The visitor ended the chat on their device, in SQL (#1205). */
 const chatEnded = and(eq(channelAccounts.channel, "WEB_CHAT"), isNull(channelContacts.externalId))!;
 const metaOf = (metaJson: string | null) => metaJson ? JSON.parse(metaJson) as MessageMeta : {};
 /** What a topic of the bot is called for staff. Without one the bot had no answer, or left it to a person. */
@@ -206,9 +206,10 @@ export async function getConversation(database: Database, context: AdminActionCo
   if (!row) throw notFound();
   const { contact, account, customer } = row.raw;
   const shopId = clock.shopId;
+  const closedToVisitor = chatClosedToVisitor(row.raw, now);
   const reply = !rights.canReply ? { allowed: false as const, reason: "NO_PERMISSION" as const }
     : contact.blockedAt ? { allowed: false as const, reason: "BLOCKED" as const }
-      : endedByVisitor(account, contact) ? { allowed: false as const, reason: "ENDED" as const }
+      : closedToVisitor ? { allowed: false as const, reason: closedToVisitor }
         : account.status !== "CONNECTED" || (account.provider === "FAKE" && isProduction()) ? { allowed: false as const, reason: "PAUSED" as const }
           : { allowed: true as const, until: null };
   // Who is writing: the question of the order forms (#1176), for a reader of customers, until somebody checked a link.

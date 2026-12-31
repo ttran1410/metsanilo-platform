@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Check, Info, Send, TextQuote, UserRound } from "lucide-react";
-import { MESSAGE_MAX_LENGTH } from "@/domain/inbox/inbox-values";
+import { MESSAGE_MAX_LENGTH, VISITOR_KEY_DAYS } from "@/domain/inbox/inbox-values";
 import { blankIn } from "@/domain/order-message";
 import { readInboxDraft, saveInboxDraft, type WritingKind } from "@/lib/browser-storage";
 import { AdminButton, AdminSegmented } from "../ui/admin-controls";
@@ -22,6 +22,7 @@ const WHY_NOT = {
   NO_PERMISSION: { title: "You can read, but not answer.", text: "Ask an admin for the right to answer." },
   BLOCKED: { title: "This person is blocked.", text: "Nobody can answer them here." },
   ENDED: { title: "The customer ended the chat on their device.", text: "Nothing you write here reaches them any more." },
+  TOO_OLD: { title: "This chat is too old for the customer to open.", text: `They last wrote more than ${VISITOR_KEY_DAYS} days ago. Nothing you write here reaches them any more.` },
   PAUSED: { title: "The website chat is paused.", text: "Call the customer or send a text message instead." },
 };
 const KINDS: Array<{ value: WritingKind; label: string }> = [{ value: "REPLY", label: "Reply" }, { value: "NOTE", label: "Note" }, { value: "CALL", label: "Call" }];

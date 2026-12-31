@@ -233,6 +233,34 @@ describe("a visitor from the website chat (#1205)", () => {
     expect((await conversation(id)).waitingSince).not.toBeNull();
     expect(await database.$count(messages)).toBe(1);
   });
+
+  it("can be answered until 30 days after their last message, and not later (#1360)", async () => {
+    const daysAgo = (days: number, minutes: number) => new Date(Date.now() - days * 86_400_000 + minutes * 60_000);
+    const answerTo = ({ conversationId: id, messageId }: { conversationId: string; messageId: string }) => call(REPLY, "POST", `/conversations/${id}/messages`, "staff", { body: "Kyllä", idempotencyKey: key(), lastSeenMessageId: messageId }, id);
+    const last = await write("kaisa", "Hei", { now: daysAgo(30, 5) });
+    expect((await detail("staff", last.conversationId)).body.data.reply).toMatchObject({ allowed: true });
+    expect((await answerTo(last)).status).toBe(201);
+
+    const old = await write("olli", "Hei", { now: daysAgo(30, -5) });
+    const before = await conversation(old.conversationId);
+    expect((await detail("staff", old.conversationId)).body.data).toMatchObject({ reply: { allowed: false, reason: "TOO_OLD" }, waitingSince: expect.any(String) });
+    expect(await answerTo(old)).toMatchObject({ status: 409, body: { code: "CHANNEL_NOT_AVAILABLE" } });
+    expect(await conversation(old.conversationId)).toEqual(before);
+    expect(await database.$count(messages, eq(messages.conversationId, old.conversationId))).toBe(1);
+    // A call still counts as the answer.
+    expect((await call(NOTE, "POST", `/conversations/${old.conversationId}/notes`, "staff", { kind: "CALL", idempotencyKey: key() }, old.conversationId)).status).toBe(201);
+    expect((await conversation(old.conversationId)).waitingSince).toBeNull();
+  });
+
+  it("still shows an answer they had not seen when the 30 days ended (#1360)", async () => {
+    const { conversationId: id, messageId } = await write("kaisa", "Hei");
+    await sendReply(database, as("staff"), id, { body: "Kyllä", idempotencyKey: key(), lastSeenMessageId: messageId });
+    await database.update(messages).set({ createdAt: new Date(Date.now() - 86_400_000).toISOString() }).where(eq(messages.direction, "OUT"));
+    await database.update(messages).set({ createdAt: new Date(Date.now() - 31 * 86_400_000).toISOString() }).where(eq(messages.id, messageId));
+    await database.update(conversations).set({ lastInboundAt: new Date(Date.now() - 31 * 86_400_000).toISOString() });
+    expect((await detail("staff", id)).body.data).toMatchObject({ reply: { allowed: false, reason: "TOO_OLD" }, answerNotSeen: true });
+    expect((await list("staff")).body.data.items).toMatchObject([{ id, answerNotSeen: true }]);
+  });
 });
 
 describe("without customers.read", () => {
