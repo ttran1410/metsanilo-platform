@@ -48,7 +48,7 @@ export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onT
         <h3 id="ui-inbox-orders">Open orders</h3>
         {openOrders.length ? <ul>{openOrders.map((order) => <li key={order.id}><Link href={`/admin/orders/${encodeURIComponent(order.id)}`}>
           <strong>{order.publicReference}</strong>
-          <span>{orderLitres(order.volumeMl)}, {orderStatusLabel(order.status).toLowerCase()}</span>
+          <span>{order.productName} {orderLitres(order.volumeMl)}, {orderStatusLabel(order.status).toLowerCase()}</span>
           <span>{order.fulfillmentMethod === "DELIVERY" ? "Delivery" : "Pickup"}, {orderDay(order.fulfillmentDate)}</span>
         </Link></li>)}</ul> : <p>No open orders</p>}
       </section>}

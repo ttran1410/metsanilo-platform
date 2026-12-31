@@ -3,13 +3,14 @@ status: future
 area: design
 code:
   - src/app/admin/ui
+  - src/app/admin/inbox
   - src/app/admin/portal-auth.ts
 last_verified: 2026-12-30
 ---
 
 # The inbox: what staff see and do
 
-Planned, not built. Approved by the owner on 30 December 2026. Start with [README.md](README.md).
+Approved by the owner on 30 December 2026. Start with [README.md](README.md). **Built in [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203):** the list, reading, answering, Close, Later and watching, as [the product page](../../product/inbox.md#the-screen-admininbox-1203) says. Not built: notes, calls, ready texts, orders, finding the customer, blocking and deleting ([#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204)), and the rows on Today.
 
 Staff should reach the next waiting customer, see the order and answer without leaving one screen. The people in the prototype are made up. This file is about the website chat. Messenger and WhatsApp come later, in a feature of their own.
 

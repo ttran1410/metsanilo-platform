@@ -58,7 +58,7 @@ The bottom of every page with a footer links to the privacy notice and Cookies, 
 
 This section describes the look `classic`, which customers see until the owner publishes another. Staff can try or publish [Sato](settings-and-themes.md#storefront-looks-and-themes-admintheme-thememanage), which draws every page of the shop. Its How to reserve page also names the payment methods that are on in Settings and says how to cancel. When Settings turns the [website chat](../design/inbox-chat-waiting-list/chatbot.md) on, Sato shows "Ask us" in the top menu on a computer and in a bar at the bottom on a phone, and as a line in the help box of the reservation steps (#1200). The classic look never shows it.
 
-- The shop stores nothing in a customer's browser. `BROWSER_STORAGE` in `src/lib/browser-storage.ts` lists everything that is stored for staff, with its purpose and time; Cookies and Settings show it. `tests/browser-storage.test.ts` fails when the code stores anything else, when a sign-in sets another cookie, or when a page loads something from another company. Before customers get any storage, change the list and the texts that say "nothing".
+- The shop stores nothing in a customer's browser. `BROWSER_STORAGE` in `src/lib/browser-storage.ts` lists everything that is stored for staff (cookies, local storage, and unsent [inbox](inbox.md) replies in the tab), with its purpose and time; Cookies and Settings show it. `tests/browser-storage.test.ts` fails when the code stores anything else, when a sign-in sets another cookie, or when a page loads something from another company. Before customers get any storage, change the list and the texts that say "nothing".
 - The privacy notice (`src/app/privacy-notice.tsx`) has one part for each subject, with what, why, how long and the day its words last changed; the page shows the newest day. A new feature adds its own part when it goes live, not before. The owner approves the words in both languages (#730).
 
 An address that does not exist answers 404 in the shop's theme (#1139). In Sato that page also has the menu and the shop's contact. A page hidden in settings answers 404 too, and no menu or footer links to it. How it works, About us, Reviews and Become a picker read these settings and the shop's phone and email through `getStorefrontShop` (`src/domain/availability.ts`), so they behave the same while the web shop is paused (#1158).
@@ -125,7 +125,7 @@ While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-
 | [customers.md](customers.md) | Identity matching, merge, consent, retention, anonymization |
 | [pickers.md](pickers.md) | People who want to pick with the shop: list, statuses, note, adding by hand, and the usual picker prices |
 | [waiting-list.md](waiting-list.md) | Places in line for a full day: the shop's form, rules, first in line, the list for staff, API |
-| [inbox.md](inbox.md) | Conversations with customers: rights, the rule for each event, new and needs reply, storage. No API or screen yet |
+| [inbox.md](inbox.md) | Conversations with customers: rights, the rule for each event, new and needs reply, storage, and the screen for staff |
 | [reviews.md](reviews.md) | Submission, moderation, verification, rollup |
 | [access-control.md](access-control.md) | Roles, permissions, overrides, UI rule, sessions, audit log |
 | [reports-and-dashboard.md](reports-and-dashboard.md) | Reports, dashboard figures |

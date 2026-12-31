@@ -7,6 +7,8 @@ code:
   - src/domain/inbox/contacts.ts
   - src/domain/inbox/watch.ts
   - src/app/api/admin/inbox
+  - src/app/admin/inbox
+  - src/lib/browser-storage.ts
   - src/domain/inbox/inbox-values.ts
   - src/domain/inbox/retention.ts
   - src/domain/inbox/waiting-link.ts
@@ -15,7 +17,7 @@ last_verified: 2026-12-31
 
 # Inbox
 
-Conversations between customers and staff (#1201). **The base and the staff API are built** ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)). Nobody sees it yet: the screen is [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203), and writing to staff from the website [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+Conversations between customers and staff (#1201). The base, the staff API ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)) and [the screen](#the-screen-admininbox-1203) are built. **Staff see it when the first conversation exists**, and customers can write only from [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205) on. The dashboard rows and the alert come in the next part of [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203); notes, calls, ready texts, orders, blocking and deleting on the screen in [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## Who sees it
 
@@ -87,15 +89,30 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 - Needs reply shows the longest wait first; the others the newest first.
 - **New is personal.** `unread` counts the customer messages after your own mark and after the last answer, in a conversation that is not closed. Somebody without a mark sees only what nobody answered. `markSeen` moves the mark forward only, so an old tab cannot bring messages back. `markUnread` moves it to just before the customer's last message, only while the customer waits (`NOTHING_TO_MARK` otherwise). Reading writes no audit entry.
 - Reading never clears Needs reply; only an answer, a call, Close or Later does.
+- **The name** in a row is the saved customer's for a reader of customers. While nobody checked the link and the typed name does not fit, it is the typed one, so nobody greets the wrong person. The preview says who wrote the last words.
+- **The menu count** (`countNeedingReply`) is the number under Needs reply. The menu asks every 30 seconds, so it is one query that writes nothing. A later time that has come counts already; opening the inbox wakes the conversation.
 - The search matches the typed name and number, the saved customer's name and number for a reader of customers, and words of messages that are still kept. The search words stay in the address, as on every admin list, and never go to logs, errors or the audit log.
 - `getConversation` adds the contact, whether the person may answer (`reply`), and for readers of customers and orders the customer, the question and their open orders. `listMessages` gives 50 at a time, newest first.
-- `inboxUpdates` returns the list and the open conversation with a short fingerprint of them. While the fingerprint is the one the screen sent, it returns nothing more. So it also catches what does not change the conversation: an answer not seen after 10 minutes, a link or block on the contact, a renamed customer or colleague, a deleted conversation, and a later time that ended, which it wakes.
+- `inboxUpdates` returns the list and the open conversation with a short fingerprint of them. While the fingerprint is the one the screen sent, it returns nothing more. It also says whether the person may still answer (`canReply`). So it also catches what does not change the conversation: an answer not seen after 10 minutes, a link or block on the contact, a renamed customer or colleague, a deleted conversation, and a later time that ended, which it wakes.
 
 The routes are listed in [technical.md](../design/inbox-chat-waiting-list/technical.md#api). `PUT /read` and `DELETE /conversations/{id}` answer 200 with no data.
 
+## The screen (`/admin/inbox`, #1203)
+
+- **Menu.** Inbox stands under Daily work after Orders, for somebody with `inbox.read`, once the shop has a conversation. On a phone it is in Menu, and the Menu tab shows its number.
+- **Three parts.** The list, the conversation and the customer stand side by side. Under 1180 px the customer opens over the conversation; on a phone each fills the screen. It opens with nobody chosen. The address holds the view, the search, the page and the conversation.
+- **Refreshing.** It asks `/updates` every 5 seconds with a conversation open and every 15 seconds on the list. It asks nothing while the page is hidden or the connection is lost, and at once afterwards. It stops when the session ends, or when the right to read goes; the customers then leave the screen.
+- **Seen.** Opening a conversation marks it, and so does a message that arrives while it is on the screen. A hidden page marks nothing, nor does a phone while the customer covers the messages. A line "New" stands above the first new message. Somebody who reads further up stays there and gets a button "New message". Screen readers hear new messages, and the focus stays where it is.
+- **Answering.** Enter makes a new line, and Ctrl or ⌘ with Enter sends. When a colleague answered meanwhile, Send stops once and offers "Send mine too" or "Delete my text"; the keyboard cannot pass that choice. A lost answer keeps the text, and "Try again" uses the same key, so the customer gets one message.
+- **Drafts** stay in the tab (`sessionStorage`) for one person: at most 20, only the text and the conversation's ID. A draft goes when it is sent or emptied and when its conversation is gone. All go at sign-out, at the end of the session and when the sign-in page opens.
+- **Close and Later** put the conversation away and can be undone for 10 seconds. Undo uses the saved version: when somebody changed the conversation meanwhile, it changes nothing and says so. Later offers 3 hours, tomorrow at 8, Monday at 8 or a chosen time, by the shop's clock.
+- **The customer.** While the link is unchecked, "Nobody has checked that this is the customer" stands above the saved details. The panel has the note, the open orders, "Take it" and "Mark as unread", which shows only while the customer waits.
+- **View only.** Without `inbox.reply` there is no writing box, no change of the conversation and no "I'm watching today". If the right goes while somebody writes, their text stays to read.
+- Whether a message is "yours" is decided by the shown name, because messages carry only that. Two people with the same name both read "You".
+
 ## Storage and personal data
 
-- Each message and note is deleted 24 months after it came, by the shop's date, unless the customer has an active hold ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). A conversation left without messages goes too, with its contact. The [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) does it; until then such a message is never shown, in the list, the conversation, its messages or the search, and a conversation with only such messages is not found.
+- Each message and note is deleted 24 months after it came, by the shop's date, unless the customer has an active hold ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). A conversation left without messages goes too, with its contact. The [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) does it, also each time somebody opens the inbox; until then such a message is never shown, in the list, the conversation, its messages or the search, and a conversation with only such messages is not found.
 - The last customer message, reply or call keeps the customer like an order ([retention](customers.md#retention-and-anonymization)).
 - Erasing a customer deletes their contacts, conversations, messages, read marks and order links, and a conversation that only the system suggested for one of their numbers when no other customer has it. Joining customers moves the contacts.
 - Deleting an order removes its link to a conversation; the conversation stays.

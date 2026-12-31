@@ -135,6 +135,7 @@ Seasons is not such a list: its few rows stand beside the open season, without s
 - The module you are in shows its sub-items by itself. On a touch screen without a pointer, a tap on the arrow does what a click does.
 - It collapses to icons; pointing at or focusing an icon shows its name and sub-items, and clicking the icon opens the page. Open or collapsed is remembered per browser.
 - The number beside Orders is today's orders that are not finished, so it reaches zero.
+- Inbox comes after Orders and shows once the shop has a conversation. Its number is people who wait for a reply, never new messages (#1203).
 - Storefront has the sub-items Photos and Look and theme, because each has its own permission.
 - The account menu (My profile, Change password, View storefront, Keyboard shortcuts, Contact support, Sign out) opens from the person's name at the bottom. A phone splits it up, see below.
 - The header has search, notifications and New order on every page. When it is short of room, as on a tablet with the menu open, the search is only its icon, and a product leaves out notifications (#1228). Orders needing attention are on the dashboard; the header has them only for people who cannot open it.
@@ -143,7 +144,7 @@ Seasons is not such a list: its few rows stand beside the open season, without s
 
 | On a computer | On a phone |
 |---|---|
-| Left menu | Five bottom tabs: **Today, Orders, Packing, Pickup, Menu** |
+| Left menu | Five bottom tabs: **Today, Orders, Packing, Pickup, Menu**. The Menu tab has the number of the inbox, which is inside it (#1203) |
 | Table with columns | Two-line rows: name first, then what and how; state and money at the right |
 | Side preview | A tap opens the full page |
 | View tabs | The same views as buttons to swipe sideways |

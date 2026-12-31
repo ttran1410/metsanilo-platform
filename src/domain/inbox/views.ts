@@ -32,7 +32,6 @@ const notFound = () => new DomainError("NOT_FOUND", "Conversation not found", 40
 /** A website answer that nobody has seen in 10 minutes shows under Needs reply, not Answered. */
 function answerNotSeenAt(now: Date) {
   const notSeenBefore = new Date(now.getTime() - ANSWER_NOT_SEEN_MINUTES * 60_000).toISOString();
-
   const lastOut = alias(messages, "last_out");
   const later = alias(messages, "later_answer");
   const unseenAnswer = sql`exists (select 1 from ${messagesAs("last_out")} where ${lastOut.conversationId} = ${conversations.id} and ${lastOut.direction} = 'OUT'
@@ -208,7 +207,7 @@ export async function getConversation(database: Database, context: AdminActionCo
   const asked = asking && contact.phone && contact.displayName
     ? await askWhoOrdered(database, { shopId, name: contact.displayName, mobile: contact.phone, email: null, facebookProfile: null, canReadCustomers: true }) : null;
   const openOrders = rights.canReadOrders && customer?.id ? await database.select({
-    id: orders.id, publicReference: orders.publicReference, status: orders.status, fulfillmentDate: orders.fulfillmentDate, fulfillmentMethod: orders.fulfillmentMethod, volumeMl: orders.volumeMl,
+    id: orders.id, publicReference: orders.publicReference, status: orders.status, fulfillmentDate: orders.fulfillmentDate, fulfillmentMethod: orders.fulfillmentMethod, productName: orders.productNameEn, volumeMl: orders.volumeMl,
   }).from(orders).where(and(eq(orders.shopId, shopId), eq(orders.customerId, customer.id), notInArray(orders.status, [...CLOSED_ORDER_STATUSES]))).orderBy(asc(orders.fulfillmentDate), asc(orders.id)) : undefined;
   return {
     ...row.item,
