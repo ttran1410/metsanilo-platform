@@ -524,8 +524,9 @@ describe("starting a season with its berries (#821)", () => {
     expect(dialogText()).toContain("blue: Somebody else changed this.");
     const before = reads("/api/admin/seasons/s1");
     await press("Load the latest version");
-    expect(dialog()).toBeNull();
-    expect(reads("/api/admin/seasons/s1")).toBe(before + 1);
+    expect(dialogText()).not.toContain("Not saved.");
+    expect(field("blue").checked).toBe(true);
+    expect(reads("/api/admin/seasons/s1")).toBeGreaterThan(before);
   });
 });
 
@@ -642,6 +643,7 @@ describe("saving next to other people", () => {
     await submit();
     expect(dialogText()).toMatch(/Maija Mäkinen changed last day, state \(.+\)\. Load the latest version before you save\./);
     await press("Load the latest version");
+    await press("Cancel");
     await pick("Summer 2027", "Complete season");
     await press("Complete season");
     expect(text()).toMatch(/Nothing was saved\. Maija Mäkinen changed last day, state \(.+\)\. The latest version is shown now\./);
@@ -656,6 +658,7 @@ describe("saving next to other people", () => {
     expect(dialogText()).toMatch(/blue: Maija Mäkinen changed target \(.+\)\./);
     expect(writes()[0].body).toMatchObject({ harvests: [{ assignmentId: "a-blue", expectedUpdatedAt: LOADED }] });
     await press("Load the latest version");
+    await press("Not yet");
     await pick("blue", "Remove from season");
     await press("Remove from season");
     expect(new URL(writes()[1].path, "http://localhost").searchParams.get("expectedUpdatedAt")).toBe(LOADED);
@@ -669,7 +672,8 @@ describe("saving next to other people", () => {
     await submit();
     expect(dialogText()).toContain("Somebody else changed this.");
     await press("Load the latest version");
-    expect(dialog()).toBeNull();
+    expect(dialogText()).not.toContain("Somebody else changed this.");
+    await press("Cancel");
     const before = reads("/api/admin/seasons/s1");
     await pick("blue", "Resume harvest");
     expect(text()).toContain("Nothing was saved. Somebody else changed this season. The latest version is shown now.");
@@ -681,6 +685,95 @@ describe("saving next to other people", () => {
     instead = refuse("NOT_FOUND", {}, 404);
     await pick("blue", "Edit days");
     await submit();
+    expect(buttons(dialog())).toContain("Load the latest version");
+    shown = { ...shown, assignments: [berry("blue", { id: "a-other" })] };
+    await press("Load the latest version");
+    expect(dialog()).toBeNull();
+  });
+
+  /** Somebody else saves `latest` while the form on screen is open; then staff save, and load the latest version. */
+  async function meets(latest: Partial<typeof shown>) {
+    instead = refuse("STALE_VERSION");
+    await submit();
+    shown = { ...shown, ...latest };
+    instead = () => undefined;
+    sent = [];
+    await press("Load the latest version");
+  }
+
+  it("goes on with the latest version of a harvest, and keeps what was typed where nobody else changed it (#1287)", async () => {
+    await openSeason([berry("blue")]);
+    await pick("blue", "Edit days");
+    await type(field("Target"), "12");
+    await pressDays(HARVEST_DAYS, "2027-07-05", "2027-08-10");
+    await meets({ assignments: [berry("blue", { endDate: "2027-08-20", notes: "Lake side", version: 7 })] });
+    expect(toast()).toBe("The latest version is loaded");
+    expect(dialogText()).not.toContain("Not saved.");
+    expect(dialog()!.contains(document.activeElement)).toBe(true);
+    expect(chosenIn(calendar(HARVEST_DAYS))).toBe("5 Jul – 20 Aug 2027");
+    expect(dialog()!.querySelector("textarea")?.value).toBe("Lake side");
+    await submit();
+    expect(writes().map(({ body }) => body)).toMatchObject([{ startDate: "2027-07-05", endDate: "2027-08-20", targetVolumeMl: 12_000, notes: "Lake side", expectedVersion: 7 }]);
+
+    // A typed first day after their last day: the days are theirs.
+    await openSeason([berry("blue")]);
+    await pick("blue", "Edit days");
+    await pressDays(HARVEST_DAYS, "2027-08-10", "2027-08-15");
+    await meets({ assignments: [berry("blue", { endDate: "2027-07-20", version: 3 })] });
+    expect(chosenIn(calendar(HARVEST_DAYS))).toBe("1 Jul – 20 Jul 2027");
+  });
+
+  it("goes on with the latest version of a season, also in the form on top of a harvest (#1287)", async () => {
+    await openSeason([berry("blue"), berry("rasp")]);
+    await pick("Summer 2027", "Edit dates");
+    await type(field("Name in English"), "Long summer");
+    await meets({ season: { ...summer, startDate: "2027-07-10", nameFi: "Pitkä kesä", version: 5 }, assignments: [berry("blue", { startDate: "2027-07-10", version: 3 }), berry("rasp", { startDate: "2027-07-10", version: 3 })] });
+    await submit();
+    expect(writes()[0].body).toMatchObject({ nameEn: "Long summer", nameFi: "Pitkä kesä", startDate: "2027-07-10", endDate: "2027-08-31", expectedVersion: 5 });
+    expect(writes()[0].body).not.toHaveProperty("harvests");
+
+    await openSeason([berry("blue")]);
+    await pick("blue", "Edit days");
+    await press("Earlier month");
+    await press("Earlier month. The season starts in June.");
+    await press("Change the season’s days");
+    await pressDays(SEASON_DAYS, "2027-06-10", "2027-08-31");
+    instead = refuse("STALE_VERSION");
+    await submitTop();
+    shown = { ...shown, season: { ...summer, notes: "Theirs", version: 9 } };
+    instead = () => undefined;
+    sent = [];
+    await press("Load the latest version");
+    await submitTop();
+    expect(writes()[0].body).toMatchObject({ startDate: "2027-06-10", notes: "Theirs", expectedVersion: 9 });
+  });
+
+  it("keeps the reason of a pause, and closes a form that no longer applies (#1287)", async () => {
+    await openSeason([berry("blue")]);
+    await pick("blue", "Pause harvest");
+    await type(field("Reason"), "Heavy rain");
+    await meets({ assignments: [berry("blue", { targetVolumeMl: 5_000, version: 3 })] });
+    await submit();
+    expect(writes()[0].body).toMatchObject({ status: "PAUSED", reason: "Heavy rain", expectedVersion: 3 });
+
+    await openSeason([berry("blue")]);
+    await pick("blue", "Pause harvest");
+    await type(field("Reason"), "Heavy rain");
+    await meets({ assignments: [paused("blue", { version: 3 })] });
+    expect(dialog()).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it("keeps the form and says so when the latest version does not load (#1287)", async () => {
+    await openSeason([berry("blue")]);
+    await pick("blue", "Edit days");
+    await type(field("Target"), "12");
+    instead = refuse("STALE_VERSION");
+    await submit();
+    instead = (request) => request.method === "GET" ? { status: 503, body: { code: "UNAVAILABLE", message: "No" } } : undefined;
+    await press("Load the latest version");
+    expect(dialogText()).toContain("The latest version did not load.");
+    expect(field("Target").value).toBe("12");
     expect(buttons(dialog())).toContain("Load the latest version");
   });
 
@@ -1183,6 +1276,18 @@ describe("selling a berry again in the same harvest (#1248)", () => {
     expect(dialogText()).toContain("It stays one harvest, now 1 Jul – 20 Aug. 21 Jul – 9 Aug stay closed, because there are no litres. 12 August stays closed, because staff closed it in Availability.");
   });
 
+  it("names no closed days when the new days start inside a selling period or right after it (#1288)", async () => {
+    // Sold 5–20 July and planned until 10 August, whose last days staff closed. The first four days never had litres.
+    await openSeason([ended({ endDate: "2027-08-20", sale: { state: "NO_OPEN_DAY", missing: ["NO_OPEN_DAY"] }, salePeriods: [{ startDate: "2027-07-05", endDate: "2027-08-10" }] })], { today: "2027-08-02" });
+    await press("Sell again");
+    await type(field("Litres per day"), "12");
+    for (const [first, gap] of [["2027-08-08", ""], ["2027-08-11", ""], ["2027-08-12", "11 Aug stays closed"], ["2027-08-14", "11 Aug – 13 Aug stay closed"]]) {
+      await pressDays(AGAIN_DAYS, first, "2027-08-18");
+      expect(dialogText(), first).toContain("It stays one harvest, now 1 Jul – 20 Aug.");
+      if (gap) expect(dialogText(), first).toContain(`${gap}, because there are no litres.`); else expect(dialogText(), first).not.toContain("no litres");
+    }
+  });
+
   it("names the days that get litres when weekdays leave out the chosen ends", async () => {
     await openSeason([ended()], { today: "2027-08-02" });
     await press("Sell again");
@@ -1210,6 +1315,23 @@ describe("selling a berry again in the same harvest (#1248)", () => {
     expect(dialogText()).toContain("Not saved. Capacity for 10 August 2027 cannot be below reserved volume");
     expect(chosenIn(calendar(AGAIN_DAYS))).toBe("10 Aug – 12 Aug 2027");
     expect(shownText(dialog()!.querySelector("button[type=submit]")!)).toBe("Sell on these days");
+  });
+
+  it("goes on with the new days and litres after somebody else changed the harvest, while it can still be sold again (#1287)", async () => {
+    for (const [change, open] of [[{ notes: "Theirs" }, true], [{ status: "PAUSED" }, false]] as Array<[Partial<SeasonAssignment>, boolean]>) {
+      await openSeason([ended()], { today: "2027-08-02" });
+      await press("Sell again");
+      await pressDays(AGAIN_DAYS, "2027-08-10", "2027-08-12");
+      await type(field("Litres per day"), "5");
+      instead = refuse("STALE_VERSION");
+      await submit();
+      shown = { ...shown, assignments: [ended({ ...change, version: 3 })] };
+      instead = () => undefined;
+      sent = [];
+      await press("Load the latest version");
+      if (open) await submit(); else expect(dialog()).toBeNull();
+      expect(writes().map(({ body }) => body)).toMatchObject(open ? [{ dates: ["2027-08-10", "2027-08-11", "2027-08-12"], capacityMl: 5_000, expectedVersion: 3 }] : []);
+    }
   });
 
   it("shows one harvest with its selling periods, in the bar and to screen readers", async () => {
@@ -1494,6 +1616,14 @@ describe("the guided setup of a new season (#830)", () => {
     instead = saves;
     await press("Save for later");
     expect((writes()[0].body!.products as object[])[0]).toMatchObject({ productId: "blue", startDate: "2029-02-10", endDate: "2029-02-20" });
+  });
+
+  it("moves both years of a winter's name (#1290)", async () => {
+    for (const [name, copy] of [["Winter 2026–27", "Winter 2027–28"], ["Winter 2026-27", "Winter 2027-28"], ["Winter 2026/27", "Winter 2027/28"], ["Winter 1998–99", "Winter 1999–00"], ["Winter 2026–2027", "Winter 2027–2028"], ["Field 12, 2026", "Field 12, 2027"], ["Lot 2026-07", "Lot 2027-07"], ["Winter", "Winter"]]) {
+      await openSeason([], { season: { status: "COMPLETED", nameEn: name, nameFi: name } });
+      await press("New season");
+      expect([field("Name in English").value, field("Name in Finnish").value], name).toEqual([copy, copy]);
+    }
   });
 
   it("gives litres from today on in a season that began, and none to a berry whose days have passed", async () => {

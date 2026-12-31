@@ -323,6 +323,23 @@ describe("product harvests panel (#485)", () => {
     expect(labels()).not.toContain("Sell again");
   });
 
+  it("goes on with the latest version of a harvest and what was typed (#1287)", async () => {
+    let stored = harvest("july");
+    answer = (request) => request.method === "GET" ? { body: { data: [stored] } } : { status: 409, body: { code: "STALE_VERSION", message: "Changed" } };
+    await render();
+    await pick("season-july", "Edit days");
+    await type(dialog().querySelector<HTMLInputElement>("input[name=target]")!, "12");
+    await submit();
+    stored = harvest("july", { endDate: "2027-07-25", version: 9 });
+    await click("Load the latest version");
+    expect(chosenIn(calendar("First and last harvest day"))).toBe("1 Jul – 25 Jul 2027");
+    await submit();
+    expect(writes()[1].body).toMatchObject({ endDate: "2027-07-25", targetVolumeMl: 12_000, expectedVersion: 9 });
+    stored = harvest("july", { archivedAt: "2027-07-10" });
+    await click("Load the latest version");
+    expect(dialog()).toBeNull();
+  });
+
   it("warns before archiving that the sale dates can move, until seasons control sales (#835)", async () => {
     answer = () => ({ body: { data: [harvest("july")] } });
     for (const [productId, enforced] of [["blue", false], ["other", true]] as const) {

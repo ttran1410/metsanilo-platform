@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, inArray, like } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
@@ -68,6 +68,9 @@ async function setPermissions(userId: string, grants: Record<string, boolean>) {
 }
 
 beforeEach(async () => {
+  // The tests send fixed 2027 dates, which the server refuses once they are past (#1272).
+  // The clock stops before the login sessions below are made, so they stay valid.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-03T09:00:00Z") });
   testNumber += 1;
   const url = `file:${join(directory, `test-${testNumber}.db`)}`;
   process.env.TURSO_DATABASE_URL = url;
@@ -91,7 +94,10 @@ beforeEach(async () => {
   viewerCookie = (await provisionAuthenticatedTestUser(database, { shopId: SHOP, email: "viewer@example.com", password: "Viewer!pass123", role: "CONTENT_CREATOR", id: "viewer-user" })).headers.get("cookie")!;
 });
 
-afterEach(() => closeDatabase());
+afterEach(() => {
+  closeDatabase();
+  vi.useRealTimers();
+});
 
 afterAll(() => {
   delete process.env.SHARED_SEASONS_ENFORCED;

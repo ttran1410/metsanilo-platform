@@ -121,7 +121,7 @@ export function AdminDialog({ title, description, step, busy = false, cancelLabe
 /** The open dialogs, the last opened on top. Only that one takes Escape and Tab. */
 const openDialogs: object[] = [];
 
-/** Focus and keyboard contract for bespoke workflow dialogs and drawers. The focus starts on `data-first-focus`, or else on the first control. */
+/** Focus and keyboard contract for bespoke workflow dialogs and drawers. The focus starts on `data-first-focus`, or else on the first control that shows: a phone hides a plain Cancel (#1289). */
 export function useAdminDialogFocus<T extends HTMLElement = HTMLDivElement>(open: boolean, onClose: () => void) {
   const dialogRef = useRef<T>(null);
   const closeRef = useRef(onClose);
@@ -132,7 +132,7 @@ export function useAdminDialogFocus<T extends HTMLElement = HTMLDivElement>(open
     const dialog = dialogRef.current;
     const layer = {};
     openDialogs.push(layer);
-    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex=\"-1\"])") ?? []).filter((element) => !element.hasAttribute("disabled"));
+    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex=\"-1\"])") ?? []).filter((element) => !element.hasAttribute("disabled") && (element.checkVisibility?.() ?? true));
     (dialog?.querySelector<HTMLElement>("[data-first-focus]") ?? focusable()[0])?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (openDialogs.at(-1) !== layer) return;

@@ -20,9 +20,9 @@ function result(harvest: Omit<SeasonAssignment, "product">, values: DateRange, p
   const first = planned[0] ?? values.startDate;
   const last = planned.at(-1) ?? values.endDate;
   const endDate = last > harvest.endDate ? last : harvest.endDate;
-  // From the day after the last one with litres before the new days, which can be before the old last day.
-  const lastSold = harvest.salePeriods.findLast((period) => period.endDate < first)?.endDate;
-  const gapStart = lastSold ? addCalendarDays(lastSold, 1) : harvest.startDate;
+  // From the day after the last one with litres. That period can still run when the new days start, and then no day is closed (#1288).
+  const before = harvest.salePeriods.findLast((period) => period.startDate < first);
+  const gapStart = before ? addCalendarDays(before.endDate, 1) : harvest.startDate;
   const gap = first > gapStart ? { startDate: gapStart, endDate: addCalendarDays(first, -1) } : null;
   const closed = harvest.closedDays.filter((day) => planned.includes(day));
   return <>
@@ -38,7 +38,7 @@ function result(harvest: Omit<SeasonAssignment, "product">, values: DateRange, p
  */
 export function SellAgainDialog({ berry, harvest, season, others, today, onSave, onClose, onLoadLatest }: {
   berry: string; harvest: Omit<SeasonAssignment, "product">; season: DateRange & { nameEn: string }; others: HeldDays[]; today: string;
-  onSave: (payload: SellAgainPayload) => Promise<void>; onClose: () => void; onLoadLatest: () => void;
+  onSave: (payload: SellAgainPayload) => Promise<void>; onClose: () => void; onLoadLatest: () => Promise<void>;
 }) {
   const [values, setValues] = useState<DateRange & LitresValues>({ ...NO_DAYS, ...NO_LITRES });
   const limits = { ...harvestLimits({ season, berry, others }), past: today, joins: harvest };

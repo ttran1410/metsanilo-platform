@@ -207,6 +207,17 @@ describe("layers (#1110)", () => {
     expect(document.activeElement).toBe(button("Close"));
   });
 
+  it("skips a button that a phone hides, at the start and with Tab (#1289)", async () => {
+    // The stylesheet hides a plain Cancel at phone width, which this test page does not load.
+    const visible = vi.spyOn(HTMLElement.prototype, "checkVisibility").mockImplementation(function (this: HTMLElement) { return !this.classList.contains("ui-dialog-cancel-plain"); });
+    await open(<Page actions={<><AdminButton>Copy</AdminButton><AdminButton type="submit" kind="main">Start empty</AdminButton></>}><p>No season yet.</p></Page>);
+    expect(document.activeElement).toBe(button("Copy"));
+    button("Close").focus();
+    await key("Tab");
+    expect(document.activeElement).toBe(button("Copy"));
+    visible.mockRestore();
+  });
+
   it("leaves Escape to a menu that used it", async () => {
     await open(<Page><button type="button" onKeyDown={(event) => event.preventDefault()}>Menu</button></Page>);
     button("Menu").focus();

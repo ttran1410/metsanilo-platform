@@ -20,7 +20,7 @@ code:
   - src/app/api/admin/seasons/schema.ts
   - src/app/api/admin/products/[id]/route.ts
   - src/domain/order-intake.ts
-last_verified: 2026-12-28
+last_verified: 2026-12-31
 ---
 
 > **Status: in progress.** Tracked by [GitHub epic #476](https://github.com/ttran1410/metsanilo-platform/issues/476) (implementation #477–#489, follow-ups #713 and #755–#764). The original plan dates from 2026-12-16. The review below distinguishes approved behavior from gaps at b9e0343. #477 to #489 exist in code: schema, lifecycle rules, admin APIs, the mapping tool for existing harvest seasons, the Seasons screens, the Products harvest panel and groups, the review of order season links, the customer timeline by season, season reports, order filters and target progress, and sales, planning, storefront and order edits behind `SHARED_SEASONS_ENFORCED`. #489 adds the cutover check, the closing of days without a harvest season, and a rehearsal test. Keep the switch off in production until the owner runs the [season cutover](../engineering/operations.md#season-cutover): with it on, a harvest season without a shared season cannot sell. Removing the old columns is not planned yet.
@@ -120,7 +120,7 @@ The diagram records original delivery order. Reopened acceptance tickets depend 
 |---|---|---|---|
 | [#477](https://github.com/ttran1410/metsanilo-platform/issues/477) | Schema | `db/schema.ts` | 0052 preserves harvest IDs and nullable reservation links. 0053 refuses days, orders and harvests that cross shops or products (#781). Verify foreign shop rejection and two products sharing one parent after upgrading populated data.  |
 | [#478](https://github.com/ttran1410/metsanilo-platform/issues/478) | Lifecycle | `domain/shared-seasons.ts` | Inclusive overlap checks and unfinished-order guards exist. Move a parent with two children, fail the second and verify all dates and audits roll back. See #763 for duplicate input.  |
-| [#479](https://github.com/ttran1410/metsanilo-platform/issues/479) | Member API | `domain/admin-season-actions.ts:114` | Edit, archive and delete name the assignment ID, duplicate batch members are rejected and audits use the staff ID. Fixed by #761, #762 and #763. |
+| [#479](https://github.com/ttran1410/metsanilo-platform/issues/479) | Member API | `domain/admin-season-actions.ts` (`updateAdminSeasonMember`, `archiveAdminSeasonMember`, `deleteAdminSeasonMember`) | Edit, archive and delete name the assignment ID, duplicate batch members are rejected and audits use the staff ID. Fixed by #761, #762 and #763. |
 | [#480](https://github.com/ttran1410/metsanilo-platform/issues/480) | Mapping | `domain/season-mapping.ts` | Preview groups before linking existing IDs. Retry the same approved batch and verify inverse mapping detects subsequent edits.  |
 | [#481](https://github.com/ttran1410/metsanilo-platform/issues/481) | Eligibility | `domain/availability-resolver.ts:85` | New sales are rejected at either pause level, staff overrides included; advance orders and existing fulfillment still work. Fixed by #757. |
 | [#482](https://github.com/ttran1410/metsanilo-platform/issues/482) | Planning | `domain/availability.ts:686` | Single-row preview and save share the eligibility and volume checks. Fixed by #758. |
@@ -138,8 +138,8 @@ The diagram records original delivery order. Reopened acceptance tickets depend 
 | [#758](https://github.com/ttran1410/metsanilo-platform/issues/758) | Preview | `domain/availability.ts:696` | Preview and apply must agree at equal versions. Revalidate if parent changes between requests. Fixed. |
 | [#759](https://github.com/ttran1410/metsanilo-platform/issues/759) | Report navigation | `app/admin/reports/url-state.ts` | Reload a bookmarked archived season and compare exported totals. Clear the ID on selecting a date preset. Fixed. |
 | [#760](https://github.com/ttran1410/metsanilo-platform/issues/760) | No transfers | `domain/orders.ts:46` | Both modes reject changes of reservation identity, with unchanged balances, payments and audit. Fixed. |
-| [#761](https://github.com/ttran1410/metsanilo-platform/issues/761) | Replacement safety | `domain/admin-season-actions.ts:114` | Recreate an assignment at version 1. All stale commands for the first ID must fail without touching its replacement. Fixed. |
-| [#762](https://github.com/ttran1410/metsanilo-platform/issues/762) | Audit identity | `domain/admin-season-actions.ts:29` | Change staff email between writes. Verify stable shop user ID and preserved historical evidence. Fixed. |
+| [#761](https://github.com/ttran1410/metsanilo-platform/issues/761) | Replacement safety | `domain/admin-season-actions.ts` (`updateAdminSeasonMember`, `archiveAdminSeasonMember`, `deleteAdminSeasonMember`) | Recreate an assignment at version 1. All stale commands for the first ID must fail without touching its replacement. Fixed. |
+| [#762](https://github.com/ttran1410/metsanilo-platform/issues/762) | Audit identity | `domain/admin-season-actions.ts` (`actorId`) | Change staff email between writes. Verify stable shop user ID and preserved historical evidence. Fixed. |
 | [#763](https://github.com/ttran1410/metsanilo-platform/issues/763) | Batch validation | `app/api/admin/seasons/schema.ts:42` | Submit one assignment twice with consecutive versions. Reject the batch before any writes. Fixed. |
 | [#764](https://github.com/ttran1410/metsanilo-platform/issues/764) | Product authorization | `app/api/admin/products/[id]/route.ts:33` | Delete-only users must get 403 before lookup for updates, including a no-op. Check no audit and preserve valid copy-only edits. Fixed. |
 

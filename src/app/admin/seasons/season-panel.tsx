@@ -9,16 +9,17 @@ import { colorStyle } from "../products/product-presentation";
 import { productUrl } from "../products/url-state";
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { canOpenAdminHref, type AdminModuleAccess } from "../shared/admin-links";
+import { adminRequest, AdminRequestError } from "../shared/admin-response";
 import { useAdminListData } from "../shared/use-admin-list";
 import { AdminButton, AdminButtonLink, AdminHelp, AdminProductName } from "../ui/admin-controls";
 import { AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
 import { AdminConfirmDialog } from "../ui/primitives";
-import { AddBerriesDialog, CloseHarvestDialog, DuplicateSeasonDialog, HarvestDialog, HowSeasonsWorkDialog, PauseDialog, saveSeason, SeasonFormDialog, seasonFormValues, startCopy, StartSeasonDialog } from "./season-dialogs";
+import { AddBerriesDialog, CloseHarvestDialog, DuplicateSeasonDialog, HarvestDialog, HowSeasonsWorkDialog, LATEST_LOADED, PauseDialog, saveSeason, SeasonFormDialog, seasonFormValues, startCopy, StartSeasonDialog } from "./season-dialogs";
 import { SellAgainDialog } from "./sell-again-dialog";
 import {
-  availabilityHref, canSellAgain, gapReasons, gapsAfterHarvestStart, harvestDates, harvestSaleText, hasEnded, litres, loadedOf, loadedQuery, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, seasonBlockers, seasonDates, seasonMonths, sendSeasonCommand, targetProgress, toFormFailure,
+  availabilityHref, canSellAgain, gapReasons, gapsAfterHarvestStart, harvestDates, harvestSaleText, hasEnded, litres, loadedOf, loadedQuery, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, seasonBlockers, seasonDates, seasonMonths, sendSeasonCommand, stillApplies, targetProgress, toFormFailure,
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonTotals, type SharedSeason,
 } from "./season-model";
 import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, SalePeriodMarks, SalePeriodsKey, seasonState, sellsOnSomeDays, startHarvestLabel, StateBadge } from "./season-parts";
@@ -32,7 +33,18 @@ type ClosingAction = Exclude<SeasonAction, "ACTIVE" | "PAUSED">;
 /** An edit keeps the record it opened with, so a reload behind it cannot pair old values with a newer version. */
 type OpenDialog =
   | { kind: "edit" | "start"; season: SharedSeason; harvests: SeasonAssignment[] } | { kind: "pause"; season: SharedSeason } | { kind: "duplicate" | "add" | "help" }
-  | { kind: "close"; action: ClosingAction } | { kind: "harvest"; harvest: SeasonAssignment; action: "edit" | "pause" | "archive" | "remove" | "again" };
+  | { kind: "close"; action: ClosingAction } | { kind: "harvest"; harvest: SeasonAssignment; /** Loaded with a later version of the harvest. */ season?: SharedSeason; action: "edit" | "pause" | "archive" | "remove" | "again" };
+
+/** An open form on the latest version of its record, or null when it no longer applies (#1287). */
+function onLatest(dialog: OpenDialog, { season, assignments }: SeasonDetail, today: string): OpenDialog | null {
+  if (season.archivedAt) return null;
+  if (dialog.kind === "edit") return { ...dialog, season, harvests: assignments };
+  if (dialog.kind === "start") return season.status === "ACTIVE" ? null : { ...dialog, season, harvests: assignments };
+  if (dialog.kind === "pause") return season.status === "ACTIVE" ? { ...dialog, season } : null;
+  if (dialog.kind !== "harvest" || dialog.action === "archive" || dialog.action === "remove") return null;
+  const harvest = assignments.find(({ id }) => id === dialog.harvest.id);
+  return harvest && stillApplies(dialog.action, harvest, season, today) ? { ...dialog, harvest, season } : null;
+}
 
 const closeCopy = (enforced: boolean): Record<ClosingAction, { label: string; verb: string; text: string; past: string }> => ({
   COMPLETED: { label: "Complete season", verb: "Complete", past: "completed", text: `${enforced ? "Its berries take no new orders and no new litres." : "Customers can still order its days, because seasons do not control sales yet."} You can reopen it until you archive it.` },
@@ -71,7 +83,17 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
   const memberPath = (assignment: SeasonAssignment) => `${path}/products/${encodeURIComponent(assignment.productId)}`;
   /** Closes only the dialog this render shows, so a harvest that finishes starting leaves a form opened meanwhile. */
   const close = () => setDialog((current) => current === dialog ? null : current);
-  const loadLatest = () => { setDialog(null); setFailure(null); reload(); };
+  async function loadLatest() {
+    const latest = await adminRequest<SeasonDetail>(`/api/admin/seasons${path}`).catch((error: unknown) => {
+      if (error instanceof AdminRequestError && error.code === "NOT_FOUND") return null;
+      throw error;
+    });
+    const next = dialog && latest && onLatest(dialog, latest, today);
+    setDialog((current) => current === dialog ? next : current);
+    if (next) showAdminToast(LATEST_LOADED);
+    setFailure(null);
+    reload();
+  }
   const succeed = (text: string) => { setFailure(null); close(); showAdminToast(text); reload(); };
 
   /** A refused command says why and reloads, because the reason is usually newer than the page. */
@@ -209,11 +231,11 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
     }}>
       {blockers.length > 0 && <ul className="ui-season-blockers">{blockers.map(({ assignment, reason }) => <li key={assignment.id}><AdminProductName color={assignment.product?.color ?? null}>{productName(assignment)}: {reason}</AdminProductName></li>)}</ul>}
     </AdminConfirmDialog>}
-    {harvest && dialog?.kind === "harvest" && dialog.action === "edit" && <HarvestDialog title={`Edit ${harvestName}`} berry={productName(harvest)} season={season} harvest={harvest} others={harvest.otherHarvests ?? []} enforced={enforced} onClose={close} onLoadLatest={loadLatest} onSeasonSaved={reload} onSave={async (payload) => {
+    {harvest && dialog?.kind === "harvest" && dialog.action === "edit" && <HarvestDialog title={`Edit ${harvestName}`} berry={productName(harvest)} season={dialog.season ?? season} harvest={harvest} others={harvest.otherHarvests ?? []} enforced={enforced} onClose={close} onLoadLatest={loadLatest} onSeasonSaved={reload} onSave={async (payload) => {
       await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", assignmentId: harvest.id, ...payload });
       succeed(`${productName(harvest)} saved`);
     }} />}
-    {harvest && dialog?.kind === "harvest" && dialog.action === "again" && <SellAgainDialog berry={productName(harvest)} harvest={harvest} season={season} others={harvest.otherHarvests ?? []} today={today} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
+    {harvest && dialog?.kind === "harvest" && dialog.action === "again" && <SellAgainDialog berry={productName(harvest)} harvest={harvest} season={dialog.season ?? season} others={harvest.otherHarvests ?? []} today={today} onClose={close} onLoadLatest={loadLatest} onSave={async (payload) => {
       await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "sell_again", assignmentId: harvest.id, ...payload });
       succeed(`${productName(harvest)} is on sale again, ${harvestDates({ startDate: payload.dates[0], endDate: payload.dates.at(-1)! })}`);
     }} />}
