@@ -6,10 +6,10 @@ import { shopToday } from "../../shared/shop-location";
 import { canChangeDeliveryFee, canOpenOrderDetailModal, orderRefundWindow, type OrderDetailCapabilities } from "./order-detail-capabilities";
 import type { OrderDetail } from "./order-detail-query";
 
-export type OrderDialog = "confirm" | "payment" | "refund" | "fee" | "price" | "problem" | "cancel" | "delete" | "newOwner" | "handover" | "more";
+export type OrderDialog = "confirm" | "payment" | "refund" | "fee" | "price" | "problem" | "cancel" | "delete" | "newOwner" | "customer" | "handover" | "more";
 
 /** Everything the order page decides from the order and from what this person may do. */
-export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabilities, canChangeCustomers: boolean, now = new Date()) {
+export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabilities, { canChangeCustomers, canReadCustomers }: { canChangeCustomers: boolean; canReadCustomers: boolean }, now = new Date()) {
   const { order, paymentSummary, payments } = detail;
   const { status } = order;
   const row: AdminOrder = { ...order, pendingIdentityReview: Boolean(detail.identityReview) };
@@ -45,6 +45,8 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
     cancel: capabilities.canTransition && outcomes.length > 0,
     delete: capabilities.canDelete,
     newOwner: capabilities.canTransition && canChangeCustomers && detail.whoOrders?.kind === "OWNER",
+    // Also after the order ended: it only says whose order it was (#1178).
+    customer: capabilities.canUpdate && canReadCustomers,
     handover: capabilities.canTransition && (early || unpaid),
     more: true,
   };

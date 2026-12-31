@@ -149,6 +149,17 @@ async function savedUnder(database: Database, { shopId, customerId, customerName
   return isCustomerLinkEligible(customer) && !nameFits(customerName, customer.name) ? customer.name : undefined;
 }
 
+/** The customers that the order's changes of customer name (#1178). One that was joined with another is gone. */
+async function customersInActivity(database: Database, { order, audit }: ManagerOrderDetail) {
+  const ids = audit.filter(({ action }) => action === "order.customer_changed").flatMap(({ detailsJson }) => {
+    const { previousCustomerId, customerId } = JSON.parse(detailsJson) as { previousCustomerId: string | null; customerId: string };
+    return previousCustomerId ? [previousCustomerId, customerId] : [customerId];
+  });
+  if (ids.length === 0) return undefined;
+  const rows = await database.select({ id: customers.id, name: customers.name }).from(customers).where(and(eq(customers.shopId, order.shopId), inArray(customers.id, ids)));
+  return Object.fromEntries(rows.map(({ id, name }) => [id, name]));
+}
+
 /**
  * `whoOrders` is what somebody who may confirm the order answers first (#1177).
  * `paymentMethods` are the enabled ones, also for staff who cannot open Settings (#926). `customerHistory` needs
@@ -165,6 +176,7 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
     handoverUnpaid: !canReadPayments && canTransition && leavesUnpaid({ ...detail.order, paymentStatus: detail.paymentSummary.status }) ? true : undefined,
     customerHistory: canReadCustomers ? await customerHistory(database, order) : undefined,
     savedUnder: canReadCustomers ? await savedUnder(database, order) : undefined,
+    customerNames: canReadCustomers ? await customersInActivity(database, detail) : undefined,
     whoOrders: identityReview && canTransition && order.status === "NEW" ? await getWaitingQuestion(database, order, canReadCustomers) : undefined,
   };
 }
@@ -316,10 +328,10 @@ export async function setAdminDeliveryFee(database: Database, context: OrderActi
 export type AdminDeliveryExceptionInput = { orderId: string; type: string; nextAction: string; note?: string; rescheduledDate?: string };
 export async function addAdminDeliveryException(database: Database, context: OrderActionContext, input: AdminDeliveryExceptionInput) { return addDeliveryException(database, { ...input, actor: prepare(context) }); }
 
-export type AdminOrderUpdateInput = Omit<Parameters<typeof updateManagerOrder>[1], "actor" | "canOverrideDeliveryFee" | "canChangeItemPrice" | "canWriteCustomers">;
+export type AdminOrderUpdateInput = Omit<Parameters<typeof updateManagerOrder>[1], "actor" | "canOverrideDeliveryFee" | "canChangeItemPrice" | "canWriteCustomers" | "canReadCustomers">;
 export async function updateAdminOrder(database: Database, context: OrderActionContext, input: AdminOrderUpdateInput) {
   const actor = prepare(context);
-  return updateManagerOrder(database, { ...input, actor, canOverrideDeliveryFee: await canOverrideDeliveryFee(database, context), canChangeItemPrice: await canChangeItemPrice(database, context), canWriteCustomers: await hasUserPermission(database, context.actor, "customers.write") });
+  return updateManagerOrder(database, { ...input, actor, canOverrideDeliveryFee: await canOverrideDeliveryFee(database, context), canChangeItemPrice: await canChangeItemPrice(database, context), canWriteCustomers: await hasUserPermission(database, context.actor, "customers.write"), canReadCustomers: await hasUserPermission(database, context.actor, "customers.read") });
 }
 
 export async function deleteAdminOrder(database: Database, context: OrderActionContext, input: OrderDeletion & { orderId: string }) { const actor = prepare(context); return deleteManagerOrder(database, { ...input, actor }); }

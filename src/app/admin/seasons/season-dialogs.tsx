@@ -383,6 +383,29 @@ export function missingForBerry(values: NewHarvest, limits: CalendarLimits, canP
   return days ? { field: "days", text: days } : litres ? { field: "litres", text: litres } : targetVolumeMl ? { field: "target", text: targetVolumeMl } : undefined;
 }
 
+/** A refused or unanswered save of berries: `title` and `text` for the note on top, and the one chosen berry the server refused, whose row shows `message`. */
+export type BerryFailure = FormFailure & { title: string; text: string; productId?: string };
+
+/** Without an answer (or a 5xx) the berries may be saved: the note then has the `unknown` title, and `next` says what to do. Only a request with an idempotency key may call trying again safe. */
+export function berryFailure(error: unknown, chosen: ProductOption[], titles: { refused: string; unknown: string; next: string }): BerryFailure {
+  const productId = error instanceof AdminRequestError ? (error.detail as { productId?: string } | null | undefined)?.productId : undefined;
+  const known = chosen.some(({ id }) => id === productId) ? productId : undefined;
+  const failure = toFormFailure(error);
+  if (!(error instanceof AdminRequestError) || error.status >= 500) {
+    const message = `The shop did not answer. ${titles.next}${error instanceof AdminRequestError && error.correlationId ? ` (Reference: ${error.correlationId})` : ""}`;
+    return { ...failure, message, title: titles.unknown, text: message };
+  }
+  return { ...failure, productId: known, title: titles.refused, text: known ? "See the reason below, then try again." : failure.message };
+}
+
+/** The list of berries to choose from, under one header row. */
+export function BerryList({ canPlanLitres, children }: { canPlanLitres: boolean; children: ReactNode }) {
+  return <div className="ui-season-add" data-litres={canPlanLitres || undefined}>
+    <div className="ui-season-add-head" aria-hidden="true"><span>Berry</span><span>Days</span>{canPlanLitres && <><span>Litres / day</span><span>On</span></>}</div>
+    {children}
+  </div>;
+}
+
 /** Adds several berries at once, each with its own days and litres: all of them or none. After a refusal every choice stays, with the reason at the berry it is about. */
 export function AddBerriesDialog({ season: opened, enforced, canPlanLitres, today, onAdded, onSeasonSaved, onClose }: { season: SharedSeason; enforced: boolean; canPlanLitres: boolean; today: string; onAdded: (names: string[]) => void; onSeasonSaved: () => void; onClose: () => void }) {
   const [season, setSeason] = useState<SeasonChange["season"]>(opened);
@@ -392,7 +415,7 @@ export function AddBerriesDialog({ season: opened, enforced, canPlanLitres, toda
   const [changing, setChanging] = useState(false);
   /** Follows the litres until staff choose. */
   const [startNow, setStartNow] = useState<boolean | null>(null);
-  const [failure, setFailure] = useState<FormFailure & { /** The one product the server refused. */ productId?: string } | null>(null);
+  const [failure, setFailure] = useState<BerryFailure | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const products = options.data;
@@ -433,25 +456,24 @@ export function AddBerriesDialog({ season: opened, enforced, canPlanLitres, toda
       await sendSeasonCommand(`/${encodeURIComponent(opened.id)}/products`, "POST", { items: chosen.map((product) => ({ productId: product.id, ...harvestPayload({ ...selected[product.id], status: starts ? "ACTIVE" : "UPCOMING" }), ...litresPayload(planOf(product)) })) });
       onAdded(chosen.map(optionName));
     } catch (error) {
-      const productId = error instanceof AdminRequestError ? (error.detail as { productId?: string } | null | undefined)?.productId : undefined;
-      const known = chosen.some(({ id }) => id === productId) ? productId : undefined;
-      setFailure({ ...toFormFailure(error), productId: known });
+      // The request has no idempotency key, so after no answer staff check the season first.
+      const refused = berryFailure(error, chosen, { refused: "Nothing was added.", unknown: "It is not known if the berries were added.", next: "Check the season before you try again." });
+      setFailure(refused);
       setBusy(false);
-      if (known) showFirst();
+      if (refused.productId) showFirst();
     }
   }
 
   const empty = products?.length === 0;
   return <><AdminDialog title="Add berries" description={`The season runs ${seasonDates(season)}.`} busy={busy} cancelLabel={empty ? "Close" : undefined} onClose={onClose} onSubmit={() => void submit()}
     actions={empty || !products ? undefined : <AdminButton type="submit" kind="main" saving={busy} aria-disabled={!chosen.length || undefined}>{chosen.length > 1 ? `Add ${chosen.length} berries` : "Add berry"}</AdminButton>}>
-    {failure && <AdminNote kind="blocking-error" title="Nothing was added." text={failure.productId ? "See the reason below, then try again." : failure.message} />}
+    {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
     {options.failure && <AdminNote kind="blocking-error" title="The products did not load." text={formatAdminQueryError(options.failure, "The products did not load")} action={<AdminButton size="small" onClick={options.retry}>Try again</AdminButton>} />}
     {!products && !options.failure && <p role="status">Loading the products</p>}
     {empty && <p>Every berry is already in this season. To sell one of them on more days, choose Edit days in the menu beside it.</p>}
-    {products && products.length > 0 && <div className="ui-season-add" data-litres={canPlanLitres || undefined}>
-      <div className="ui-season-add-head" aria-hidden="true"><span>Berry</span><span>Days</span>{canPlanLitres && <><span>Litres / day</span><span>On</span></>}</div>
+    {products && products.length > 0 && <BerryList canPlanLitres={canPlanLitres}>
       {products.map((product) => <BerryRow key={product.id} product={product} values={selected[product.id]} limits={limitsOf(product)} plan={planOf(product)} canPlanLitres={canPlanLitres} problem={selected[product.id] && problem(product)} disabled={busy} open={openId === product.id} onToggle={() => setOpenId(openId === product.id ? "" : product.id)} onChange={(values) => change(product.id, values)} onSeasonDays={() => setChanging(true)} />)}
-    </div>}
+    </BerryList>}
     {tooMany && <AdminNote kind="blocking-error" title="Too many litres for one save." text={tooMany} />}
     {products && products.length > 0 && opened.status === "ACTIVE" && <Check checked={starts} disabled={busy} onChange={setStartNow}>Start {chosen.length === 1 ? "it" : "them"} at once</Check>}
     {!enforced && !empty && <p className="ui-field-hint">{SALE_DATES_WARNING}</p>}

@@ -174,7 +174,7 @@ describe("a shop in Sweden (#1157)", () => {
     expect([customer.mobile, others]).toEqual(["+46701234567", []]);
 
     const [order] = await database.select().from(orders);
-    expect(await updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", mobile: "070 765 43 21" })).toMatchObject({ mobile: "+46707654321" });
+    expect(await updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", mobile: "070 765 43 21", customerAnswers: [{ answer: "ONCE", field: "mobile", customerId: customer.id, version: customer.version }] })).toMatchObject({ mobile: "+46707654321" });
     expect(await updateCustomer(database, customer.id, { expectedVersion: customer.version, mobile: "070 765 43 21" })).toMatchObject({ mobile: "+46707654321" });
     expect(await createCustomer(database, { name: "Another", mobile: "070 999 88 77" }, "admin-1")).toMatchObject({ mobile: "+46709998877" });
   });
@@ -242,7 +242,7 @@ describe("the postcode of a delivery (#1172)", () => {
   it("does not stop a change of an older order when it stays as it is", async () => {
     await submitOrder(database, delivery("order-before-the-move", "28100"));
     await database.update(orders).set({ postalCode: "SW1A 1AA" });
-    expect(await edit("SW1A 1AA", { customerName: "New Name" })).toMatchObject({ customerName: "New Name", postalCode: "SW1A 1AA" });
+    expect(await edit("SW1A 1AA", { customerName: "Test C." })).toMatchObject({ customerName: "Test C.", postalCode: "SW1A 1AA" });
     expect(await edit(undefined, { city: "Pori" })).toMatchObject({ city: "Pori", postalCode: "SW1A 1AA" });
     await expect(edit("SW1A 1AB")).rejects.toEqual(refusal);
     expect(await edit(null)).toMatchObject({ postalCode: null });
@@ -279,7 +279,7 @@ describe("the address of a pickup and of a delivery (#741)", () => {
   it("adds none when a pickup is edited", async () => {
     await submitOrder(database, defaultPickupInput("edited-pickup-order"));
     const [order] = await database.select().from(orders);
-    expect(await updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", mobile: "040 555 1234" })).toMatchObject({ ...none, mobile: "+358405551234" });
+    expect(await updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", mobile: "040 555 1234", customerAnswers: [{ answer: "ONCE", field: "mobile", customerId: order.customerId!, version: 1 }] })).toMatchObject({ ...none, mobile: "+358405551234" });
   });
 });
 
@@ -1086,7 +1086,7 @@ describe.each([false, true])("a pause stops every new order (#757, enforced: %s)
     expect([await database.select().from(orders), await database.select().from(availability), await database.select().from(auditEntries)]).toEqual(before);
 
     const existing = (await database.query.orders.findFirst({ where: eq(orders.publicReference, accepted.publicReference) }))!;
-    const renamed = await updateManagerOrder(database, { orderId: existing.id, expectedVersion: 1, actor: "admin-1", customerName: "Still editable" });
+    const renamed = await updateManagerOrder(database, { orderId: existing.id, expectedVersion: 1, actor: "admin-1", customerName: "Test C." });
     await transitionOrder(database, { orderId: existing.id, status: "CONFIRMED", contactChannel: "PHONE", expectedVersion: renamed.version, actor: "admin-1" });
 
     // Resuming the season keeps a separately paused harvest paused.
@@ -1131,7 +1131,7 @@ describe.each([false, true])("a pause stops every new order (#757, enforced: %s)
       expect([await reserved("h1-13"), await reserved("h1-15")]).toEqual([10000, 0]);
       const small = await edit(lowered, { packageId: "package-5l" });
       expect(await reserved("h1-13")).toBe(5000);
-      const named = await edit(small, { customerName: "Still editable" });
+      const named = await edit(small, { customerName: "Test C." });
       await expect(edit(named, large)).rejects.toMatchObject(refused);
 
       await pause("season", "ACTIVE");
@@ -1187,7 +1187,7 @@ describe.each([false, true])("a pause stops every new order (#757, enforced: %s)
       // Nobody can resume an archived harvest, so the message must not suggest it (owner decision, #880).
       await expect(edit(order, large)).rejects.toMatchObject({ code: "DATE_CLOSED", status: 409, detail: { reason: "ASSIGNMENT_NOT_ACTIVE" }, message: "This harvest was archived while paused, so the order cannot get more litres. Keep or lower the litres." });
       expect(await state()).toEqual(before);
-      expect(await edit(order, { customerName: "Still editable" })).toMatchObject({ volumeMl: 5000 });
+      expect(await edit(order, { customerName: "Test C." })).toMatchObject({ volumeMl: 5000 });
     });
 
     it("takes an equally large package of the same product", async () => {
@@ -1430,10 +1430,10 @@ describe("new sales after the shared-seasons cutover (#481)", () => {
 
       // A pause keeps the order editable: details change, and staff may still move it inside the window.
       await database.update(seasons).set({ status: "PAUSED" }).where(eq(seasons.id, "season-2099"));
-      await move(publicReference, { customerName: "Renamed Customer" });
+      await move(publicReference, { customerName: "Test C." });
       await move(publicReference, { fulfillmentDate: "2099-08-16" });
       const moved = await order(publicReference);
-      expect(moved).toMatchObject({ seasonId: "window-aug", fulfillmentDate: "2099-08-16", customerName: "Renamed Customer", itemSubtotalCents: snapshot.itemSubtotalCents, productNameFi: snapshot.productNameFi, volumeMl: 5000 });
+      expect(moved).toMatchObject({ seasonId: "window-aug", fulfillmentDate: "2099-08-16", customerName: "Test C.", itemSubtotalCents: snapshot.itemSubtotalCents, productNameFi: snapshot.productNameFi, volumeMl: 5000 });
       expect([await reservedOn("aug-15"), await reservedOn("aug-16")]).toEqual([0, 5000]);
       expect(await getOrderMoveScope(database, moved)).toEqual({ kind: "WINDOW", nameFi: "Elo", startDate: "2099-08-10", endDate: "2099-08-20" });
 

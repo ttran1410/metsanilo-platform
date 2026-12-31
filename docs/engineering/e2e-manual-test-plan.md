@@ -202,6 +202,8 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | MO-06 | Historical status mismatch | Staff | DELIVERED with Pickup | Refused |
 | MO-07 | Past date warning | Staff | Pick a past date on New order | Suggestion to record a past order |
 | MO-08 | Who is ordering | Staff | On New order write a saved number with another name; press **Create order** before answering; answer "they share the number"; repeat with "new owner" | No order before the answer; second name under **Also orders**; then a new customer has the number and the old one keeps its orders |
+| MO-09 | Change customer | Staff | On a finished order with a review, **Change customer** to another saved customer, with the tick | Order and review under the new customer, their name and number on the order; both profiles unchanged; Activity says from whom to whom |
+| MO-10 | Who is ordering in Edit order | Staff | Change the name of a saved order and press **Save changes**; then choose another customer from the suggestions and save | Nothing saved before the answer; the order moves; only name and contact details change |
 
 ## 9. Customer identity resolution (CI)
 

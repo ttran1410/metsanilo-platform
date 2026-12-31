@@ -36,6 +36,8 @@ export type CustomerOffer = { field: ContactField; customer: AskedCustomer; seco
 export type OrderCustomerInput = {
   shopId: string; name: string; mobile: string | null; email: string | null; facebookProfile: string | null;
   customerId?: string; answers?: CustomerAnswer[];
+  /** What a saved order of `customerId` has already. Nothing is asked about it again (#1178). */
+  kept?: ReadonlyArray<"name" | ContactField>;
   /** A past order never changes contact details, so it does not ask about them. */
   past: boolean;
   canReadCustomers?: boolean;
@@ -94,7 +96,7 @@ export async function lookAtDetails(database: Reader, input: Details) {
 
 /** The open question, or what saving the order does. Changes nothing. */
 export async function settleOrderCustomer(database: Reader, input: OrderCustomerInput): Promise<{ question: CustomerQuestion } | { plan: OrderCustomerPlan; offer: CustomerOffer | null }> {
-  const { past, answers = [] } = input;
+  const { past, answers = [], kept = [] } = input;
   const { name, people, written, isWeak, owners, ownersOf, fits, namesakes, show, readable, askSameName } = await lookAtDetails(database, input);
 
   const used: CustomerAnswer[] = [];
@@ -143,18 +145,19 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
   const saves: ContactField[] = [];
   if (customer) {
     moves.length = 0;
-    for (const field of written) {
+    const asked = written.filter((field) => !kept.includes(field));
+    for (const field of asked) {
       const found = ownersOf(field);
       if (found.length === 0 || found.includes(customer)) continue;
       const [shown, owner] = await show([customer, found[0]]);
       return { question: { kind: "OTHER_OWNER", field, customer: shown, owner, saved: readable(customer[field]) } };
     }
-    if (name && !fits(customer)) {
+    if (name && !kept.includes("name") && !fits(customer)) {
       if (!answered("SHARED", customer)) return { question: { kind: "NAME", customer: (await show([customer]))[0], sharesNumber: hasSameContact("mobile", customer.mobile, input.mobile) } };
       sharedName = name;
     }
     if (!past) {
-      for (const field of written) {
+      for (const field of asked) {
         if (!customer[field] || hasSameContact(field, customer[field], input[field])) continue;
         if (answered("SAVE", customer, field)) saves.push(field);
         else if (!answered("ONCE", customer, field)) return { question: { kind: "DETAIL", field, customer: (await show([customer]))[0], saved: readable(customer[field]) } };
@@ -205,22 +208,27 @@ export async function applyCustomerPlan(
     await freeContact(tx, shopId, from, Object.fromEntries(moved.map(({ field }) => [field, input[field]])), now);
     await writeCustomerAudit(tx, shopId, from.id, actor, "customer.updated", { changedFields: ["contact"] }, now);
   }
-  const identity = await resolveCustomerIdentity(tx, {
-    shopId, actor, name: input.name, mobile: input.mobile, email: input.email, facebookProfile: input.facebookProfile,
-    customerId: plan.customerId, settled: true, ...profile,
-  });
-  // Nobody else can have taken the details: this transaction holds the write lock since it looked.
-  if (identity.kind === "CONFLICT") throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers match multiple profiles.", 409);
-  if (plan.sharedName || plan.saves.length > 0) {
-    if (plan.saves.length > 0) await saveContact(tx, shopId, identity.customer, Object.fromEntries(plan.saves.map((field) => [field, input[field]])));
-    if (plan.sharedName) {
-      const before = (await loadSecondNames(tx, shopId, identity.customer.id)).get(identity.customer.id) ?? [];
-      const after = distinctSecondNames([...before, plan.sharedName], identity.customer.name);
-      if (after.length > MAX_SECOND_NAMES) throw new DomainError("VALIDATION_ERROR", `A customer can have ${MAX_SECOND_NAMES} other names. Remove one from the profile first.`, 422, { customerName: "TOO_MANY_NAMES" });
-      await saveSecondNames(tx, { shopId, id: identity.customer.id }, before, after, now);
-    }
-    await tx.update(customers).set({ version: identity.customer.version + 1, updatedAt: now }).where(and(eq(customers.shopId, shopId), eq(customers.id, identity.customer.id)));
-    await writeCustomerAudit(tx, shopId, identity.customer.id, actor, "customer.updated", { changedFields: [...(plan.saves.length > 0 ? ["contact"] : []), ...(plan.sharedName ? ["secondNames"] : [])] }, now);
+  // A customer who learns nothing needs no contact details: an older order can have none, or a wrong number (#1178).
+  let customer = plan.customerId && profile.preserveExistingProfile ? await tx.query.customers.findFirst({ where: and(eq(customers.shopId, shopId), eq(customers.id, plan.customerId)) }) : undefined;
+  if (!customer) {
+    const identity = await resolveCustomerIdentity(tx, {
+      shopId, actor, name: input.name, mobile: input.mobile, email: input.email, facebookProfile: input.facebookProfile,
+      customerId: plan.customerId, settled: true, ...profile,
+    });
+    // Nobody else can have taken the details: this transaction holds the write lock since it looked.
+    if (identity.kind === "CONFLICT") throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers match multiple profiles.", 409);
+    customer = identity.customer;
   }
-  return identity.customer;
+  if (plan.sharedName || plan.saves.length > 0) {
+    if (plan.saves.length > 0) await saveContact(tx, shopId, customer, Object.fromEntries(plan.saves.map((field) => [field, input[field]])));
+    if (plan.sharedName) {
+      const before = (await loadSecondNames(tx, shopId, customer.id)).get(customer.id) ?? [];
+      const after = distinctSecondNames([...before, plan.sharedName], customer.name);
+      if (after.length > MAX_SECOND_NAMES) throw new DomainError("VALIDATION_ERROR", `A customer can have ${MAX_SECOND_NAMES} other names. Remove one from the profile first.`, 422, { customerName: "TOO_MANY_NAMES" });
+      await saveSecondNames(tx, { shopId, id: customer.id }, before, after, now);
+    }
+    await tx.update(customers).set({ version: customer.version + 1, updatedAt: now }).where(and(eq(customers.shopId, shopId), eq(customers.id, customer.id)));
+    await writeCustomerAudit(tx, shopId, customer.id, actor, "customer.updated", { changedFields: [...(plan.saves.length > 0 ? ["contact"] : []), ...(plan.sharedName ? ["secondNames"] : [])] }, now);
+  }
+  return customer;
 }

@@ -1009,6 +1009,20 @@ describe("adding berries (#826)", () => {
     expect(toast()).toBe("2 berries added");
   });
 
+  it("says the result is not known without an answer, and not that trying again is safe (#1277)", async () => {
+    await openAdd(option("rasp"));
+    await tick("rasp");
+    for (const answer of [() => { throw new TypeError("Failed to fetch"); }, refuse("UNAVAILABLE", { correlationId: "c-2" }, 503)]) {
+      instead = (request) => request.method === "GET" ? undefined : answer(request);
+      await submit();
+      expect(dialogText()).toContain("It is not known if the berries were added.");
+      expect(dialogText()).toContain("The shop did not answer. Check the season before you try again.");
+      expect(dialogText()).not.toMatch(/Nothing was added|Trying again is safe/);
+      expect(field("rasp").checked).toBe(true);
+    }
+    expect(dialogText()).toContain("(Reference: c-2)");
+  });
+
   it("starts a berry with the longest free part of the season, and takes no berry without a free day (#1246)", async () => {
     await openAdd(option("rasp", [winter]), option("full", [{ ...winter, endDate: "2027-12-31" }]));
     expect(field("full").disabled).toBe(true);
