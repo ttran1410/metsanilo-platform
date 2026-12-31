@@ -15,6 +15,7 @@ describe("role permission defaults (#603)", () => {
       "orders.create", "orders.payment.read", "orders.payment.write", "orders.read", "orders.transition", "orders.update",
       "reports.capacity.read",
       "reviews.create", "reviews.read",
+      "waiting_list.read", "waiting_list.write",
     ]);
   });
 

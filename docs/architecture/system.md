@@ -104,7 +104,7 @@ See [season operations](../product/availability.md#shared-season-api) and [order
 
 ## Request limits
 
-`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. **No live route uses it yet**: the waiting list form (#1196) is the first, and orders and reviews are in the [backlog](../roadmap/backlog.md).
+`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The first route that uses it is `POST /api/public/waiting-list` (#1195); orders and reviews are in the [backlog](../roadmap/backlog.md). That route also refuses another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
 
 ```ts
 await limitRequests(db(), { kind: "waiting_list", max: 5, windowMinutes: 60 }, visitorAddress(request));

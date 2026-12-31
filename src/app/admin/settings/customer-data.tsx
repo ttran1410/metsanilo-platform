@@ -1,5 +1,6 @@
 import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import type { CleanedKind } from "@/domain/data-cleanup";
+import { ARCHIVE_DAYS } from "@/domain/waiting-list-values";
 import { Block } from "./settings-sections";
 
 const Text = ({ children }: { children: string }) => <p className="ui-settings-wide">{children}</p>;
@@ -7,6 +8,7 @@ const Text = ({ children }: { children: string }) => <p className="ui-settings-w
 /** What the cleanup deletes, and when (#1194). Another page that starts it also belongs in the sentence under these. */
 const DELETED_BY_ITSELF: Record<CleanedKind, string> = {
   requestCounts: "Request counts: the next day. They count how often one visitor sends a form, to stop misuse. No network address is kept.",
+  waitingPlaces: `Places in the waiting list: ${ARCHIVE_DAYS} days after they move to the Archive.`,
 };
 
 /** Text only: ADR-0016, 0018, 0019 and 0025 decide the periods, not a setting (#1120). */

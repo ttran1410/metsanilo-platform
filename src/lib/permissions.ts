@@ -3,6 +3,7 @@ export const PERMISSIONS = [
   "dashboard.read", "notifications.read",
   "reports.sales.read", "reports.capacity.read", "reports.payments.read", "reports.customers.read",
   "orders.read", "orders.create", "orders.update", "orders.transition", "orders.payment.read", "orders.payment.write", "orders.pricing", "orders.refund", "orders.refund.override", "orders.export", "orders.delete", "orders.archive", "orders.override_closed_date", "orders.season_link",
+  "waiting_list.read", "waiting_list.write",
   "catalog.product.read", "catalog.product.copy", "catalog.product.write", "catalog.product.delete", "catalog.package.write",
   "availability.read", "availability.write", "availability.sold_out", "availability.cutoff.override",
   "delivery.override", "theme.manage",
@@ -56,6 +57,7 @@ export function defaultPermissionsForRole(role: Role): Permission[] {
   if (role === "STAFF") return [
     "dashboard.read", "notifications.read", "reports.capacity.read",
     "orders.read", "orders.create", "orders.update", "orders.transition", "orders.payment.read", "orders.payment.write",
+    "waiting_list.read", "waiting_list.write",
     // #603: sold-out locks are floor work, capacity planning (availability.write) is the manager's, and review moderation is content work.
     "catalog.product.read", "availability.read", "availability.sold_out",
     "customers.read", "customers.write",
@@ -110,6 +112,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "orders.export": "Export orders with customer data",
   "orders.delete": "Delete unpaid or test orders for good",
   "orders.archive": "Archive and restore orders",
+  "waiting_list.read": "See the waiting list and its phone numbers",
+  "waiting_list.write": "Add to the waiting list, mark who was asked, and delete",
   "catalog.product.read": "See products",
   "catalog.product.copy": "Edit product names and descriptions",
   "catalog.product.write": "Edit product codes, dates and visibility",
@@ -169,6 +173,7 @@ export const PERMISSION_GROUP: Record<Permission, PermissionGroup> = {
   "orders.read": "orders", "orders.create": "orders", "orders.update": "orders", "orders.transition": "orders",
   "orders.payment.read": "orders", "orders.payment.write": "orders", "orders.pricing": "orders", "orders.refund": "orders", "orders.refund.override": "orders", "orders.export": "orders", "orders.delete": "orders",
   "orders.archive": "orders", "orders.override_closed_date": "orders", "orders.season_link": "orders",
+  "waiting_list.read": "orders", "waiting_list.write": "orders",
   "reports.sales.read": "reports", "reports.capacity.read": "reports", "reports.payments.read": "reports", "reports.customers.read": "reports",
   "availability.read": "availability", "availability.write": "availability", "availability.sold_out": "availability",
   "availability.cutoff.override": "availability", "delivery.override": "availability",

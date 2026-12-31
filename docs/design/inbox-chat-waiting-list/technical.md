@@ -154,6 +154,8 @@ The waiting list and the inbox each keep their own tables. The link is three col
 
 ### `waiting_list_entries`
 
+**Built** ([#1195](https://github.com/ttran1410/metsanilo-platform/issues/1195), migration 0065), with `updated_at` and the switch `shops.waiting_list_visible`. What it does today: [waiting list](../../product/waiting-list.md).
+
 | Column | Note |
 | --- | --- |
 | `shop_id`, `product_id`, `package_id`, `quantity` | What they want. Litres are worked out from these, in millilitres |
@@ -165,6 +167,10 @@ The waiting list and the inbox each keep their own tables. The link is three col
 | `source`, `created_by`, `created_at`, `idempotency_key`, `version` | `created_by` is empty for a customer |
 
 Unique: shop + idempotency key, and one active place for shop + number + product + day. At most 5 active places for one number.
+
+- SQLite treats empty values as different, so the unique index on number + product + day, where `archived_at` is empty, does not stop two open places for "any new day". [#1209](https://github.com/ttran1410/metsanilo-platform/issues/1209) must check that in the code.
+- **For [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196):** the shop's form gets the same `201` for a sixth day, and nothing is saved, so nobody learns who waits. The shop must not tell the customer something untrue: after sending, everybody sees the same text, which says that one number can wait for at most 5 days and that a sixth is not added. The owner sees the wording in #1196.
+- **For [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196):** the server takes a day as full when it takes orders and has fewer litres than wanted. A day marked sold out by hand is refused. The public catalog's `soldOut` means "marked sold out" or "nothing left" today, so the catalog must tell the two apart before the shop can show the button on the right days.
 
 ## Logic
 
@@ -240,7 +246,7 @@ WhatsApp adds three things: a phone number for linking, a charge per reply, and 
 
 Decided on 30 December 2026: a conversation with a phone number always has a customer. It uses `resolveCustomerIdentity`, the same function as website orders, with `preserveExistingProfile`, so a chat never changes a saved profile. No marketing consent is given.
 
-**Storage.** `customerDataEnd` in `src/domain/customer-data-periods.ts` works out the last day, also for a customer without any order (#1224). The last message becomes one more day in it: the latest of the last order, the last message and, if there is neither, the day the customer was made. An open place in line also protects the customer. ADR-0018 and `docs/product/customers.md` change with it. The script is still run by hand. Messages and notes older than 24 months are deleted also when the customer stays, by the cleanup that runs when staff open the inbox.
+**Storage.** `customerDataEnd` in `src/domain/customer-data-periods.ts` works out the last day, also for a customer without any order (#1224). The last message becomes one more day in it: the latest of the last order, the last message and, if there is neither, the day the customer was made. An open place in line also protects the customer; that belongs to [#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201), which changes `customerDataEnd`, and is not built with the list. ADR-0018 and `docs/product/customers.md` change with it. The script is still run by hand. Messages and notes older than 24 months are deleted also when the customer stays, by the cleanup that runs when staff open the inbox.
 
 Erasing and joining have one list of tables, **built** in `src/domain/customer-records.ts` (#1194); the tables here are added to it. `mergeCustomers` moves contacts to the primary. `anonymizeCustomer` deletes contacts, conversations and messages in its transaction, and the places in line that have one of the customer’s numbers. Stored files are removed after it, with a repeat by the timer.
 
@@ -375,6 +381,10 @@ The code has one direction. `src/domain/waiting-list.ts` works without the inbox
 | `NOT_AVAILABLE` | 404 | The berry is not sold, or the list is off |
 | `IDEMPOTENCY_CONFLICT` | 409 | The same key with other data |
 | `TOO_MANY_REQUESTS` | 429 | A limit was reached |
+| `SAME_DAY_CUTOFF` | 409 | Today, after the cutoff. Built as for orders |
+| `SHOP_PAUSED` | 409 | The shop is paused; customers only. Built as for orders |
+| `TOO_MANY_PLACES` | 409 | Staff only: the number already waits for 5 days. The shop's form answers `201` and saves nothing |
+| `WAITING_PLACE_TAKEN` | 409 | Put back, while the same number waits for the same berry and day again |
 
 ## Permissions
 

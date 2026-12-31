@@ -96,7 +96,7 @@ describe("reviews", () => {
     expect(html).toContain("2 julkaistua arvostelua");
     expect([...html.matchAll(/width:(\d+)%/g)].map(([, width]) => width)).toEqual(["50", "0", "0", "50", "0"]);
     expect(html.match(/Vahvistettu ostaja<\/span>/g)).toHaveLength(1);
-    expect(html).toContain("Muiden arvostelujen kirjoittajia emme ole tarkistaneet.");
+    expect(html).toContain("Vahvistettu ostaja tarkoittaa, että olemme tarkistaneet hänen ostaneen meiltä. Muiden arvostelujen kirjoittajia emme ole tarkistaneet.");
     expect(html).toContain("Kiitos!");
     expect(html).toContain('href="/fi/reviews/write"');
   });

@@ -38,7 +38,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 | --- | --- |
 | `ADMIN` | All 59 permissions; overrides are ignored and cannot be set or reset |
 | `MANAGER` | All except `orders.delete` and `audit.export` |
-| `STAFF` | `dashboard.read`, `notifications.read`, `reports.capacity.read`, `orders.read/create/update/transition`, `orders.payment.read/write`, `catalog.product.read`, `availability.read`, `availability.sold_out`, `customers.read/write`, `reviews.read/create`, `media.read/write` |
+| `STAFF` | `dashboard.read`, `notifications.read`, `reports.capacity.read`, `orders.read/create/update/transition`, `orders.payment.read/write`, `waiting_list.read/write`, `catalog.product.read`, `availability.read`, `availability.sold_out`, `customers.read/write`, `reviews.read/create`, `media.read/write` |
 | `CONTENT_CREATOR` | `media.read/write`, `reviews.read/create/moderate`, `catalog.product.read`, `catalog.product.copy`, `theme.manage` |
 
 - Defaults are computed, not stored, so changing them reaches existing users immediately; their explicit overrides remain.
@@ -46,11 +46,11 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - One shop only (`SHOP_ID`); multi-shop is in the [backlog](../roadmap/backlog.md). Berry pickers are not users and never sign in ([pickers](pickers.md)).
 - Admin and Manager can create, approve, and mark paid the records they created themselves. This is an accepted pilot choice: there is no separation of duties.
 
-## Permission catalogue (`PERMISSIONS`, 59 entries)
+## Permission catalogue (`PERMISSIONS`, 61 entries)
 
 | Group | Permissions |
 | --- | --- |
-| Orders and payments | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date`, `.season_link` |
+| Orders and payments | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date`, `.season_link`, `waiting_list.read`, `.write` ([waiting list](waiting-list.md)) |
 | Availability | `availability.read`, `.write`, `.sold_out`, `.cutoff.override`, `delivery.override` |
 | Customers | `customers.read`, `.write`, `.identity.resolve`, `.anonymize`, `.retention.manage`, `.consent.write` |
 | Pickers | `pickers.read`, `.manage` ([pickers](pickers.md)) |
@@ -155,7 +155,7 @@ The screen (#959) is a list beside one event. The address holds the view (Everyt
 - An event opened by a link shows even when the page, view or period leaves it out. "Copy support ID" copies the event's own ID, and the search finds it.
 - Field names, amounts, litres, dates and statuses are written in words (`audit-words.ts`). "Everything stored" shows the entry as it was saved.
 - A cleanup of old data (`data.cleaned_up`, #1194) is by System, such as "37 request counts". The event says what started it, and its record, "Storage times", opens Settings, Customer data.
-- When details are hidden from the reader, the row says "Hidden" and the event names the missing permission: `customers.read` for a customer, `orders.read` for an order, `pickers.read` for a picker. The area Pickers holds the picker entries, and Personal data shows them too.
+- When details are hidden from the reader, the row says "Hidden" and the event names the missing permission: `customers.read` for a customer, `orders.read` for an order, `pickers.read` for a picker, `waiting_list.read` for a place in line. The area Pickers holds the picker entries, the area Orders the places in line, and Personal data shows both too.
 - When nothing is found, the page offers a longer period: 30 days, then all time.
 - Export downloads a CSV of everything that matches, and only people with `audit.export` see it. The file also has a severity; the list does not (#963). The JSON export is in the API only.
 
