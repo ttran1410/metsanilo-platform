@@ -14,7 +14,7 @@ import { orderDay, orderMoney } from "../list/order-presentation";
 import { AgreedPriceDialog, PriceQuestion, useAgreedPrice } from "./agreed-price";
 import { contactErrors, contactValues, customerValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, firstOrderable, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors, type SaveFailure, type SetDraft } from "./order-form-model";
 import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, type FormBanner } from "./order-form-parts";
-import { CustomerQuestionNote, WhoOrders } from "./customer-question";
+import { CustomerAbout } from "./customer-question";
 import { useOrderCustomer } from "./use-order-customer";
 import { useOrderStock } from "./use-order-stock";
 import { shopToday } from "../../shared/shop-location";
@@ -147,7 +147,7 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
   const row = { label: "Berries", value: `${packagesText(draft.quantity, pack?.volumeMl ?? 0)} ${berry}` };
   const money = <MoneyRows rows={[{ label: "Berries", value: orderMoney(price.cents) }, ...(delivery ? [{ label: "Delivery", value: feeCents === null ? "Not set" : orderMoney(feeCents) }] : [])]} total={total} onChangePrice={canChangePrice ? () => { setBerryIsSet(true); setPricing(true); } : undefined} />;
   const profile = canSaveProfile && customer && <label className="ui-entry-check"><input type="checkbox" checked={saveProfile} onChange={(event) => setNotSavedFor(event.target.checked ? null : customer.id)} />Save to customer profile</label>;
-  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title={phone ? "Who is it for?" : "Customer"} sources={sources} customer={customer} canSearch={canSearchCustomers} onCustomer={who.choose} about={<><CustomerQuestionNote who={who} draft={draft} set={set} canChangeCustomers={canSaveProfile} canRead={canSearchCustomers} /><WhoOrders who={who} draft={draft} set={set} phone={phone} /></>}>{phone && pastLink}</CustomerFields>;
+  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title={phone ? "Who is it for?" : "Customer"} sources={sources} customer={customer} canSearch={canSearchCustomers} onCustomer={who.choose} about={<CustomerAbout who={who} draft={draft} set={set} phone={phone} canChangeCustomers={canSaveProfile} />}>{phone && pastLink}</CustomerFields>;
 
   async function goTo(next: number) {
     const wrong = next === 1 ? contactErrors(draft) : {};

@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import type { ContactField, CustomerAnswer, CustomerOffer, CustomerQuestion } from "@/domain/order-customer";
+import { CONTACT_FIELDS, type ContactField } from "@/domain/customer-search";
+import type { CustomerAnswer, CustomerOffer, CustomerQuestion } from "@/domain/order-customer";
 import { loadCustomer } from "../../customers/customer-requests";
 import type { CustomerRow } from "../../customers/types/customer-row";
 import { adminRequest } from "../../shared/admin-response";
-import { CONTACTS, isWhole, savedMobile, useSavedCustomer, type OrderDraft, type SetDraft } from "./order-form-model";
+import { isWhole, savedMobile, useSavedCustomer, type OrderDraft, type SetDraft } from "./order-form-model";
 
 type Settled = { question: CustomerQuestion | null; offer: CustomerOffer | null };
 /** An answer counts only for the values it was given for, so another name or number asks again. */
-type Given = { answer: CustomerAnswer; values: Partial<OrderDraft> };
+type Given = { answer: CustomerAnswer; values: Partial<OrderDraft>; move?: Move };
 /** The number that leaves its owner when the order is saved. */
-export type Move = { field: ContactField; from: string; to: string; isSaved: boolean };
+type Move = { field: ContactField; from: string; to: string; isSaved: boolean };
 
 const isActive = ({ values }: Given, draft: OrderDraft) => (Object.keys(values) as Array<keyof OrderDraft>).every((field) => draft[field] === values[field]);
 const sameSubject = (one: CustomerAnswer, other: CustomerAnswer) => one.answer === "NEW_CUSTOMER" || other.answer === "NEW_CUSTOMER" ? one.answer === other.answer
@@ -20,11 +21,13 @@ const sameSubject = (one: CustomerAnswer, other: CustomerAnswer) => one.answer =
  * what somebody answered. The server decides again when the order is saved; `show` then brings its question here.
  */
 export function useOrderCustomer(draft: OrderDraft, set: SetDraft, { start, past = false, canRead }: { /** The form was opened for this customer. */ start?: CustomerRow; past?: boolean; /** Without it a chosen customer fills in only the name. */ canRead: boolean }) {
-  const { customer, choose } = useSavedCustomer(draft, set, { start, onlyEmpty: past });
+  const { customer, choose: chooseSaved } = useSavedCustomer(draft, set, { start, onlyEmpty: past });
   const [given, setGiven] = useState<Given[]>([]);
-  const [moves, setMoves] = useState<Array<Move & { answer: CustomerAnswer }>>([]);
-  const answers = given.filter((item) => isActive(item, draft)).map(({ answer }) => answer);
-  const written = CONTACTS.filter((field) => field === "facebookProfile" ? draft[field].trim() : isWhole(field, draft[field]));
+  const active = given.filter((item) => isActive(item, draft));
+  const answers = active.map(({ answer }) => answer);
+  /** Another customer, or none, starts again: an earlier answer could still give the order to somebody who was taken off. */
+  const choose: typeof chooseSaved = (...chosen) => { setGiven([]); chooseSaved(...chosen); };
+  const written = CONTACT_FIELDS.filter((field) => field === "facebookProfile" ? draft[field].trim() : isWhole(field, draft[field]));
   const name = draft.customerName.trim();
   // Half a number asks nothing: it finds customers in the list below the field.
   const request = written.length === 0 ? null : JSON.stringify({
@@ -50,8 +53,8 @@ export function useOrderCustomer(draft: OrderDraft, set: SetDraft, { start, past
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
-  function give(answer: CustomerAnswer, fields: Array<keyof OrderDraft>) {
-    setGiven((old) => [...old.filter((item) => !sameSubject(item.answer, answer)), { answer, values: Object.fromEntries(fields.map((field) => [field, draft[field]])) }]);
+  function give(answer: CustomerAnswer, fields: Array<keyof OrderDraft>, move?: Move) {
+    setGiven((old) => [...old.filter((item) => !sameSubject(item.answer, answer)), { answer, values: Object.fromEntries(fields.map((field) => [field, draft[field]])), move }]);
   }
   /** Chooses the customer. `keepName` leaves who orders as it is written, and `then` runs with them. */
   async function pick({ id, name: savedName, version }: { id: string; name: string; version: number }, { keepName = false, then }: { keepName?: boolean; then?: () => void } = {}) {
@@ -76,18 +79,14 @@ export function useOrderCustomer(draft: OrderDraft, set: SetDraft, { start, past
   }
 
   return {
-    customer, choose, answers, loading, pick,
+    customer, choose, past, answers, loading, pick,
     /** The customer that an answer chose could not be loaded. */
     failed: failed !== null && failed === request,
     question: known?.question ?? null,
     offer: known?.offer ?? null,
-    move: moves.find(({ answer }) => answers.includes(answer)) ?? null,
+    move: active.find(({ move }) => move)?.move ?? null,
     give,
-    moveContact(answer: CustomerAnswer & { answer: "NEW_OWNER" }, move: Move) {
-      give(answer, ["customerName", answer.field]);
-      setMoves((old) => [...old, { ...move, answer }]);
-    },
-    undoMove: () => setGiven((old) => old.filter(({ answer }) => answer.answer !== "NEW_OWNER")),
+    undoMove: () => setGiven((old) => old.filter(({ move }) => !move)),
     /** The question before going on, also when it was not asked yet. Null when the server cannot say; it asks again when the order is saved. */
     async askNow(): Promise<CustomerQuestion | null> {
       if (request === null || known) return known?.question ?? null;

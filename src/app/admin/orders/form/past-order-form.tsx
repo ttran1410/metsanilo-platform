@@ -13,7 +13,7 @@ import { methodName, methodOptions } from "../detail/payment-method-names";
 import { clock, orderMoney } from "../list/order-presentation";
 import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors } from "./order-form-model";
 import { AddressFields, BerryFields, Choices, CustomerFields, FormSection, MethodChoice, MoneyRows, OrderFormPage, SummaryRows, type FormBanner } from "./order-form-parts";
-import { CustomerQuestionNote, WhoOrders } from "./customer-question";
+import { CustomerAbout } from "./customer-question";
 import { useOrderCustomer } from "./use-order-customer";
 import { shopTimezone } from "../../shared/shop-location";
 
@@ -119,7 +119,7 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
     router.replace(`/admin/orders/${encodeURIComponent(result.saved.id)}`);
   }
 
-  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title="Who got the berries?" sources={sources} withLanguage={false} customer={customer} canSearch={canSearchCustomers} onCustomer={who.choose} linkOnly about={<><CustomerQuestionNote who={who} draft={draft} set={set} past canChangeCustomers={canChangeCustomers} canRead={canSearchCustomers} /><WhoOrders who={who} draft={draft} set={set} past phone={phone} /></>} />;
+  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title="Who got the berries?" sources={sources} withLanguage={false} customer={customer} canSearch={canSearchCustomers} onCustomer={who.choose} linkOnly about={<CustomerAbout who={who} draft={draft} set={set} phone={phone} canChangeCustomers={canChangeCustomers} />} />;
   const berries = <BerryFields draft={draft} set={set} phone={phone} products={products} />;
   const method = <MethodChoice draft={draft} set={set} words={phone ? ["Picked up", "Delivered"] : undefined} />;
   const handover = <>

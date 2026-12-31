@@ -476,14 +476,20 @@ export async function findClaimHolders(database: Pick<Database, "select">, shopI
   return Object.fromEntries(rows.map(({ type, customerId }) => [CLAIMED[type], customerId]));
 }
 
+const COMPARABLE: Record<keyof Contacts, (value: string | null) => string | null> = { mobile: canonicalMobile, email: normalizeEmail, facebookProfile: comparableFacebookProfile };
+/** The same number, email or Facebook name, however it was written. Two empty ones are not the same. */
+export function hasSameContact(field: keyof Contacts, one: string | null, other: string | null) {
+  const value = COMPARABLE[field](one);
+  return value !== null && value === COMPARABLE[field](other);
+}
+
 /** Takes these contact details off a profile, which may then have none left. An older number that a join brought leaves too. */
 export async function freeContact(tx: CustomerIdentityDatabase, shopId: string, from: { id: string; version: number } & Required<Contacts>, contacts: Contacts, now: string) {
-  const { mobile, email, facebookProfile } = contacts;
-  const leaves = (saved: string | null, moved: string | null | undefined, comparable: (value: string | null) => string | null) => Boolean(moved) && comparable(saved) === comparable(moved ?? null);
+  const leaves = (field: keyof Contacts) => hasSameContact(field, from[field], contacts[field] ?? null);
   const [updated] = await tx.update(customers).set({
-    ...(leaves(from.mobile, mobile, canonicalMobile) && { mobile: null }),
-    ...(leaves(from.email, email, normalizeEmail) && { email: null }),
-    ...(leaves(from.facebookProfile, facebookProfile, comparableFacebookProfile) && { facebookProfile: null }),
+    ...(leaves("mobile") && { mobile: null }),
+    ...(leaves("email") && { email: null }),
+    ...(leaves("facebookProfile") && { facebookProfile: null }),
     version: from.version + 1, updatedAt: now,
   }).where(and(eq(customers.shopId, shopId), eq(customers.id, from.id), eq(customers.version, from.version))).returning({ id: customers.id });
   if (!updated) throw new DomainError("STALE_VERSION", "Customer profile changed. Reload and try again.", 409);

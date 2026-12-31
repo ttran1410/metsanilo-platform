@@ -7,7 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { PATCH } from "@/app/api/admin/customers/[id]/route";
 import { POST as resolveCustomerIdentity } from "@/app/api/admin/customers/[id]/identity/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, customerIdentityKeys, customers, orderCustomerIdentityReviews, orders, reviews, packages, products, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, customerIdentityKeys, customers, orderCustomerIdentityReviews, orders, reviews, packages, products, shops, userPermissions } from "@/db/schema";
 import { lookupCustomerIdentity, resolveCustomerIdentity as resolveOrderCustomer } from "@/domain/customer-identity";
 import { anonymizeCustomer, createCustomer, findRetentionEligibleCustomers, mergeCustomers } from "@/domain/customers";
 import { resetEnvForTests } from "@/lib/env";
@@ -590,6 +590,24 @@ describe("who is ordering, over the API (#1176)", () => {
     expect((await check(cookie, { name: "Sari" })).status).toBe(422);
     expect((await check(cookie, { ...who, answers: [{ answer: "SHARED" }] })).status).toBe(422);
     expect((await check(cookie, { ...who, customerId: "nobody" })).status).toBe(404);
+  });
+
+  it("needs no other right for the answers that change no customer, and shows no saved number without the right to see it", async () => {
+    await insertCustomer("owner", "Phone owner", "shop-main", null, contact.mobile);
+    await insertCustomer("other", "Other person", "shop-main", null, "+358409999999");
+    const before = await database.select().from(customers);
+    const staff = await provisionStaffWithPermissionOverrides("only-orders", { "customers.write": false, "customers.read": false });
+    const chosen = { name: "Phone owner", customerId: "owner", past: false };
+    expect((await check(staff, { ...chosen, mobile: "+358408888888" })).body.data.question).toMatchObject({ kind: "DETAIL", saved: null });
+    expect((await check(staff, { ...chosen, mobile: "+358409999999" })).body.data.question).toMatchObject({ kind: "OTHER_OWNER", saved: null });
+    expect((await check(staff, { name: "", mobile: contact.mobile, past: false })).body.data).toEqual({ question: null, offer: null });
+    expect((await check(cookie, { ...chosen, mobile: "+358408888888" })).body.data.question).toMatchObject({ saved: contact.mobile });
+
+    await database.insert(availability).values({ id: "day", shopId: "shop-main", productId: "product-main", businessDate: "2099-08-01", capacityMl: 50000, reservedMl: 0, acceptsOrders: true, manualSoldOut: false, version: 1, updatedAt: new Date().toISOString() });
+    const otherNumber = { mobile: "+358408888888" };
+    expect(await create(staff, { ...otherNumber, customerId: "owner", customerAnswers: [{ answer: "ONCE", field: "mobile", customerId: "owner", version: 1 }] })).toMatchObject({ status: 201, body: { data: { customerId: "owner" } } });
+    expect(await create(staff, { ...otherNumber, customerAnswers: [{ answer: "NEW_CUSTOMER", customerIds: ["owner"] }] })).toMatchObject({ status: 201 });
+    expect(await database.select().from(customers)).toEqual(expect.arrayContaining(before));
   });
 
   it.each([["external", create], ["historical", record]] as const)("changes a customer through /%s only with that right", async (_path, save) => {

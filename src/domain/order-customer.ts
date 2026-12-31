@@ -2,16 +2,12 @@ import { and, count, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { customers, orders } from "@/db/schema";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
-import { comparableFacebookProfile, canonicalMobile, findClaimHolders, freeContact, resolveCustomerIdentity, saveContact, stableFacebookId, writeCustomerAudit, type CustomerIdentityInput } from "./customer-identity";
+import { findClaimHolders, freeContact, hasSameContact, resolveCustomerIdentity, saveContact, stableFacebookId, writeCustomerAudit, type CustomerIdentityInput } from "./customer-identity";
 import { distinctSecondNames, loadSecondNames, saveSecondNames } from "./customer-second-names";
-import { isSameFullName, MAX_SECOND_NAMES, nameFits } from "./customer-search";
+import { CONTACT_FIELDS, isSameFullName, MAX_SECOND_NAMES, nameFits, type ContactField } from "./customer-search";
 import { DomainError } from "./errors";
-import { normalizeEmail } from "./order-input";
 
 /** Who a staff order is for (#1176). When its details point to somebody else, one question waits for an answer before anything is saved. */
-
-export const CONTACT_FIELDS = ["mobile", "email", "facebookProfile"] as const;
-export type ContactField = typeof CONTACT_FIELDS[number];
 
 type Reader = Pick<Database, "select">;
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -57,8 +53,6 @@ export type OrderCustomerPlan = {
   answers: CustomerAnswer[];
 };
 
-const SHOWN = 5;
-
 async function loadPeople(database: Reader, shopId: string): Promise<Person[]> {
   const [rows, secondNames] = await Promise.all([
     database.select({ id: customers.id, name: customers.name, version: customers.version, mobile: customers.mobile, email: customers.email, facebookProfile: customers.facebookProfile }).from(customers).where(eq(customers.shopId, shopId)),
@@ -67,15 +61,6 @@ async function loadPeople(database: Reader, shopId: string): Promise<Person[]> {
   return rows.filter(isCustomerLinkEligible).map((row) => ({ ...row, secondNames: secondNames.get(row.id) ?? [] }));
 }
 
-const COMPARABLE = {
-  mobile: canonicalMobile,
-  email: (email: string | null) => normalizeEmail(email),
-  facebookProfile: comparableFacebookProfile,
-} satisfies Record<ContactField, (value: string | null) => string | null>;
-const hasSame = (field: ContactField, one: string | null, other: string | null) => {
-  const value = COMPARABLE[field](one);
-  return value !== null && value === COMPARABLE[field](other);
-};
 const allNames = (person: Person) => [person.name, ...person.secondNames];
 
 /** The open question, or what saving the order does. Changes nothing. */
@@ -87,7 +72,7 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
   // Two people can write the same Facebook name, so it says who somebody is only when nothing better does.
   const isWeak = (field: ContactField) => field === "facebookProfile" && stableFacebookId(input.facebookProfile) === null;
   const owners = new Map(written.map((field) => [field, isWeak(field) && (input.mobile || input.email) ? []
-    : people.filter((person) => hasSame(field, person[field], input[field]) || claims[field] === person.id)]));
+    : people.filter((person) => hasSameContact(field, person[field], input[field]) || claims[field] === person.id)]));
   const ownersOf = (field: ContactField) => owners.get(field) ?? [];
   const fits = (person: Person) => allNames(person).some((saved) => nameFits(name, saved));
 
@@ -106,13 +91,14 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
   const askSameName = async (same: Person[]) => {
     const shown = await show(same);
     const saved = new Map(same.map((person) => [person.id, readable(person.mobile ?? person.email ?? person.facebookProfile)]));
-    return { question: { kind: "SAME_NAME" as const, customers: shown.map((person) => ({ ...person, saved: saved.get(person.id) ?? null })).sort((one, other) => other.orders - one.orders).slice(0, SHOWN) } };
+    return { question: { kind: "SAME_NAME" as const, customers: shown.map((person) => ({ ...person, saved: saved.get(person.id) ?? null })).sort((one, other) => other.orders - one.orders) } };
   };
   const isNobodyOf = (same: Person[]) => {
     const found = answers.find((item) => item.answer === "NEW_CUSTOMER" && same.every(({ id }) => item.customerIds.includes(id)));
-    if (found) used.push(found);
+    if (found && !used.includes(found)) used.push(found);
     return found !== undefined;
   };
+  const namesakes = people.filter((person) => allNames(person).some((saved) => isSameFullName(saved, name)));
 
   let customer = input.customerId === undefined ? undefined : people.find(({ id }) => id === input.customerId);
   if (input.customerId !== undefined && !customer) throw new DomainError("NOT_FOUND", "Customer not found", 404);
@@ -128,8 +114,9 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
     for (const field of written) {
       const found = ownersOf(field);
       if (found.length === 0) continue;
-      const same = isWeak(field) ? found.filter(fits) : [];
-      if (same.length > 0 && name) {
+      if (isWeak(field) && name && found.some(fits)) {
+        // Everybody it could be, in one question.
+        const same = [...new Set([...found.filter(fits), ...namesakes])];
         if (isNobodyOf(same)) continue;
         return askSameName(same);
       }
@@ -137,7 +124,7 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
       const [owner] = found;
       if (!name) { ownField = field; customer = owner; break; }
       if (answered("SHARED", owner)) { customer = owner; break; }
-      if (past || !answered("NEW_OWNER", owner, field)) return { question: { kind: "OWNER", field, customer: (await show([owner]))[0], isSaved: hasSame(field, owner[field], input[field]) } };
+      if (past || !answered("NEW_OWNER", owner, field)) return { question: { kind: "OWNER", field, customer: (await show([owner]))[0], isSaved: hasSameContact(field, owner[field], input[field]) } };
       moves.push({ field, from: owner });
     }
   }
@@ -153,25 +140,25 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
       return { question: { kind: "OTHER_OWNER", field, customer: shown, owner, saved: readable(customer[field]) } };
     }
     if (name && !fits(customer)) {
-      if (!answered("SHARED", customer)) return { question: { kind: "NAME", customer: (await show([customer]))[0], sharesNumber: hasSame("mobile", customer.mobile, input.mobile) } };
+      if (!answered("SHARED", customer)) return { question: { kind: "NAME", customer: (await show([customer]))[0], sharesNumber: hasSameContact("mobile", customer.mobile, input.mobile) } };
       sharedName = name;
     }
     if (!past) {
       for (const field of written) {
-        if (!customer[field] || hasSame(field, customer[field], input[field])) continue;
+        if (!customer[field] || hasSameContact(field, customer[field], input[field])) continue;
         if (answered("SAVE", customer, field)) saves.push(field);
         else if (!answered("ONCE", customer, field)) return { question: { kind: "DETAIL", field, customer: (await show([customer]))[0], saved: readable(customer[field]) } };
       }
     }
   } else if (moves.length === 0 && written.length > 0) {
-    const same = people.filter((person) => allNames(person).some((saved) => isSameFullName(saved, name)));
-    if (same.length > 0 && !isNobodyOf(same)) return askSameName(same);
+    if (namesakes.length > 0 && !isNobodyOf(namesakes)) return askSameName(namesakes);
   }
 
   const secondName = customer && name && !nameFits(name, customer.name) && !sharedName ? customer.secondNames.find((saved) => nameFits(name, saved)) ?? null : null;
   return {
     plan: { customerId: customer?.id ?? null, moves, sharedName, saves, candidateIds: customer ? [...new Set([customer.id, ...[...owners.values()].flat().map(({ id }) => id)])] : [], answers: used },
-    offer: customer && ownField && !isChosen ? { field: ownField, customer: (await show([customer]))[0], secondName } : null,
+    // It tells whose number this is, which only somebody who may read customers can look up.
+    offer: input.canReadCustomers && customer && ownField && !isChosen ? { field: ownField, customer: (await show([customer]))[0], secondName } : null,
   };
 }
 

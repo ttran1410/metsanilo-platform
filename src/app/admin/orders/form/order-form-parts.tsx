@@ -261,7 +261,7 @@ export function CustomerFields({ draft, set, errors, phone, title, sources, cust
         <CustomerSuggestField label="Facebook name" optional={!isFacebook} {...search("facebookProfile")} />
         {withLanguage && <AdminField label="Order language">{(control) => <AdminSelect {...control} value={draft.locale} onChange={(event) => set({ locale: event.target.value === "en" ? "en" : "fi" })}><option value="fi">Finnish</option><option value="en">English</option></AdminSelect>}</AdminField>}
       </div> : <AdminButton kind="quiet" size="small" className="ui-entry-more" icon={<Plus aria-hidden="true" />} onClick={() => setAsked(true)}>{withLanguage ? "Email, Facebook, language" : "Email, Facebook"}</AdminButton>}
-      {linkOnly && customer && <p className="ui-entry-quiet">Only empty fields were filled in. What you wrote from your record stays, and the profile does not change.</p>}
+      {linkOnly && customer && <p className="ui-entry-quiet">Only empty fields were filled in. What you wrote from your record stays, and the contact details on the profile do not change.</p>}
       {children}
     </FormSection>
   );

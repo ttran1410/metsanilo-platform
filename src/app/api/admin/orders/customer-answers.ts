@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CONTACT_FIELDS } from "@/domain/order-customer";
+import { CONTACT_FIELDS } from "@/domain/customer-search";
 import { assertAdminPermission, type AdminExecutionContext } from "../module";
 
 const customer = { customerId: z.string().min(1).max(100), version: z.number().int().positive() };
@@ -7,7 +7,7 @@ const customer = { customerId: z.string().min(1).max(100), version: z.number().i
 export const customerAnswers = z.array(z.discriminatedUnion("answer", [
   z.object({ answer: z.literal("SHARED"), ...customer }),
   z.object({ answer: z.enum(["NEW_OWNER", "SAVE", "ONCE"]), field: z.enum(CONTACT_FIELDS), ...customer }),
-  z.object({ answer: z.literal("NEW_CUSTOMER"), customerIds: z.array(z.string().min(1).max(100)).min(1).max(20) }),
+  z.object({ answer: z.literal("NEW_CUSTOMER"), customerIds: z.array(z.string().min(1).max(100)).min(1).max(200) }),
 ])).max(10).optional();
 
 /** Sharing a number, a new owner and a saved number change a customer, so an order that asks for one needs that right too. */

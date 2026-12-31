@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -172,6 +173,38 @@ describe.each(BOTH)("who is ordering, in %s", (_title, save, past) => {
   });
 });
 
+it("takes a new customer who has the name of six others", async () => {
+  const ids = ["1", "2", "3", "4", "5", "6"];
+  await database.insert(customers).values(ids.map((id) => ({ id, shopId: SHOP, name: "Matti Virtanen", mobile: `+35840000000${id}`, createdAt: NOW, updatedAt: NOW })));
+  const who = { customerName: "Matti Virtanen", mobile: MATTI_NUMBER };
+  const question = await asks(newOrder(who));
+  if (question.kind !== "SAME_NAME") throw new Error(question.kind);
+  expect(question.customers.map(({ id }) => id).sort()).toEqual(ids);
+  const order = await newOrder({ ...who, customerAnswers: [{ answer: "NEW_CUSTOMER", customerIds: ids }] });
+  expect(ids).not.toContain(order.customerId);
+});
+
+describe("a Facebook name as the only contact", () => {
+  it("asks whether somebody whose name fits is the same person", async () => {
+    const owner = await createCustomer(database, { name: "Matti Virtanen", mobile: MATTI_NUMBER, facebookProfile: "Virtaset" });
+    const who = { customerName: "Matti", facebookProfile: "virtaset" };
+    expect(await asks(newOrder(who))).toMatchObject({ kind: "SAME_NAME", customers: [{ id: owner.id }] });
+    expect(await newOrder({ ...who, customerId: owner.id })).toMatchObject({ customerId: owner.id });
+    const before = await profile(owner.id);
+    expect((await newOrder({ ...who, customerAnswers: [{ answer: "NEW_CUSTOMER", customerIds: [owner.id] }] })).customerId).not.toBe(owner.id);
+    expect(await profile(owner.id)).toEqual(before);
+  });
+
+  it("asks once about everybody it could be", async () => {
+    const [one, other] = [await createCustomer(database, { name: "Anna Laine Virtanen", facebookProfile: "anna.laine" }), await anna()];
+    const who = { customerName: "Anna Laine", facebookProfile: "anna.laine" };
+    const question = await asks(newOrder(who));
+    expect(question).toMatchObject({ kind: "SAME_NAME", customers: expect.arrayContaining([expect.objectContaining({ id: one.id }), expect.objectContaining({ id: other.id })]) });
+    expect((await newOrder({ ...who, customerAnswers: [{ answer: "NEW_CUSTOMER", customerIds: [one.id, other.id] }] })).customerId).toBeTruthy();
+    expect(await database.select().from(customers)).toHaveLength(3);
+  });
+});
+
 describe("a new order for the new owner of a number", () => {
   const takeOver = (owner: { id: string; version: number }, more: Partial<Who> = {}) => newOrder({ customerName: "Sari Mäkelä", mobile: MATTI_NUMBER, customerAnswers: [{ answer: "NEW_OWNER", field: "mobile", customerId: owner.id, version: owner.version }], ...more });
 
@@ -221,6 +254,14 @@ describe("a new order for the new owner of a number", () => {
     const [first, again] = [await takeOver(owner, { idempotencyKey: "new-owner-order" }), await takeOver(owner, { idempotencyKey: "new-owner-order" })];
     expect(again.id).toBe(first.id);
     expect(await database.select().from(customers)).toHaveLength(2);
+  });
+
+  it("changes nothing without the right to change customers", async () => {
+    const owner = await matti();
+    await expect(takeOver(owner, { mayWrite: false })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(newOrder({ customerName: "Matti Virtanen", mobile: OTHER_NUMBER, customerId: owner.id, mayWrite: false, customerAnswers: [{ answer: "SAVE", field: "mobile", customerId: owner.id, version: 1 }] })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await profile(owner.id)).toEqual(owner);
+    expect(await database.select().from(orders)).toHaveLength(0);
   });
 
   it("moves only the detail that was asked about", async () => {
@@ -284,9 +325,10 @@ describe("another number than the saved one", () => {
 
   it("does not trip over an email that two profiles have", async () => {
     await database.insert(customers).values(["one", "two"].map((id, index) => ({ id, shopId: SHOP, name: `Person ${id}`, mobile: `+35840000000${index}`, email: "both@example.com", createdAt: NOW, updatedAt: NOW })));
-    await database.insert(customerIdentityKeys).values({ id: "claim", shopId: SHOP, customerId: "one", identifierType: "EMAIL", identifierHash: "not-used", createdAt: NOW });
+    await database.insert(customerIdentityKeys).values({ id: "claim", shopId: SHOP, customerId: "one", identifierType: "EMAIL", identifierHash: createHash("sha256").update("EMAIL\0both@example.com").digest("hex"), createdAt: NOW });
     expect(await newOrder({ customerName: "Person two", mobile: OTHER_NUMBER, email: "both@example.com", customerId: "two", customerAnswers: [{ answer: "SAVE", field: "mobile", customerId: "two", version: 1 }] })).toMatchObject({ customerId: "two" });
     expect(await profile("two")).toMatchObject({ mobile: OTHER_NUMBER });
+    expect(await database.select().from(customerIdentityKeys).where(eq(customerIdentityKeys.identifierType, "EMAIL"))).toMatchObject([{ customerId: "one" }]);
   });
 });
 
@@ -306,9 +348,11 @@ it("asks about a Facebook name only when there is nothing better", async () => {
 it("offers the customer whose name fits, while staff type", async () => {
   const owner = await matti();
   await updateCustomer(database, owner.id, { secondNames: ["Sari"], expectedVersion: 1 });
-  const offer = (name: string, customerId?: string) => settleOrderCustomer(database, { shopId: SHOP, name, mobile: MATTI_NUMBER, email: null, facebookProfile: null, customerId, past: false });
+  const offer = (name: string, customerId?: string, canReadCustomers = true) => settleOrderCustomer(database, { shopId: SHOP, name, mobile: MATTI_NUMBER, email: null, facebookProfile: null, customerId, past: false, canReadCustomers });
   expect(await offer("Matti")).toMatchObject({ offer: { field: "mobile", customer: { id: owner.id }, secondName: null } });
   expect(await offer("")).toMatchObject({ offer: { customer: { id: owner.id }, secondName: null } });
   expect(await offer("Sari")).toMatchObject({ offer: { customer: { id: owner.id }, secondName: "Sari" } });
   expect(await offer("Sari", owner.id)).toMatchObject({ offer: null });
+  // An empty name fits everybody, so this would tell whose number it is.
+  expect([await offer("", undefined, false), await offer("Matti", undefined, false)]).toMatchObject([{ offer: null }, { offer: null }]);
 });

@@ -4,6 +4,9 @@ import { phoneSearch, readPhone, type PhoneCountry } from "./phone-number";
 
 export const CUSTOMER_SEARCH_FIELDS = ["name", "mobile", "email", "facebookProfile"] as const;
 export type CustomerSearchField = typeof CUSTOMER_SEARCH_FIELDS[number];
+/** What an order can reach a customer by. */
+export const CONTACT_FIELDS = ["mobile", "email", "facebookProfile"] as const;
+export type ContactField = typeof CONTACT_FIELDS[number];
 export type SearchedCustomer = { name: string; secondNames?: string[]; mobile: string | null; email?: string | null; facebookProfile?: string | null };
 /** What can match. Somebody who searches by name also searches the second names (#1175). */
 const MATCHED_FIELDS = [...CUSTOMER_SEARCH_FIELDS, "secondNames"] as const;

@@ -144,6 +144,27 @@ describe("somebody else's number", () => {
     expect(question()).toContain("Who is ordering?");
   });
 
+  it.each(["Not this customer", "Sari, new owner of the number"])("forgets an answer when somebody is chosen or taken off after it: %s", async (last) => {
+    onCheck = ({ answers: given, customerId }) => given.length > 0 ? none : { question: customerId ? null : OWNER, offer: null };
+    await openNew();
+    await sariWithHisNumber();
+    if (last === "Not this customer") {
+      await click("Sari, they share the number");
+      await click(last);
+      // Otherwise the order would go to him after all.
+      expect(checks.at(-1)!.answers).toEqual([]);
+      expect(question()).toContain("Who is ordering?");
+      return;
+    }
+    await click(last);
+    onCheck = ({ answers: given }) => given.some((item) => item.answer === "SHARED") ? none : { question: { ...OWNER, customer: { ...asked, version: 4 } }, offer: null };
+    onSave = () => Response.json({ code: "CUSTOMER_QUESTION_OPEN", message: "Answer", detail: { question: { ...OWNER, customer: { ...asked, version: 4 } } } }, { status: 409 });
+    await submit();
+    await click("Sari, they share the number");
+    expect(checks.at(-1)!.answers).toEqual([{ answer: "SHARED", customerId: "matti", version: 4 }]);
+    expect(question()).toBe("");
+  });
+
   it("offers only what the person may do", async () => {
     onCheck = asksUntil();
     await openNew({ ...everything, canSaveProfile: false });
@@ -312,5 +333,28 @@ describe("a past order", () => {
     expect(banner()).toBe("");
     await submit();
     expect(saves[0]).toMatchObject({ customerId: "matti", customerName: "Sari", customerAnswers: [{ answer: "SHARED" }] });
+  });
+
+  it("asks on a phone before the next step, and again when only the server had the question", async () => {
+    onAPhone();
+    onCheck = asksUntil();
+    await openPast();
+    await sariWithHisNumber();
+    await submit();
+    expect(clean(document.querySelector(".ui-entry-steps")?.textContent)).toBe("Step 1 of 3");
+    expect(banner()).toBe("Check the customer. Answer the question about the customer first.");
+    expect(document.activeElement).toBe(ask());
+
+    onCheck = () => null;
+    onSave = () => Response.json({ code: "CUSTOMER_QUESTION_OPEN", message: "Answer", detail: { question: OWNER } }, { status: 409 });
+    await type("Name", "Sari M");
+    await submit();
+    await type("Day", "2026-08-10");
+    await submit();
+    await type("Why is it recorded now?", "Paper list");
+    await submit();
+    expect(saves).toHaveLength(1);
+    expect(clean(document.querySelector(".ui-entry-steps")?.textContent)).toBe("Step 1 of 3");
+    expect(document.activeElement).toBe(ask());
   });
 });

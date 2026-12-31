@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { products } from "@/db/schema";
-import { nameFits, searchedName } from "@/domain/customer-search";
+import { CONTACT_FIELDS, nameFits, searchedName, type ContactField } from "@/domain/customer-search";
 import type { CustomerQuestion } from "@/domain/order-customer";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { readPhone, type PhoneProblem } from "@/domain/phone-number";
@@ -75,14 +75,13 @@ export const customerValues = (customer: CustomerRow | null, customerName = cust
 });
 type CustomerValues = ReturnType<typeof customerValues>;
 type CustomerValue = keyof CustomerValues;
-export const CONTACTS = ["mobile", "email", "facebookProfile"] as const;
 const ADDRESS = ["streetAddress", "postalCode", "city"] as const;
 const isOneOf = <Field extends CustomerValue>(fields: readonly Field[], field: CustomerValue): field is Field => (fields as readonly CustomerValue[]).includes(field);
 
 export const savedMobile = (text: string) => readPhone(text, shopCountry()).saved;
 const isSame = (field: CustomerValue, one: string, other: string) => field === "mobile" ? savedMobile(one) !== undefined && savedMobile(one) === savedMobile(other) : field === "email" ? normalizeEmail(one) === normalizeEmail(other) : one.trim() === other.trim();
 /** A whole contact detail, not only the start of one that somebody searched with. */
-export const isWhole = (field: typeof CONTACTS[number], text: string) => field === "mobile" ? savedMobile(text) !== undefined : field === "email" ? EMAIL.test(text.trim()) : text.trim().length > 2;
+export const isWhole = (field: ContactField, text: string) => field === "mobile" ? savedMobile(text) !== undefined : field === "email" ? EMAIL.test(text.trim()) : text.trim().length > 2;
 
 /** Who of the customer's people orders: the one somebody wrote or searched for, else the first name (#1175). */
 function nameOf(customer: CustomerRow, draft: OrderDraft, searched: CustomerValue | undefined) {
@@ -103,7 +102,7 @@ function fillFrom(customer: CustomerRow, draft: OrderDraft, searched: CustomerVa
     if (!isWritten(field)) return false;
     if (isSame(field, draft[field], saved[field])) return true;
     if (field === searched) return false;
-    if (isOneOf(CONTACTS, field)) return onlyEmpty || !saved[field] || isWhole(field, draft[field]);
+    if (isOneOf(CONTACT_FIELDS, field)) return onlyEmpty || !saved[field] || isWhole(field, draft[field]);
     if (field === "customerName") return onlyEmpty || !nameFits(draft.customerName, saved.customerName);
     return true;
   };
