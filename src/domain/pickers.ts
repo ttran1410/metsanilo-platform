@@ -1,0 +1,188 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import type { Database } from "@/db/client";
+import { auditEntries, pickers } from "@/db/schema";
+import type { AdminListQuery } from "@/lib/admin-list-query";
+import { paged } from "@/lib/admin-list-query";
+import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
+import { DomainError } from "./errors";
+import { normalizeMobile } from "./order-input";
+import { settingsConflict } from "./settings-conflict";
+import { shopCountry } from "./shop-location";
+import type { PickerStatus, PickerTime, PickerView } from "./picker-values";
+import { matchesText } from "./text-search";
+import { withoutFields } from "./without-fields";
+
+/** People who want to pick berries with the shop (#1185). Kept apart from customers, even when it is the same person. */
+
+type PickerRow = typeof pickers.$inferSelect;
+export type Picker = Omit<PickerRow, "shopId">;
+/** What a person in the admin writes about a picker. The mobile is as typed; the server reads it with the shop's country. */
+export type PickerDetails = Pick<Picker, "name" | "mobile" | "town" | "weekdays" | "evenings" | "weekends" | "hasCar" | "experience">;
+type Expected = { expectedVersion: number; /** The `updatedAt` read with that version, so a conflict names who changed what. */ expectedUpdatedAt?: string };
+
+const DETAIL_FIELDS = ["name", "mobile", "town", "weekdays", "evenings", "weekends", "hasCar", "experience"] as const satisfies ReadonlyArray<keyof PickerDetails>;
+
+/** Which status can follow which. Nobody goes back to New, which only the shop's form gives. */
+const NEXT_STATUSES: Record<PickerStatus, readonly PickerStatus[]> = {
+  NEW: ["CALLED", "TEAM", "DECLINED"],
+  CALLED: ["TEAM", "DECLINED"],
+  TEAM: ["DECLINED"],
+  DECLINED: ["TEAM"],
+};
+
+const VIEW_STATUSES: Record<PickerView, readonly PickerStatus[] | null> = { all: null, decide: ["NEW", "CALLED"], team: ["TEAM"], declined: ["DECLINED"] };
+const STATUS_ORDER = sql`case ${pickers.status} when 'NEW' then 0 when 'CALLED' then 1 when 'TEAM' then 2 else 3 end`;
+
+const shown = (row: PickerRow): Picker => withoutFields(row, ["shopId"]);
+
+function auditEntry(context: AdminActionContext, action: string, pickerId: string, details: Record<string, unknown>, createdAt: string) {
+  // Never the name, phone, town, message or note: the audit log is kept longer than the picker.
+  return { id: randomUUID(), shopId: context.shop.id, actor: context.actor.id, action, entityType: "picker", entityId: pickerId, detailsJson: JSON.stringify(details), createdAt };
+}
+
+function phoneTaken(pickerId: string) {
+  return new DomainError("PICKER_PHONE_TAKEN", "Another picker has this phone number", 409, undefined, { pickerId });
+}
+
+// Drizzle wraps driver errors, so the SQLite message can sit on `cause`.
+function isPhoneViolation(error: unknown) {
+  for (let current = error; current instanceof Error; current = current.cause) if (current.message.includes("UNIQUE constraint failed: pickers.shop_id, pickers.mobile")) return true;
+  return false;
+}
+
+async function assertPhoneFree(database: Pick<Database, "query">, shopId: string, mobile: string, exceptId?: string) {
+  const other = await database.query.pickers.findFirst({ columns: { id: true }, where: and(eq(pickers.shopId, shopId), eq(pickers.mobile, mobile)) });
+  if (other && other.id !== exceptId) throw phoneTaken(other.id);
+}
+
+async function readMobile(database: Pick<Database, "select">, shopId: string, mobile: string) {
+  const saved = normalizeMobile(mobile, await shopCountry(database, shopId));
+  if (!saved) throw new DomainError("VALIDATION_ERROR", "Invalid phone number", 422, { mobile: "INVALID_PHONE" });
+  return saved;
+}
+
+/** The row, after a check that it is the one the person read. */
+async function current(database: Pick<Database, "query" | "select">, context: AdminActionContext, id: string, { expectedVersion, expectedUpdatedAt }: Expected) {
+  const row = await database.query.pickers.findFirst({ where: and(eq(pickers.id, id), eq(pickers.shopId, context.shop.id)) });
+  if (!row) throw new DomainError("NOT_FOUND", "Picker not found", 404);
+  if (row.version !== expectedVersion) throw await settingsConflict(database, { shopId: context.shop.id, entityType: "picker", entityId: id, message: "This picker changed. Reload and try again.", since: expectedUpdatedAt });
+  return row;
+}
+
+/** Writes the change only if nobody else did meanwhile, then its audit entry. */
+async function write(tx: Pick<Database, "update" | "insert" | "query">, context: AdminActionContext, before: PickerRow, values: Partial<PickerRow>, action: string, details: Record<string, unknown>) {
+  const now = new Date().toISOString();
+  const [updated] = await tx.update(pickers).set({ ...values, version: before.version + 1, updatedAt: now })
+    .where(and(eq(pickers.id, before.id), eq(pickers.shopId, context.shop.id), eq(pickers.version, before.version))).returning()
+    .catch(async (error: unknown) => { if (isPhoneViolation(error) && values.mobile) await assertPhoneFree(tx, context.shop.id, values.mobile, before.id); throw error; });
+  if (!updated) throw new DomainError("STALE_VERSION", "This picker changed. Reload and try again.", 409);
+  await tx.insert(auditEntries).values(auditEntry(context, action, before.id, details, now));
+  return shown(updated);
+}
+
+export async function listPickers(database: Database, context: AdminActionContext, query: AdminListQuery, filters: { view?: PickerView; canCome?: PickerTime; hasCar?: boolean } = {}) {
+  assertAdminActionContext(context);
+  const shopId = context.shop.id;
+  const statuses = VIEW_STATUSES[filters.view ?? "all"];
+  const where = and(
+    eq(pickers.shopId, shopId),
+    statuses ? inArray(pickers.status, [...statuses]) : undefined,
+    filters.canCome ? eq(pickers[filters.canCome], true) : undefined,
+    filters.hasCar === undefined ? undefined : eq(pickers.hasCar, filters.hasCar),
+    query.q ? matchesText(query.q, [pickers.name, pickers.town], { column: pickers.mobile, country: await shopCountry(database, shopId) }) : undefined,
+  );
+  const [{ total }] = await database.select({ total: count() }).from(pickers).where(where);
+  const page = Math.min(query.page, Math.max(1, Math.ceil(total / query.pageSize)));
+  const effective = { ...query, page, offset: (page - 1) * query.pageSize };
+  const rows = await database.select().from(pickers).where(where).orderBy(STATUS_ORDER, desc(pickers.createdAt), asc(pickers.id)).limit(query.pageSize).offset(effective.offset);
+  // The tabs count the whole shop, whatever the search and filters.
+  const sum = (condition: SQL) => sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.mapWith(Number);
+  const [summary] = await database.select({
+    all: count(),
+    decide: sum(inArray(pickers.status, ["NEW", "CALLED"])),
+    team: sum(eq(pickers.status, "TEAM")),
+    declined: sum(eq(pickers.status, "DECLINED")),
+  }).from(pickers).where(eq(pickers.shopId, shopId));
+  return { ...paged(rows.map(shown), total, effective), summary };
+}
+
+export async function getPicker(database: Database, context: AdminActionContext, id: string) {
+  assertAdminActionContext(context);
+  const row = await database.query.pickers.findFirst({ where: and(eq(pickers.id, id), eq(pickers.shopId, context.shop.id)) });
+  if (!row) throw new DomainError("NOT_FOUND", "Picker not found", 404);
+  return shown(row);
+}
+
+/** For the menu: people who wait for a yes or a no. */
+export async function countPickersToDecide(database: Pick<Database, "select">, shopId: string) {
+  const [{ total }] = await database.select({ total: count() }).from(pickers).where(and(eq(pickers.shopId, shopId), inArray(pickers.status, ["NEW", "CALLED"])));
+  return total;
+}
+
+/**
+ * Somebody who called or asked in person, so they start as Called. Only an adult who lives in Finland may pick with the
+ * shop: the person in the admin confirms it, and it is not stored, because nobody is saved without it.
+ */
+export async function createPicker(database: Database, context: AdminActionContext, input: PickerDetails & { confirmedAdultInFinland: boolean }) {
+  assertAdminActionContext(context);
+  const { confirmedAdultInFinland, ...details } = input;
+  if (confirmedAdultInFinland !== true) throw new DomainError("VALIDATION_ERROR", "A picker must be 18 or over and live in Finland", 422, { confirmedAdultInFinland: "REQUIRED" });
+  return database.transaction(async (tx) => {
+    const shopId = context.shop.id;
+    const mobile = await readMobile(tx, shopId, details.mobile);
+    await assertPhoneFree(tx, shopId, mobile);
+    const now = new Date().toISOString();
+    const [created] = await tx.insert(pickers).values({ ...details, id: randomUUID(), shopId, mobile, status: "CALLED", createdAt: now, updatedAt: now }).returning()
+      .catch(async (error: unknown) => { if (isPhoneViolation(error)) await assertPhoneFree(tx, shopId, mobile); throw error; });
+    await tx.insert(auditEntries).values(auditEntry(context, "picker.created", created.id, { status: created.status }, now));
+    return shown(created);
+  });
+}
+
+/** Changes the details. A number that was not changed is not read again, and nothing changed writes nothing. */
+export async function updatePicker(database: Database, context: AdminActionContext, id: string, input: Partial<PickerDetails> & Expected) {
+  assertAdminActionContext(context);
+  return database.transaction(async (tx) => {
+    const before = await current(tx, context, id, input);
+    const values: Partial<PickerDetails> = Object.fromEntries(DETAIL_FIELDS.filter((field) => input[field] !== undefined).map((field) => [field, input[field]]));
+    if (values.mobile !== undefined) {
+      values.mobile = await readMobile(tx, context.shop.id, values.mobile);
+      await assertPhoneFree(tx, context.shop.id, values.mobile, id);
+    }
+    const changedFields = DETAIL_FIELDS.filter((field) => values[field] !== undefined && values[field] !== before[field]);
+    if (!changedFields.length) return shown(before);
+    return write(tx, context, before, values, "picker.updated", { changedFields });
+  });
+}
+
+export async function savePickerNote(database: Database, context: AdminActionContext, id: string, input: { note: string | null } & Expected) {
+  assertAdminActionContext(context);
+  return database.transaction(async (tx) => {
+    const before = await current(tx, context, id, input);
+    const note = input.note?.trim() || null;
+    if (note === before.note) return shown(before);
+    return write(tx, context, before, { note }, "picker.note_saved", { changedFields: ["note"] });
+  });
+}
+
+export async function changePickerStatus(database: Database, context: AdminActionContext, id: string, input: { status: PickerStatus } & Expected) {
+  assertAdminActionContext(context);
+  return database.transaction(async (tx) => {
+    const before = await current(tx, context, id, input);
+    if (!NEXT_STATUSES[before.status].includes(input.status)) throw new DomainError("INVALID_TRANSITION", `A picker cannot go from ${before.status} to ${input.status}`, 409);
+    return write(tx, context, before, { status: input.status }, "picker.status_changed", { changedFields: ["status"], from: before.status, to: input.status });
+  });
+}
+
+/** Deletes the person for good, in any status. When purchases exist (#1191), a picker with purchases must be refused here. */
+export async function deletePicker(database: Database, context: AdminActionContext, id: string, input: Expected) {
+  assertAdminActionContext(context);
+  return database.transaction(async (tx) => {
+    const before = await current(tx, context, id, input);
+    const deleted = await tx.delete(pickers).where(and(eq(pickers.id, id), eq(pickers.shopId, context.shop.id), eq(pickers.version, before.version))).returning({ id: pickers.id });
+    if (!deleted.length) throw new DomainError("STALE_VERSION", "This picker changed. Reload and try again.", 409);
+    await tx.insert(auditEntries).values(auditEntry(context, "picker.deleted", id, { status: before.status }, new Date().toISOString()));
+    return { deleted: true, id };
+  });
+}

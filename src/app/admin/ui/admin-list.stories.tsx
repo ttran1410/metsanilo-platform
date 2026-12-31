@@ -5,6 +5,7 @@ import { AdminBadge, AdminButton, AdminButtonLink } from "./admin-controls";
 import { adminFont } from "./admin-font";
 import { AdminList, AdminListPreview, AdminListState } from "./admin-list";
 import { AdminNote } from "./admin-messages";
+import { AdminRowActionMenu } from "./admin-row-action-menu";
 
 type Order = { id: string; name: string; berry: string; how: string; price: string };
 const names = ["Aino Laine", "Mikko Koski", "Sari Niemi", "Jari Salo", "Helena Ranta", "Olli Virta", "Päivi Mäki", "Timo Lahti"];
@@ -40,7 +41,7 @@ function ListExample({ state = "rows", viewOnly = false }: { state?: "rows" | "l
         notice={viewOnly && <AdminNote kind="information" id="story-view-only" title="You can look, but not change orders." text="Ask an admin for the permission “Edit orders”." />}
         selection={viewOnly ? undefined : { ids: selected, onChange: setSelected, label: ({ name }) => name, actions: <AdminButton size="small" icon={<CircleCheck aria-hidden="true" />}>Confirm {selected.size} orders</AdminButton> }}
         openId={address.open}
-        preview={open && <AdminListPreview id={open.id} title={open.name} onClose={() => setAddress((current) => ({ ...current, open: "" }))} actions={!viewOnly && <><AdminButton kind="main">Confirm</AdminButton><AdminButton>Edit</AdminButton></>}><dl><div><dt>Berries</dt><dd>{open.berry}</dd></div><div><dt>Handover</dt><dd>{open.how}</dd></div><div><dt>Price</dt><dd>{open.price}</dd></div></dl></AdminListPreview>}
+        preview={open && <AdminListPreview id={open.id} title={open.name} menu={!viewOnly && <AdminRowActionMenu compact="row" label={`More actions for ${open.name}`} items={[{ id: "edit", label: "Edit", onClick: () => undefined }, { id: "cancel", label: "Cancel order", danger: true, onClick: () => undefined }]} />} onClose={() => setAddress((current) => ({ ...current, open: "" }))} actions={!viewOnly && <><AdminButton kind="main">Confirm</AdminButton><AdminButton>Edit</AdminButton></>}><dl><div><dt>Berries</dt><dd>{open.berry}</dd></div><div><dt>Handover</dt><dd>{open.how}</dd></div><div><dt>Price</dt><dd>{open.price}</dd></div></dl></AdminListPreview>}
       />
     </div></div>
   );

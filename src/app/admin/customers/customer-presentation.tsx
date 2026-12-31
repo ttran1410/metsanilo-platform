@@ -59,7 +59,8 @@ export const languageText = (language: CustomerRow["preferredLanguage"]) => lang
 
 export const whatsAppLink = (mobile: string) => `https://wa.me/${phoneDigits(mobile)}`;
 
-export function ContactButtons({ customer: { name, mobile } }: { customer: CustomerRow }) {
+/** Call and text message. Pickers use them too. */
+export function ContactButtons({ customer: { name, mobile } }: { customer: { name: string; mobile?: string | null } }) {
   if (!mobile) return null;
   const className = "ui-button ui-button-second ui-button-medium ui-button-icon";
   return <>

@@ -156,6 +156,40 @@ export const customerSecondNames = sqliteTable(
   (table) => [primaryKey({ columns: [table.shopId, table.customerId, table.name] })],
 );
 
+/**
+ * People who want to pick berries with the shop (#1182). Kept apart from `customers`, even for the same person.
+ * `mobile` is saved as `readPhone` saves it, so one number in any way of typing is one picker.
+ */
+export const pickers = sqliteTable(
+  "pickers",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    name: text("name").notNull(),
+    mobile: text("mobile").notNull(),
+    town: text("town").notNull(),
+    weekdays: integer("weekdays", { mode: "boolean" }).notNull().default(false),
+    evenings: integer("evenings", { mode: "boolean" }).notNull().default(false),
+    weekends: integer("weekends", { mode: "boolean" }).notNull().default(false),
+    hasCar: integer("has_car", { mode: "boolean" }).notNull(),
+    experience: text("experience", { enum: ["OFTEN", "SOMETIMES", "NEVER"] }).notNull(),
+    /** What the person wrote in the shop's form. */
+    message: text("message"),
+    /** Only for the admin. The picker never sees it. */
+    note: text("note"),
+    status: text("status", { enum: ["NEW", "CALLED", "TEAM", "DECLINED"] }).notNull().default("NEW"),
+    version: integer("version").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("pickers_shop_mobile_unique").on(table.shopId, table.mobile),
+    index("pickers_shop_status_idx").on(table.shopId, table.status),
+    check("pickers_valid_status", sql`${table.status} IN ('NEW', 'CALLED', 'TEAM', 'DECLINED')`),
+    check("pickers_valid_experience", sql`${table.experience} IN ('OFTEN', 'SOMETIMES', 'NEVER')`),
+  ],
+);
+
 export const reviews = sqliteTable(
   "reviews",
   {
