@@ -24,6 +24,7 @@ code:
   - src/app/[locale]/_looks/sato
   - src/app/[locale]/_shop/use-reservation-steps.ts
   - src/app/[locale]/_shop/days.ts
+  - src/domain/storefront-offer.ts
   - src/app/[locale]/_shop/reservation-words.ts
   - src/app/[locale]/_shop/send-reservation.ts
   - src/domain/operations.ts
@@ -61,7 +62,7 @@ An order reserves one package × quantity of one product for a fulfillment date,
 | Channel | Endpoint | Permission | Initial status | Capacity |
 | --- | --- | --- | --- | --- |
 | Public | `POST /api/public/orders` (body ≤ 16 KB) | none | `NEW` | reserved |
-| External (staff) | `POST /api/admin/orders/external` | `orders.create`; `CONFIRMED` also `orders.transition`; [some answers](#who-is-ordering-srcdomainorder-customerts-1176) also `customers.write` | `NEW` or `CONFIRMED` | reserved |
+| External (staff) | `POST /api/admin/orders/external` | `orders.create`; `CONFIRMED` also `orders.transition`; [some answers](#who-is-ordering-srcdomainorder-customerts-1176) also `customers.write`; `waitingEntry`, which closes a [place in line](waiting-list.md) in the same transaction, also `waiting_list.write` | `NEW` or `CONFIRMED` | reserved |
 | Historical | `POST /api/admin/orders/historical` | `orders.create` | `PICKED_UP` or `DELIVERED` | none |
 
 Rules (`src/domain/order-intake.ts`):

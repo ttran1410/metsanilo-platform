@@ -4,6 +4,7 @@ import { customerIdentityKeys, orderCustomerIdentityReviews, orders, reviews } f
 import { forgetDistinctPairs } from "./customer-duplicates";
 import { forgetSecondNames } from "./customer-second-names";
 import { unlinkedReviewsAbout } from "./review-matching";
+import { forgetWaitingPlacesOf } from "./waiting-list";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Erased = { shopId: string; customerId: string; /** ISO time. */ now: string };
@@ -51,6 +52,11 @@ export const CUSTOMER_RECORDS = {
   customer_distinct_pairs: {
     erase: (tx, { shopId, customerId }) => forgetDistinctPairs(tx, shopId, [customerId]),
     join: (tx, { shopId, primaryId, duplicateId }) => forgetDistinctPairs(tx, shopId, [primaryId, duplicateId]),
+  },
+  waiting_list_entries: {
+    // A place has no customer, only a number (#1195). Erasing deletes the places with one of the customer's numbers.
+    erase: (tx, { shopId, customerId }) => forgetWaitingPlacesOf(tx, shopId, customerId),
+    join: async () => 0,
   },
   customer_identity_keys: {
     erase: async (tx, { shopId, customerId }) => (await tx.delete(customerIdentityKeys).where(and(eq(customerIdentityKeys.shopId, shopId), eq(customerIdentityKeys.customerId, customerId)))).rowsAffected,

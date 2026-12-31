@@ -11,6 +11,7 @@ code:
   - src/domain/order-intake.ts
   - src/domain/availability-resolver.ts
   - src/domain/request-limits.ts
+  - src/domain/chat
   - src/app/api/request.ts
   - src/db/client.ts
   - src/db/schema.ts
@@ -68,6 +69,10 @@ Shop settings deliberately use no `expectedVersion`: they compare the loaded fie
 
 Availability for a date is resolved by `src/domain/availability-resolver.ts`: when a product season covers the date, only that season's row is used; the legacy row without a season applies only when no season covers the date. With `SHARED_SEASONS_ENFORCED` on, legacy rows never sell; they only hold the reservations of orders placed before the [season cutover](../engineering/operations.md#season-cutover).
 
+## Website chat answers
+
+`answerQuestion` (`src/domain/chat`, #1198) answers a question in Finnish or English without AI: word lists find the topic (`match.ts`, `words.ts`), and `answer.ts` builds the answer from `getPublicCatalog`, `pickupDetails`, the shop's contact details and `paymentText` at that moment. The berries, days and litres come from `src/domain/storefront-offer.ts`, the same functions as the reservation page. It saves nothing and never starts an order. **No route or screen uses it yet**: the API is #1199, the chat window #1200. The plan: [chatbot.md](../design/inbox-chat-waiting-list/chatbot.md).
+
 ## Shared season storage
 
 ```mermaid
@@ -99,7 +104,7 @@ See [season operations](../product/availability.md#shared-season-api) and [order
 
 ## Request limits
 
-`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. **No live route uses it yet**: the waiting list form (#1196) is the first, and orders and reviews are in the [backlog](../roadmap/backlog.md).
+`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The first route that uses it is `POST /api/public/waiting-list` (#1195); orders and reviews are in the [backlog](../roadmap/backlog.md). That route also refuses another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
 
 ```ts
 await limitRequests(db(), { kind: "waiting_list", max: 5, windowMinutes: 60 }, visitorAddress(request));

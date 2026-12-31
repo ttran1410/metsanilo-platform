@@ -6,8 +6,8 @@ import type { ReviewsData } from "../../_shop/load";
 import { Stars, reviewsWords } from "./reviews";
 
 const words = {
-  fi: { filter: "Näytä tähtien mukaan", all: "Kaikki", sort: "Järjestä", newest: "Uusimmat ensin", highest: "Korkein arvio", publicReview: "Julkinen arvostelu", reply: "Vastaus myyjältä (Metsänilo):", more: "Näytä lisää", verified: "Vahvistettu ostaja tarkoittaa, että henkilö on ostanut meiltä marjoja. Muiden arvostelujen kirjoittajia emme ole tarkistaneet." },
-  en: { filter: "Show by stars", all: "All", sort: "Sort", newest: "Newest first", highest: "Highest rated", publicReview: "Public review", reply: "Seller reply (Metsänilo):", more: "Show more", verified: "Verified buyer means that the person has bought berries from us. We have not checked who wrote the other reviews." },
+  fi: { filter: "Näytä tähtien mukaan", all: "Kaikki", sort: "Järjestä", newest: "Uusimmat ensin", highest: "Korkein arvio", publicReview: "Julkinen arvostelu", reply: "Vastaus myyjältä (Metsänilo):", more: "Näytä lisää", verified: "Vahvistettu ostaja tarkoittaa, että olemme tarkistaneet hänen ostaneen meiltä. Muiden arvostelujen kirjoittajia emme ole tarkistaneet." },
+  en: { filter: "Show by stars", all: "All", sort: "Sort", newest: "Newest first", highest: "Highest rated", publicReview: "Public review", reply: "Seller reply (Metsänilo):", more: "Show more", verified: "Verified buyer means that we have checked that the person bought from us. We have not checked who wrote the other reviews." },
 } satisfies Record<Locale, Record<string, string>>;
 
 const AT_ONCE = 10;

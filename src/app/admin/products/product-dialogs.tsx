@@ -155,10 +155,10 @@ export function PackageDialog({ productId, item, onClose }: { productId: string;
 }
 
 type Impact = ProductDetail["impact"];
-function usedBy({ orders, harvests, plannedDays, photos, reviews }: Impact) {
-  const parts = ([[orders, "order"], [harvests, "harvest"], [reviews, "review"], [plannedDays, "planned day"], [photos, "photo"]] as const).filter(([count]) => count > 0).map(([count, one]) => `${count} ${one}${count === 1 ? "" : "s"}`);
+function usedBy({ orders, harvests, plannedDays, photos, reviews, waitingPlaces }: Impact) {
+  const parts = ([[orders, "order", "orders"], [harvests, "harvest", "harvests"], [reviews, "review", "reviews"], [plannedDays, "planned day", "planned days"], [photos, "photo", "photos"], [waitingPlaces, "place in line", "places in line"]] as const).filter(([count]) => count > 0).map(([count, one, many]) => `${count} ${count === 1 ? one : many}`);
   if (parts.length === 0) return null;
-  const total = orders + harvests + plannedDays + photos + reviews;
+  const total = orders + harvests + plannedDays + photos + reviews + waitingPlaces;
   const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
   return `${list} ${total === 1 ? "uses" : "use"} it. ${orders + harvests + reviews > 0 ? `Deleting it would break ${total === 1 ? "its" : "their"} history.` : "They would be lost."}`;
 }

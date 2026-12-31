@@ -236,6 +236,18 @@ describe("a value that is wrong", () => {
     await press("Save changes");
     expect(writes.map(({ path, body }) => [path, body.enabled])).toEqual([["payment-methods/CARD", true], ["payment-methods/CASH", false]]);
   });
+
+  it("shows what customers read from the boxes as they are ticked, before anything is saved (#1198)", async () => {
+    const reads = () => text('section[aria-label="What customers read"] .ui-settings-fields');
+    await open("payments");
+    expect(reads()).toBe("Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä, kun noudat marjat tai kun tuomme ne sinulle.You don’t need to pay anything in advance. You can pay in cash when you collect your berries or when we deliver them.");
+
+    await check("In use", "Other");
+    await check("In use", "MobilePay");
+    expect(reads()).toContain("You can pay in cash or with MobilePay when");
+    expect(reads()).toContain("Voit maksaa käteisellä tai MobilePaylla, kun");
+    expect(writes).toHaveLength(0);
+  });
 });
 
 describe("somebody else changed it", () => {
@@ -827,6 +839,7 @@ describe("sections", () => {
     expect([PROFILE_KEPT_MONTHS, CONTACT_CONFIRMATION_MONTHS]).toEqual([24, 12]);
     expect(card.textContent).toContain("A profile is never erased by itself.");
     expect(card.textContent).toContain("Request counts: the next day.");
+    expect(card.textContent).toContain("Places in the waiting list: 7 days after they move to the Archive.");
   });
 
   it("keeps the address, older links too", async () => {

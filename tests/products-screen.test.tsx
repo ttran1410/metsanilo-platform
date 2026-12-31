@@ -28,7 +28,7 @@ import { shownText } from "./shown-text";
 type Values = Record<string, unknown>;
 const everything: ProductWorkspaceCapabilities = { canEditCopy: true, canEditProducts: true, canDeleteProducts: true, canManagePackages: true, canManageMedia: true, canManageSeasons: true, canPlanCapacity: true };
 const nothing = Object.fromEntries(Object.keys(everything).map((name) => [name, false])) as ProductWorkspaceCapabilities;
-const noUse = { openOrders: 0, orders: 0, harvests: 0, plannedDays: 0, photos: 0, reviews: 0 };
+const noUse = { openOrders: 0, orders: 0, harvests: 0, plannedDays: 0, photos: 0, reviews: 0, waitingPlaces: 0 };
 
 let container: HTMLDivElement;
 let root: Root;
@@ -648,6 +648,14 @@ describe("deleting", () => {
     await press("Delete product");
     expect(text('[role="dialog"], [role="alertdialog"]')).toContain("1 harvest uses it.");
     expect(text('[role="dialog"], [role="alertdialog"]')).not.toContain("Archive it instead");
+  });
+
+  it("counts places in line as use, so a product somebody waits for is not deleted (#1195)", async () => {
+    impact = { ...noUse, waitingPlaces: 2 };
+    await openProduct();
+    await press("More actions");
+    await press("Delete product");
+    expect(text('[role="dialog"], [role="alertdialog"]')).toContain("2 places in line use it. They would be lost.");
   });
 
   it("deletes an unused product after a question and goes back to the list", async () => {

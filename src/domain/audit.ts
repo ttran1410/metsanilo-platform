@@ -16,13 +16,14 @@ export type { AuditCategory, AuditDateRange } from "./audit-query";
 /** How much a change matters, for the exported file. */
 export type AuditSeverity = "HIGH" | "MEDIUM" | "STANDARD";
 
-/** Whose data the reader may see: `customers.read`, `orders.read` (#1051) and `pickers.read`. */
-export type AuditAccess = { customers: boolean; orders: boolean; pickers: boolean };
+/** Whose data the reader may see: `customers.read`, `orders.read` (#1051), `pickers.read` and `waiting_list.read`. */
+export type AuditAccess = { customers: boolean; orders: boolean; pickers: boolean; waitingList: boolean };
 
 const DETAIL_PERMISSIONS: Readonly<Record<string, { access: keyof AuditAccess; permission: Permission }>> = {
   customer: { access: "customers", permission: "customers.read" },
   order: { access: "orders", permission: "orders.read" },
   picker: { access: "pickers", permission: "pickers.read" },
+  waiting_list_entry: { access: "waitingList", permission: "waiting_list.read" },
 };
 
 /** The permission the reader lacks for this entry's details, if any. The entry itself is always shown. */
@@ -150,7 +151,7 @@ async function loadTargets(database: Database, shopId: string, access: AuditAcce
 
 /** What a record without a name of its own is called. */
 const ENTITY_NAMES: Readonly<Record<string, string>> = {
-  order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review", picker: "Picker",
+  order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review", picker: "Picker", waiting_list_entry: "Place in line",
   shop: "Shop", storefront_theme: "Storefront theme", notification: "Notifications", automation_run: "Daily run", shop_payment_method: "Payment method",
   data_cleanup: "Storage times",
 };
@@ -200,6 +201,7 @@ export const AUDIT_ACTION_SEVERITY: Readonly<Record<string, Exclude<AuditSeverit
   "review.deleted": "HIGH",
   "picker.deleted": "HIGH",
   "picker.old_deleted": "HIGH",
+  "waiting_list.deleted": "HIGH",
   "auth.canary_rotated": "HIGH",
   "auth.cutover_executed": "HIGH",
   "auth.cutover_lock_recovered": "HIGH",
@@ -234,7 +236,7 @@ export function getAuditSeverity(action: string): AuditSeverity {
 
 /** Entity types per category; any other entity type is SYSTEM. */
 const AUDIT_CATEGORY_ENTITY_TYPES: Readonly<Record<Exclude<AuditCategory, "SYSTEM">, readonly string[]>> = {
-  ORDERS: ["order"],
+  ORDERS: ["order", "waiting_list_entry"],
   USERS: ["user", "permission", "role"],
   CUSTOMERS: ["customer"],
   PICKERS: ["picker"],

@@ -14,6 +14,7 @@ import { requireSaleAssignment, requireUnpausedAssignment, resolveSeasonForAvail
 import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import type { AdminActionActor } from "./admin-action-context";
 import { shopCountry } from "./shop-location";
+import { closeWaitingPlace } from "./waiting-list";
 
 export const nowIso = () => new Date().toISOString();
 export const publicReference = () => `R-${randomBytes(5).toString("hex").toUpperCase()}`;
@@ -124,6 +125,8 @@ export type ExternalOrderChannelInput = {
   customerAnswers?: CustomerAnswer[];
   /** Whether a question may show a saved contact detail; fails closed. */
   canReadCustomers?: boolean;
+  /** The place in line this order answers; it closes in the same transaction (#1195). The caller has checked `waiting_list.write`. */
+  waitingEntry?: { id: string; expectedVersion: number };
   idempotencyKey: string;
 };
 
@@ -148,6 +151,19 @@ export const closedByStaff = (reason: string | null) => new DomainError("DATE_CL
  * `current` is undefined only for an override on a day without a plan.
  */
 export async function resolveSale(reader: SaleReader, input: SaleRequest) {
+  const sale = await resolveSaleDay(reader, input);
+  const { current } = sale;
+  if (!input.allowOverride && current && (current.manualSoldOut || current.capacityMl - current.reservedMl === 0)) {
+    throw new DomainError("SOLD_OUT", "Product is sold out", 409);
+  }
+  return sale;
+}
+
+/**
+ * `resolveSale` without its last check, that litres are left: the waiting list takes a day that is full (#1195).
+ * Without an override, `current` is always a day that takes orders.
+ */
+export async function resolveSaleDay(reader: SaleReader, input: SaleRequest) {
   if (!input.forStaff) {
     // Before the product: during a pause no berry can be reserved, also when this one was hidden too (#917).
     const shop = await reader.query.shops.findFirst({ where: eq(shops.id, input.shopId), columns: { active: true } });
@@ -231,9 +247,6 @@ export async function resolveSale(reader: SaleReader, input: SaleRequest) {
 
     if (!current || !current.acceptsOrders) {
       throw new DomainError("DATE_CLOSED", "Date is closed", 409);
-    }
-    if (current.manualSoldOut || current.capacityMl - current.reservedMl === 0) {
-      throw new DomainError("SOLD_OUT", "Product is sold out", 409);
     }
   } else if (current?.manualSoldOut) {
     throw closedByStaff(current.manualSoldOutReason);
@@ -704,6 +717,9 @@ async function intakeOrder(
     }
 
     await tx.insert(auditEntries).values(auditList);
+    if (normalizedInput.channel === "EXTERNAL" && normalizedInput.waitingEntry) {
+      await closeWaitingPlace(tx, { ...normalizedInput.waitingEntry, shopId: normalizedInput.shopId, actor: canonicalActor, orderId, now: createdAt });
+    }
 
     return {
       receipt: toReceipt(createdOrder),

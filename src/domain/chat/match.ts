@@ -1,0 +1,117 @@
+import { addCalendarDays } from "@/lib/calendar-date";
+import { BERRY_SYNONYMS, CAREFUL, HELLO, OFF, OTHER_BERRIES, PERSON, PLAIN, RECIPE, THANKS, TODAY_WORDS, TOMORROW_WORDS, TOPICS, VAGUE, WEEKDAYS, type MatchKey, type TopicWords } from "./words";
+
+/** A berry the shop lists, with the words that name it. */
+export type BerryWords = { productId: string; words: string[] };
+
+/** What a typed question is about. It never holds an answer. */
+export type Match =
+  | { kind: "topic"; key: MatchKey; productId?: string; date?: string; found: string[] }
+  | { kind: "berry"; productId: string; found: string[] }
+  | { kind: "which"; options: MatchKey[]; found: string[] }
+  | { kind: "none"; guess?: MatchKey; found: string[] }
+  | { kind: "careful" | "person" | "off" | "other" | "hello" | "thanks"; found: string[] };
+
+type WordList = { fi: string[]; en: string[] };
+
+const clean = (text: string) => text.toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** One letter wrong, missing, extra or swapped is still the same word. */
+function near(a: string, b: string) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const x = a.slice(i), y = b.slice(i);
+  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
+
+/** The word or phrase of `text` that `pattern` finds. A word longer than five letters may have one typing mistake. */
+function hit(pattern: string, text: string, words: string[]): string | null {
+  const plain = pattern.replace(/^[!~=]/, "");
+  const open = plain.endsWith("*"), stem = open ? plain.slice(0, -1) : plain;
+  if (stem.includes(" ")) return ` ${text} `.includes(` ${stem}${open ? "" : " "}`) ? stem : null;
+  const exact = words.find((word) => open ? word.startsWith(stem) : word === stem);
+  if (exact) return exact;
+  if (stem.length <= 5 || pattern.startsWith("=")) return null;
+  return words.find((word) => near(open ? word.slice(0, stem.length) : word, stem) && (open || !(word.startsWith(stem) || stem.startsWith(word)))) ?? null;
+}
+
+const any = (list: WordList, text: string, words: string[]) => [...list.fi, ...list.en].map((pattern) => hit(pattern, text, words)).find(Boolean) ?? null;
+
+/**
+ * The words of a berry from its names in the shop: "Mustikka" gives `mustik*`, so mustikkaa and mustikoita fit.
+ * Trailing vowels go, and a double consonant becomes one, because Finnish writes mustikka but mustikan.
+ */
+export function berryWords(product: { id: string; nameFi: string; nameEn: string }): BerryWords {
+  const stems = [product.nameFi, product.nameEn].map((name) => clean(name).replace(/[aeiouyäö]+$/, "").replace(/(.)\1$/, "$1")).filter((stem) => stem.length >= 3);
+  return { productId: product.id, words: [...new Set([...stems.map((stem) => `${stem}*`), ...stems.flatMap((stem) => BERRY_SYNONYMS[stem] ?? [])])] };
+}
+
+/** "lauantaina" and "tomorrow" become dates, counted from `today` in the shop's time zone. */
+function findDay(words: string[], today: string) {
+  if (words.some((word) => TODAY_WORDS.includes(word))) return today;
+  if (words.some((word) => TOMORROW_WORDS.includes(word))) return addCalendarDays(today, 1);
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  for (let day = 0; day < 7; day++) {
+    if (words.some((word) => word.startsWith(WEEKDAYS.fi[day]) || word === WEEKDAYS.en[day])) return addCalendarDays(today, (day - weekday + 7) % 7);
+  }
+  return undefined;
+}
+
+type Score = { topic: TopicWords; score: number; found: string[] };
+
+/** Says which topic a typed question is about. `berries` are those the shop lists now. */
+export function matchQuestion(question: string, berries: BerryWords[], today: string): Match {
+  const text = clean(question), words = text.split(" ").filter(Boolean);
+  if (!words.length) return { kind: "none", found: [] };
+  const careful = any(CAREFUL, text, words);
+  if (careful) return { kind: "careful", found: [careful] };
+  const berry = berries.find((item) => item.words.some((pattern) => hit(pattern, text, words)));
+  const date = findDay(words, today);
+  const scores: Score[] = TOPICS.map((topic) => {
+    const found: string[] = [];
+    let score = 0, strong = false;
+    for (const pattern of [...topic.words.fi, ...topic.words.en]) {
+      let word = hit(pattern, text, words);
+      // "chanterelle" is one letter from "change". A berry's name is never a typing mistake for something else.
+      if (word && berry?.words.some((name) => hit(name, word!, [word!])) && !word.startsWith(pattern.replace(/^[!~=]|\*$/g, ""))) word = null;
+      if (word && !found.includes(word)) {
+        found.push(word);
+        strong ||= !pattern.startsWith("~");
+        score += pattern.startsWith("!") ? 4 : pattern.startsWith("~") ? 1 : 2;
+      }
+    }
+    if (topic.key === "days" && date) { score += 2; strong = true; found.push(date); }
+    // Small words such as "onko" or "milloin" decide nothing alone, only together with a berry.
+    return { topic, score: strong || berry ? score : 0, found };
+  }).sort((a, b) => b.score - a.score);
+  const [first, second] = scores;
+
+  const person = any(PERSON, text, words);
+  if (person && first.score < 4) return { kind: "person", found: [person] };
+  if (any(RECIPE, text, words) || words.some((word) => /piirak|resept/.test(word))) return { kind: "none", guess: "now", found: [] };
+  const off = any(OFF, text, words);
+  if (off && !berry && !scores.some((item) => item.score > 1 && (item.topic.key === "pickup" || item.topic.key === "delivery"))) return { kind: "off", found: [off] };
+  if (!berry) {
+    const other = any(OTHER_BERRIES, text, words);
+    if (other) return { kind: "other", found: [other] };
+  }
+  if (first.score >= 2) {
+    // "How much is a car?" has price words, but a car is nothing we know. Then say so and offer the topic as a button.
+    const known = (word: string) => PLAIN.has(word) || /^\d+$/.test(word) || !!findDay([word], today)
+      || scores.some((item) => item.found.some((found) => found === word || (found.includes(" ") && found.split(" ").includes(word))));
+    if (!berry && first.found.every((found) => VAGUE.test(found)) && words.some((word) => !known(word))) return { kind: "none", guess: first.topic.key, found: [] };
+    // "I want to cancel my reservation" is about cancelling, never a choice between two answers.
+    const tied = second && second.score === first.score;
+    if (tied && [first.topic.key, second.topic.key].sort().join() === "change,mine") return { kind: "topic", key: "change", date, found: first.found };
+    if (tied && !berry) return { kind: "which", options: scores.filter((item) => item.score === first.score).slice(0, 3).map((item) => item.topic.key), found: first.found };
+    // "Onko mustikkaa?" is about that berry, not about the whole list.
+    if (berry && first.topic.key === "now") return { kind: "berry", productId: berry.productId, found: first.found };
+    return { kind: "topic", key: first.topic.key, productId: berry?.productId, date, found: first.found };
+  }
+  if (berry) return { kind: "berry", productId: berry.productId, found: [] };
+  if (any(THANKS, text, words)) return { kind: "thanks", found: [] };
+  if (any(HELLO, text, words) && words.length < 3) return { kind: "hello", found: [] };
+  return { kind: "none", found: [] };
+}

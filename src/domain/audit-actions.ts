@@ -88,6 +88,16 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "picker.deleted": "Deleted a picker for good",
   "picker.old_deleted": "Deleted old pickers",
 
+  "waiting_list.created": "Joined the waiting list",
+  "waiting_list.updated": "Changed the place in line",
+  "waiting_list.asked": "Asked if they still want the berries",
+  "waiting_list.no_answer": "Marked as not answering",
+  "waiting_list.kept_waiting": "Put back to waiting",
+  "waiting_list.archived": "Archived the place in line",
+  "waiting_list.put_back": "Put the place in line back",
+  "waiting_list.ordered": "Made the order from the waiting list",
+  "waiting_list.deleted": "Deleted a place in line for good",
+
   "review.manual_created": "Added a review",
   "review.updated": "Edited the review",
   "review.pending": "Moved the review back to waiting",
@@ -205,7 +215,7 @@ export const AUDIT_VIEW_ACTIONS: Readonly<Record<Exclude<AuditView, "all">, read
     "user.assign_permission", "user.grant_permission", "user.change_role", "user.permissions_reset", "user.password_reset",
   ],
   personal: [
-    ...Object.keys(AUDIT_ACTION_TITLES).filter((action) => action.startsWith("customer.") || action.startsWith("picker.")),
+    ...Object.keys(AUDIT_ACTION_TITLES).filter((action) => action.startsWith("customer.") || action.startsWith("picker.") || action.startsWith("waiting_list.")),
     "order.customer_identity_resolved", "order.customer_changed", "order.permanently_deleted", "order.deleted", "orders.export",
     "review.identity_linked", "review.publication_identity_changed", "review.deleted", "user.profile_updated",
     // Places in line and messages will be personal data (#1195, #1201).

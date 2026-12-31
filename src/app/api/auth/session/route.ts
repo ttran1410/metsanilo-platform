@@ -3,26 +3,10 @@ import { db } from "@/db/client";
 import { currentAuthContext, getUserSessions, revokeCurrentSession, revokeOtherUserSessions, revokeSingleSession } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { touchBetterAuthSession } from "@/lib/auth-integration";
+import { assertSameOrigin } from "../../request";
 import { failure, success } from "../../response";
 
 export const runtime = "nodejs";
-
-function assertSameOrigin(request: Request) {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host") ?? new URL(request.url).host;
-  if (!origin) {
-    throw new DomainError("FORBIDDEN", "Same-origin request required", 403);
-  }
-  try {
-    const originUrl = new URL(origin);
-    if (host && originUrl.host !== host) {
-      throw new DomainError("FORBIDDEN", "Cross-origin request forbidden", 403);
-    }
-  } catch (e) {
-    if (e instanceof DomainError) throw e;
-    throw new DomainError("FORBIDDEN", "Invalid origin header", 403);
-  }
-}
 
 const deleteSchema = z.discriminatedUnion("scope", [
   z.object({ scope: z.literal("current") }),

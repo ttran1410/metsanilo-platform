@@ -73,7 +73,7 @@ The form checks only how it is written. A phone number that is right but unknown
 - In **Add a review** the list "Who bought the berries?" replaces the tick "Verified buyer". Choosing a buyer fills in the short name, "Riitta A.", which can be changed. **Edit review** uses the same list.
 - A content creator can add and publish, but sees no names or orders and cannot choose a buyer.
 - Erasing a customer also removes their contact from reviews without a buyer.
-- The sentence under the reviews in the shop: "Vahvistettu ostaja tarkoittaa, että henkilö on ostanut meiltä marjoja." / "Verified buyer means that the person has bought berries from us."
+- The sentence under the reviews in the shop says that we have checked that the person bought from us (#1316).
 - The Finnish texts above.
 
 ## Differences from the prototype, for #1215

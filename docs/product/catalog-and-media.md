@@ -7,6 +7,7 @@ code:
   - src/domain/admin-search.ts
   - src/domain/admin-products-actions.ts
   - src/domain/availability.ts
+  - src/domain/storefront-offer.ts
   - src/domain/admin-media-actions.ts
   - src/domain/settings-conflict.ts
   - src/lib/media-limits.ts
@@ -34,7 +35,7 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
 - Edit (`PATCH /api/admin/products/{id}`, action `update`): a field left out keeps its value. Copy fields (names, descriptions) need `catalog.product.copy`; code, slug, dates, visibility and colour need `catalog.product.write`. `updateProduct` compares normalized input with the stored product and returns `403 FORBIDDEN` if any changed field is outside the caller's permissions. A code or slug another product has gives `409 DUPLICATE_PRODUCT` with the field (#799).
 - `expected` holds the values the form loaded for the fields it changes, as for shop settings (ADR-0020). When one of them has changed since, the save is refused with `409 STALE_VERSION`, whose `detail` names the fields, the person and the time, and nothing is written. Edits to different fields both succeed. Packages work the same way (#726, #812). The product page and the package form always send it; a request without `expected` is not checked.
 - Archive/restore (action `active`) needs `catalog.product.write`.
-- Delete (`catalog.product.delete`) is blocked when a day, order, harvest, image or review references the product. `409 PRODUCT_IN_USE` carries the counts in `detail`, the same as `impact` on the product: `openOrders` (not finished, #802), `orders`, `harvests`, `plannedDays`, `photos`, `reviews`. The screen says what uses it and offers to archive it instead, if the user may edit products. A broken attachment that points at another shop's asset does not count as an image: deleting the product removes it in the same transaction, and the `product.deleted` audit entry records how many were removed (`brokenMediaAttachmentsRemoved`). The other shop's asset is not touched (#915).
+- Delete (`catalog.product.delete`) is blocked when a day, order, harvest, image, review or place in line references the product. `409 PRODUCT_IN_USE` carries the counts in `detail`, the same as `impact` on the product: `openOrders` (not finished, #802), `orders`, `harvests`, `plannedDays`, `photos`, `reviews`, `waitingPlaces` (also archived ones, until the cleanup deletes them). The screen says what uses it and offers to archive it instead, if the user may edit products. A broken attachment that points at another shop's asset does not count as an image: deleting the product removes it in the same transaction, and the `product.deleted` audit entry records how many were removed (`brokenMediaAttachmentsRemoved`). The other shop's asset is not touched (#915).
 - Reorder moves one product one position in the full shop order (`PATCH /api/admin/products`), independent of the current search, filter, or page; the UI reloads after each command instead of keeping optimistic order.
 - Each product has exactly one sale state, `sales.state` (`src/domain/product-sales.ts`), decided by its current harvest, or the next one when none covers today:
 
@@ -92,7 +93,7 @@ Earlier addresses (`?product=`, `?tab=`, `?status=`, `/products/new`, `/products
 
 - `volumeMl > 0`, `priceCents ≥ 0` (DB checks). Changes need `catalog.package.write`.
 - Each product keeps exactly one active default package. Deactivating or deleting the default, or adding an inactive package as the default (#735), returns `DEFAULT_PACKAGE_REQUIRED`. Without a choice, the first default is the active 10-litre package, else the largest active one. An edit never changes the default; the `default` action does.
-- Deleting a package referenced by an order returns `PACKAGE_IN_USE`; archive instead.
+- Deleting a package referenced by an order or a place in line returns `PACKAGE_IN_USE`; archive instead.
 - Package reorder must list every package of the product.
 
 ## Public catalog (`getPublicCatalog`, `src/domain/availability.ts`)
@@ -101,7 +102,9 @@ It also answers while the web shop is paused, with `shop.active = false`; whoeve
 
 `seasonOver` is true when the last harvest of the listed products has ended and no season of the shop goes on or is planned: no season with an end date from today on that is active, upcoming or paused, also when it has no berries yet. Products hidden out of season count too. A new year changes nothing. With `SHARED_SEASONS_ENFORCED` off, the `availableThrough` of the products says when they ended.
 
-The home page offers a day (next pickup, litres left, "Available") only when it is open and the smallest package fits (`canOrderProduct`, `_shop/catalog.ts`; #746).
+The home page offers a day (next pickup, litres left, "Available") only when it is open and the smallest package fits (`canOrderProduct`, `src/domain/storefront-offer.ts`; #746).
+
+`src/domain/storefront-offer.ts` holds what the shop offers from the catalog: the berries of each page, their sizes and prices, the state of a berry (`availabilityStatus`: paused, coming, available, ask, no days, over) and of a day (`shopDays`: free, too few litres, full, closed). The shop pages (through `_shop/catalog.ts` and `_shop/days.ts`) and the website chat use the same functions, so they cannot say different things (#1198).
 
 `GET /api/public/catalog?locale=fi|en` needs no sign-in, is never cached and returns `{ products }`: the berries, days and litres of the reserve page as they are now. An unknown or missing `locale` is `422 VALIDATION_ERROR`, a paused shop `409 SHOP_PAUSED`, a missing shop `404 NOT_FOUND`.
 

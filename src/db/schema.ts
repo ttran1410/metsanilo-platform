@@ -40,6 +40,8 @@ export const shops = sqliteTable("shops", {
   reviewsVisible: integer("reviews_visible", { mode: "boolean" }).notNull().default(true),
   howItWorksVisible: integer("how_it_works_visible", { mode: "boolean" }).notNull().default(true),
   aboutUsVisible: integer("about_us_visible", { mode: "boolean" }).notNull().default(true),
+  /** Whether customers may join the waiting list (#1195). Off until Settings has its tick (#1196); staff use the list either way. */
+  waitingListVisible: integer("waiting_list_visible", { mode: "boolean" }).notNull().default(false),
   ratingAvg: real("rating_avg").notNull().default(5.0),
   reviewCount: integer("review_count").notNull().default(0),
   starDistributionJson: text("star_distribution_json").notNull().default('{"5":0,"4":0,"3":0,"2":0,"1":0}'),
@@ -187,6 +189,52 @@ export const pickers = sqliteTable(
     index("pickers_shop_status_idx").on(table.shopId, table.status),
     check("pickers_valid_status", sql`${table.status} IN ('NEW', 'CALLED', 'TEAM', 'DECLINED')`),
     check("pickers_valid_experience", sql`${table.experience} IN ('OFTEN', 'SOMETIMES', 'NEVER')`),
+  ],
+);
+
+/**
+ * Places in line for a full day (#1195). A place has no customer: "saved customer" is worked out from `phone`, which is
+ * saved as `normalizeMobile` saves it. The place in line, the view and "passed" are worked out on reading, never saved.
+ */
+export const waitingListEntries = sqliteTable(
+  "waiting_list_entries",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    productId: text("product_id").notNull().references(() => products.id),
+    packageId: text("package_id").notNull().references(() => packages.id),
+    quantity: integer("quantity").notNull(),
+    /** Empty only for "tell me when it starts" (#1209). */
+    fulfillmentDate: text("fulfillment_date"),
+    name: text("name").notNull(),
+    phone: text("phone").notNull(),
+    language: text("language", { enum: ["fi", "en"] }).notNull(),
+    /** The last question to this person. */
+    askedAt: text("asked_at"),
+    noAnswerAt: text("no_answer_at"),
+    askedVia: text("asked_via", { enum: ["CHAT", "TEXT", "WHATSAPP", "PHONE"] }),
+    askedOtherDay: integer("asked_other_day", { mode: "boolean" }).notNull().default(false),
+    askedMessageId: text("asked_message_id"),
+    /** Closed, with or without an order. */
+    archivedAt: text("archived_at"),
+    orderId: text("order_id").references(() => orders.id, { onDelete: "set null" }),
+    /** Set only when it is certain that it is the same person (#1207). */
+    conversationId: text("conversation_id"),
+    source: text("source", { enum: ["WEBSITE", "PHONE", "SMS", "WHATSAPP", "FACEBOOK", "OTHER"] }).notNull(),
+    /** Empty for a customer. */
+    createdBy: text("created_by"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    version: integer("version").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("waiting_list_entries_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
+    // SQLite treats empty dates as different, so this does not stop two open places for "any new day" (#1209).
+    uniqueIndex("waiting_list_entries_open_place_unique").on(table.shopId, table.phone, table.productId, table.fulfillmentDate).where(sql`${table.archivedAt} is null`),
+    index("waiting_list_entries_shop_phone_idx").on(table.shopId, table.phone),
+    index("waiting_list_entries_shop_product_date_idx").on(table.shopId, table.productId, table.fulfillmentDate),
+    check("waiting_list_entries_positive_quantity", sql`${table.quantity} > 0`),
   ],
 );
 

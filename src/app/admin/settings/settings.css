@@ -52,6 +52,7 @@
 .ui-settings-wide > .ui-field-hint:not(#_) { margin-top: 6px; color: var(--ui-ink-quiet); }
 .ui-settings-wide > .ui-note { margin-top: 10px; }
 .ui-settings-wide.ui-note { align-items: flex-start; }
+.ui-settings-reads:not(#_) { margin: 0; padding: 10px 12px; border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-sunk); color: var(--ui-ink); }
 .ui-settings-now { white-space: nowrap; }
 .ui-settings-stored:not(#_) { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
 .ui-settings-stored small { display: block; color: var(--ui-ink-quiet); overflow-wrap: anywhere; }

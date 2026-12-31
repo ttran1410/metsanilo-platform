@@ -117,6 +117,9 @@ function identifierHash(identifierType: IdentityType, value: string) {
 export const claimHashes = ({ mobile, email, facebookId }: { mobile: string | null; email: string | null; facebookId: string | null }) =>
   ([["MOBILE", mobile], ["EMAIL", email], ["FACEBOOK", facebookId]] as const).flatMap(([type, value]) => value ? [identifierHash(type, value)] : []);
 
+/** The hash a customer's claim on a saved mobile number has, for tables that know a person only by number. */
+export const mobileClaimHash = (mobile: string) => identifierHash("MOBILE", mobile);
+
 function identityConditions(normalized: NormalizedIdentity) {
   return [
     ...(normalized.mobile ? [eq(customers.mobile, normalized.mobile)] : []),

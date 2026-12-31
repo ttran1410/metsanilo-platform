@@ -11,7 +11,7 @@ last_verified: 2026-12-30
 
 # Waiting list, website chat and inbox
 
-Approved by the owner on 30 December 2026. **Not built yet, except the base** ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)): request limits, the cleanup, and one list for erase and join. Feature: [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192). A customer who finds a full day or has a question reaches the shop from the website, and staff see messages, places in line and orders of one person together.
+Approved by the owner on 30 December 2026. **Not built yet, except the base** ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)): request limits, the cleanup, and one list for erase and join; the chat's answers without a screen, with the payment text ([#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198), first part); and the base of the waiting list ([#1195](https://github.com/ttran1410/metsanilo-platform/issues/1195)): table, rights, rules and API, without a screen ([waiting list](../../product/waiting-list.md)). Feature: [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192). A customer who finds a full day or has a question reaches the shop from the website, and staff see messages, places in line and orders of one person together.
 
 | File | Holds |
 |---|---|
