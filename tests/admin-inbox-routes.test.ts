@@ -606,7 +606,10 @@ describe("the dashboard and the bell (#1203)", () => {
     await closeConversation(database, as("staff"), id, { expectedVersion: (await conversation(id)).version });
     await write("kaisa", "Uusi kysymys");
     expect(await alerts()).toHaveLength(2);
-    expect(JSON.stringify(await alerts())).not.toMatch(/Kaisa|Virta|555|viesti|kysymys/i);
+    // Every field in full: nothing in it can be the name, the number or the text.
+    const started = await database.select({ id: messages.id, body: messages.body }).from(messages).where(eq(messages.conversationId, id));
+    const alertOf = (body: string) => ({ id: expect.any(String), shopId: "shop-main", eventKey: `conversation:${id}:${started.find((message) => message.body === body)!.id}`, category: "NEW_CONVERSATION", title: "New conversation", body: "Somebody wrote in the website chat.", orderId: null, pickerId: null, createdAt: expect.any(String) });
+    expect(await alerts()).toEqual([alertOf("Salainen viesti"), alertOf("Uusi kysymys")]);
 
     expect((await bell("staff")).items[0]).toMatchObject({ category: "NEW_CONVERSATION", title: "New conversation", deepLink: "/admin/inbox" });
     expect(await unread("staff")).toBe(2);
