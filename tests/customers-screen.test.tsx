@@ -186,7 +186,7 @@ describe("the address of the list", () => {
 describe("the preview", () => {
   it("answers who is calling, and leads to a new order for this customer", async () => {
     await openList("?open=aino");
-    expect(text(".ui-list-preview")).toContain("+358401234567");
+    expect(text(".ui-list-preview")).toContain("+358 40 123 4567");
     expect(text(".ui-customer-latest")).toContain("Bilberry 1 L25 €");
     expect(control("New order")!.getAttribute("href")).toBe("/admin/manual-orders?customer=aino");
     expect(control("Open profile")!.getAttribute("href")).toBe("/admin/customers/aino");
@@ -370,7 +370,7 @@ describe("joining two profiles", () => {
     expect(text(".ui-list-preview")).toContain("Two profiles have the same phone number.");
     await press("Compare");
     const rows = Object.fromEntries([...document.querySelectorAll(".ui-customer-join tbody tr")].map((row) => [clean(row.children[0].textContent), clean(row.children[2].textContent)]));
-    expect(rows).toMatchObject({ Phone: "+358401234567", Email: "aino@example.com (added)", Facebook: "alaine (not kept)", Orders: "1" });
+    expect(rows).toMatchObject({ Phone: "+358 40 123 4567", Email: "aino@example.com (added)", Facebook: "alaine (not kept)", Orders: "1" });
 
     await press("Join profiles");
     expect(writes).toEqual([]);
@@ -797,6 +797,7 @@ it.each([false, true])("shows who else orders, and whose order it was (#1175), o
   more.aino = { orders, timelineBySeason: [{ ...profileOf(aino()).timelineBySeason[0], orders }] };
   await openProfile();
   expect([...document.querySelectorAll("dt")].filter((item) => item.textContent === "Also orders").map((item) => item.nextElementSibling!.textContent)).toEqual(["Sari Laine, Olli Laine"]);
+  expect([...document.querySelectorAll("dt")].filter((item) => item.textContent === "Phone").map((item) => item.nextElementSibling!.textContent)).toEqual([expect.stringMatching(/^\+358 40 123 4567/)]);
   expect([...document.querySelectorAll(".ui-customer-by")].map((item) => item.textContent)).toEqual(["Sari Laine"]);
   await press("Erase personal data");
   expect(text("[role=alertdialog]")).toContain("The 2 names under “Also orders”");
