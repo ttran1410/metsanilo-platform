@@ -681,7 +681,7 @@ html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: cal
   .sato-chat-summary dd + dd { grid-area: auto; }
   .sato :is(.sato-chat-order, .sato-chat-sent) .sato-button { padding-inline: .5rem; }
   .sato-chat-sent .sato-receipt { padding-inline: .5rem; }
-  .sato-chat-sent .sato-number { font-size: 7.5cqw; }
+  .sato-chat-sent .sato-number { font-size: min(1.875rem, 7.5vw); }
   .sato-chat-sent .sato-receipt-line { flex-wrap: wrap; }
 }
 
