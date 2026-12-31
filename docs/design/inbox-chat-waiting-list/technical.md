@@ -60,6 +60,8 @@ interface ChannelAdapter {
 
 IDs are text and times are ISO text, as in `src/db/schema.ts`. Every table has `shop_id`. Tables that staff edit have `version`.
 
+**Built** ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)): `channel_accounts` (without the three columns for a quiet channel), `channel_contacts`, `conversations`, `messages`, `conversation_orders` and `conversation_reads`. `channel` and `provider` have no CHECK, so Messenger can add values without rebuilding a table; the other fixed lists have one. `linked_by` says who decided the link last, so `system` means that nobody has checked it, and a contact that staff unlinked is told apart from one the system could not link. The rest comes with the issue that uses it: `quick_replies` with #1204, `inbox_watch` with #1203, `message_attachments` and `webhook_events` with Messenger, `orders.entry_point` with #1210. What it does today: [inbox](../../product/inbox.md).
+
 ### `channel_accounts`
 
 | Column | Type | Note |
@@ -246,9 +248,9 @@ WhatsApp adds three things: a phone number for linking, a charge per reply, and 
 
 Decided on 30 December 2026: a conversation with a phone number always has a customer. It uses `resolveCustomerIdentity`, the same function as website orders, with `preserveExistingProfile`, so a chat never changes a saved profile. No marketing consent is given.
 
-**Storage.** `customerDataEnd` in `src/domain/customer-data-periods.ts` works out the last day, also for a customer without any order (#1224). The last message becomes one more day in it: the latest of the last order, the last message and, if there is neither, the day the customer was made. An open place in line also protects the customer; that belongs to [#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201), which changes `customerDataEnd`, and is not built with the list. ADR-0018 and `docs/product/customers.md` change with it. The script is still run by hand. Messages and notes older than 24 months are deleted also when the customer stays, by the cleanup that runs when staff open the inbox.
+**Storage.** `customerDataEnd` in `src/domain/customer-data-periods.ts` works out the last day, also for a customer without any order (#1224). The last message becomes one more day in it: the latest of the last order, the last message and, if there is neither, the day the customer was made. An active place in line also protects the customer. **Built** in [#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201), with ADR-0018 and `docs/product/customers.md`. Only a customer message, a reply or a written-down call counts as the last message, not a note. The script is still run by hand. Messages and notes older than 24 months are deleted also when the customer stays, by the cleanup that runs when staff open the inbox.
 
-Erasing and joining have one list of tables, **built** in `src/domain/customer-records.ts` (#1194); the tables here are added to it. `mergeCustomers` moves contacts to the primary. `anonymizeCustomer` deletes contacts, conversations and messages in its transaction, and the places in line that have one of the customer’s numbers. Stored files are removed after it, with a repeat by the timer.
+Erasing and joining have one list of tables, **built** in `src/domain/customer-records.ts` (#1194); the tables here are added to it (#1201). `mergeCustomers` moves contacts to the primary. `anonymizeCustomer` deletes contacts, conversations and messages in its transaction, and the places in line that have one of the customer’s numbers. It also deletes a conversation that only the system suggested for one of the customer’s numbers, when no other customer has that number; one that staff unlinked stays. A conversation left without messages by the 24 months goes with its contact, unless the customer has a hold. Stored files are removed after it, with a repeat by the timer.
 
 ## Sending
 
@@ -396,7 +398,7 @@ The code has one direction. `src/domain/waiting-list.ts` works without the inbox
 | `inbox.manage` | Yes | Yes | No | No |
 | `inbox.channels.manage` (high risk) | Yes | No | No | No |
 
-Manager gets every permission except a short list, so `inbox.channels.manage` must be added to that list. The order panel follows `orders.read`, and the customer panel `customers.read`.
+Manager gets every permission except a short list, so `inbox.channels.manage` must be added to that list. **Built** ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)): `inbox.read` and `inbox.reply`. `inbox.manage` comes with its first route in #1202 and `inbox.channels.manage` with Messenger, because a permission that no code checks is not offered. The order panel follows `orders.read`, and the customer panel `customers.read`.
 
 ## Screen
 

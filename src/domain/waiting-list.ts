@@ -405,6 +405,19 @@ export async function forgetWaitingPlacesOf(tx: Transaction, shopId: string, cus
   return (await tx.delete(waitingListEntries).where(and(eq(waitingListEntries.shopId, shopId), inArray(waitingListEntries.id, ids)))).rowsAffected;
 }
 
+/** Customers whose number, or a number they hold a claim on, has an active place in line. Their data is kept meanwhile (#1201). */
+export async function customersWaiting(reader: Pick<Database, "select">, shopId: string, now = new Date()) {
+  const { today } = await shopClock(reader, shopId, now);
+  const phones = [...new Set((await reader.select({ phone: waitingListEntries.phone }).from(waitingListEntries).where(openPlaces(shopId, today))).map(({ phone }) => phone))];
+  if (!phones.length) return new Set<string>();
+  const [byProfile, byClaim] = await Promise.all([
+    reader.select({ id: customers.id }).from(customers).where(and(eq(customers.shopId, shopId), inArray(customers.mobile, phones))),
+    reader.select({ id: customerIdentityKeys.customerId }).from(customerIdentityKeys)
+      .where(and(eq(customerIdentityKeys.shopId, shopId), eq(customerIdentityKeys.identifierType, "MOBILE"), inArray(customerIdentityKeys.identifierHash, phones.map(mobileClaimHash)))),
+  ]);
+  return new Set([...byProfile, ...byClaim].map(({ id }) => id));
+}
+
 /** Places whose 7 days in the Archive are over, for the cleanup. */
 export async function expiredWaitingPlaces(reader: Pick<Database, "select">, shopId: string, today: string) {
   const timezone = await shopTimezone(reader, shopId);

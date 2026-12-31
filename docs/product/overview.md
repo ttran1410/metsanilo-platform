@@ -104,6 +104,7 @@ While the web shop is paused, the home and reserve pages keep their menu, review
 | [customers.md](customers.md) | Identity matching, merge, consent, retention, anonymization |
 | [pickers.md](pickers.md) | People who want to pick with the shop: list, statuses, note, adding by hand, and the usual picker prices |
 | [waiting-list.md](waiting-list.md) | Places in line for a full day: rules, first in line, API. No screen yet |
+| [inbox.md](inbox.md) | Conversations with customers: rights, the rule for each event, new and needs reply, storage. No API or screen yet |
 | [reviews.md](reviews.md) | Submission, moderation, verification, rollup |
 | [access-control.md](access-control.md) | Roles, permissions, overrides, UI rule, sessions, audit log |
 | [reports-and-dashboard.md](reports-and-dashboard.md) | Reports, dashboard figures |

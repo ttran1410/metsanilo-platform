@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { and, eq, sql } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, customers, fulfillmentLocations, harvestSeasons, mediaAssets, mediaAttachments, notifications, orderNotes, orderPayments, orders, outboxJobs, packages, products, reviews, seasons, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, conversationOrders, conversations, customers, fulfillmentLocations, harvestSeasons, mediaAssets, mediaAttachments, notifications, orderNotes, orderPayments, orders, outboxJobs, packages, products, reviews, seasons, shops, userPermissions } from "@/db/schema";
 import { createUser, hasUserPermission, listUserPermissions, requirePermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
 import { addOrderNote, archiveManagerOrder, deleteManagerOrder, findCreatedOrder, getManagerOrder, getOrderQueue, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
@@ -15,6 +15,7 @@ import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAva
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
 import { listNotifications } from "@/domain/notifications";
+import { receiveCustomerMessage } from "@/domain/inbox/conversations";
 import { addAdminDeliveryException, addAdminOrderNote, archiveAdminOrder, deleteAdminOrder, getAdminOrderEditData, recordAdminOrderPayment, recordAdminOrderRefund, transitionAdminOrder, unarchiveAdminOrder, updateAdminOrderPricing } from "@/domain/admin-order-actions";
 import { runAdminAutomation } from "@/domain/admin-automation-actions";
 import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
@@ -2033,6 +2034,20 @@ describe("order operations", () => {
     expect(await database.select().from(reviews).orderBy(reviews.id)).toEqual(before.map((row) => row.id === "kept" ? row : { ...row, ...unlinked }));
     const entries = await database.select().from(auditEntries).where(eq(auditEntries.action, "order.permanently_deleted"));
     expect(Object.fromEntries(entries.map(({ entityId, detailsJson }) => [entityId, JSON.parse(detailsJson).unlinkedReviews]))).toEqual({ [alone.id]: 1, [first.id]: 1, [second.id]: undefined });
+  });
+
+  it("deletes an order linked to a conversation, and keeps the conversation (#1201)", async () => {
+    const { publicReference } = await submitOrder(database, pickupInput("chat-linked"));
+    const linked = (await database.query.orders.findFirst({ where: eq(orders.publicReference, publicReference) }))!;
+    const { conversationId } = await receiveCustomerMessage(database, { provider: "FAKE", visitorKey: "visitor-key-of-a-made-up-person", body: "Hei", idempotencyKey: "chat-1" });
+    await database.insert(conversationOrders).values({ id: "link", shopId: "shop-main", conversationId, orderId: linked.id, linkedBy: "test-actor", createdAt: linked.createdAt });
+
+    await deleteManagerOrder(database, { orderId: linked.id, publicReference: linked.publicReference, reason: "Test order", actor: "test-actor" });
+
+    expect(await database.select({ id: conversations.id }).from(conversations)).toEqual([{ id: conversationId }]);
+    expect(await database.$count(conversationOrders)).toBe(0);
+    const [entry] = await database.select().from(auditEntries).where(and(eq(auditEntries.entityId, linked.id), eq(auditEntries.action, "order.permanently_deleted")));
+    expect(JSON.parse(entry.detailsJson)).toMatchObject({ unlinkedConversations: 1 });
   });
 
   it.each(["missing", "under-reserved"] as const)("rejects deletion when its reservation is %s", async (reservationState) => {

@@ -5,6 +5,7 @@ code:
   - src/domain/customers.ts
   - scripts/customer-retention.ts
   - src/domain/data-cleanup.ts
+  - src/domain/inbox/retention.ts
 last_verified: 2026-12-31
 ---
 
@@ -12,7 +13,7 @@ last_verified: 2026-12-31
 
 ## Status
 
-Accepted on 2026-12-30 by the repository owner. Built so far: the cleanup and the count of requests ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)). Places in line, messages and bot questions are not built yet ([#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192)). The legal check is open, together with [Q5](../roadmap/open-questions.md).
+Accepted on 2026-12-30 by the repository owner. Built so far: the cleanup and the count of requests ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)), places in line ([#1195](https://github.com/ttran1410/metsanilo-platform/issues/1195)), and messages with the last message as activity ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)). Bot questions are not built yet ([#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192)). The legal check is open, together with [Q5](../roadmap/open-questions.md).
 
 ## Context
 
@@ -37,7 +38,7 @@ The website chat and the waiting list store names, phone numbers and text of peo
 
 - When nobody opens the admin for a while, the deletion itself comes later than the time above. The privacy text must be true for that case too.
 - A database backup keeps what was deleted later until the backup is destroyed, 14 days after its change is verified ([backups](../engineering/operations.md#backups)). The privacy text must say so.
-- ADR-0018 changes when messages count as activity ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)).
+- ADR-0018 counts the last message as activity ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)). A conversation left without messages is deleted with the name and number the visitor typed, so they have no time of their own.
 - Messenger needs a timer. That needs a new decision.
 
 ## Code evidence
@@ -45,4 +46,5 @@ The website chat and the waiting list store names, phone numbers and text of peo
 - `cleanUpOldData` in `src/domain/data-cleanup.ts`, started by `getDashboard` and `scripts/customer-retention.ts`.
 - `limitRequests` in `src/domain/request-limits.ts`.
 
-Not built: the last message as activity. Today's rule for customers: `customerDataEnd` in `src/domain/customer-data-periods.ts`, used by `findRetentionEligibleCustomers` in `src/domain/customers.ts`.
+- `countOldMessages` and `removeOldMessages` in `src/domain/inbox/retention.ts`, a step of `cleanUpOldData`.
+- `customerDataEnd` in `src/domain/customer-data-periods.ts`, with `lastMessageTimes` from `src/domain/inbox/conversations.ts`, used by `findRetentionEligibleCustomers` in `src/domain/customers.ts`.

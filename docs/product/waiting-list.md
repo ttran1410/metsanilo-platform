@@ -77,5 +77,7 @@ The public route works only when `shops.waiting_list_visible` is on. It is off u
 
 - A place is deleted 7 days after it moves to the Archive: after staff archived it, or after the day it waited for, whichever is first ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). The [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) does it. Until then a place past that day is never shown and cannot be changed.
 - Erasing a customer deletes the places with the customer's number or a number the profile holds a claim on. Joining customers changes nothing, because a place has no customer.
+- While one of a customer's numbers has an active place, that customer's data has no end ([customers](customers.md#retention-and-anonymization), #1201). An archived place, or one whose day has passed, does not count.
+- `conversation_id` and `asked_message_id` are emptied when the conversation or message is deleted; the place stays (`src/domain/inbox/waiting-link.ts`). Nothing sets them before #1207.
 - A product or size that a place uses, also an archived one, cannot be deleted.
 - Audit actions `waiting_list.created`, `.updated`, `.asked`, `.no_answer`, `.kept_waiting`, `.archived`, `.put_back`, `.ordered` and `.deleted` (HIGH), under Orders and Personal data. They hold IDs, the berry, the day, litres and how staff asked, never the name or the number. Without `waiting_list.read` their details are hidden.

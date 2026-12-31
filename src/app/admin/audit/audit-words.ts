@@ -1,5 +1,6 @@
 import type { AuditChange, AuditListItem } from "@/domain/audit";
 import type { CleanedKind, CleanupStart } from "@/domain/data-cleanup";
+import { MESSAGES_KEPT_MONTHS } from "@/domain/inbox/inbox-values";
 import { ARCHIVE_DAYS } from "@/domain/waiting-list-values";
 import { isPhoneCountry } from "@/domain/phone-number";
 import { STOREFRONT_LOOK_KEYS, storefrontLook } from "@/domain/storefront-looks";
@@ -74,6 +75,7 @@ const NOT_FACTS = new Set(["before", "after", "changedFields", "summary", "messa
 const CLEANED: Readonly<Record<CleanedKind, { one: string; many: string; label: string; why: string }>> = {
   requestCounts: { one: "request count", many: "request counts", label: "Request counts", why: "from earlier days" },
   waitingPlaces: { one: "place in line", many: "places in line", label: "Places in line", why: `${ARCHIVE_DAYS} days in the Archive` },
+  inboxMessages: { one: "message", many: "messages", label: "Messages", why: `${MESSAGES_KEPT_MONTHS} months old` },
 };
 const CLEANUP_STARTS: Readonly<Record<CleanupStart, string>> = { DASHBOARD: "Opening the dashboard", SCRIPT: "The retention script" };
 

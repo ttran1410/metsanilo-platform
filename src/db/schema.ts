@@ -803,3 +803,170 @@ export const requestLimitKeys = sqliteTable("request_limit_keys", {
   day: text("day").notNull(),
   key: text("key").notNull(),
 }, (table) => [primaryKey({ columns: [table.shopId, table.day] })]);
+
+/**
+ * Where conversations come from (#1201). The website chat has one account per shop, made when its first message comes.
+ * `FAKE` is the test channel and is refused in production. Messenger and WhatsApp add values to `channel` and `provider`,
+ * so those two have no CHECK; keys stay in environment variables, never here.
+ */
+export const channelAccounts = sqliteTable(
+  "channel_accounts",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    channel: text("channel", { enum: ["WEB_CHAT"] }).notNull(),
+    provider: text("provider", { enum: ["OWN", "FAKE"] }).notNull(),
+    externalId: text("external_id").notNull(),
+    displayName: text("display_name").notNull(),
+    status: text("status", { enum: ["CONNECTED", "PAUSED", "ERROR"] }).notNull().default("CONNECTED"),
+    version: integer("version").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("channel_accounts_shop_channel_external_unique").on(table.shopId, table.channel, table.externalId),
+    check("channel_accounts_valid_status", sql`${table.status} IN ('CONNECTED', 'PAUSED', 'ERROR')`),
+  ],
+);
+
+/**
+ * Somebody who writes to the shop on one channel. On the website `external_id` is the hash of the visitor's key, and the
+ * number is not unique: two people, or one person on two devices, each have a contact of their own. `phone` and
+ * `display_name` are as the visitor typed them; the customer's profile is never changed by them.
+ */
+export const channelContacts = sqliteTable(
+  "channel_contacts",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    channelAccountId: text("channel_account_id").notNull().references(() => channelAccounts.id),
+    externalId: text("external_id"),
+    /** Saved as `normalizeMobile` saves it. */
+    phone: text("phone"),
+    displayName: text("display_name"),
+    customerId: text("customer_id").references(() => customers.id),
+    linkStatus: text("link_status", { enum: ["UNLINKED", "SUGGESTED", "LINKED"] }).notNull().default("UNLINKED"),
+    /** Who decided `link_status` last: `system`, or the user who checked it. `system` means that nobody has checked it. */
+    linkedBy: text("linked_by"),
+    linkedAt: text("linked_at"),
+    blockedAt: text("blocked_at"),
+    blockedBy: text("blocked_by"),
+    version: integer("version").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("channel_contacts_account_external_unique").on(table.channelAccountId, table.externalId).where(sql`${table.externalId} is not null`),
+    index("channel_contacts_shop_phone_idx").on(table.shopId, table.phone),
+    index("channel_contacts_shop_customer_idx").on(table.shopId, table.customerId),
+    check("channel_contacts_valid_link_status", sql`${table.linkStatus} IN ('UNLINKED', 'SUGGESTED', 'LINKED')`),
+  ],
+);
+
+/**
+ * One lasting conversation per contact. Only the functions in `src/domain/inbox/conversations.ts` change it, one per event.
+ * `waiting_since` is "Needs reply": the first customer message that nobody has answered.
+ */
+export const conversations = sqliteTable(
+  "conversations",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    contactId: text("contact_id").notNull().references(() => channelContacts.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["OPEN", "SNOOZED", "CLOSED"] }).notNull().default("OPEN"),
+    assignedUserId: text("assigned_user_id").references(() => users.id, { onDelete: "set null" }),
+    waitingSince: text("waiting_since"),
+    snoozedUntil: text("snoozed_until"),
+    /** When a later time last came back. It still counts as waiting until an answer comes after it, also after Undo. */
+    remindedAt: text("reminded_at"),
+    closedAt: text("closed_at"),
+    closedBy: text("closed_by"),
+    /** A reply window is counted from this, never stored. */
+    lastInboundAt: text("last_inbound_at"),
+    /** For sorting and the preview; the text is not copied. */
+    lastMessageAt: text("last_message_at").notNull(),
+    lastMessageId: text("last_message_id"),
+    version: integer("version").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("conversations_contact_unique").on(table.contactId),
+    index("conversations_shop_status_waiting_idx").on(table.shopId, table.status, table.waitingSince),
+    index("conversations_shop_status_last_message_idx").on(table.shopId, table.status, table.lastMessageAt),
+    check("conversations_valid_status", sql`${table.status} IN ('OPEN', 'SNOOZED', 'CLOSED')`),
+  ],
+);
+
+/** What the customer and staff wrote, and staff's notes and calls. Each is deleted 24 months after it came (ADR-0025). */
+export const messages = sqliteTable(
+  "messages",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    conversationId: text("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+    channelAccountId: text("channel_account_id").notNull().references(() => channelAccounts.id),
+    direction: text("direction", { enum: ["IN", "OUT", "INTERNAL"] }).notNull(),
+    type: text("type", { enum: ["TEXT", "IMAGE", "AUDIO", "VIDEO", "DOCUMENT", "STICKER", "LOCATION", "CONTACT", "NOTE", "CALL", "BOT_SUMMARY", "UNSUPPORTED"] }).notNull(),
+    /** Untrusted text: never in logs, errors, audit entries or web addresses. */
+    body: text("body"),
+    metaJson: text("meta_json"),
+    replyToMessageId: text("reply_to_message_id"),
+    providerMessageId: text("provider_message_id"),
+    /** From the client, so the same message sent twice is stored once. */
+    idempotencyKey: text("idempotency_key"),
+    sentVia: text("sent_via", { enum: ["INBOX", "PHONE_APP", "META_INBOX"] }),
+    /** The user who wrote it; null for the customer and the phone app. */
+    actor: text("actor"),
+    status: text("status", { enum: ["RECEIVED", "SENDING", "SENT", "DELIVERED", "READ", "FAILED", "UNKNOWN"] }).notNull(),
+    errorCode: text("error_code"),
+    /** The provider's time, which gives the order. */
+    sentAt: text("sent_at").notNull(),
+    /** When it reached us. Unread and storage count from this. */
+    createdAt: text("created_at").notNull(),
+    editedAt: text("edited_at"),
+    deletedAt: text("deleted_at"),
+  },
+  (table) => [
+    uniqueIndex("messages_account_provider_unique").on(table.channelAccountId, table.providerMessageId).where(sql`${table.providerMessageId} is not null`),
+    uniqueIndex("messages_shop_idempotency_unique").on(table.shopId, table.idempotencyKey).where(sql`${table.idempotencyKey} is not null`),
+    index("messages_conversation_sent_idx").on(table.conversationId, table.sentAt, table.id),
+    index("messages_conversation_created_idx").on(table.conversationId, table.createdAt, table.id),
+    // The cleanup counts old messages each time the dashboard asks.
+    index("messages_shop_created_idx").on(table.shopId, table.createdAt),
+    check("messages_valid_direction", sql`${table.direction} IN ('IN', 'OUT', 'INTERNAL')`),
+    check("messages_valid_type", sql`${table.type} IN ('TEXT', 'IMAGE', 'AUDIO', 'VIDEO', 'DOCUMENT', 'STICKER', 'LOCATION', 'CONTACT', 'NOTE', 'CALL', 'BOT_SUMMARY', 'UNSUPPORTED')`),
+    check("messages_valid_sent_via", sql`${table.sentVia} IS NULL OR ${table.sentVia} IN ('INBOX', 'PHONE_APP', 'META_INBOX')`),
+    check("messages_valid_status", sql`${table.status} IN ('RECEIVED', 'SENDING', 'SENT', 'DELIVERED', 'READ', 'FAILED', 'UNKNOWN')`),
+  ],
+);
+
+/** An order shown beside a conversation. Deleting the order removes the link and keeps the conversation. */
+export const conversationOrders = sqliteTable(
+  "conversation_orders",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    conversationId: text("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+    orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    linkedBy: text("linked_by").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("conversation_orders_conversation_order_unique").on(table.conversationId, table.orderId),
+    index("conversation_orders_shop_order_idx").on(table.shopId, table.orderId),
+  ],
+);
+
+/** How far one person has read one conversation, for their own "new". Not audited: it is not used to follow staff. */
+export const conversationReads = sqliteTable(
+  "conversation_reads",
+  {
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    conversationId: text("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    lastReadMessageId: text("last_read_message_id").notNull(),
+    readAt: text("read_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.conversationId, table.userId] })],
+);

@@ -1,5 +1,6 @@
 import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import type { CleanedKind } from "@/domain/data-cleanup";
+import { MESSAGES_KEPT_MONTHS } from "@/domain/inbox/inbox-values";
 import { ARCHIVE_DAYS } from "@/domain/waiting-list-values";
 import { Block } from "./settings-sections";
 
@@ -9,14 +10,15 @@ const Text = ({ children }: { children: string }) => <p className="ui-settings-w
 const DELETED_BY_ITSELF: Record<CleanedKind, string> = {
   requestCounts: "Request counts: the next day. They count how often one visitor sends a form, to stop misuse. No network address is kept.",
   waitingPlaces: `Places in the waiting list: ${ARCHIVE_DAYS} days after they move to the Archive.`,
+  inboxMessages: `Messages and notes in the inbox: ${MESSAGES_KEPT_MONTHS} months after each one came, unless the customer has a hold. A conversation left without messages goes with them.`,
 };
 
 /** Text only: ADR-0016, 0018, 0019 and 0025 decide the periods, not a setting (#1120). */
 export function CustomerData() {
   return <>
     <Block title="Customer profiles" help="Name, phone, email, address and notes.">
-      <Text>{`Can be erased ${PROFILE_KEPT_MONTHS} months after the day of the customer’s last order, also when it was cancelled. Not while an order is open.`}</Text>
-      <Text>{`Without any order, the ${PROFILE_KEPT_MONTHS} months count from the day the profile was added.`}</Text>
+      <Text>{`Can be erased ${PROFILE_KEPT_MONTHS} months after the day of the customer’s last order, also when it was cancelled, or their last message in the inbox, whichever is later. Not while an order is open or they wait in line.`}</Text>
+      <Text>{`Without any order or message, the ${PROFILE_KEPT_MONTHS} months count from the day the profile was added.`}</Text>
       <Text>A profile is never erased by itself. Somebody has to start it.</Text>
     </Block>
     <Block title="Kept longer" help="Set on the customer’s page.">
