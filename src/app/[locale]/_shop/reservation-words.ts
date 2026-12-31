@@ -1,4 +1,4 @@
-import { formatEuros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
+import { formatEuros, formatLitres, formatShortEuros, formatStorefrontDate, type Locale } from "@/lib/format";
 
 /** The words of the reservation. Every new look says the same. */
 const words = {
@@ -19,6 +19,13 @@ const words = {
       closed: { title: (day: string) => `Päivää ${day} ei voi enää varata`, text: "Valitse toinen päivä. Nimesi ja numerosi ovat tallessa." },
       today: { title: () => "Tämän päivän varaukset ovat sulkeutuneet", text: "Valitse toinen päivä. Nimesi ja numerosi ovat tallessa." },
       gone: { title: () => "Tätä marjaa tai kokoa ei voi enää varata", text: "Valitse toinen. Nimesi ja numerosi ovat tallessa." },
+    },
+    changedSize: {
+      price: (now: string) => `Marjojen hinta on nyt ${now}`, priceWas: (was: string) => `Hinta oli ${was}, kun avasit sivun.`,
+      litres: (now: string) => `Koko on nyt ${now}`, litresWas: (was: string, price: string) => `Se oli ${was}, kun avasit sivun. Hinta on sama, ${price}.`,
+      both: (litres: string, price: string) => `Koko on nyt ${litres} ja hinta ${price}`, bothWas: (litres: string, price: string) => `Koko oli ${litres} ja hinta ${price}, kun avasit sivun.`,
+      severalWas: (count: number, litres: string, price: string) => `Valitsit ${count} × ${litres}, yhteensä ${price}. Tätä kokoa voi varata vain yhden.`,
+      notMade: "Varausta ei ole vielä tehty, ja tietosi ovat tallessa.", priceSuits: "Jos uusi hinta sopii, lähetä uudelleen.", litresSuit: "Jos uusi koko sopii, lähetä uudelleen.", suits: "Jos tämä sopii, lähetä uudelleen.",
     },
     noAnswer: "Emme saaneet vastausta", noAnswerText: "Yhteys katkesi, eikä varaus ehkä tullut perille. Voit lähettää uudelleen: sama varaus ei synny kahdesti.", sendAgain: "Lähetä uudelleen",
     received: "Olemme ehkä jo saaneet varauksesi", receivedText: "Soita tai laita viesti, ennen kuin lähetät uuden pyynnön. Tarkistamme asian heti.", receivedByEmail: "Lähetä sähköpostia, ennen kuin lähetät uuden pyynnön. Tarkistamme asian heti.",
@@ -57,6 +64,13 @@ const words = {
       today: { title: () => "Reservations for today are closed", text: "Choose another day. Your name and number are kept." },
       gone: { title: () => "This berry or size can no longer be reserved", text: "Choose another one. Your name and number are kept." },
     },
+    changedSize: {
+      price: (now: string) => `The berries now cost ${now}`, priceWas: (was: string) => `The price was ${was} when you opened this page.`,
+      litres: (now: string) => `The size is now ${now}`, litresWas: (was: string, price: string) => `It was ${was} when you opened this page. The price is the same, ${price}.`,
+      both: (litres: string, price: string) => `The size is now ${litres} and the price is ${price}`, bothWas: (litres: string, price: string) => `It was ${litres} and ${price} when you opened this page.`,
+      severalWas: (count: number, litres: string, price: string) => `You chose ${count} × ${litres} for ${price}. Only one of this size can be reserved.`,
+      notMade: "No reservation has been made yet, and your details are kept.", priceSuits: "If the new price suits you, send again.", litresSuit: "If the new size suits you, send again.", suits: "If this suits you, send again.",
+    },
     noAnswer: "We did not get an answer", noAnswerText: "The connection was lost and the reservation may not have arrived. You can send it again: the same reservation is never made twice.", sendAgain: "Send again",
     received: "We may already have your reservation", receivedText: "Call or send a message before you send another request. We will check it at once.", receivedByEmail: "Send an email before you send another request. We will check it at once.",
     notSentNow: "The reservation could not be sent", notSentNowText: "What you typed is kept. Please try again in a moment.",
@@ -83,6 +97,28 @@ export const reservationWords: Record<Locale, ReservationWords> = words;
 
 
 export { formatShortEuros as price } from "@/lib/format";
+
+type ShownSize = { volumeMl: number; priceCents: number; quantity: number };
+/**
+ * What changed since the page showed the size (#1365, #1366). `next`: what to do now, for the page that can send again.
+ * `money`: how the page writes its prices.
+ */
+export function changedSizeText(was: ShownSize, now: ShownSize, locale: Locale, money: (cents: number, locale: Locale) => string = formatShortEuros) {
+  const t = words[locale].changedSize;
+  const litres = (ml: number) => `${formatLitres(ml, locale)}\u00a0l`;
+  const otherLitres = was.volumeMl !== now.volumeMl;
+  const several = otherLitres && was.quantity > now.quantity;
+  // Fewer buckets, because no day has room for more, are not another price.
+  const oldPrice = money(was.priceCents * (several ? was.quantity : now.quantity), locale);
+  const price = money(now.priceCents * now.quantity, locale);
+  const otherPrice = was.priceCents !== now.priceCents;
+  const say = (title: string, before: string | undefined, suits: string) => ({ title, before, next: `${t.notMade} ${suits}` });
+  if (several) return say(t.both(litres(now.volumeMl), price), t.severalWas(was.quantity, litres(was.volumeMl), oldPrice), t.suits);
+  if (otherLitres && otherPrice) return say(t.both(litres(now.volumeMl), price), t.bothWas(litres(was.volumeMl), oldPrice), t.suits);
+  if (otherLitres) return say(t.litres(litres(now.volumeMl)), t.litresWas(litres(was.volumeMl), price), t.litresSuit);
+  return say(t.price(price), otherPrice ? t.priceWas(oldPrice) : undefined, t.priceSuits);
+}
+
 /** "4,70 €/l" */
 export const pricePerLitre = ({ priceCents, volumeMl }: { priceCents: number; volumeMl: number }, locale: Locale) => `${formatEuros(Math.round(priceCents * 1000 / volumeMl), locale)}/l`;
 

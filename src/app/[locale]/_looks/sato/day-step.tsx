@@ -4,6 +4,7 @@ import { useState } from "react";
 import { formatLitres } from "@/lib/format";
 import { canTakeSeveral } from "../../_shop/catalog";
 import { price, reservationWords } from "../../_shop/reservation-words";
+import { Note } from "./contact";
 import { Days } from "./days";
 import { ChosenBerry, LostNote, type StepProps } from "./reservation";
 import { RoomAgainNote } from "./wait-step";
@@ -16,6 +17,7 @@ export function DayStep({ setup, steps }: StepProps) {
   if (!chosen) return null;
   return <>
     <RoomAgainNote setup={setup} steps={steps} />
+    {steps.changedSize && <div role="alert"><Note bad title={steps.changedSize.title} text={steps.changedSize.before} /></div>}
     {steps.lost?.why !== "number" && <LostNote setup={setup} steps={steps} />}
     <ChosenBerry setup={setup} steps={steps} />
     {several ? steps.most > 0 && <Buckets setup={setup} steps={steps} /> : <p className="sato-only-one"><strong>{t.onlyOne(formatLitres(chosen.volumeMl, locale))}</strong>{steps.product?.packages.some(canTakeSeveral) && ` ${t.severalOf10}`}</p>}

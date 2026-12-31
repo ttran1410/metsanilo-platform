@@ -129,7 +129,7 @@ An order from the chat makes a customer, or joins the one with that number, as w
 | --- | --- |
 | Reading the facts | `POST /questions` also takes the draft: berry, litres, day, pickup or delivery. It returns the draft and the next question. The draft stays in the browser. The server side is built ([system](../../architecture/system.md#website-chat-answers)) and off for every shop until the switch exists |
 | Name, phone and address | Sent only with Confirm, never with a question |
-| Making the order | `POST /api/public/chat/orders` checks the switch and the limit, then calls `submitOrder` (built) |
+| Making the order | `POST /api/public/chat/orders` checks the switch and the limit, then calls `submitOrder` (built). It needs `shownSubtotalCents` and `shownVolumeMl`, the price without delivery and the litres in the summary. `409 PACKAGE_CHANGED` means that they are no longer right: show the new summary and ask again (#1365) |
 | One order only | One `idempotencyKey` for each summary. A changed summary gets a new key |
 | Where it came from | The order source stays `WEBSITE`. A new empty-by-default column, `orders.entry_point`, holds `CHAT` (built, migration 0080) |
 | Visits report | Leaves chat orders out (built). The chat uses `submitOrder`, so their history has the actor `public`, like a web shop reservation. `src/domain/visits-report.ts` leaves out every order with an `entry_point` |

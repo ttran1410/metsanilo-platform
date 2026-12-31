@@ -26,6 +26,7 @@ code:
   - src/app/[locale]/_looks/classic/customer-address-fields.tsx
   - src/app/[locale]/_looks/sato
   - src/app/[locale]/_shop/use-reservation-steps.ts
+  - src/app/[locale]/_shop/use-reservation.ts
   - src/app/[locale]/_shop/days.ts
   - src/domain/storefront-offer.ts
   - src/app/[locale]/_shop/reservation-words.ts
@@ -77,6 +78,7 @@ Rules (`src/domain/order-intake.ts`):
 - Input is normalized and validated before persistence (`src/domain/order-input.ts`). A phone number follows the [phone number rule](#phone-numbers-srcdomainphone-numberts-1157).
 - Product and package must be active, else `NOT_AVAILABLE`. A customer's order also needs `showOnReserve`: a product hidden from the reservation page is refused with `NOT_AVAILABLE`, while staff can still enter orders for it (#745). `shops.active = false` pauses the web shop: a customer's order is refused with `SHOP_PAUSED` (#917), while staff can still enter external orders, within every other limit (#928).
 - Quantity is 1–100; only the 10 L package (10000 ml) allows quantity > 1 (`INVALID_QUANTITY`).
+- A customer never reserves at a price or litres that the page did not show (#1365, #1366). The page sends what it showed for the whole order, without delivery: `shownSubtotalCents` and `shownVolumeMl`. When either differs from the shop's own total, also when the new price is lower, the order is refused with `409 PACKAGE_CHANGED` before any litres are held. The saved price and litres always come from the shop's catalog. A web shop page that was open before this check sends neither and is not compared; the website chat must send both. Staff orders are not compared.
 - Date must be orderable: availability row resolved per [availability.md](availability.md), not closed (`DATE_CLOSED`), not full (`SOLD_OUT`), enough remaining capacity (`CAPACITY_CHANGED`), and today's same-day cutoff unless the row has `cutoffOverride = OPEN` (`SAME_DAY_CUTOFF`).
 - A pause of the shared season or the product's harvest refuses every new order on its days, on every channel and with the season switch on or off: `DATE_CLOSED` with `reason` `SEASON_NOT_ACTIVE` or `ASSIGNMENT_NOT_ACTIVE` (#757, [ADR-0021](../decisions/0021-shared-season-ordering-policy.md)). A replay of an accepted order still returns its receipt.
 - Staff take an external order on a closed, unplanned or past day only by ticking **Take this order anyway** for that order (`allowDateOverride`). The box shows only with `orders.override_closed_date` and only when the exception would be accepted, starts off for each order, berry and day, and the server checks the permission (`403`); holding the permission alone overrides nothing (#712). It never passes a day that staff closed, missing capacity or a pause. For a day that staff closed, new orders and edits say that it is closed, the reason, and that reopening it in Availability helps, with and without the exception; customers never see the reason (#934). With `SHARED_SEASONS_ENFORCED=true` the date still needs a harvest season that is active or upcoming ([availability.md](availability.md)).
@@ -115,7 +117,9 @@ New order, Past order, Edit order, the customer form and Settings have the same 
 - Every intake request carries an `idempotencyKey`, trimmed and unique per shop (`orders_shop_idempotency_unique`). Public orders take 16–64 characters (the storefront sends a UUID); staff external orders take 1–64, historical orders 16–64. The limits are the constants in `src/domain/order-input.ts`, shared by the public schema, the external route, and intake. A key outside the limit returns `422 VALIDATION_ERROR` with a `fieldErrors.idempotencyKey` entry.
 - Same key + same payload fingerprint returns the original receipt with no new order or capacity effect.
 - Same key + different payload returns `409 IDEMPOTENCY_CONFLICT`.
+- The shown price and litres are not in the fingerprint. After `PACKAGE_CHANGED` the customer sends again with the same key, and a saved order still returns its receipt after a later change.
 - After a refusal the storefront form keeps the customer's details, moves to the message and says what to do in Finnish or English: choose another date (`SAME_DAY_CUTOFF`, `SOLD_OUT`, `CAPACITY_CHANGED`), another date or berry (`DATE_CLOSED`, also after a pause of the season or harvest), or contact the shop because it may already have the reservation (`IDEMPOTENCY_CONFLICT`). It never shows the server's own message (#729). When the web shop is paused (`SHOP_PAUSED`), the message has buttons to call and to send a text message, and the send button goes (in `classic` the call button takes its place); a shop without a phone number offers email instead (#917).
+- After `PACKAGE_CHANGED` or `INVALID_QUANTITY` the page reads the catalog again, shows the new price and litres next to the old ones, says that no reservation has been made, and keeps the customer's details. The customer sends again to accept. Several buckets of a size that is no longer 10 l become one. When the chosen day has no room for the new litres, the customer chooses another day first; in `classic` Send is off until then (#1365, #1366).
 - After a sent reservation the storefront moves to the heading of the confirmation, with the reservation code right under it, and puts the focus there (#918).
 - A concurrent insert race is resolved by re-reading the winner.
 - Keys are stored on the order forever; there is no expiry or cleanup.
@@ -140,6 +144,7 @@ The reservation of every look after `classic` (`src/app/[locale]/_shop/use-reser
   | `SAME_DAY_CUTOFF` | Reservations for today are closed |
   | `NOT_AVAILABLE` | The berry or size can no longer be reserved |
 
+- `PACKAGE_CHANGED`, `INVALID_QUANTITY`: the customer stays on the details step with what changed, and the button says "Send again". Without room on the chosen day the day step opens with what changed and that the day has too little left. A day refused for another reason also shows a changed price or size.
 - No answer: the button says "Send again". It sends the same idempotency key, so it never makes a second order.
 - `IDEMPOTENCY_CONFLICT`: buttons to call and to send a message take the place of Send, until the page is loaded again.
 - Season over (`seasonOver`, [public catalog](catalog-and-media.md)): the home page says so at the top and links to no reservation, and the reserve page says so in place of the steps. During a pause the message of the pause shows instead.

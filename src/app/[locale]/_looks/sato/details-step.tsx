@@ -25,7 +25,7 @@ export function Field({ name, label, help, error, children }: { name: string; la
 export function DetailsStep({ setup, steps }: StepProps) {
   const { locale, pickup, country, usualCity, contact, paymentMethods } = setup;
   const t = reservationWords[locale];
-  const { date, method, typed, type, fieldErrors, totalCents, problem } = steps;
+  const { date, method, typed, type, fieldErrors, totalCents, problem, changedSize } = steps;
   const delivery = method === "DELIVERY";
   const described = (name: ReservationField, help?: string) => ({
     id: name, name, "aria-invalid": fieldErrors[name] ? true : undefined,
@@ -48,7 +48,8 @@ export function DetailsStep({ setup, steps }: StepProps) {
       <div data-refusal tabIndex={-1} role="alert">{problem === "paused" ? <PausedNote locale={locale} contact={contact} notSent />
         : problem === "received" ? <ReceivedNote locale={locale} contact={contact} />
         : problem === "no answer" ? <Note bad title={t.noAnswer} text={t.noAnswerText} />
-        : problem && <Note bad title={t.notSentNow} text={t.notSentNowText} />}</div>
+        : problem ? <Note bad title={t.notSentNow} text={t.notSentNowText} />
+        : changedSize && <Note bad title={changedSize.title} text={[changedSize.before, changedSize.next].filter(Boolean).join(" ")} />}</div>
       {text("customerName", t.name, { autoComplete: "name", maxLength: 120, required: true })}
       <Field name="mobile" label={t.mobile} help={t.mobileHelp} error={fieldErrors.mobile}>
         <PhoneField {...described("mobile", t.mobileHelp)} className="sato-phone-box" home={country} locale={locale} value={typed.mobile} onChange={(value) => type("mobile", value)} autoComplete="tel" maxLength={30} required />
@@ -64,7 +65,7 @@ export function DetailsStep({ setup, steps }: StepProps) {
         <textarea id="notes" name="notes" aria-describedby="notes-help" rows={3} maxLength={1000} value={typed.notes} onChange={(event) => type("notes", event.target.value)} />
       </Field>
       <label className="sato-check"><input type="checkbox" name="marketingConsent" checked={typed.marketingConsent} onChange={(event) => type("marketingConsent", event.target.checked)} /><span>{t.offers}</span></label>
-      {problem !== "paused" && problem !== "received" && <button type="submit" className="sato-button sato-next-step" aria-disabled={steps.sending || undefined}>{steps.sending ? t.sending : problem === "no answer" ? t.sendAgain : t.send}</button>}
+      {problem !== "paused" && problem !== "received" && <button type="submit" className="sato-button sato-next-step" aria-disabled={steps.sending || undefined}>{steps.sending ? t.sending : problem === "no answer" || changedSize ? t.sendAgain : t.send}</button>}
       <div className="sato-fine"><p>{paymentText(paymentMethods, locale)} {t.validOnceConfirmed}</p><p>{t.dataUse}</p></div>
       <p className="sato-legal"><LegalLinks locale={locale} /></p>
       <HelpLine locale={locale} contact={contact} chat />

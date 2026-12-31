@@ -199,6 +199,64 @@ describe("the customer's private link (#1220)", () => {
   });
 });
 
+describe("a size that changed since the page showed it (#1365, #1366)", () => {
+  const KEY = "changed-size-key-1";
+  const shown = { shownSubtotalCents: 2500, shownVolumeMl: 5000 };
+  const change = (values: Partial<typeof packages.$inferInsert>) => database.update(packages).set(values).where(eq(packages.id, "package-5l"));
+  const reserve = (more: object = {}) => submitOrder(database, { ...defaultPickupInput(KEY), ...shown, ...more });
+  const held = async () => (await database.query.availability.findFirst({ where: eq(availability.id, "avail-1") }))!.reservedMl;
+
+  it.each([
+    ["a higher price", { priceCents: 3000 }], ["a lower price", { priceCents: 2000 }], ["fewer litres", { volumeMl: 4000 }], ["more litres", { volumeMl: 6000 }], ["both", { priceCents: 2000, volumeMl: 4000 }],
+  ])("makes no order and holds nothing after %s, and one order when it is sent again with the same key", async (_name, values) => {
+    await change(values);
+    await expect(reserve()).rejects.toMatchObject({ code: "PACKAGE_CHANGED", status: 409 });
+    for (const table of [orders, customers, auditEntries, notifications]) expect(await database.select().from(table)).toEqual([]);
+    expect(await held()).toBe(0);
+    const now = { priceCents: 2500, volumeMl: 5000, ...values };
+    expect(await reserve({ shownSubtotalCents: now.priceCents, shownVolumeMl: now.volumeMl })).toMatchObject({ itemSubtotalCents: now.priceCents, volumeMl: now.volumeMl });
+    expect([(await database.select().from(orders)).length, await held()]).toEqual([1, now.volumeMl]);
+  });
+
+  it("compares the whole order, and only what was sent", async () => {
+    await change({ volumeMl: 10_000, priceCents: 4500 });
+    await database.update(availability).set({ capacityMl: 100_000 });
+    await expect(reserve({ quantity: 2, shownSubtotalCents: 4500, shownVolumeMl: 20_000 })).rejects.toMatchObject({ code: "PACKAGE_CHANGED" });
+    await expect(reserve({ quantity: 2, shownSubtotalCents: 9000, shownVolumeMl: 10_000 })).rejects.toMatchObject({ code: "PACKAGE_CHANGED" });
+    expect(await reserve({ quantity: 2, shownSubtotalCents: 9000, shownVolumeMl: 20_000 })).toMatchObject({ itemSubtotalCents: 9000 });
+    // A page from before the check sends neither.
+    expect(await submitOrder(database, defaultPickupInput("older-page-key-1"))).toMatchObject({ itemSubtotalCents: 4500, volumeMl: 10_000 });
+  });
+
+  it("gives the saved order to a repeated key, whatever the page shows by then", async () => {
+    const first = await reserve();
+    await change({ priceCents: 3000, volumeMl: 4000 });
+    expect(await reserve()).toEqual(first);
+    expect(await reserve({ shownSubtotalCents: 3000, shownVolumeMl: 4000 })).toEqual(first);
+    expect([(await database.select().from(orders)).length, await held()]).toEqual([1, 5000]);
+  });
+
+  it("names the change first when some litres are left but too few, and then the day", async () => {
+    await change({ priceCents: 3000 });
+    await database.update(availability).set({ reservedMl: 6000 });
+    await expect(reserve()).rejects.toMatchObject({ code: "PACKAGE_CHANGED" });
+    await expect(reserve({ shownSubtotalCents: 3000 })).rejects.toMatchObject({ code: "CAPACITY_CHANGED" });
+  });
+
+  it("refuses a malformed amount", async () => {
+    for (const wrong of [{ shownSubtotalCents: -1 }, { shownSubtotalCents: "2500" }, { shownVolumeMl: 0 }, { shownVolumeMl: 1.5 }]) {
+      await expect(reserve(wrong)).rejects.toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { [Object.keys(wrong)[0]]: expect.any(String) } });
+    }
+  });
+
+  it("does not stop staff, with the normal or an agreed price", async () => {
+    await change({ priceCents: 3000 });
+    const staff = { ...defaultPickupInput("staff-key"), actor: defaultActor, source: "PHONE" as const, status: "NEW" as const };
+    expect(await createExternalOrder(database, staff)).toMatchObject({ itemSubtotalCents: 3000 });
+    expect(await createExternalOrder(database, { ...staff, idempotencyKey: "staff-key-2", agreedItemSubtotalCents: 2500, adjustmentReason: "Promised", canChangeItemPrice: true })).toMatchObject({ itemSubtotalCents: 2500 });
+  });
+});
+
 describe("one customer, however the number is typed (#1157)", () => {
   it("matches the saved profile and saves the same number on every order", async () => {
     const typed = ["040 123 4567", "40 123 4567", "+358 40 123 4567", "+358 (0)40 123 4567", "00358401234567", "358401234567"];

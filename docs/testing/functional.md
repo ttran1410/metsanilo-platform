@@ -81,6 +81,7 @@ Which refusal a day gives. This is easy to get wrong in a plan:
 | No litres left | `409 SOLD_OUT` |
 | Some litres left, but too few | `409 CAPACITY_CHANGED` |
 | Today after the cutoff | `409 SAME_DAY_CUTOFF` |
+| Any open day, but the size's price or litres changed after the customer opened the page | `409 PACKAGE_CHANGED`, also when too few litres are left; sending again then gives `CAPACITY_CHANGED` |
 | Web shop paused, customer's order | `409 SHOP_PAUSED` |
 | Web shop paused, staff's order | Saved |
 | Product hidden from the reservation page, customer's order | `404 NOT_AVAILABLE` |
