@@ -9,6 +9,7 @@ import { visitorAddress } from "@/app/api/request";
 import { failure, success } from "@/app/api/response";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, requestLimitKeys, requestLimits, shops } from "@/db/schema";
+import { getDashboard } from "@/domain/dashboard";
 import { cleanUpOldData } from "@/domain/data-cleanup";
 import { limitRequests } from "@/domain/request-limits";
 import { resetEnvForTests } from "@/lib/env";
@@ -106,6 +107,13 @@ describe("request limits (#1194)", () => {
     expect(keys[0].key).not.toBe(keys[1].key);
   });
 
+  it("makes the hash with the stored key, so nobody can compute it from the address alone", async () => {
+    await send();
+    await database.update(requestLimitKeys).set({ key: "another key" });
+    await send();
+    expect((await stored()).counts).toHaveLength(2);
+  });
+
   it.each([
     ["Europe/Helsinki", 201],
     ["America/Los_Angeles", 429],
@@ -137,7 +145,7 @@ describe("cleanup (#1194)", () => {
 
   it("deletes the counts and keys of earlier days in this shop only, and writes one entry with counts only", async () => {
     await seed();
-    expect(await cleanUpOldData(database, "DASHBOARD", { now: NEXT_DAY })).toEqual({ requestCounts: 2 });
+    expect(await cleanUpOldData(database, "DASHBOARD", { now: NEXT_DAY })).toMatchObject({ requestCounts: 2 });
 
     const { counts, keys } = await stored();
     const left = [["shop-main", "2027-08-06"], ["shop-other", "2027-08-05"]];
@@ -150,17 +158,17 @@ describe("cleanup (#1194)", () => {
 
   it("writes nothing when nothing is too old, by the shop's clock", async () => {
     await send();
-    expect(await cleanUpOldData(database, "DASHBOARD", { now: new Date("2027-08-05T20:59:59.000Z") })).toEqual({ requestCounts: 0 });
+    expect(await cleanUpOldData(database, "DASHBOARD", { now: new Date("2027-08-05T20:59:59.000Z") })).toMatchObject({ requestCounts: 0 });
     expect(await audit()).toEqual([]);
-    expect(await cleanUpOldData(database, "DASHBOARD", { now: new Date("2027-08-05T21:00:00.000Z") })).toEqual({ requestCounts: 1 });
-    expect(await cleanUpOldData(database, "DASHBOARD", { now: new Date("2027-08-05T21:00:00.000Z") })).toEqual({ requestCounts: 0 });
+    expect(await cleanUpOldData(database, "DASHBOARD", { now: new Date("2027-08-05T21:00:00.000Z") })).toMatchObject({ requestCounts: 1 });
+    expect(await cleanUpOldData(database, "DASHBOARD", { now: new Date("2027-08-05T21:00:00.000Z") })).toMatchObject({ requestCounts: 0 });
     expect(await audit()).toHaveLength(1);
   });
 
   it("shows the numbers of a trial run and deletes nothing", async () => {
     await seed();
     const before = await stored();
-    expect(await cleanUpOldData(database, "SCRIPT", { dryRun: true, now: NEXT_DAY })).toEqual({ requestCounts: 2 });
+    expect(await cleanUpOldData(database, "SCRIPT", { dryRun: true, now: NEXT_DAY })).toMatchObject({ requestCounts: 2 });
     expect(await stored()).toEqual(before);
     expect(await audit()).toEqual([]);
   });
@@ -173,8 +181,19 @@ describe("cleanup (#1194)", () => {
     expect(await stored()).toEqual(before);
 
     await database.run(sql`DROP TRIGGER stop_cleanup`);
-    expect(await cleanUpOldData(database, "DASHBOARD", { now: NEXT_DAY })).toEqual({ requestCounts: 2 });
+    expect(await cleanUpOldData(database, "DASHBOARD", { now: NEXT_DAY })).toMatchObject({ requestCounts: 2 });
     expect(await audit()).toHaveLength(1);
+  });
+
+  it("writes no second entry when another run deleted everything first", async () => {
+    await seed();
+    const transaction = database.transaction.bind(database);
+    vi.spyOn(database, "transaction").mockImplementationOnce(async (...args) => {
+      await cleanUpOldData(database, "SCRIPT", { now: NEXT_DAY });
+      return transaction(...args);
+    });
+    expect(await cleanUpOldData(database, "DASHBOARD", { now: NEXT_DAY })).toMatchObject({ requestCounts: 0 });
+    expect(await audit()).toMatchObject([{ details: { startedBy: "SCRIPT", requestCounts: 2 } }]);
   });
 });
 
@@ -191,6 +210,21 @@ describe("the dashboard starts the cleanup (#1194)", () => {
     expect((await open()).status).toBe(200);
     expect(await stored()).toEqual({ counts: [], keys: [] });
     expect(await cleanups()).toMatchObject([{ actor: "system", detailsJson: JSON.stringify({ startedBy: "DASHBOARD", requestCounts: 1 }) }]);
+  });
+
+  it("runs once for dashboards that open together, and later changes are still saved", async () => {
+    await send(ADDRESS, { now: new Date("2020-08-05T09:00:00.000Z") });
+    const log = vi.spyOn(console, "error");
+    const access = { canReadOrders: true, canReadPayments: true };
+    await Promise.all([getDashboard(database, access), getDashboard(database, access), getDashboard(database, access)]);
+    expect(log).not.toHaveBeenCalled();
+    expect(await cleanups()).toHaveLength(1);
+
+    await database.update(shops).set({ nameEn: "Changed later" }).where(eq(shops.id, "shop-main"));
+    const other = createDatabaseConnection(process.env.TURSO_DATABASE_URL!);
+    const seen = await other.database.select({ nameEn: shops.nameEn }).from(shops).where(eq(shops.id, "shop-main"));
+    other.close();
+    expect(seen).toEqual([{ nameEn: "Changed later" }]);
   });
 
   it("does not run for somebody who may not open it", async () => {

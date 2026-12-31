@@ -13,15 +13,17 @@ type Step = {
   remove: (tx: Transaction, shopId: string, today: string) => Promise<number>;
 };
 
+const oldRequestCounts = (shopId: string, today: string) => and(eq(requestLimits.shopId, shopId), lt(requestLimits.day, today));
+
 /**
  * What is deleted without anybody asking for it, and when it is too old (ADR-0025). A feature that stores something with an
  * end adds it here; the audit log and Settings then need its words too. Customers are not here: a person starts that (#1224).
  */
 const STEPS = {
   requestCounts: {
-    count: (database, shopId, today) => database.$count(requestLimits, and(eq(requestLimits.shopId, shopId), lt(requestLimits.day, today))),
+    count: (database, shopId, today) => database.$count(requestLimits, oldRequestCounts(shopId, today)),
     remove: async (tx, shopId, today) => {
-      const { rowsAffected } = await tx.delete(requestLimits).where(and(eq(requestLimits.shopId, shopId), lt(requestLimits.day, today)));
+      const { rowsAffected } = await tx.delete(requestLimits).where(oldRequestCounts(shopId, today));
       await tx.delete(requestLimitKeys).where(and(eq(requestLimitKeys.shopId, shopId), lt(requestLimitKeys.day, today)));
       return rowsAffected;
     },

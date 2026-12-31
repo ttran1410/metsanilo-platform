@@ -3,7 +3,7 @@ import type { CleanedKind, CleanupStart } from "@/domain/data-cleanup";
 import { isPhoneCountry } from "@/domain/phone-number";
 import { STOREFRONT_LOOK_KEYS, storefrontLook } from "@/domain/storefront-looks";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
-import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
+import { dateKeyInTimezone, formatDecimal, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
 import { PERMISSION_LABELS, permissionLabel, type Permission } from "@/lib/permissions";
 import { countryName } from "../../phone-countries";
 import { CHANNELS } from "../customers/[id]/customer-activity";
@@ -76,7 +76,7 @@ const CLEANED: Readonly<Record<CleanedKind, { one: string; many: string; label: 
 const CLEANUP_STARTS: Readonly<Record<CleanupStart, string>> = { DASHBOARD: "Opening the dashboard", SCRIPT: "The retention script" };
 
 function cleanupWords(stored: Record<string, unknown>): AuditWords {
-  const kinds = Object.entries(CLEANED).flatMap(([kind, said]) => { const number = stored[kind]; return typeof number === "number" ? [{ ...said, number, shown: new Intl.NumberFormat("fi-FI").format(number) }] : []; });
+  const kinds = Object.entries(CLEANED).flatMap(([kind, said]) => { const number = stored[kind]; return typeof number === "number" ? [{ ...said, number, shown: formatDecimal(number, "fi") }] : []; });
   const start = Object.entries(CLEANUP_STARTS).find(([code]) => code === stored.startedBy)?.[1];
   return {
     changes: [],

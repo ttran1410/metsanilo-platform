@@ -11,7 +11,7 @@ const NOTHING_ABOUT_A_CUSTOMER = [
   "products", "seasons", "harvest_seasons", "media_assets", "media_attachments", "packages", "availability",
   // They name people by ID only (#742).
   "audit_entries", "notification_reads",
-  // A visitor is a hash that nobody can match with a customer (#1194).
+  // A visitor is a hash with a key that lasts a day, and no customer (#1194).
   "request_limits", "request_limit_keys",
 ];
 /** They follow their order, which stays after an erase. Personal details in old orders are #1267. */

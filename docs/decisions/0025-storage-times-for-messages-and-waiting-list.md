@@ -36,6 +36,7 @@ The website chat and the waiting list store names, phone numbers and text of peo
 ## Consequences
 
 - When nobody opens the admin for a while, the deletion itself comes later than the time above. The privacy text must be true for that case too.
+- A database backup keeps what was deleted later until the backup is destroyed, 14 days after its change is verified ([backups](../engineering/operations.md#backups)). The privacy text must say so.
 - ADR-0018 changes when messages count as activity ([#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201)).
 - Messenger needs a timer. That needs a new decision.
 

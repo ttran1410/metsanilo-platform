@@ -127,9 +127,10 @@ export async function anonymizeCustomer(database: Database, customerId: string, 
     });
     if (openOrder) throw new DomainError("CUSTOMER_HAS_OPEN_ORDERS", "This customer has open orders. Complete or cancel them before anonymizing.", 409);
 
+    // Before the profile, which still has the phone number.
+    const erased = await eraseCustomerRecords(tx, { shopId: SHOP_ID, customerId, now: timestamp });
     const updated = await tx.update(customers).set({ name: "Anonymized customer", mobile: `ANONYMIZED-${customerId.slice(0, 8)}`, email: null, facebookProfile: null, marketingConsent: false, marketingConsentStatus: "REVOKED", marketingConsentAt: timestamp, marketingConsentSource: "ADMIN", marketingConsentUpdatedBy: actor, streetAddress: null, postalCode: null, city: null, preferredLanguage: null, preferredFulfillmentMethod: null, version: sql`${customers.version} + 1`, consentVersion: sql`${customers.consentVersion} + 1`, notes: "Personal data anonymized by authorized user.", contactConfirmationNote: null, retentionHoldReason: null, updatedAt: timestamp }).where(and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID))).run();
     if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-    const erased = await eraseCustomerRecords(tx, { shopId: SHOP_ID, customerId, now: timestamp });
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor, action: "customer.anonymized", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ reason: "customer request or retention policy", marketingConsent: false, marketingConsentStatus: "REVOKED", anonymizedReviews: erased.reviews }), createdAt: timestamp });
     return { anonymized: true };
   });

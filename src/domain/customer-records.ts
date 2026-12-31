@@ -8,7 +8,7 @@ type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Erased = { shopId: string; customerId: string; /** ISO time. */ now: string };
 type Joined = { shopId: string; /** Stays. */ primaryId: string; /** Is deleted right after. */ duplicateId: string };
 /** Each step says how many rows it changed, for the audit entry. */
-type CustomerRecord = { erase: ((tx: Transaction, customer: Erased) => Promise<number>) | "KEPT"; join: (tx: Transaction, customers: Joined) => Promise<number> };
+type TableSteps = { erase: ((tx: Transaction, customer: Erased) => Promise<number>) | "KEPT"; join: (tx: Transaction, customers: Joined) => Promise<number> };
 
 /** The customer's reviews. One linked only through an order has no customer of its own (#818). */
 export function reviewsOfCustomer(database: Pick<Database, "select">, shopId: string, customerId: string) {
@@ -22,6 +22,8 @@ const isCandidate = (customerId: string) => sql`exists (select 1 from json_each(
  * What erasing and joining customers do with every table that is about a customer, by its name in the database (#1194).
  * The only place to add a new one; `tests/customer-records.test.ts` fails for a table that nobody has sorted.
  * The profile itself is changed by `anonymizeCustomer` and `mergeCustomers`.
+ * The steps run in this order. Erasing runs them while the profile still has its phone number, so a table that knows
+ * a customer only by number can match it. Put such a table before `customer_identity_keys`, which has the other numbers.
  */
 export const CUSTOMER_RECORDS = {
   orders: {
@@ -62,10 +64,10 @@ export const CUSTOMER_RECORDS = {
       ))`,
     }).where(and(eq(orderCustomerIdentityReviews.shopId, shopId), eq(orderCustomerIdentityReviews.status, "PENDING"), isCandidate(duplicateId)))).rowsAffected,
   },
-} satisfies Record<string, CustomerRecord>;
+} satisfies Record<string, TableSteps>;
 
 type Changed = Record<keyof typeof CUSTOMER_RECORDS, number>;
-const RECORDS = Object.entries(CUSTOMER_RECORDS) as Array<[keyof Changed, CustomerRecord]>;
+const RECORDS = Object.entries(CUSTOMER_RECORDS) as Array<[keyof Changed, TableSteps]>;
 
 export async function eraseCustomerRecords(tx: Transaction, customer: Erased): Promise<Changed> {
   const changed = {} as Changed;
