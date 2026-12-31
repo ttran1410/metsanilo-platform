@@ -58,6 +58,8 @@ type Props = {
   needsAction: NonNullable<Dashboard["needsAction"]>;
   /** Shown above the orders. Empty for a person who may not read the waiting list. */
   waiting: WaitingItem[];
+  /** Says that the waiting list did not load, in its place, with a way to try again. The day is then never finished. */
+  waitingFailed?: ReactNode;
   products: ProductLabel[];
   capabilities: DashboardCapabilities;
   phone: boolean;
@@ -69,14 +71,14 @@ type Props = {
   finished?: { orders: number; paid: boolean };
 };
 
-export function NeedsYouNow({ needsAction: { total: orderTotal, items }, waiting, products, capabilities, phone, confirming, onConfirm, automation, finished }: Props) {
+export function NeedsYouNow({ needsAction: { total: orderTotal, items }, waiting, waitingFailed, products, capabilities, phone, confirming, onConfirm, automation, finished }: Props) {
   const [showAll, setShowAll] = useState(false);
   const total = orderTotal + waiting.length;
   const waitingShown = phone && !showAll ? waiting.slice(0, PHONE_ROWS) : waiting;
   const shown = phone && !showAll ? items.slice(0, PHONE_ROWS - waitingShown.length) : items;
   const { canReadOrders } = capabilities;
   const canPlan = capabilities.canReadAvailability && capabilities.canPlanCapacity;
-  const done = total === 0 ? finished : undefined;
+  const done = total === 0 && !waitingFailed ? finished : undefined;
 
   // The browser drops the focus when its row leaves. It goes to the step now in that place, or to the title after the last one.
   const area = useRef<HTMLElement>(null);
@@ -120,8 +122,9 @@ export function NeedsYouNow({ needsAction: { total: orderTotal, items }, waiting
           {canPlan && <AdminButtonLink href="/admin/availability?plan=1">Plan capacity</AdminButtonLink>}
         </>}
       </AdminListState>
-        : total === 0 ? <p className="ui-dash-empty">Nothing needs you now.</p>
+        : total === 0 ? waitingFailed || <p className="ui-dash-empty">Nothing needs you now.</p>
         : phone ? <>
+          {waitingFailed}
           <ul className="ui-dash-rows">{waitingShown.map((item) => <li key={item.id}>
             <Link href={place(item)}><strong>{item.name}</strong><span>{freeOn(item)}</span></Link>{write(item)}
           </li>)}{shown.map((item) => {
@@ -131,7 +134,7 @@ export function NeedsYouNow({ needsAction: { total: orderTotal, items }, waiting
           {waitingShown.length + shown.length < waiting.length + items.length && <button type="button" className="ui-dash-rest" onClick={() => setShowAll(true)}>Show all {waiting.length + items.length}<ChevronRight aria-hidden="true" /></button>}
           {rest}
         </>
-        : <div className="ui-dash-scroll"><table className="ui-list-table">
+        : <div className="ui-dash-scroll">{waitingFailed}<table className="ui-list-table">
           <thead><tr><th scope="col">Why</th><th scope="col" className="ui-dash-order">Where</th>{(canReadOrders || waiting.length > 0) && <th scope="col">Customer</th>}<th scope="col" className="ui-dash-berries">Berries</th>{(canReadOrders || waiting.length > 0) && <th scope="col" className="ui-dash-step"><span className="sr-only">Next step</span></th>}</tr></thead>
           <tbody>{waiting.map((item) => <tr key={item.id}>
             <td><span className="ui-dash-why"><MessageSquare aria-hidden="true" /><strong>{freeOn(item)}</strong></span></td>

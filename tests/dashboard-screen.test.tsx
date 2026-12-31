@@ -182,6 +182,24 @@ describe("a day that needs nobody", () => {
     expect(areaText("Needs you now")).toContain("The only order of today is handed over and paid.");
   });
 
+  it.each([["computer", false], ["phone", true]])("says on a %s when the waiting list did not load, keeps the orders, and never looks finished (#1197)", async (_name, small) => {
+    phone = small;
+    await render(finished({ waitingList: null }));
+    expect(areaText("Needs you now")).toContain("This did not load.");
+    expect(areaText("Needs you now")).not.toContain("Everything is handled");
+    expect(areaText("Needs you now")).not.toContain("Nothing needs you now");
+    await click("Try again");
+    expect(pending.some(({ url }) => url === "/api/admin/dashboard")).toBe(true);
+
+    await render(dashboard({ waitingList: null }));
+    expect(areaText("Needs you now")).toContain("This did not load.");
+    expect(areaText("Needs you now")).toContain("New for 42 min");
+
+    // Without the right to read it the list is left out, and nothing changes.
+    await render(finished());
+    expect(areaText("Needs you now")).not.toContain("This did not load.");
+  });
+
   it("offers each step only with its permission, and says nothing about payments to a person who may not see them", async () => {
     await render(finished(), { ...all, canPlanCapacity: false });
     expect(nextSteps()).toEqual([tomorrow]);
