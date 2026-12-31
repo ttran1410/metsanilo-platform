@@ -140,9 +140,10 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
     setStep(2);
   }
 
-  const starting = chosen.filter(hasLitres);
+  // As on the season page, also the berries without litres, so they sell once they get some (#1286). A harvest that is over does not start.
+  const starting = chosen.filter((product) => shown(product)!.endDate >= today);
   const selling = chosen.filter((product) => saleCheck(product, hasLitres(product)).sells).map(optionName);
-  const canStart = starting.length > 0;
+  const canStart = chosen.some(hasLitres);
 
   async function save(start: boolean) {
     if (saving) return;
