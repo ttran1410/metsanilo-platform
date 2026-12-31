@@ -72,15 +72,15 @@ export function OrderStep({ chat, order, contact, write }: { chat: Chat; order: 
   }, [focus, tookOrderFocus]);
 
   const choose = (patch: Partial<typeof draft>, label: string) => void chat.ask({ draft: { ...draft, ...patch }, label }, { focus: true });
-  const choice = (key: string, label: string, patch: Partial<typeof draft>) => <li key={key}><button type="button" className="sato-button sato-quiet" onClick={() => choose(patch, label)}>{label}</button></li>;
+  const choice = (key: string, label: string, patch: Partial<typeof draft>, short = false) => <li key={key} className={short ? "sato-chat-short" : undefined}><button type="button" className="sato-button sato-quiet" onClick={() => choose(patch, label)}>{label}</button></li>;
   const day = turn.notes.find((note) => note.kind === "day");
   const staff = write && berry && (day || turn.notes.some(({ kind }) => kind === "too-much")) && <li key="staff"><button type="button" className="sato-button sato-quiet" onClick={() => write(askStaffText({ name: berry.name, volumeMl: draft.volumeMl, date: day?.date ?? draft.date, full: day?.reason === "full" }, locale))}>{chatWords[locale].write}</button></li>;
 
   let choices: ReactNode[] = [];
   if (turn.step === "berry") choices = turn.berries.map(({ productId, name }) => choice(productId, name, { productId }));
-  if (turn.step === "amount") choices = [...turn.amounts.map(({ volumeMl, priceCents }) => choice(String(volumeMl), `${formatLitres(volumeMl, locale)} l, ${price(priceCents, locale)}`, { volumeMl })), staff];
+  if (turn.step === "amount") choices = [...turn.amounts.map(({ volumeMl, priceCents }) => choice(String(volumeMl), `${formatLitres(volumeMl, locale)} l, ${price(priceCents, locale)}`, { volumeMl }, true)), staff];
   if (turn.step === "day") {
-    const days = turn.days.map(({ date }) => choice(date, capital(shortDay(date, locale)), { date }));
+    const days = turn.days.map(({ date }) => choice(date, capital(shortDay(date, locale)), { date }, true));
     const others = [
       turn.wait && <li key="wait"><Link className="sato-button sato-quiet" href={waitHref(locale, turn.wait)} prefetch={false} onClick={leaveChatForPage}>{waitingWords[locale].ask(wishDay(turn.wait.date, locale))}</Link></li>, staff,
     ];

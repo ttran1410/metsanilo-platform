@@ -661,11 +661,28 @@ html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: cal
 .sato-chat-summary dd + dd { grid-area: 1 / 2 / span 2; }
 .sato-chat-order .sato-fine { margin: 0; }
 .sato-chat-order .sato-chat-said:focus { outline: 0; }
+/* Days and amounts are short, so two fit beside each other. */
+.sato-chat-order .sato-chat-next { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); }
+.sato-chat-order .sato-chat-next > li:not(.sato-chat-short) { grid-column: 1 / -1; }
+.sato :is(.sato-chat-order, .sato-chat-sent) .sato-button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 /* The last button stays in view while the summary scrolls. */
 .sato-chat-last { position: sticky; bottom: 0; z-index: 1; padding-block: .5rem; background: var(--sato-surface); }
+/* The conversation scrolls inside its own padding: without this, the summary shows below the button. */
+@container (min-height: 30rem) { .sato-chat-last { bottom: -1rem; } }
 .sato .sato-chat-last .sato-button { width: 100%; }
 .sato-chat-sent ol { display: grid; gap: .875rem; }
 .sato-chat-sent li { padding-left: 1rem; border-left: 3px solid var(--sato-brand); overflow-wrap: break-word; }
+/* A phone with large text: one thing under another, with less room lost at the sides. */
+@container (max-width: 17rem) {
+  .sato-chat-log { padding-inline: .375rem; }
+  .sato-chat-answer { padding-inline: .5rem; }
+  .sato-chat-summary > div { grid-template-columns: minmax(0, 1fr); }
+  .sato-chat-summary dd + dd { grid-area: auto; }
+  .sato :is(.sato-chat-order, .sato-chat-sent) .sato-button { padding-inline: .5rem; }
+  .sato-chat-sent .sato-receipt { padding-inline: .5rem; }
+  .sato-chat-sent .sato-number { font-size: 7.5cqw; }
+  .sato-chat-sent .sato-receipt-line { flex-wrap: wrap; }
+}
 
 @media (max-width: 21.875rem) {
   .sato-chat-top, .sato-chat-form { padding-inline: .625rem; }

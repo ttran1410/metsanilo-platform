@@ -99,6 +99,15 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
     }
     seen.current = lastId;
   }, [lastId]);
+  // The form and the summary take each other's place in the same answer: it starts at its top again.
+  const wasNaming = useRef(naming);
+  useEffect(() => {
+    if (naming !== wasNaming.current && latest.current && log.current) {
+      log.current.scrollTop = latest.current.offsetTop - 8;
+      if (dialog.current) dialog.current.scrollTop = log.current.offsetTop + latest.current.offsetTop - 8;
+    }
+    wasNaming.current = naming;
+  }, [naming]);
   // The conversation with the assistant is drawn again after the other views: it opens at its last answer.
   useEffect(() => {
     if (view === "assistant" && log.current && latest.current) log.current.scrollTop = latest.current.offsetTop - 8;
