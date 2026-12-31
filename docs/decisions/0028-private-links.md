@@ -12,7 +12,7 @@ last_verified: 2026-12-31
 
 ## Status
 
-Accepted on 2026-12-31 by the repository owner. Built for orders ([#1217](https://github.com/ttran1410/metsanilo-platform/issues/1217)); no screen uses it yet. The pickers' page ([#1190](https://github.com/ttran1410/metsanilo-platform/issues/1190)) will use the same base.
+Accepted on 2026-12-31 by the repository owner. Orders (#1217) and the [picker's own page](../product/pickers.md#the-pickers-own-page-1190) (#1190) use the same base. The picker link lasts while the person stays in the team or until staff replace it.
 
 ## Context
 

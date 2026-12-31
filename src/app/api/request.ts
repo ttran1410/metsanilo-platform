@@ -32,7 +32,7 @@ export function assertSameOrigin(request: Request) {
 }
 
 /** The visitor's network address, for `limitRequests` only: never store or log it. Vercel overwrites this header, so a visitor cannot choose it (docs/architecture/system.md, Request limits). */
-export const visitorAddress = (request: Request) => request.headers.get("x-forwarded-for")?.split(",")[0].trim() || null;
+export const visitorAddress = (request: Pick<Request, "headers">) => request.headers.get("x-forwarded-for")?.split(",")[0].trim() || null;
 
 async function readBoundedText(request: Request, maxBytes: number) {
   const tooLarge = () => new DomainError("PAYLOAD_TOO_LARGE", "Payload too large", 413);

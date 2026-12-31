@@ -1,12 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { cache } from "react";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { visitorAddress } from "@/app/api/request";
 import { db } from "@/db/client";
 import { getPublicCatalog, getStorefrontShop } from "@/domain/availability";
 import { DomainError } from "@/domain/errors";
 import { listPaymentMethods } from "@/domain/payment-methods";
+import { PICKER_PAGE_LIMIT, readPickerPage } from "@/domain/picker-links";
 import { findDefaultLocation, pickupDetails } from "@/domain/pickup-details";
 import { readOrderLink } from "@/domain/order-links";
+import { limitRequests } from "@/domain/request-limits";
 import { getReviewRollup, listFeaturedReviews, listPublishedReviews } from "@/domain/reviews";
 import { countryOf } from "@/domain/shop-location";
 import { isLocale, todayInTimezone, type Locale } from "@/lib/format";
@@ -70,6 +74,23 @@ export async function loadOrderPage(locale: Locale, secret: string) {
     /** For sending the review, and only while there is a form. A `PrivateLinkToken` cannot go to the browser: it hides itself. */
     linkToken: order.state === "OPEN" && order.review === "FORM" ? secret : undefined,
   };
+}
+
+/**
+ * The picker's own page (#1190). It never depends on the page "Become a picker" or on the paused web shop. `page` is null
+ * for every link that does not work. Opening it counts towards the same limit as `GET /api/public/picker/[token]`.
+ */
+export async function loadPickerOwnPage(locale: Locale, link: string) {
+  const shop = await storefrontShop();
+  if (!shop) return undefined;
+  const base = { locale, link, shop: shopInfo(shop), today: todayInTimezone(shop.timezone) };
+  try {
+    await limitRequests(db(), PICKER_PAGE_LIMIT, visitorAddress({ headers: await headers() }));
+  } catch (error) {
+    if (error instanceof DomainError && error.status === 429) return { ...base, page: null, tooMany: true };
+    throw error;
+  }
+  return { ...base, page: await readPickerPage(db(), link), tooMany: false };
 }
 
 /** The privacy notice and the Cookies page. Nothing when the shop is not configured. */

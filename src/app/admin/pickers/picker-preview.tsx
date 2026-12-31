@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { MessageSquare } from "lucide-react";
 import type { Picker, PickerAnswers } from "@/domain/pickers";
 import { dateKeyInTimezone } from "@/lib/format";
 import { formatPhone } from "@/domain/phone-number";
@@ -36,7 +37,7 @@ function NewAnswers({ picker, answers }: { picker: Picker; answers: PickerAnswer
 }
 
 /** One picker beside the list, or as the whole page on a phone: how to reach them, what they wrote, the note and the next step. */
-export function PickerPreview({ picker, canManage, menu, failure, busy, draft, onDraft, onChanged, onTeam, onCalled, onAnswers, onClose }: {
+export function PickerPreview({ picker, canManage, menu, failure, busy, draft, onDraft, onChanged, onTeam, onSendLink, onCalled, onAnswers, onClose }: {
   picker: Picker;
   canManage: boolean;
   menu: ReactNode;
@@ -47,6 +48,8 @@ export function PickerPreview({ picker, canManage, menu, failure, busy, draft, o
   onDraft: (draft: NoteDraft | null) => void;
   onChanged: () => void;
   onTeam: () => void;
+  /** Somebody in the team: send them their private link (#1190). */
+  onSendLink: () => void;
   onCalled: () => void;
   /** Use the new answers, or keep the old ones. */
   onAnswers: (choice: "use" | "keep") => void;
@@ -57,7 +60,8 @@ export function PickerPreview({ picker, canManage, menu, failure, busy, draft, o
   const actions = canManage && pendingAnswers ? <>
     <AdminButton kind="main" saving={busy} onClick={() => onAnswers("use")}>Use new answers</AdminButton>
     <AdminButton disabled={busy} onClick={() => onAnswers("keep")}>Keep old</AdminButton>
-  </> : canManage && status !== "TEAM" && <>
+  </> : canManage && status === "TEAM" ? <AdminButton kind={draft ? "second" : "main"} icon={<MessageSquare aria-hidden="true" />} onClick={onSendLink}>Send the private link</AdminButton>
+    : canManage && <>
     <AdminButton kind={status === "DECLINED" || draft ? "second" : "main"} saving={busy} onClick={onTeam}>Add to the team</AdminButton>
     {status === "NEW" && <AdminButton disabled={busy} onClick={onCalled}>Mark as called</AdminButton>}
   </>;

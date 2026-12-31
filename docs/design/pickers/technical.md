@@ -18,13 +18,13 @@ last_verified: 2026-12-31
 
 # Picker team: technical design
 
-For the person or tool that builds it. The `pickers` table, `pickers.read`, `pickers.manage` and `/api/admin/pickers` are built (#1185), and so are `picker_prices` and `/api/admin/picker-prices` (#1188), the page setting and `POST /api/public/picker-applications` (#1186), and the trips with `picking.read`, `picking.write` and `/api/admin/picking-trips` (#1189), all described in [pickers](../../product/pickers.md); everything else is not built yet, and its names are proposals. What people see and why is in [plan.md](plan.md).
+The list, sign-up, retention, prices, trips and private links (#1185–1190) are built and described in [pickers](../../product/pickers.md). Purchases are still proposals. What people see and why is in [plan.md](plan.md).
 
 ## New tables
 
 | Table | Holds |
 |---|---|
-| `pickers` | Built in #1185: name, mobile, town, times (`weekdays`, `evenings`, `weekends`), car, experience, message, note, status `NEW` `CALLED` `TEAM` `DECLINED`, version. The mobile is unique in the shop. Language, the new answers from a known number in `pending_answers_json` and `pending_at`, and the request key `application_key` came with #1186. Still to add: the link token (#1190) |
+| `pickers` | Built in #1185: name, mobile, town, times (`weekdays`, `evenings`, `weekends`), car, experience, message, note, status `NEW` `CALLED` `TEAM` `DECLINED`, version. The mobile is unique in the shop. Language, the new answers from a known number in `pending_answers_json` and `pending_at`, and the request key `application_key` came with #1186. Migration 0074 adds nullable `link_token` with a unique index (#1190) |
 | `picker_prices` | Built in #1188 and described in [pickers](../../product/pickers.md#picker-prices-1188): one row per product, usual clean price and needs-cleaning price in cents per litre, the second may be empty, version. Only a starting value: #1189 must copy both prices into the trip, so a later change never touches a trip |
 | `picking_trips` | Built in #1189 and described in [pickers](../../product/pickers.md#trips-1189): product, day, start and end time, meeting place, places, its own copy of the two prices, status `PLANNED` `CANCELLED`, version, idempotency key |
 | `picking_trip_answers` | Built in #1189: one row per trip and picker: `COMING`, `NOT_COMING` or `ASKED_AGAIN`, with the time, the day, place and prices the person said yes to, and who wrote it: the picker, or the staff member who took the call |
@@ -50,8 +50,9 @@ The short texts about each level are four columns of `shops`, in Finnish and Eng
 | Route | Does |
 |---|---|
 | `POST /api/public/picker-applications` | Send the form. The answer never tells whether a phone number is already known |
-| `GET /api/public/picker/[token]` | The picker's own page: first name, trips, places left, own purchases |
-| `PUT /api/public/picker/[token]/trips/[id]` | Coming or not coming |
+| `POST /api/admin/pickers/[id]/link` | Get or make the private link, `renew: true` replaces it. Requires `pickers.manage` |
+| `GET /api/public/picker/[token]` | First name, quality levels, trips, own answers and places left. Purchases follow in #1191 |
+| `PUT /api/public/picker/[token]/trips/[id]` | Coming or not coming and the version seen. Refuse old versions and answers from the start time onwards |
 | `/api/admin/pickers` | List, open, add, change details and note, use or keep new answers, change status, new link, delete one or all that are too old |
 | `/api/admin/picker-prices` | Built in #1188: read the usual prices, save one berry with `expectedVersion`, and read and save the texts of the levels under `/levels` |
 | `/api/admin/picking-trips` | Built in #1189: list, create, change, change prices, cancel, write an answer for somebody who called |
@@ -59,7 +60,7 @@ The short texts about each level are four columns of `shops`, in Finnish and Eng
 
 ## Deleting old pickers
 
-Built in #1187 and described in [pickers](../../product/pickers.md#old-pickers-1187): applications after 12 months, people who left the team after 24 months, found by `findOldPickers` from `picker.status_changed`, deleted by a person after the note. The privacy part "Pickers" promises only this. Each issue below changes the rule and the text in the same pull request, so the notice is complete when the steps go out together.
+`findOldPickers` compares the latest departure from `picker.status_changed` with the latest trip date across all answers, including phone answers and cancellations. A later application can extend retention. Staff delete the records after the reminder ([rules](../../product/pickers.md#old-pickers-1187)). The notice includes the changes through #1190.
 
 | Issue | Deletion rule | Privacy text |
 |---|---|---|
@@ -83,7 +84,7 @@ Built in #1187 and described in [pickers](../../product/pickers.md#old-pickers-1
 - Lowering a price and asking people again happen in one transaction. An answer given to an old price is refused, and the page shows the new one.
 - The server takes the price from the trip, never from the browser.
 - Every price change is in the audit log with the old and the new price.
-- The link is long and random, hidden from search engines, and never written to logs. Its secret and its last day come from `src/lib/private-link.ts` ([private links](../../architecture/system.md#private-links), with an example for this page).
-- The form has a hidden trap field and a limit on sending. Public forms have no limit today, so this one must bring it.
+- `src/lib/private-link.ts` makes the secret. The link has no fixed last day. Leaving the team or replacing it stops it ([private links](../../architecture/system.md#private-links)).
+- The form has a hidden trap field and a request limit. The private page and GET share 120 opens per 15 minutes per connection; answers have a separate limit of 30.
 - The audit log records who accepted, recorded, paid and cancelled, without the picker's name or phone.
 - A picker with purchases cannot be deleted, only made nameless when the time has passed.

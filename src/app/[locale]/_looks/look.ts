@@ -19,6 +19,9 @@ export type LegalParts = {
   quietClass: string;
 };
 
+/** The frame of a page behind a private link. `otherLanguage` is the same page in the other language, with the link in it. */
+type PrivateFrame = ComponentType<Themed & { locale: Locale; shop: ShopInfo; today: string; otherLanguage: string; children: ReactNode }>;
+
 /** The pages that every look draws. They get their data and never load it, so all looks show the same. */
 export type Look = {
   HomePage: ComponentType<Themed & HomeData>;
@@ -29,10 +32,17 @@ export type Look = {
   /** Without a `shop` when it is not configured. */
   InfoPage: ComponentType<Themed & InfoData & { kind: "how-it-works" | "about" }>;
   legal: LegalParts;
-  /** Become a picker (#1186): the page and its form are shared, so a look gives only its frame and class names, as for `legal`. */
-  picker: { Page: ComponentType<Themed & PickerData & { children: ReactNode }>; parts: PickerParts };
-  /** The page of one order (#1218): shared as well, so a look gives its frame and class names. `otherLanguage` is the same page in the other language. */
-  order: { Page: ComponentType<Themed & { locale: Locale; shop: ShopInfo; today: string; otherLanguage: string; children: ReactNode }>; parts: OrderParts };
+  /**
+   * Become a picker (#1186) and the picker's own page (#1190): the pages are shared, so a look gives only their frames and
+   * class names, as for `legal`.
+   */
+  picker: {
+    Page: ComponentType<Themed & PickerData & { children: ReactNode }>;
+    OwnPage: PrivateFrame;
+    parts: PickerParts;
+  };
+  /** The page of one order (#1218), shared in the same way. */
+  order: { Page: PrivateFrame; parts: OrderParts };
   /** Without a `locale` for an address outside the Finnish and English shop, and without a `shop` when it could not be read. */
   NotFoundPage: ComponentType<Themed & { locale?: Locale; shop?: ShopInfo; today?: string }>;
   NoShopPage: ComponentType<Themed & { locale: Locale }>;

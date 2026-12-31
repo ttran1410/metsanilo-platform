@@ -5,9 +5,9 @@ import { auditEntries, pickerPrices, pickers, pickingTripAnswers, pickingTrips, 
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { DomainError } from "./errors";
 import { withBusyRetry } from "./payment-retry";
-import { lowersPrice, tripDetailProblems, tripPriceProblems, type TripAnswer, type TripDetails, type TripPrices } from "./picking-trip-values";
+import { lowersPrice, tripDetailProblems, tripHasStarted, tripPriceProblems, type TripAnswer, type TripDetails, type TripPrices } from "./picking-trip-values";
 import { settingsConflict } from "./settings-conflict";
-import { shopToday } from "./shop-time";
+import { shopTimezone, shopToday } from "./shop-time";
 import { withoutFields } from "./without-fields";
 
 /**
@@ -30,6 +30,7 @@ function audit(context: AdminActionContext, action: string, tripId: string, deta
 const invalid = (problems: Record<string, string>) => new DomainError("VALIDATION_ERROR", "Invalid picking trip", 422, problems);
 const cancelled = () => new DomainError("TRIP_CANCELLED", "This trip is cancelled.", 409);
 const past = () => new DomainError("TRIP_PAST", "This trip has passed and cannot change.", 409);
+const started = () => new DomainError("TRIP_STARTED", "This trip has started. Call the shop if something changed.", 409);
 
 /** The trip, after the checks every change needs: it is this shop's, planned, today or later, and the one the person read. */
 async function openTrip(tx: Tx, context: AdminActionContext, id: string, expected?: Expected) {
@@ -190,9 +191,10 @@ export async function cancelPickingTrip(database: Database, context: AdminAction
 }
 
 /**
- * Writes one answer. Staff use it after a call (#1189), the picker's own page later (#1190). A yes is written with one
+ * Writes one answer. Staff use it after a call (#1189), the picker on their own page (#1190). A yes is written with one
  * statement that counts the places taken by the others, so two people can never both take the last place. The trip must
  * still be the version the answer was given to; the agreed day, time, place and prices are taken from the trip itself.
+ * The picker's own answers stop when the trip starts, by the shop's clock; staff may still write one that day.
  */
 export async function answerTrip(tx: Tx, context: { shopId: string; actorId: string | null }, input: { tripId: string; pickerId: string; answer: Exclude<TripAnswer, "ASKED_AGAIN">; tripVersion: number; source: "STAFF" | "PICKER" }) {
   const { shopId } = context;
@@ -200,6 +202,7 @@ export async function answerTrip(tx: Tx, context: { shopId: string; actorId: str
   if (!trip) throw new DomainError("NOT_FOUND", "Trip not found", 404);
   if (trip.status === "CANCELLED") throw cancelled();
   if (trip.businessDate < await shopToday(tx, shopId)) throw past();
+  if (input.source === "PICKER" && tripHasStarted(trip, await shopTimezone(tx, shopId))) throw started();
   const picker = await tx.query.pickers.findFirst({ columns: { status: true }, where: and(eq(pickers.id, input.pickerId), eq(pickers.shopId, shopId)) });
   if (!picker) throw new DomainError("NOT_FOUND", "Picker not found", 404);
   const before = await tx.query.pickingTripAnswers.findFirst({ where: and(eq(pickingTripAnswers.tripId, trip.id), eq(pickingTripAnswers.pickerId, input.pickerId)) });
@@ -247,6 +250,16 @@ export async function countComingTrips(database: Pick<Database, "select">, shopI
     .where(and(eq(pickingTripAnswers.shopId, shopId), inArray(pickingTripAnswers.pickerId, pickerIds), holds, eq(pickingTrips.status, "PLANNED"), gte(pickingTrips.businessDate, await shopToday(database, shopId))))
     .groupBy(pickingTripAnswers.pickerId);
   return new Map(rows.map(({ pickerId, value }) => [pickerId, value]));
+}
+
+/** For the privacy notice's 24 months (#1190): the day of the latest trip each picker has any answer on, cancelled trips and answers by phone too. */
+export async function lastAnsweredTripDays(database: Pick<Database, "select">, shopId: string, pickerIds: string[]) {
+  if (!pickerIds.length) return new Map<string, string>();
+  const rows = await database.select({ pickerId: pickingTripAnswers.pickerId, day: sql<string>`max(${pickingTrips.businessDate})` }).from(pickingTripAnswers)
+    .innerJoin(pickingTrips, and(eq(pickingTrips.id, pickingTripAnswers.tripId), eq(pickingTrips.shopId, pickingTripAnswers.shopId)))
+    .where(and(eq(pickingTripAnswers.shopId, shopId), inArray(pickingTripAnswers.pickerId, pickerIds)))
+    .groupBy(pickingTripAnswers.pickerId);
+  return new Map(rows.map(({ pickerId, day }) => [pickerId, day]));
 }
 
 /** Deletes the answers of these pickers, before the pickers themselves. Returns how many. */

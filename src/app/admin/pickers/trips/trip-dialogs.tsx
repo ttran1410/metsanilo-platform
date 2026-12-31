@@ -82,7 +82,7 @@ export function ChangeTripDialog({ trip, onClose, onLoadLatest, onSave }: { trip
   const { coming } = countAnswers(trip.people);
   return <FormDialog title="Change the trip" description={`${trip.berry}, ${tripDay(trip.businessDate)}`} form={form} submitLabel="Save trip" onClose={onClose} onLoadLatest={onLoadLatest}>
     <DetailFields values={values} errors={form.errors} today={trip.today} onChange={(next) => { setValues((current) => ({ ...current, ...next })); form.typed(...Object.keys(next)); }} />
-    {coming > 0 && <AdminNote kind="blocking-warning" text={`${people(coming)} said yes. If you change the day, time or place, they are asked again. Their places are kept.`} />}
+    {coming > 0 && <AdminNote kind="blocking-warning" text={`${people(coming)} said yes. If you change the day, time or place, they are asked again. Their places are kept. They see the old and the new on their own page.`} />}
   </FormDialog>;
 }
 
@@ -95,6 +95,6 @@ export function TripPricesDialog({ trip, onClose, onLoadLatest, onSave }: { trip
   return <FormDialog title="Change the prices" description={`${trip.berry}, ${tripDay(trip.businessDate)}. Only this trip changes.`} form={form} submitLabel="Save prices" onClose={onClose} onLoadLatest={onLoadLatest}>
     <PriceFields values={values} errors={form.errors} onChange={(next) => { setValues((current) => ({ ...current, ...next })); form.typed(...Object.keys(next).map((name) => name === "clean" ? "cleanCents" : "needsCleaningCents")); }} />
     {cleanCents !== null && <p className="ui-field-hint">Usually {tripEuros(cleanCents)}{needsCleaningCents === null ? ", clean only" : ` and ${tripEuros(needsCleaningCents)}`}.</p>}
-    {coming > 0 && <AdminNote kind="blocking-warning" text={`${people(coming)} said yes. A lower price asks them again. Their places are kept.`} />}
+    {coming > 0 && <AdminNote kind="blocking-warning" text={`${people(coming)} said yes. A lower price asks them again. Their places are kept. They see the old and the new on their own page.`} />}
   </FormDialog>;
 }

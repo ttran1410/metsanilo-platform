@@ -19,9 +19,10 @@ import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
 import { OldPickersDialog, OldPickersNote } from "./old-pickers";
 import { PickerForm } from "./picker-form";
+import { PickerLinkDialog, type PickerLink } from "./picker-link";
 import { canComeText, PickerRowBadge, yesNo, type PickerPermissions } from "./picker-presentation";
 import { PickerPreview } from "./picker-preview";
-import { deletePicker, movePicker, OLD_PICKERS_PATH, pickerFailure, pickerPath, settleAnswers, type PickerFailure } from "./picker-requests";
+import { deletePicker, loadPickerLink, movePicker, OLD_PICKERS_PATH, pickerFailure, pickerPath, settleAnswers, type PickerFailure } from "./picker-requests";
 import { CAN_COME_OPTIONS, CAR_OPTIONS, PICKERS_ADDRESS, pickersRequestPath } from "./url-state";
 import "../customers/customers.css";
 import "./pickers.css";
@@ -36,8 +37,8 @@ const EMPTY: Record<PickerView, { title: string; text: string; done?: boolean }>
   declined: { title: "Nobody here", text: "Pickers you put here are kept in this list." },
 };
 
-/** The questions asked before a step that cannot be undone, or that stops somebody's picking. */
-type Question = { kind: "out" | "delete"; picker: Picker };
+/** The questions asked before a step that cannot be undone, or that stops somebody's picking or their link. */
+type Question = { kind: "out" | "delete" | "new link"; picker: Picker };
 const MOVED: Partial<Record<PickerStatus, (name: string) => string>> = { CALLED: () => "Saved as called", TEAM: (name) => `${name} is in the team`, DECLINED: (name) => `${name}: not now` };
 
 export function PickersWorkspace({ permissions: { canManage, canOpenSettings } }: { permissions: PickerPermissions }) {
@@ -52,6 +53,8 @@ export function PickersWorkspace({ permissions: { canManage, canOpenSettings } }
   const old = useAdminListData<{ items: OldPicker[] }>(canManage ? OLD_PICKERS_PATH : null, "pickers-old", "Old pickers");
   const [deletingOld, setDeletingOld] = useState(false);
   const [form, setForm] = useState<{ picker?: Picker } | null>(null);
+  /** The private link to send (#1190); `link` is there after "Make a new link". */
+  const [sending, setSending] = useState<{ picker: Picker; link?: PickerLink } | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [failure, setFailure] = useState<(PickerFailure & { id: string }) | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -90,6 +93,11 @@ export function PickersWorkspace({ permissions: { canManage, canOpenSettings } }
       ...(item.status === "NEW" && !inPreview ? [{ id: "called", label: "Mark as called", onClick: () => void move(item, "CALLED") }] : []),
       // The preview has it as its own button.
       ...(item.status !== "TEAM" && !inPreview ? [{ id: "team", label: "Add to the team", onClick: () => void move(item, "TEAM") }] : []),
+      ...(item.status === "TEAM" ? [
+        // The preview has it as its own button.
+        ...(inPreview ? [] : [{ id: "send-link", label: "Send the private link", onClick: () => setSending({ picker: item }) }]),
+        { id: "new-link", label: "Make a new link", onClick: () => setQuestion({ kind: "new link", picker: item }) },
+      ] : []),
       { id: "edit", label: "Edit details", onClick: () => setForm({ picker: item }) },
     ] : []),
     { id: "copy", label: "Copy phone number", onClick: () => copyToClipboard(item.mobile) },
@@ -153,7 +161,7 @@ export function PickersWorkspace({ permissions: { canManage, canOpenSettings } }
         preview={address.open && (picker
           ? <PickerPreview picker={picker} canManage={canManage} menu={<AdminRowActionMenu compact="row" label={`More actions for ${picker.name}`} items={menuItems(picker, { inPreview: true })} />}
             failure={failure?.id === picker.id ? failure : null} busy={busy === picker.id} draft={draft} onDraft={onDraft} onChanged={reload}
-            onTeam={() => void move(picker, "TEAM")} onCalled={() => void move(picker, "CALLED")}
+            onTeam={() => void move(picker, "TEAM")} onSendLink={() => setSending({ picker })} onCalled={() => void move(picker, "CALLED")}
             onAnswers={(choice) => void step(picker, async () => { await settleAnswers(picker, choice); return choice === "use" ? "New answers used" : "Old answers kept"; })} onClose={close} />
           : detail.failure && <AdminListPreview id={address.open} title="Picker" onClose={close}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This picker does not exist" : "The picker did not load"} text={missing ? "The picker may have been deleted." : formatAdminQueryError(detail.failure, "The picker did not load")}>{missing ? <AdminButton onClick={close}>Back to pickers</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
@@ -167,7 +175,9 @@ export function PickersWorkspace({ permissions: { canManage, canOpenSettings } }
         showAdminToast(deleted === 1 ? "1 old picker deleted" : `${deleted} old pickers deleted`);
         reload();
       }} />}
-      {question && <QuestionDialog question={question} onClose={() => setQuestion(null)} onFailed={reload} onDone={(text) => { if (question.kind === "delete" && address.open === question.picker.id) close(); setQuestion(null); showAdminToast(text); reload(); }} />}
+      {question && <QuestionDialog question={question} onClose={() => setQuestion(null)} onFailed={reload} onNewLink={(link) => { setQuestion(null); showAdminToast("New link made. The old one no longer works."); setSending({ picker: question.picker, link }); }}
+        onDone={(text) => { if (question.kind === "delete" && address.open === question.picker.id) close(); setQuestion(null); showAdminToast(text); reload(); }} />}
+      {sending && <PickerLinkDialog picker={sending.picker} link={sending.link} onClose={() => setSending(null)} />}
       {form && <PickerForm picker={form.picker} onClose={() => setForm(null)} onOpen={openAnywhere} onSaved={(saved) => {
         setForm(null);
         showAdminToast(form.picker ? "Details saved" : `${saved.name} is added`);
@@ -178,10 +188,19 @@ export function PickersWorkspace({ permissions: { canManage, canOpenSettings } }
   );
 }
 
-function QuestionDialog({ question: { kind, picker }, onClose, onDone, onFailed }: { question: Question; onClose: () => void; onDone: (text: string) => void; /** Loads the list again, so the next try uses what changed. */ onFailed: () => void }) {
+function QuestionDialog({ question: { kind, picker }, onClose, onDone, onNewLink, onFailed }: { question: Question; onClose: () => void; onDone: (text: string) => void; onNewLink: (link: PickerLink) => void; /** Loads the list again, so the next try uses what changed. */ onFailed: () => void }) {
   const [failure, setFailure] = useState<PickerFailure | null>(null);
   async function confirm() {
     setFailure(null);
+    if (kind === "new link") {
+      try {
+        onNewLink(await loadPickerLink(picker.id, true));
+      } catch (error) {
+        setFailure(pickerFailure(error, "No new link."));
+        onFailed();
+      }
+      return;
+    }
     try {
       if (kind === "delete") await deletePicker(picker); else await movePicker(picker, "DECLINED");
       onDone(kind === "delete" ? "Details deleted" : `${picker.name} is out of the team`);
@@ -194,7 +213,8 @@ function QuestionDialog({ question: { kind, picker }, onClose, onDone, onFailed 
   // A place on a coming trip stays held when somebody leaves the team, so the question says it (#1189).
   const trips = picker.comingTrips ?? 0;
   const tripWords = `${trips} ${trips === 1 ? "trip" : "trips"}`;
+  if (kind === "new link") return <AdminConfirmDialog open title={`Make a new link for ${picker.name}?`} description="The old link stops working at once. Then send the new one." confirmLabel="Make a new link" cancelLabel="Back" onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>;
   return kind === "delete"
     ? <AdminConfirmDialog open title={`Delete ${picker.name} for good?`} description={`The name, phone and message are deleted.${trips ? ` ${picker.name} is coming to ${tripWords}: those answers are deleted too, and the places become free.` : ""} This cannot be undone.`} confirmLabel="Delete for good" cancelLabel="Back" destructive onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>
-    : <AdminConfirmDialog open title={`Take ${picker.name} out of the team?`} description={`They move to Not now. You can add them back later.${trips ? ` ${picker.name} is coming to ${tripWords}. The places stay taken, marked Not in the team, until you write No by phone on each trip.` : ""}`} confirmLabel="Take out" cancelLabel="Back" destructive onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>;
+    : <AdminConfirmDialog open title={`Take ${picker.name} out of the team?`} description={`They move to Not now. You can add them back later. Their private link stops working.${trips ? ` ${picker.name} is coming to ${tripWords}. The places stay taken, marked Not in the team, until you write No by phone on each trip.` : ""}`} confirmLabel="Take out" cancelLabel="Back" destructive onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>;
 }

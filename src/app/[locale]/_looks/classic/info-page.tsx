@@ -26,8 +26,11 @@ const content = {
   },
 } as const;
 
-/** Also the frame of "Become a picker" (#1186) and of the page of an order (#1218): the shared page comes as `children`, between the menu and the footer. */
-type InfoProps = ComponentProps<Look["InfoPage"]> | (Omit<ComponentProps<Look["InfoPage"]>, "kind"> & { kind: "become-a-picker" | "order"; /** This page in the other language, when more than the language differs. */ otherLanguage?: string; children: ReactNode });
+/**
+ * Also the frame of "Become a picker" (#1186) and of an order's page (#1218): the shared page comes as `children`, between the menu and the footer.
+ * `otherLanguage` replaces the language link when the address holds a private link: the picker's own page (#1190) and an order's page.
+ */
+type InfoProps = ComponentProps<Look["InfoPage"]> | (Omit<ComponentProps<Look["InfoPage"]>, "kind"> & { kind: "become-a-picker" | "order"; otherLanguage?: string; children: ReactNode });
 
 export const InfoPage = ({ locale, kind, shop, theme, paymentMethods, ...rest }: InfoProps) => {
   const { contactEmail, contactPhone, reviewsVisible = true, howItWorksVisible = true, aboutUsVisible = true, logoUrl } = shop ?? {};
@@ -39,7 +42,7 @@ export const InfoPage = ({ locale, kind, shop, theme, paymentMethods, ...rest }:
   const navLink = (href: string, label: string, active: boolean) => <Link className={active ? "nav-link-active" : ""} href={href}>{label}</Link>;
 
   return (
-    <main className="storefront info-page" data-theme={theme}>
+    <main className="storefront info-page" data-theme={theme} data-picker-page={"otherLanguage" in rest || undefined}>
       <LocaleDocument locale={locale} />
       <header className="storefront-header">
         <div className="shell storefront-nav">

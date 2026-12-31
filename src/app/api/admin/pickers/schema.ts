@@ -40,3 +40,6 @@ export function parseWith<T extends z.ZodType>(schema: T, value: unknown): z.inf
   if (!parsed.success) throw fromZodError(parsed.error, "Invalid picker inputs");
   return parsed.data;
 }
+
+/** Get the private link, or `renew` it, which stops the old one (#1190). */
+export const pickerLinkCommand = z.object({ renew: z.boolean().optional() });

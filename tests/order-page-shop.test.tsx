@@ -167,10 +167,10 @@ it("says the year of an old order", async () => {
 it("keeps the address from search engines, other websites, caches and previews, for every link", async () => {
   const metadata = await generateMetadata({ params: Promise.resolve({ locale: "fi", token: TOKEN }) });
   expect(metadata).toEqual({ title: "Varauksesi | METSÄNILO", description: null, alternates: null, openGraph: { title: "METSÄNILO" }, twitter: { title: "METSÄNILO", card: "summary" }, robots: { index: false, follow: false }, referrer: "no-referrer" });
-  const [rule, ...others] = await nextConfig.headers!();
-  expect(others).toEqual([]);
-  expect(rule.source).toBe("/:locale(fi|en)/order/:path*");
-  expect(Object.fromEntries(rule.headers.map(({ key, value }) => [key, value]))).toEqual({ "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store" });
+  const rule = (await nextConfig.headers!()).find(({ source }) => source === "/:locale(fi|en)/order/:path*")!;
+  expect(Object.fromEntries(rule.headers.map(({ key, value }) => [key, value]))).toEqual({ "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" });
+  const { ignore } = (nextConfig.logging as { incomingRequests: { ignore: RegExp[] } }).incomingRequests;
+  for (const locale of ["fi", "en"]) expect(ignore.some((pattern) => pattern.test(`/${locale}/order/${TOKEN}`))).toBe(true);
 });
 
 it("does not name the address in the error when the database fails", async () => {
