@@ -1,10 +1,9 @@
 import { notFound } from "next/navigation";
-import { loadShopInfo, pageLocale } from "../_shop/load";
+import { loadInfo, pageLocale } from "../_shop/load";
 import { showLook } from "../_looks/show-look";
 
 export default async function AboutPage({ params }: { params: Promise<{ locale: string }> }) {
-  const locale = pageLocale((await params).locale);
-  const shop = await loadShopInfo();
-  if (shop?.aboutUsVisible === false) notFound();
-  return showLook(shop, ({ InfoPage }, theme) => <InfoPage {...shop} locale={locale} kind="about" theme={theme} />);
+  const info = await loadInfo(pageLocale((await params).locale));
+  if (info.shop?.aboutUsVisible === false) notFound();
+  return showLook(info.shop, ({ InfoPage }, theme) => <InfoPage {...info} kind="about" theme={theme} />);
 }

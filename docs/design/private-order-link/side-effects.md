@@ -9,7 +9,7 @@ code:
   - src/app/admin/orders
   - src/app/admin/settings
   - src/app/api/admin/orders
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Private order link: side effects
@@ -45,7 +45,7 @@ Found by reading the code of `main` at `3fb5c00f` on 30 December 2026. Tick a ro
 
 | Plan | How they meet |
 |---|---|
-| The new shop (#1137) | The order page must work in every look and in the old design. The link block on the "sent" page belongs to #1141, the shared review form to #1143. Both edit `createPublicReview`: build #1143 or #1216 first, not at the same time |
+| The new shop (#1137) | The order page must work in every look and in the old design. The link block on the "sent" page belongs to #1141, the shared review form is `_shop/review-form.tsx` (#1143) |
 | "How do I cancel?" on the new How to reserve page | Gets one more sentence when #1221 is live |
 | Website chat and inbox (#1192) | After #1210 the chat shows this link for its own order. The order is still New: staff contact the customer. Ready texts of #1204 and the messages here must use the same words |
 | Waiting list (#1192) | "I can't come" does not free the litres. They come free, and the list is told, when staff cancel |

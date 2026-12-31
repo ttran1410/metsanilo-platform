@@ -6,15 +6,15 @@ import { usePathname, useSearchParams } from "next/navigation";
 import type { Locale } from "@/lib/format";
 import { keepStepForOtherLanguage } from "../../_shop/use-reservation-steps";
 
-/** The same page in the other language. A reservation goes on from the same step, in the place of this page in the history. */
-export function LanguageLink({ locale }: { locale: Locale }) {
+/** The same page in the other language. `href` is its address when more than the language differs. A reservation goes on from the same step, in the place of this page in the history. */
+export function LanguageLink({ locale, href }: { locale: Locale; href?: string }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const other = locale === "fi" ? "en" : "fi";
   const berry = new URLSearchParams(["product", "package"].flatMap((name) => { const value = search.get(name); return value ? [[name, value]] : []; })).toString();
   const reserving = pathname.endsWith("/reserve");
   // A page that does not exist can be outside both.
-  const page = /^\/(fi|en)(\/|$)/.test(pathname) ? pathname.replace(/^\/(fi|en)/, `/${other}`) : `/${other}`;
+  const page = href ? href : /^\/(fi|en)(\/|$)/.test(pathname) ? pathname.replace(/^\/(fi|en)/, `/${other}`) : `/${other}`;
   return <Link className="sato-language" href={`${page}${berry && `?${berry}`}`} replace={reserving} prefetch={false} scroll={!reserving} hrefLang={other} lang={other} onClick={() => { if (reserving) keepStepForOtherLanguage(); }}>{locale === "fi" ? "English" : "Suomeksi"}</Link>;
 }
 

@@ -7,12 +7,14 @@ code:
   - src/app/admin/reviews
   - src/app/[locale]/reviews
   - src/app/[locale]/_looks/classic/review-modal.tsx
-last_verified: 2026-12-30
+  - src/app/[locale]/_shop/review-form.tsx
+  - src/app/[locale]/_shop/review-form-validation.ts
+last_verified: 2026-12-31
 ---
 
 # How a review finds its order
 
-**Not built yet.** For a review that does not come through the private link: the shop's own form, or a review that staff write down. Agreed with the owner on 30 December 2026. Issue: #1216. The form itself belongs to #1143.
+**Not built yet.** For a review that does not come through the private link: the shop's own form, or a review that staff write down. Agreed with the owner on 30 December 2026. Issue: #1216. The form itself is built for the new looks (`_shop/review-form.tsx`, #1143). Until #1216, the words under its contact field name only the reservation number.
 
 Try it: open the [prototype](README.md) and choose **The shop's review form** at the top. The rules really run there, so anything can be typed.
 

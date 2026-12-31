@@ -4,17 +4,19 @@ import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import { BROWSER_STORAGE } from "@/lib/browser-storage";
 import type { Locale } from "@/lib/format";
 import type { LegalParts } from "./[locale]/_looks/look";
+import type { ShopInfo } from "./[locale]/_shop/load";
 
 /** Change it together with the text or `BROWSER_STORAGE`. */
 const UPDATED = "2026-12-31";
 
 /** What the shop stores in a browser (#1251). It says "no cookies" for customers, which holds while `BROWSER_STORAGE` has nothing for them. */
-export function CookiesPage({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, phone }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; phone?: string }) {
+export function CookiesPage({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink, noteClass, quietClass }, shop, today }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string }) {
+  const phone = shop?.contactPhone;
   const fi = locale === "fi";
   const privacy = fi ? { href: "/fi/tietosuoja", label: "Tietosuojaseloste" } : { href: "/en/privacy", label: "Privacy notice" };
   return (
-    <LegalPage locale={locale} theme={theme} title={fi ? "Evästeet" : "Cookies"} updated={UPDATED} switchHref={fi ? "/en/cookies" : "/fi/evasteet"} other={privacy}>
-      <div className="border-l-4 border-[var(--store-fill)] bg-[var(--store-primary-soft)] p-4">
+    <LegalPage locale={locale} theme={theme} shop={shop} today={today} title={fi ? "Evästeet" : "Cookies"} updated={UPDATED} switchHref={fi ? "/en/cookies" : "/fi/evasteet"} other={privacy}>
+      <div className={noteClass}>
         <h2 className="text-xl font-bold">{fi ? "Kauppa ei tallenna laitteellesi evästeitä" : "The shop stores no cookies on your device"}</h2>
         <p>{fi ? "Se ei tallenna selaimeesi muutakaan. Voit katsella ja varata marjoja rauhassa. Emme seuraa sinua emmekä käytä mainosevästeitä." : "It stores nothing else in your browser either. You can look around and reserve berries in peace. We do not track you, and we use no advertising cookies."}</p>
       </div>
@@ -33,7 +35,7 @@ export function CookiesPage({ locale, theme, legal: { Page: LegalPage, Section: 
               <li key={key}>
                 <strong>{purpose[locale]}</strong>
                 <span className="block">{kind === "cookie" ? (fi ? "Eväste" : "Cookie") : fi ? "Selaimen muisti" : "Browser storage"}: <span className="wrap-anywhere">{key}</span></span>
-                <span className="block text-[var(--store-muted)]">{time[locale]}</span>
+                <span className={`block ${quietClass}`}>{time[locale]}</span>
               </li>
             ))}
           </ul>

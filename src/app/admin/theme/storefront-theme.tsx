@@ -169,10 +169,8 @@ export function StorefrontTheme({ view, access }: { view: "theme" | "history"; a
   </main>;
 }
 
-/** Not before a new look can be published: until then a theme in History is only an earlier theme. */
-const isRedesigned = () => newStorefrontLooks().some(isFinishedLook);
-/** The last line of History has its own name once there is a redesign. */
-const versionName = (version: ThemeVersion, state: ThemeState | null) => isRedesigned() && version.id === state?.beforeRedesign?.id ? BEFORE_REDESIGN : appearanceName(version);
+/** The last line of History has its own name. */
+const versionName = (version: ThemeVersion, state: ThemeState | null) => version.id === state?.beforeRedesign?.id ? BEFORE_REDESIGN : appearanceName(version);
 
 function changedMeanwhile(now: ThemeState, reviewed: StorefrontAppearance) {
   if (now.draft && !sameAppearance(now.draft, reviewed)) return `Somebody chose ${appearanceName(now.draft)} meanwhile. Check it, or choose ${appearanceName(reviewed)} again.`;
@@ -219,8 +217,6 @@ function Preview({ appearance }: { appearance: StorefrontAppearance }) {
 function History({ state, onGoBack }: { state: ThemeState; onGoBack: (version: ThemeVersion) => void }) {
   const { versions, beforeRedesign } = state;
   const live = published(state);
-  const redesigned = isRedesigned();
-  if (versions.length === 0 && !redesigned) return <AdminListState icon={<CircleCheck aria-hidden="true" />} title={`${appearanceName(live)} is the first theme`} text="When you publish another one, you can go back to this one here." />;
   const line = (version: ThemeVersion) => {
     const { id, status, publishedAt, publishedByName, updatedAt } = version;
     const name = versionName(version, state);
@@ -234,7 +230,7 @@ function History({ state, onGoBack }: { state: ThemeState; onGoBack: (version: T
     </li>;
   };
   return <ul className="ui-theme-history">
-    {versions.filter(({ id }) => !redesigned || id !== beforeRedesign?.id).map(line)}
-    {redesigned && (beforeRedesign ? line(beforeRedesign) : <li><Swatch appearance={live} /><div><strong>{BEFORE_REDESIGN}</strong><p>It is always here.</p></div><Live /></li>)}
+    {versions.filter(({ id }) => id !== beforeRedesign?.id).map(line)}
+    {beforeRedesign ? line(beforeRedesign) : <li><Swatch appearance={live} /><div><strong>{BEFORE_REDESIGN}</strong><p>It is always here.</p></div><Live /></li>}
   </ul>;
 }

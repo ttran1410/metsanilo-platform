@@ -144,7 +144,8 @@ An update of a location, payment method or order channel takes an optional `expe
 
 - A look is the layout, fonts and shapes of the shop; a theme is its colours. `STOREFRONT_LOOKS` (`src/domain/storefront-look-registry.ts`) lists every look with its own themes, the default first ([rules](../design/storefront/rules.md#building-a-look)). They are saved, published and restored together, because two looks can have a theme with the same key (#1140).
 - `classic`, the shop before the redesign: `forest-harvest` (default), `nordic-ink`, `berry-season`, `arctic-mist`, `midnight-spruce`. It is never offered as a look. Its themes can be chosen while it is live; after that the way back to it is History.
-- `sato` ("Sato"): `forest-harvest`. It is marked `unfinished`: staff can choose and try it, and publishing it is refused with 422 `VALIDATION_ERROR`. It draws the home, reserve and not-found pages ([reservation in steps](orders.md#reservation-in-steps-1141)); `classic` draws its other pages.
+- `sato` ("Sato"): `forest-harvest`. It draws every shop page, with the [reservation in steps](orders.md#reservation-in-steps-1141).
+- A look marked `unfinished` can be chosen and tried, and publishing it is refused with 422 `VALIDATION_ERROR`. None is marked now.
 - `shops.storefrontLook` and `shops.storefrontTheme` hold what customers see. Read them through `storefrontAppearance`: an unknown look gives `classic` and `forest-harvest`, an unknown theme the default of its look.
 - A theme of another look, or `classic` while another look is live, is refused with 422 `VALIDATION_ERROR`.
 - `GET /api/admin/storefront-theme` accepts `settings.read` or `theme.manage`; every change needs `theme.manage`.
@@ -161,7 +162,7 @@ An update of a location, payment method or order channel takes an optional `expe
 - The page offers the new looks, an unfinished one marked "Not finished", and the themes of the shown look when it has more than one, so the five of `classic` while `classic` is shown. A look opens with the theme last tried in it, else the live one, else its default. With an unfinished look as the draft, Publish is off and the note says why.
 - Choosing saves the draft at once and shows it in the preview: the shop's own front page in a frame, smaller, which cannot be used (`/fi?look-preview=<look>.<theme>`). A bar says what customers still see. Choosing the live look and theme discards the draft, as Discard does.
 - With a draft, "Try in the shop" opens the shop in the draft; otherwise the button is "Open shop". See [trying a look](#trying-a-look-1140).
-- After publishing, the message has Undo, which asks and then restores the theme that was live before. History offers "Go back" for every earlier version of another look or theme than the live one, and says when that discards a draft. Once a new look can be published, the last line is always "The shop before the redesign", with the theme it last had.
+- After publishing, the message has Undo, which asks and then restores the theme that was live before. History offers "Go back" for every earlier version of another look or theme than the live one, and says when that discards a draft. The last line is always "The shop before the redesign", with the theme it last had.
 - When a colleague changed the choice meanwhile, or an answer is lost, the page loads what is there now and says whether the theme is live.
 
 ### Trying a look (#1140)

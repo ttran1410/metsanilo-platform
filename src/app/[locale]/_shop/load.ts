@@ -22,10 +22,19 @@ export type ShopInfo = Pick<StorefrontShop, "contactPhone" | "contactEmail" | "l
 /** Only what a look may show, so the rest of the shop's settings cannot reach a browser. */
 const shopInfo = ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible }: ShopInfo): ShopInfo => ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible });
 
-/** Nothing when the shop is not configured. */
-export async function loadShopInfo() {
+/** The payment methods that are on in Settings. */
+const paymentMethodsOn = async () => (await listPaymentMethods(db())).filter(({ enabled }) => enabled).map(({ method }) => method);
+
+/** How to reserve and About us. Without a `shop` when it is not configured. */
+export async function loadInfo(locale: Locale) {
   const shop = await storefrontShop();
-  return shop && shopInfo(shop);
+  return shop ? { locale, shop: shopInfo(shop), today: todayInTimezone(shop.timezone), paymentMethods: await paymentMethodsOn() } : { locale, paymentMethods: [] };
+}
+
+/** The privacy notice and the Cookies page. Nothing when the shop is not configured. */
+export async function loadLegal() {
+  const shop = await storefrontShop();
+  return shop && { shop: shopInfo(shop), today: todayInTimezone(shop.timezone), businessName: shop.businessName, businessId: shop.businessId };
 }
 
 /** Next.js draws the not-found pages with every page, so a failed read must not break the page itself: they show the first colours then. */
@@ -91,7 +100,7 @@ export async function loadReserve(locale: Locale, query: { product?: string; pac
         country: countryOf(shop),
         usualCity: shop.usualCity,
         contact: { phone: shop.contactPhone, email: shop.contactEmail, hours: shop.contactHours },
-        paymentMethods: (await listPaymentMethods(db())).filter(({ enabled }) => enabled).map(({ method }) => method),
+        paymentMethods: await paymentMethodsOn(),
       }
     : undefined;
   return {
@@ -124,11 +133,20 @@ export async function loadReviews(locale: Locale) {
     locale,
     shop: shopInfo(shop),
     timezone: shop.timezone,
+    today: todayInTimezone(shop.timezone),
     reviews: Array.isArray(published) ? published : published.items,
     rollup: await getReviewRollup(db()),
   };
 }
 
+/** Nothing when the shop hides its reviews. */
+export async function loadWriteReview(locale: Locale) {
+  const shop = await storefrontShop();
+  return shop?.reviewsVisible ? { locale, shop: shopInfo(shop), today: todayInTimezone(shop.timezone), country: countryOf(shop) } : undefined;
+}
+
 export type HomeData = NonNullable<Awaited<ReturnType<typeof loadHome>>>;
 export type ReserveData = NonNullable<Awaited<ReturnType<typeof loadReserve>>>;
+export type InfoData = Awaited<ReturnType<typeof loadInfo>>;
+export type WriteReviewData = NonNullable<Awaited<ReturnType<typeof loadWriteReview>>>;
 export type ReviewsData = NonNullable<Awaited<ReturnType<typeof loadReviews>>>;

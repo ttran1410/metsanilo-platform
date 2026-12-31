@@ -64,7 +64,6 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 .admin-dialog .field > span, .admin-app .field > span { color: var(--ink); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.01em; margin-bottom: 0.25rem; }
 .form-control,
 .field :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
-.review-form-field :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
 .admin-app :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea) {
   min-width: 0;
   max-width: 100%;
@@ -75,18 +74,16 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
   padding: var(--form-control-padding-block) var(--form-control-padding-inline);
   transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
 }
-.form-control, .field :is(input, select, textarea), .review-form-field :is(input, select, textarea) { width: 100%; }
+.form-control, .field :is(input, select, textarea) { width: 100%; }
 /* Icon-led search fields need an explicit gutter. The broad admin input rule
  * above otherwise wins over Tailwind's per-input padding utilities. */
 .admin-app :has(> svg + input) > input { padding-left: 2.75rem !important; }
 .admin-app :has(> svg + input) > svg { top: 50%; transform: translateY(-50%); }
 .form-control:hover,
 .field :is(input, select, textarea):hover,
-.review-form-field :is(input, select, textarea):hover,
 .admin-app :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea):hover { border-color: var(--form-control-hover-border); }
 .form-control:focus-visible,
 .field :is(input, select, textarea):focus-visible,
-.review-form-field :is(input, select, textarea):focus-visible,
 .admin-app :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea):focus-visible {
   outline: none;
   border-color: var(--form-control-focus-border, var(--forest));
@@ -94,16 +91,13 @@ input[type="date"], input[type="date"]::-webkit-calendar-picker-indicator { curs
 }
 .form-control:disabled,
 .field :is(input, select, textarea):disabled,
-.review-form-field :is(input, select, textarea):disabled,
 .admin-app :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select, textarea):disabled { background: var(--oat); color: var(--muted); cursor: not-allowed; opacity: .75; }
 .form-control[readonly],
 .field :is(input, textarea)[readonly],
-.review-form-field :is(input, textarea)[readonly],
 .admin-app :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), textarea)[readonly] { background: color-mix(in srgb, var(--oat) 55%, var(--paper)); color: var(--muted); }
-.field textarea, .form-field textarea, textarea.form-control, .review-form-field textarea, .admin-app textarea { min-height: var(--form-textarea-min-height); resize: vertical; }
+.field textarea, .form-field textarea, textarea.form-control, .admin-app textarea { min-height: var(--form-textarea-min-height); resize: vertical; }
 .field.field-invalid :is(input, select, textarea),
 .form-field.field-invalid :is(input, select, textarea),
-.review-form-field.field-invalid :is(input, select, textarea),
 .form-control[aria-invalid="true"] { border-color: var(--form-control-error-border); background: var(--form-control-error-background); box-shadow: none; }
 /* Repeats the :not() list of the admin rules above to match the specificity of their hover and focus rules (#904).
  * It sets no box-shadow, so a focused invalid field keeps its focus ring. */

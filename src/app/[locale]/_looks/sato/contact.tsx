@@ -6,7 +6,7 @@ import { reservationWords } from "../../_shop/reservation-words";
 type Contact = { phone: string; email: string };
 
 /** Call first, then the messages. An email when the shop has no phone number, and nothing without either. */
-function ContactButtons({ locale, phone, email, main = false }: Contact & { locale: Locale; /** Under a message of the shop: call is what to do now, and one button for a message is enough. */ main?: boolean }) {
+export function ContactButtons({ locale, phone, email, main = false }: Contact & { locale: Locale; /** Under a message of the shop: call is what to do now, and one button for a message is enough. */ main?: boolean }) {
   const t = reservationWords[locale];
   const first = `sato-button${main ? "" : " sato-quiet"}`;
   if (!phone) return email ? <div className="sato-contact-buttons"><a className={first} href={`mailto:${email}`}>{t.email1}</a></div> : null;

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Look } from "../look";
 import { ContactCard } from "./contact";
-import { Footer, Frame } from "./frame";
+import { Page } from "./frame";
 
 const words = {
   fi: { title: "Sivua ei löytynyt", text: "Osoite on voinut muuttua. Etusivulta löydät ämpärit ja vapaat päivät.", home: "Takaisin etusivulle" },
@@ -11,12 +11,10 @@ const words = {
 /** Outside the Finnish and English shop it speaks Finnish, as the shop's own address does. */
 export const NotFoundPage: Look["NotFoundPage"] = ({ theme, locale = "fi", shop, today }) => {
   const t = words[locale];
-  const page = <main className="sato-width sato-not-found">
+  return <Page {...{ shop, today, locale, theme }}><main className="sato-width sato-plain">
     <h1>{t.title}</h1>
-    <p>{t.text}</p>
+    <p className="sato-lead">{t.text}</p>
     <Link className="sato-button" href={`/${locale}`} prefetch={false}>{t.home}</Link>
     {shop && <ContactCard locale={locale} contact={{ phone: shop.contactPhone, email: shop.contactEmail }} about="reserving" />}
-  </main>;
-  // Without the shop there is no menu to show and nobody to call.
-  return shop && today ? <Frame {...{ shop, locale, theme }}>{page}<Footer {...{ shop, locale, today }} /></Frame> : <div className="sato" data-theme={theme}>{page}</div>;
+  </main></Page>;
 };

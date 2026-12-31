@@ -414,30 +414,25 @@ describe("Review Engine & Social Proof Trust System", () => {
     ]);
   }
 
-  const submitPublic = (contact: string, extra: { crmConsent?: boolean; displayName?: string } = {}) => createPublicReview(database, {
+  const submitPublic = (contact: string, extra: { displayName?: string } = {}) => createPublicReview(database, {
     displayName: extra.displayName ?? "Reviewer",
     rating: 5,
     originalText: "Hyvää marjaa ja ystävällistä palvelua.",
     publicationAcknowledgement: true,
     contact,
-    crmConsent: extra.crmConsent,
     locale: "fi",
   });
   const storedReview = (id: string) => database.query.reviews.findFirst({ where: eq(reviews.id, id) });
   const customerCount = async () => (await database.select().from(customers)).length;
 
-  it("creates a CRM profile for a new public reviewer through the shared identity rules without verifying a purchase", async () => {
-    const first = await submitPublic("+358409998877", { crmConsent: true, displayName: "Matti Meikäläinen" });
-    const created = await database.query.customers.findFirst({ where: eq(customers.mobile, "+358409998877") });
-    expect(created).toMatchObject({ name: "Matti Meikäläinen", marketingConsentStatus: "NOT_CONSENTED" });
-    expect(first).toMatchObject({ verifiedBuyer: false, verificationType: "UNVERIFIED" });
-    expect(await storedReview(first.id)).toMatchObject({ customerId: created!.id, orderId: null, verifiedBuyer: false });
-    expect(await database.select().from(customerIdentityKeys).where(eq(customerIdentityKeys.customerId, created!.id))).toHaveLength(1);
-
-    // The same phone in another format reuses the profile, and the profile alone still proves no purchase.
-    const second = await submitPublic("040 999 8877", { crmConsent: true });
-    expect(await storedReview(second.id)).toMatchObject({ customerId: created!.id, verifiedBuyer: false, verificationType: "UNVERIFIED" });
-    expect(await database.select().from(customers).where(eq(customers.mobile, "+358409998877"))).toHaveLength(1);
+  it("saves a review from an unknown phone or email without a customer, and creates none (#1143)", async () => {
+    await seedIdentityFixtures();
+    const before = [await customerCount(), (await database.select().from(customerIdentityKeys)).length];
+    for (const contact of ["+358409998877", "040 999 8877", "new.person@test.fi"]) {
+      const review = await submitPublic(contact, { displayName: "Matti Meikäläinen" });
+      expect(await storedReview(review.id)).toMatchObject({ contact, reviewerName: "Matti Meikäläinen", customerId: null, orderId: null, verifiedBuyer: false, verificationType: "UNVERIFIED" });
+    }
+    expect([await customerCount(), (await database.select().from(customerIdentityKeys)).length]).toEqual(before);
   });
 
   it("matches public reviewers only by strong identifiers and resolves orders only when unambiguous", async () => {
@@ -446,11 +441,11 @@ describe("Review Engine & Social Proof Trust System", () => {
 
     // Names and weak Facebook values never match or create a profile.
     for (const contact of ["Maija Profiili", "facebook.com/maija.marja", "@maija.marja"]) {
-      const review = await submitPublic(contact, { crmConsent: true });
+      const review = await submitPublic(contact);
       expect(await storedReview(review.id)).toMatchObject({ customerId: null, orderId: null, verifiedBuyer: false });
     }
     // Conflicting profiles stay unlinked for staff instead of picking one or creating another.
-    const conflict = await submitPublic("0404444444", { crmConsent: true });
+    const conflict = await submitPublic("0404444444");
     expect(await storedReview(conflict.id)).toMatchObject({ customerId: null, orderId: null, verifiedBuyer: false });
     expect(await customerCount()).toBe(before);
 
@@ -475,24 +470,13 @@ describe("Review Engine & Social Proof Trust System", () => {
   it("never reconnects a new public review to an anonymized profile through its old order data", async () => {
     await seedIdentityFixtures();
 
-    const byReference = await submitPublic("R-ord-gone", { crmConsent: true });
+    const byReference = await submitPublic("R-ord-gone");
     expect(await storedReview(byReference.id)).toMatchObject({ customerId: null, orderId: null, verifiedBuyer: false });
 
     // The old snapshot phone never counts as a match: the live order is the unique match, not an ambiguous one.
-    const byPhone = await submitPublic("+358405555555", { crmConsent: true });
+    const byPhone = await submitPublic("+358405555555");
     expect(await storedReview(byPhone.id)).toMatchObject({ customerId: null, orderId: "ord-live", verificationType: "DIGITAL_ORDER" });
     expect(await database.query.customers.findFirst({ where: eq(customers.id, "cust-gone") })).toMatchObject({ mobile: "ANONYMIZED-cust-gon", email: null });
-  });
-
-  it("creates one CRM profile for concurrent public reviews from the same new reviewer", async () => {
-    const results = await Promise.all([
-      submitPublic("same.person@test.fi", { crmConsent: true }),
-      submitPublic(" Same.Person@test.fi ", { crmConsent: true }),
-      submitPublic("same.person@test.fi", { crmConsent: true }),
-    ]);
-    const profiles = await database.select().from(customers).where(eq(customers.email, "same.person@test.fi"));
-    expect(profiles).toHaveLength(1);
-    for (const result of results) expect(await storedReview(result.id)).toMatchObject({ customerId: profiles[0].id, verifiedBuyer: false });
   });
 
   it("requires staff to choose among several contact-matched orders and applies identity rules to manual reviews", async () => {

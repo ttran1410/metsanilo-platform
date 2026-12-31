@@ -12,7 +12,7 @@ const words = {
   en: { home: "Home", reserve: "Reserve berries", how: "How it works", reviews: "Reviews", about: "About us", menu: "Main navigation", footer: "Footer links", slogan: "From Satakunta forest to table", season: "Season" },
 } satisfies Record<Locale, Record<string, string>>;
 
-type PageKey = "home" | "reserve";
+type PageKey = "home" | "reserve" | "how" | "reviews" | "about";
 
 /** The pages that staff show, in the order of the menu. */
 function pagesOf(shop: ShopInfo, locale: Locale) {
@@ -30,8 +30,8 @@ function Links({ shop, locale, current }: { shop: ShopInfo; locale: Locale; curr
   return pagesOf(shop, locale).map(({ key, label, href }) => <Link key={key} href={href} prefetch={false} aria-current={key === current ? "page" : undefined}>{label}</Link>);
 }
 
-/** The top of a page and its colours. `current` is the page itself in the menu. */
-export function Frame({ shop, locale, theme, current, children }: { shop: ShopInfo; locale: Locale; theme: string; current?: PageKey; children: ReactNode }) {
+/** The top of a page and its colours. `current` is the page itself in the menu, `otherLanguage` its address in the other language when only that differs. */
+export function Frame({ shop, locale, theme, current, otherLanguage, children }: { shop: ShopInfo; locale: Locale; theme: string; current?: PageKey; otherLanguage?: string; children: ReactNode }) {
   return <div className="sato" data-theme={theme}>
     <LocaleDocument locale={locale} />
     <header className="sato-header">
@@ -40,7 +40,7 @@ export function Frame({ shop, locale, theme, current, children }: { shop: ShopIn
           <svg viewBox="0 0 34 28" aria-hidden="true"><path d="M3 14c6-6 11-5 14-1-5 4-10 5-14 1z" /><path d="M10 4c8-3 12 0 12 6-6 1-11-1-12-6z" /><path d="M20 14c5-4 9-3 12 0-4 5-8 5-12 0z" /></svg>METSÄNILO
         </Link>
         <nav className="sato-links" aria-label={words[locale].menu}><Links shop={shop} locale={locale} current={current} /></nav>
-        <LanguageLink locale={locale} />
+        <LanguageLink locale={locale} href={otherLanguage} />
         <PhoneMenu locale={locale} label={words[locale].menu}><Links shop={shop} locale={locale} current={current} /></PhoneMenu>
       </div>
     </header>
@@ -60,4 +60,10 @@ export function Footer({ shop, locale, today }: { shop: ShopInfo; locale: Locale
       <nav aria-label={t.footer}><Links shop={shop} locale={locale} /><LegalLinks locale={locale} /></nav>
     </div>
   </footer>;
+}
+
+/** A whole page. Without the shop there is no menu to show and nobody to call. */
+export function Page({ shop, today, children, ...frame }: Omit<Parameters<typeof Frame>[0], "shop"> & { shop?: ShopInfo; today?: string }) {
+  if (!shop || !today) return <div className="sato" data-theme={frame.theme}><LocaleDocument locale={frame.locale} />{children}</div>;
+  return <Frame shop={shop} {...frame}>{children}<Footer shop={shop} locale={frame.locale} today={today} /></Frame>;
 }

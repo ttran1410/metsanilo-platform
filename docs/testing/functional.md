@@ -18,7 +18,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 
 ## 1. Storefront
 
-**UI** `/fi`, `/en`, `/{locale}/reserve`, `/{locale}/reviews`, `/{locale}/about`, `/{locale}/how-it-works`, `/fi/tietosuoja`, `/en/privacy`, `/fi/evasteet`, `/en/cookies` · **Rules** [overview](../product/overview.md), [availability](../product/availability.md) · **Tests** `reservation-date-picker`, `reserve-selection`, `order-form-validation`, `order-form-packages`, `storefront-*`
+**UI** `/fi`, `/en`, `/{locale}/reserve`, `/{locale}/reviews`, `/{locale}/reviews/write`, `/{locale}/about`, `/{locale}/how-it-works`, `/fi/tietosuoja`, `/en/privacy`, `/fi/evasteet`, `/en/cookies` · **Rules** [overview](../product/overview.md), [availability](../product/availability.md) · **Tests** `reservation-date-picker`, `reserve-selection`, `order-form-validation`, `order-form-packages`, `storefront-*`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -34,7 +34,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 | Send twice | Double-click | One order | SF-18 |
 | Receipt | Pickup and delivery, fi and en | `R-` reference, "Pending confirmation", delivery fee pending | SF-15, SF-16, SF-19 |
 
-The rows above are for `classic`. Sato: Admin, Look and theme, Sato, Try in the shop (tests: `storefront-reservation-*`, `storefront-sato-*`).
+The rows above are for `classic`. Sato: Admin, Look and theme, Sato, Try in the shop (tests: `storefront-reservation-*`, `storefront-sato-*`, `storefront-review-form`, `review-form-validation`).
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -43,7 +43,9 @@ The rows above are for `classic`. Sato: Admin, Look and theme, Sato, Try in the 
 | Delivery | Street only | Sent | — |
 | Calendar | A berry with 7 days, then with 8 | Buttons, then a calendar; a crossed-out day says why | — |
 | Change of berry | Choose a berry that is not sold on the chosen day, on the last step | Asks only for the day; name and phone are kept | — |
-| Other pages | Open Reviews | Drawn by `classic`, with the try-out bar | — |
+| Other pages | Open Reviews, Write a review, How to reserve, About us, the privacy notice and Cookies | Drawn by Sato, with the try-out bar; How to reserve names the payment methods that are on | — |
+| Review form | Send empty; a name only as contact; an unknown phone number; tick Publish without a name | A message at each field and focus on the first; refused at the field; sent, with the same thanks as for a known one; the name field is replaced | — |
+| Star filter | Reviews with only some numbers of stars | Only those are offered | — |
 | Refused day or berry | Before sending: fill the day, close it, pass the cutoff, or hide the berry | Back to that step with the reason and the days as they are now; typed text kept | — |
 | Lost answer | Cut the connection, send, then send again | "Send again"; one order | — |
 | Used retry key | An answer of `IDEMPOTENCY_CONFLICT` | Call and Send a message in place of Send | — |
@@ -351,7 +353,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 11. Reviews
 
-**UI** `/{locale}/reviews`, `/admin/reviews` · **API** `/api/public/reviews`, `/reviews`, `/reviews/visibility` · **Permissions** `reviews.*` · **Rules** [reviews](../product/reviews.md) · **Tests** `reviews`, `reviews-api`, `review-conflicts`, `review-detail-permissions`, `reviews-screen`, `admin-list`
+**UI** `/{locale}/reviews`, `/{locale}/reviews/write`, `/admin/reviews` · **API** `/api/public/reviews`, `/reviews`, `/reviews/visibility` · **Permissions** `reviews.*` · **Rules** [reviews](../product/reviews.md) · **Tests** `reviews`, `reviews-api`, `review-conflicts`, `review-detail-permissions`, `reviews-screen`, `admin-list`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -359,6 +361,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Name | 1 character; none with anonymous on | `422`; saved | PRV-02, PRV-03 |
 | Rating | 0, 1, 5, 6 | 1 to 5 | — |
 | Consent to publish | Missing | `422` | — |
+| Public answer | A contact of a buyer, then an unknown one | Both answer only `id` and `status`; the unknown one creates no customer | — |
 | Verified buyer | Order reference, or a contact with exactly one order; contact of a buyer with several orders; unknown | `DIGITAL_ORDER`; `HISTORICAL_MATCH`; `UNVERIFIED` | PRV-04 |
 | Publish | Pending, approved, rejected, hidden | Only approved is public | RM-01, RM-03 |
 | Feature | Staff; Manager on a pending review | `403`; refused | RM-02 |
@@ -389,7 +392,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Theme, first publish | Publish once, then Undo or go back in History | The theme from before is live again | ST-06 |
 | Try in the shop | Choose a theme, press Try in the shop, open several pages in both languages, then Stop trying | Every page has the choice and the bar; another browser sees the live shop; after stopping, so does this one | ST-06 |
 | Try in the shop, signed out | Sign out in the admin and load the shop again | The live shop, without the bar | ST-06 |
-| Unfinished look | Choose Sato; press Publish; call publish | Publish is off; `422 VALIDATION_ERROR`; the shop does not change; Try in the shop works | — |
+| New look | Publish Sato, open the pages, then History → The shop before the redesign → Go back | Sato is live; then the old shop again | — |
 | Theme, two people | Choose a theme in two sessions, publish in the first | 409; nothing is published and the page shows the other choice | ST-06 |
 
 ## 13. Dashboard, notifications, reports and audit

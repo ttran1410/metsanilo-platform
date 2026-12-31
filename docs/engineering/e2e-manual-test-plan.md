@@ -102,11 +102,11 @@ Dashboard, notifications, reports, audit ◄── all of the above
 
 | ID | Flow | Steps | Expected |
 |---|---|---|---|
-| PRV-01 | Submit review | Fill the review modal and submit | Accepted; status `PENDING`; not shown publicly until approved |
+| PRV-01 | Submit review | Fill the review modal (`classic`) or `/fi/reviews/write` (Sato) and submit | Accepted; status `PENDING`; not shown publicly until approved |
 | PRV-02 | Review validation | Text of 9 characters; name of 1 character | Client error; API 422 |
 | PRV-03 | Anonymous review | Tick anonymous, leave name empty | Accepted; published name is anonymous |
 | PRV-04 | Verified buyer | Use an existing order reference as contact | Review marked verified buyer (`DIGITAL_ORDER`) |
-| PRV-05 | Reviews hidden | Hide reviews in admin; open `/fi/reviews`; POST a review | 404 page; API 404 |
+| PRV-05 | Reviews hidden | Hide reviews in admin; open `/fi/reviews` and `/fi/reviews/write`; POST a review | 404 pages; API 404 |
 
 ## 4. Authentication and session (AU)
 
@@ -222,7 +222,7 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | CI-09 | Anonymized profile | Hidden from picker; cannot be linked |
 | CI-10 | Review linked to pending order | `CUSTOMER_IDENTITY_PENDING` |
 | CI-11 | Manual review with a phone used on several orders | `REVIEW_ORDER_AMBIGUOUS`; entering the order reference links it |
-| CI-12 | Public review with an anonymized customer's old phone | Not linked to the old order or profile; with CRM consent a new unverified profile |
+| CI-12 | Public review with an anonymized customer's old phone | Not linked to the old order or profile; no new profile |
 | CI-13 | Merge a duplicate that has a retention hold or contact confirmation | The later one stays on the merged profile; refused when the confirmed contact would be dropped |
 | CI-14 | Merge, edit the merged profile's email, website order with the duplicate's old phone | A name that fits the merged profile: linked; another name: waits. No new profile |
 | CI-15 | Join two profiles with different names as two people, then find the profile by the other name and choose it in a new order | **Also orders** on the profile; the order has that name |

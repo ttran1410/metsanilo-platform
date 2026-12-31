@@ -87,10 +87,13 @@ const METHODS: Record<Locale, Partial<Record<PaymentMethod, string>>> = {
   en: { CASH: "cash", BANK_TRANSFER: "bank transfer", MOBILEPAY: "MobilePay", CARD: "card" },
 };
 
-/** "Maksutapa: käteinen, tilisiirto tai MobilePay." Nothing when only "Other" is on, because it tells a customer nothing. */
+/** "käteinen, tilisiirto tai MobilePay". Nothing when only "Other" is on, because it tells a customer nothing. */
+export const paymentNames = (methods: PaymentMethod[], locale: Locale) => new Intl.ListFormat(intlLocale(locale), { type: "disjunction" }).format(methods.flatMap((method) => METHODS[locale][method] ?? []));
+
+/** "Maksutapa: käteinen, tilisiirto tai MobilePay." */
 export function howToPayText(methods: PaymentMethod[], locale: Locale) {
-  const names = methods.flatMap((method) => METHODS[locale][method] ?? []);
-  return names.length > 0 ? `${words[locale].howToPay}: ${new Intl.ListFormat(intlLocale(locale), { type: "disjunction" }).format(names)}.` : "";
+  const names = paymentNames(methods, locale);
+  return names && `${words[locale].howToPay}: ${names}.`;
 }
 
 export { formatShortEuros as price } from "@/lib/format";

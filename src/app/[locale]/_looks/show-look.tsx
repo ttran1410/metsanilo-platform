@@ -7,8 +7,8 @@ import type { Look } from "./look";
 import { LookStyles } from "./look-styles";
 import { sato } from "./sato";
 
-/** Until #1143, `classic` draws the pages that Sato does not have yet. */
-const LOOKS: Record<StorefrontLookKey, Look> = { classic, sato: { ...classic, ...sato } };
+/** An unfinished look can take the pages it does not have yet from `classic`: `{ ...classic, ...look }`. Its styles are loaded below. */
+const LOOKS: Record<StorefrontLookKey, Look> = { classic, sato };
 
 /** Draws a page in the shop's look and theme, or in those that staff try. Every shop page goes through here, so none chooses for itself. */
 export async function showLook(shop: Parameters<typeof storefrontAppearance>[0], page: (look: Look, theme: StorefrontThemeKey) => ReactNode, preview?: unknown) {

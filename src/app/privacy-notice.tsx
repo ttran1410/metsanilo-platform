@@ -5,6 +5,7 @@ import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS } from "@/domain/picke
 import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import type { Locale } from "@/lib/format";
 import type { LegalParts } from "./[locale]/_looks/look";
+import type { ShopInfo } from "./[locale]/_shop/load";
 
 const PRIVACY_EMAIL = "tranthanhtuan1410@gmail.com";
 
@@ -67,16 +68,16 @@ const parts: Part[] = [
       fi: {
         heading: "Arvostelut",
         facts: {
-          what: "Tähdet ja teksti, myös silloin kun lähetit arvostelun meille viestinä. Nimi tai nimimerkki sekä puhelinnumero tai tilausnumero, jos annat ne. Puhelinnumeroa ja tilausnumeroa emme julkaise.",
-          why: "Julkaisemme arvostelun tällä sivustolla, kun henkilökunta on tarkistanut sen. Puhelinnumerosta tai tilausnumerosta näemme, oletko ostanut meiltä. Jos olet, yhdistämme arvostelun varaukseesi tai asiakastietoihisi. Uudeksi asiakkaaksi rekisteriimme lisäämme sinut vain, jos annat siihen luvan. Peruste on suostumuksesi.",
+          what: "Tähdet ja teksti, myös silloin kun lähetit arvostelun meille viestinä. Nimi tai nimimerkki, jos annat sen. Puhelinnumero, sähköposti, varausnumero tai Facebook-tunnus, jos annat sellaisen. Niitä emme julkaise.",
+          why: "Julkaisemme arvostelun tällä sivustolla, kun henkilökunta on tarkistanut sen. Puhelinnumerosta tai muusta tunnisteesta näemme, oletko ostanut meiltä. Jos olet, yhdistämme arvostelun varaukseesi tai asiakastietoihisi. Peruste on suostumuksesi.",
           time: "Toistaiseksi. Voit milloin vain pyytää, että piilotamme nimesi tai poistamme koko arvostelun. Kun poistamme asiakastietosi, poistamme nimesi ja yhteystietosi myös arvosteluista, jotka on yhdistetty sinuun.",
         },
       },
       en: {
         heading: "Reviews",
         facts: {
-          what: "The stars and the text, also when you sent us the review in a message. A name or nickname, and a phone number or order number, if you give them. We do not publish the phone number or the order number.",
-          why: "We publish the review on this site after staff have checked it. The phone number or order number shows us whether you bought from us. If you did, we link the review to your reservation or customer details. We add you to our register as a new customer only if you give permission. The basis is your consent.",
+          what: "The stars and the text, also when you sent us the review in a message. A name or nickname, if you give one. A phone number, email, reservation number or Facebook username, if you give one. We do not publish those.",
+          why: "We publish the review on this site after staff have checked it. The phone number or other detail shows us whether you bought from us. If you did, we link the review to your reservation or customer details. The basis is your consent.",
           time: "Until further notice. You can ask us at any time to hide your name or delete the whole review. When we delete your customer details, we also remove your name and contact details from the reviews that are linked to you.",
         },
       },
@@ -184,27 +185,31 @@ const labels = {
   en: { title: "Privacy notice", who: "Who handles your data", what: "What", why: "Why", time: "How long", cookies: "Cookies" },
 } satisfies Record<Locale, Record<string, string>>;
 
-export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, phone, businessName, businessId }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; phone?: string; businessName?: string | null; businessId?: string | null }) {
+export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, shop, today, businessName, businessId }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string; businessName?: string | null; businessId?: string | null }) {
+  const phone = shop?.contactPhone;
   const fi = locale === "fi";
   const t = labels[locale];
   const cookies = { href: fi ? "/fi/evasteet" : "/en/cookies", label: t.cookies };
   const company = `${businessName || "METSÄNILO"}${businessId ? ` (${fi ? "Y-tunnus" : "business ID"} ${businessId})` : ""}`;
+  // The same in both languages, so a link to one part works after changing the language.
+  const partId = (index: number) => `part-${index + 1}`;
+  const contents = [{ id: "who", heading: t.who }, ...parts.map(({ text }, index) => ({ id: partId(index), heading: text[locale].heading })), { id: "cookies", heading: t.cookies }];
   return (
-    <LegalPage locale={locale} theme={theme} title={t.title} updated={parts.map(({ updated }) => updated).sort().at(-1)!} switchHref={fi ? "/en/privacy" : "/fi/tietosuoja"} other={cookies}>
-      <LegalSection heading={t.who}>
+    <LegalPage locale={locale} theme={theme} shop={shop} today={today} contents={contents} title={t.title} updated={parts.map(({ updated }) => updated).sort().at(-1)!} switchHref={fi ? "/en/privacy" : "/fi/tietosuoja"} other={cookies}>
+      <LegalSection id="who" heading={t.who}>
         <p>{fi ? `Rekisterinpitäjä on ${company}.` : `The data controller is ${company}.`}</p>
         <p>{fi ? "Kysy tiedoistasi tai pyydä ne itsellesi:" : "Ask about your data or request it:"} <a className={legalLink} href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>{phone && <> {fi ? "tai" : "or"} <a className={`${legalLink} whitespace-nowrap`} href={`tel:${phone}`}>{formatPhone(phone)}</a></>}</p>
       </LegalSection>
-      {parts.map(({ text }) => {
+      {parts.map(({ text }, index) => {
         const { heading, facts, paragraphs } = text[locale];
         return (
-          <LegalSection key={heading} heading={heading}>
+          <LegalSection key={heading} id={partId(index)} heading={heading}>
             {facts && <dl className="space-y-3">{(["what", "why", "time"] as const).map((fact) => <div key={fact}><dt className="font-bold">{t[fact]}</dt><dd>{facts[fact]}</dd></div>)}</dl>}
             {paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
           </LegalSection>
         );
       })}
-      <LegalSection heading={t.cookies}>
+      <LegalSection id="cookies" heading={t.cookies}>
         <p>{fi ? "Kauppa ei tallenna laitteellesi evästeitä. Lue lisää:" : "The shop stores no cookies on your device. Read more:"} <Link className={legalLink} href={cookies.href}>{cookies.label}</Link></p>
       </LegalSection>
     </LegalPage>

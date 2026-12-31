@@ -22,7 +22,7 @@ Look key `sato`: today's design, with the new reservation and larger text. Examp
 - The green hero with photo, seal and strip stays on a computer; the text on the photo sits on a dark strip.
 - On a phone the hero is tidied: heading, one line with the next pickup, one button, the photo. No chips, seal or text on the photo.
 - Three rounded product cards, a promise strip under the hero, reviews in cards, a dark footer.
-- How it works, Reviews and About keep the layout and the words they have today.
+- How it works, Reviews and About keep the words they have today; How it works adds the ways to pay and how to cancel. Writing a review is a page of its own.
 - Only the theme Forest harvest. The other four of today stay in [classic](../classic/README.md).
 
 | Part | Value |
@@ -38,10 +38,8 @@ Exact sizes: [look.css](look.css), and [shared.css](../shared.css) for what seve
 |---|---|
 | Home and reservation | Built in `src/app/[locale]/_looks/sato/` ([#1141](https://github.com/ttran1410/metsanilo-platform/issues/1141)). Home also has "Näin varaat" in three steps, which the pictures lack and the [rules](../rules.md) ask for |
 | Refusals, full, coming, paused, season over, old links, page not found | Built ([#1142](https://github.com/ttran1410/metsanilo-platform/issues/1142)). Where the pictures differ: [the design gives way to the code](../README.md#where-the-design-gives-way-to-the-code) |
-| The other pages | Drawn by `classic` ([#1143](https://github.com/ttran1410/metsanilo-platform/issues/1143)) |
+| Reviews, write a review, How to reserve, About us, Privacy notice and Cookies | Built ([#1143](https://github.com/ttran1410/metsanilo-platform/issues/1143)). Where the pictures differ: [the design gives way to the code](../README.md#where-the-design-gives-way-to-the-code). The Reviews page also has the line about verified buyers |
 | Area, slogan and season from Brand and texts | Not built: written in the code ([#1147](https://github.com/ttran1410/metsanilo-platform/issues/1147)) |
-
-Until #1143 is done, staff can try Sato but not publish it.
 
 ## Theme
 

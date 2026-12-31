@@ -127,7 +127,7 @@ Other people who order as the same customer, such as a couple with one phone num
 - A website order that does not clearly belong to one customer [waits for staff](orders.md#customer-identity-review). The review stores candidate IDs, not a second copy of the identifiers. Staff orders [ask instead](orders.md#who-is-ordering-srcdomainorder-customerts-1176).
 - Direct creation returns `CUSTOMER_ALREADY_EXISTS` for an unambiguous match.
 - Anonymized profiles are never selectable and never matched; a returning customer gets a new profile.
-- Storefront and manual review intake use the same lookup, and the review form creates profiles only through it (see [reviews.md](reviews.md#submission)).
+- Storefront and manual review intake use the same lookup, and neither creates a profile (see [reviews.md](reviews.md#submission)).
 
 ## Profile defaults and versions
 

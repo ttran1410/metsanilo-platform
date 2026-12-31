@@ -3,7 +3,7 @@ import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customers, orderCustomerIdentityReviews, orders, products, reviews, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { lookupCustomerIdentity, resolveCustomerIdentity, stableFacebookId } from "./customer-identity";
+import { lookupCustomerIdentity, stableFacebookId } from "./customer-identity";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
 import { normalizeEmail } from "./order-input";
@@ -148,7 +148,6 @@ export async function createPublicReview(
   input: {
     displayName?: string;
     isAnonymous?: boolean;
-    crmConsent?: boolean;
     rating: number;
     originalText: string;
     publicationAcknowledgement: boolean;
@@ -196,21 +195,10 @@ export async function createPublicReview(
       verificationType = "DIGITAL_ORDER";
     } else if (identity) {
       const lookup = await lookupCustomerIdentity(database, { shopId: SHOP_ID, ...identity });
-      // Creating a profile identifies the reviewer; it never proves a purchase.
-      const result = lookup.kind === "NEW" && input.crmConsent
-        ? await resolveCustomerIdentity(database, {
-          shopId: SHOP_ID,
-          name: displayName || "Anonymous customer",
-          ...identity,
-          preserveExistingProfile: true,
-          actor: "public",
-          notes: "Auto-created from storefront review submission.",
-        })
-        : lookup;
-      // A conflict stays unlinked for staff to resolve with Link Identity.
-      if (result.kind === "MATCH" || (result.kind === "NEW" && "customer" in result)) {
-        association = { ...NO_ASSOCIATION, customerId: result.customer.id };
-        if (result.kind === "MATCH" && await customerHasOrder(database, result.customer.id)) verificationType = "HISTORICAL_MATCH";
+      // Someone new stays unlinked, because a review never makes a customer (#1143). A conflict waits for staff.
+      if (lookup.kind === "MATCH") {
+        association = { ...NO_ASSOCIATION, customerId: lookup.customer.id };
+        if (await customerHasOrder(database, lookup.customer.id)) verificationType = "HISTORICAL_MATCH";
       }
     }
   }
