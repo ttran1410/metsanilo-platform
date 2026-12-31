@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatPhone } from "@/domain/phone-number";
 import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
-import type { StorefrontThemeKey } from "@/domain/storefront-themes";
+import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import type { Locale } from "@/lib/format";
 import type { LegalParts } from "./[locale]/_looks/look";
 

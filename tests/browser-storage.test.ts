@@ -7,7 +7,7 @@ import { POST } from "@/app/api/auth/better/[...all]/route";
 import { createDatabaseConnection, resetDatabaseForTests } from "@/db/client";
 import { shops } from "@/db/schema";
 import { resetBetterAuthForTests } from "@/lib/better-auth";
-import { BROWSER_STORAGE } from "@/lib/browser-storage";
+import { BROWSER_STORAGE, TRY_LOOK_COOKIE } from "@/lib/browser-storage";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -30,7 +30,7 @@ it("a sign-in sets only the cookies on the list", async () => {
     }));
     expect(response.status).toBe(200);
     const names = response.headers.getSetCookie().map((cookie) => cookie.split("=")[0].replace(/^__Secure-/, ""));
-    expect(names.toSorted()).toEqual(BROWSER_STORAGE.filter(({ kind }) => kind === "cookie").map(({ key }) => key).toSorted());
+    expect(names.toSorted()).toEqual(BROWSER_STORAGE.filter(({ kind, key }) => kind === "cookie" && key !== TRY_LOOK_COOKIE).map(({ key }) => key).toSorted());
   } finally {
     resetDatabaseForTests(); resetBetterAuthForTests(); close();
     rmSync(directory, { recursive: true, force: true });
@@ -44,14 +44,19 @@ it("only the list's own file uses browser storage, so every key is on the list",
   expect(filesWith(/\b(?:localStorage|sessionStorage|indexedDB|cookieStore)\b|document\.cookie|\bcaches\.(?:open|match)|serviceWorker/)).toEqual(["lib/browser-storage.ts"]);
 });
 
-it("no code sets a cookie itself; the sign-in cookies come from Better Auth", () => {
+it("one route sets a cookie itself, for staff who try a look; the sign-in cookies come from Better Auth", () => {
   expect(filesWith(/\bcookies(?:\(\))?\)?\.set\(|\bcookies\b[^;]*\bfrom\s*["']next\/headers["']/)).toEqual([]);
-  // Copies the headers of Better Auth.
-  expect(filesWith(/set-cookie/i)).toEqual(["lib/better-auth-wrapper.ts"]);
+  // The wrapper copies the headers of Better Auth. What the route sets is in tests/storefront-try-look.test.tsx.
+  expect(filesWith(/set-cookie/i).toSorted()).toEqual(["app/api/admin/storefront-theme/try/route.ts", "lib/better-auth-wrapper.ts"]);
+  expect(readFileSync("src/app/api/admin/storefront-theme/try/route.ts", "utf8").match(/set-cookie.*/gi)).toEqual([expect.stringContaining('`${TRY_LOOK_COOKIE}=')]);
 });
 
 it("no page loads a script, frame, picture or style from another company", () => {
-  expect(filesWith(/<(?:script|iframe|embed|object)\b|next\/script|createElement\(["'](?:script|iframe)["']\)|\bsrc=\{?["'`]https?:|@import\s+(?:url\()?["']?https?:|url\(["']?https?:|sendBeacon/i)).toEqual([]);
+  // The admin shows the shop's own front page in a frame.
+  const frames = files.flatMap(({ file, code }) => [...code.matchAll(/<iframe[^>]*/g)].map(([tag]) => `${file} ${tag}`));
+  expect(frames).toEqual([expect.stringMatching(/^app\/admin\/theme\/storefront-theme\.tsx <iframe key=\{src\} src=\{src\} /)]);
+  expect(readFileSync("src/app/admin/theme/storefront-theme.tsx", "utf8")).toContain("const src = `/fi?look-preview=");
+  expect(filesWith(/<(?:script|embed|object)\b|next\/script|createElement\(["'](?:script|iframe)["']\)|\bsrc=\{?["'`]https?:|@import\s+(?:url\()?["']?https?:|url\(["']?https?:|sendBeacon/i)).toEqual([]);
   // Links that a person opens, the shop's own addresses and SVG names. Before a new one is added here, check that no page loads it.
   const addresses = files.flatMap(({ code }) => [...code.matchAll(/https?:\/\/([\w.-]+|\$\{\w+\})/g)].map(([, host]) => host));
   expect([...new Set(addresses)].toSorted()).toEqual(["${profile}", "${typed}", "admin", "facebook.com", "internal", "localhost", "metsanilo.vercel.app", "wa.me", "www.google.com", "www.w3.org"]);

@@ -15,10 +15,10 @@ import type { ReservationSetup } from "./use-reservation";
 export const storefrontShop = cache(async () => getStorefrontShop(db()));
 
 type StorefrontShop = NonNullable<Awaited<ReturnType<typeof storefrontShop>>>;
-export type ShopInfo = Pick<StorefrontShop, "contactPhone" | "contactEmail" | "logoUrl" | "storefrontTheme" | "reviewsVisible" | "howItWorksVisible" | "aboutUsVisible">;
+export type ShopInfo = Pick<StorefrontShop, "contactPhone" | "contactEmail" | "logoUrl" | "storefrontLook" | "storefrontTheme" | "reviewsVisible" | "howItWorksVisible" | "aboutUsVisible">;
 
 /** Only what a look may show, so the rest of the shop's settings cannot reach a browser. */
-const shopInfo = ({ contactPhone, contactEmail, logoUrl, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible }: ShopInfo): ShopInfo => ({ contactPhone, contactEmail, logoUrl, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible });
+const shopInfo = ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible }: ShopInfo): ShopInfo => ({ contactPhone, contactEmail, logoUrl, storefrontLook, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible });
 
 /** Nothing when the shop is not configured. */
 export async function loadShopInfo() {

@@ -92,6 +92,8 @@ describe("what an entry says (#959)", () => {
     ["order.payment_recorded", { amountCents: 4800, method: "MOBILEPAY" }, "48 €, MobilePay"],
     ["order.created", { reference: "R-1", status: "NEW", quantity: 1, volumeMl: 5000, source: "PHONE" }, "5 L, Phone"],
     ["availability.closed", { reason: "Rain" }, "Open to Closed"],
+    ["theme.draft_saved", { version: 3, lookKey: "classic", themeKey: "nordic-ink" }, "Nordic ink"],
+    ["theme.published", { before: { lookKey: "classic", themeKey: "nordic-ink" }, after: { lookKey: "gone-look", themeKey: "metsa" } }, "Look: The shop before the redesign to gone-look, and 1 more"],
     ["theme.published", { before: { themeKey: "nordic-ink" }, after: { themeKey: "gone-theme" } }, "Nordic ink to gone-theme"],
     ["product.updated", { changedFields: ["descriptionFi"] }, "Finnish description"],
     ["product.updated", { changedFields: ["nameFi"] }, "Name in Finnish"],

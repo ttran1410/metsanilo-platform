@@ -16,6 +16,7 @@ code:
   - src/domain/admin-order-source-actions.ts
   - src/domain/storefront-themes.ts
   - src/domain/storefront-looks.ts
+  - src/domain/storefront-look-registry.ts
   - src/domain/admin-storefront-theme-actions.ts
   - src/lib/order-sources.ts
   - src/lib/business-id.ts
@@ -26,6 +27,8 @@ code:
   - src/app/api/admin/storefront-theme
   - src/app/admin/settings
   - src/app/admin/theme
+  - src/app/[locale]/_shop/try-look.ts
+  - src/app/[locale]/_shop/trying-bar.tsx
 last_verified: 2026-12-31
 ---
 
@@ -137,22 +140,33 @@ An update of a location, payment method or order channel takes an optional `expe
 - The core key `WEBSITE` cannot be deleted, and Settings locks its key; a key used by orders cannot be deleted (deactivate instead). Both refusals return 409 `CONFLICT`.
 - Create, update, and delete write one `settings.order_source.created|updated|deleted` audit (entity `order_source`, actor, before/after of the audited fields) in the same transaction; an update that changes nothing and a refused action write no audit.
 
-## Storefront themes (`/admin/theme`, `theme.manage`)
+## Storefront looks and themes (`/admin/theme`, `theme.manage`)
 
-- Presets: `forest-harvest` (default), `nordic-ink`, `berry-season`, `arctic-mist`, `midnight-spruce`.
-- A theme is the colours of a look (layout, fonts and shapes). The only look is `classic`, and no setting chooses one yet (`src/domain/storefront-looks.ts`, [rules](../design/storefront/rules.md#building-a-look)).
+- A look is the layout, fonts and shapes of the shop; a theme is its colours. `STOREFRONT_LOOKS` (`src/domain/storefront-look-registry.ts`) lists every finished look with its own themes, the default first ([rules](../design/storefront/rules.md#building-a-look)). They are saved, published and restored together, because two looks can have a theme with the same key (#1140).
+- The only look so far is `classic`, the shop before the redesign: `forest-harvest` (default), `nordic-ink`, `berry-season`, `arctic-mist`, `midnight-spruce`. It is never offered as a look. Its themes can be chosen while it is live; after that the way back to it is History.
+- `shops.storefrontLook` and `shops.storefrontTheme` hold what customers see. Read them through `storefrontAppearance`: an unknown look gives `classic` and `forest-harvest`, an unknown theme the default of its look.
+- A theme of another look, or `classic` while another look is live, is refused with 422 `VALIDATION_ERROR`.
 - `GET /api/admin/storefront-theme` accepts `settings.read` or `theme.manage`; every change needs `theme.manage`.
 - Version status: `DRAFT` → `PUBLISHED` → `SUPERSEDED`, or `DISCARDED`. At most one draft exists.
-- Publish (`POST storefront-theme/drafts/[draftId]/publish`) takes the theme the person reviewed, `{ themeKey }`. The current `PUBLISHED` becomes `SUPERSEDED`, the draft becomes `PUBLISHED`, `shops.storefrontTheme` is updated, audited — one transaction. When the draft is gone or holds another theme by now, it returns 409 `STALE_VERSION` and changes nothing (#809).
-- The first publish also records the theme the shop had before as a `SUPERSEDED` version 0, without a publisher or a publish time, so it can be restored (#956).
+- Publish (`POST storefront-theme/drafts/[draftId]/publish`) takes the look and theme the person reviewed, `{ lookKey, themeKey }`, as saving a draft does. The current `PUBLISHED` becomes `SUPERSEDED`, the draft becomes `PUBLISHED`, both columns on `shops` are updated, audited — one transaction. When the draft is gone or holds another look or theme by now, it returns 409 `STALE_VERSION` and changes nothing (#809).
+- The first publish also records the look and theme the shop had before as a `SUPERSEDED` version 0, without a publisher or a publish time, so it can be restored (#956).
 - Discarding a draft and its audit entry are one transaction.
 - Restore (rollback) re-publishes a previously `PUBLISHED`/`SUPERSEDED` version and discards any open draft.
-- History shows the 12 most recent non-draft versions, each with the display name of who published it (`publishedByName`).
+- History shows the 12 most recent non-draft versions, each with the display name of who published it (`publishedByName`). `beforeRedesign` is the newest version of `classic`, however many came after it. Versions of a look that this release does not know are left out.
 
-### Storefront page (#956)
+### Storefront page (#956, #1140)
 
-- Storefront has the tabs Theme (`/admin/theme`), Photos (`/admin/media`) and History (`/admin/theme?view=history`). A person sees only the tabs they may open. No permission lets a person only look at themes: without `theme.manage` the page is closed.
-- Choosing a theme saves the draft at once and shows it in the preview. A bar says what customers still see. Choosing the live theme discards the draft, as Discard does.
-- With a draft, "Try in the shop" opens the shop in that theme (`/fi?theme-preview=<key>`); otherwise the button is "Open shop".
-- After publishing, the message has Undo, which asks and then restores the theme that was live before. History offers "Go back" for every earlier version of another theme than the live one, and says when that discards a draft.
+- Storefront has the tabs Theme, or Look and theme once there is a new look (`/admin/theme`), Photos (`/admin/media`) and History (`/admin/theme?view=history`). A person sees only the tabs they may open. No permission lets a person only look at themes: without `theme.manage` the page is closed.
+- Until the first new look is finished, the page offers the five themes of `classic`. After that it offers the new looks, and the themes of the shown look when it has more than one. A look opens with the theme last tried in it, else the live one, else its default.
+- Choosing saves the draft at once and shows it in the preview: the shop's own front page in a frame, smaller, which cannot be used (`/fi?look-preview=<look>.<theme>`). A bar says what customers still see. Choosing the live look and theme discards the draft, as Discard does.
+- With a draft, "Try in the shop" opens the shop in the draft; otherwise the button is "Open shop". See [trying a look](#trying-a-look-1140).
+- After publishing, the message has Undo, which asks and then restores the theme that was live before. History offers "Go back" for every earlier version of another look or theme than the live one, and says when that discards a draft. Once there is a new look, the last line is always "The shop before the redesign", with the theme it last had.
 - When a colleague changed the choice meanwhile, or an answer is lost, the page loads what is there now and says whether the theme is live.
+
+### Trying a look (#1140)
+
+- "Try in the shop" calls `POST /api/admin/storefront-theme/try` (`theme.manage`), which sets the cookie `metsanilo-try-look` until the browser closes. "Stop trying" in the bar calls `DELETE` on the same address. Why a cookie: [ADR-0026](../decisions/0026-staff-try-a-look-with-a-cookie.md).
+- The cookie gives no right. On every shop page the server checks the session and `theme.manage` again (`src/app/[locale]/_shop/try-look.ts`). Signed out, without the right, with a first password, or when the check fails, the page shows the live shop. Customers have no such cookie, so nothing is checked for them.
+- It shows the draft of that moment, so a new choice shows after loading the page again. It ends by itself when the draft is published or discarded.
+- Every page, also a page that is not found, gets the bar with the name of the look and `noindex`. Reservations made there are real.
+- `look-preview` in the address needs the same right and shows no bar. The old `?theme-preview=`, which worked for everybody, is gone.

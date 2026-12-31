@@ -8,9 +8,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 import { StorefrontTheme } from "@/app/admin/theme/storefront-theme";
 import type { ThemeState, ThemeVersion } from "@/app/admin/theme/theme-requests";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { emptyFrames } from "./empty-frames";
 
 type Key = ThemeState["publishedTheme"];
-const version = (number: number, themeKey: Key, status: ThemeVersion["status"] = "SUPERSEDED"): ThemeVersion => ({ id: `v${number}`, version: number, themeKey, status, updatedAt: "2026-06-02T07:12:00.000Z", publishedAt: number ? "2026-05-01T07:00:00.000Z" : null, publishedByName: number ? "Maija Mäkinen" : null });
+const version = (number: number, themeKey: Key, status: ThemeVersion["status"] = "SUPERSEDED"): ThemeVersion => ({ id: `v${number}`, version: number, lookKey: "classic", themeKey, status, updatedAt: "2026-06-02T07:12:00.000Z", publishedAt: number ? "2026-05-01T07:00:00.000Z" : null, publishedByName: number ? "Maija Mäkinen" : null });
 
 let container: HTMLDivElement;
 let root: Root;
@@ -26,7 +27,7 @@ let down: boolean;
 function publish(themeKey: Key) {
   const old = state.versions.map((item) => ({ ...item, status: "SUPERSEDED" as const }));
   const next = Math.max(0, ...old.map((item) => item.version)) + 1;
-  state = { publishedTheme: themeKey, draft: null, versions: [version(next, themeKey, "PUBLISHED"), ...(old.length ? old : [version(0, state.publishedTheme)])] };
+  state = { ...state, publishedTheme: themeKey, draft: null, versions: [version(next, themeKey, "PUBLISHED"), ...(old.length ? old : [version(0, state.publishedTheme)])] };
 }
 
 async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -38,7 +39,8 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (hold) await hold;
     meanwhile?.();
     meanwhile = null;
-    if (init.method === "PUT") state = { ...state, draft: { id: "draft", themeKey: body!.themeKey } };
+    if (path === "/try") return Response.json({ data: null });
+    if (init.method === "PUT") state = { ...state, draft: { id: "draft", lookKey: "classic", themeKey: body!.themeKey } };
     else if (init.method === "DELETE") state = { ...state, draft: null };
     else if (path.endsWith("/publish")) {
       if (state.draft?.themeKey !== body!.themeKey) return Response.json({ code: "STALE_VERSION", message: "Changed" }, { status: 409 });
@@ -51,9 +53,11 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  emptyFrames();
   Object.assign(HTMLElement.prototype, { showPopover: () => undefined, hidePopover: () => undefined });
-  state = { publishedTheme: "forest-harvest", draft: null, versions: [] };
+  state = { publishedLook: "classic", publishedTheme: "forest-harvest", draft: null, versions: [], beforeRedesign: null };
   writes = []; meanwhile = null; lost = false; hold = null; down = false;
+  vi.stubGlobal("ResizeObserver", class { constructor(private measured: (entries: unknown[]) => void) {} observe() { this.measured([{ contentRect: { width: 590, height: 400 } }]); } disconnect() {} });
   vi.spyOn(globalThis, "fetch").mockImplementation(server);
   document.body.innerHTML = '<div id="ui-header-actions"></div>';
   container = document.body.appendChild(document.createElement("div"));
@@ -62,6 +66,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
@@ -82,8 +87,9 @@ async function choose(key: Key) {
 }
 const text = (selector: string) => document.querySelector(selector)?.textContent ?? "";
 const preview = () => document.querySelector("[role=img]")?.getAttribute("aria-label");
-const shopLink = () => document.querySelector("#ui-header-actions a")!.getAttribute("href");
-const canPublish = () => button("Publish theme")!.getAttribute("aria-disabled") !== "true";
+const shopLink = () => document.querySelector("#ui-header-actions a")?.getAttribute("href");
+const frame = () => document.querySelector("iframe")!;
+const canPublish = () => button("Publish")!.getAttribute("aria-disabled") !== "true";
 
 describe("trying a theme", () => {
   it("shows the choice here and says what customers still see", async () => {
@@ -96,12 +102,16 @@ describe("trying a theme", () => {
     expect(writes).toEqual(["PUT nordic-ink"]);
     expect(preview()).toBe("The shop in Nordic ink");
     expect(text(".ui-theme-banner")).toContain("Not published. Customers still see Forest harvest.");
-    expect(shopLink()).toBe("/fi?theme-preview=nordic-ink");
+    expect(shopLink()).toBeUndefined();
+    expect([...document.querySelectorAll("#ui-header-actions > *")].map((item) => item.textContent)).toEqual(["Try in the shop", "Publish"]);
+    expect(frame().getAttribute("src")).toBe("/fi?look-preview=classic.nordic-ink");
+    // A picture: nothing in it can be used or reached with the keyboard.
+    expect(frame().inert && frame().tabIndex === -1).toBe(true);
     expect(canPublish()).toBe(true);
   });
 
   it("takes the choice back with Discard or by choosing the live theme", async () => {
-    state.draft = { id: "draft", themeKey: "nordic-ink" };
+    state.draft = { id: "draft", lookKey: "classic", themeKey: "nordic-ink" };
     await open();
     await press("Discard");
     expect(document.querySelector(".ui-theme-banner")).toBeNull();
@@ -138,14 +148,48 @@ describe("trying a theme", () => {
   });
 });
 
+describe("Try in the shop", () => {
+  const tab = { location: { href: "" }, close: vi.fn() };
+  beforeEach(() => { tab.location.href = ""; tab.close.mockReset(); vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window); state.draft = { id: "draft", lookKey: "classic", themeKey: "nordic-ink" }; });
+
+  it("opens the shop only after this browser may show the draft", async () => {
+    await open();
+    let release!: () => void;
+    hold = new Promise((resolve) => { release = resolve; });
+    await press("Try in the shop");
+    expect(window.open).toHaveBeenCalledOnce();
+    expect(tab.location.href).toBe("");
+    release();
+    await settle();
+    expect(writes).toEqual(["POST /try"]);
+    expect(tab.location.href).toBe("/fi");
+  });
+
+  it("closes the empty tab and says so when the shop does not answer", async () => {
+    await open();
+    down = true;
+    await press("Try in the shop");
+    expect(tab.close).toHaveBeenCalledOnce();
+    expect(text("[role=alert]")).toContain("The shop did not open.");
+  });
+
+  it("waits until the choice is saved", async () => {
+    await open();
+    hold = new Promise(() => undefined);
+    await choose("berry-season");
+    await press("Try in the shop");
+    expect(writes).toEqual(["PUT berry-season"]);
+  });
+});
+
 describe("publishing", () => {
   it("publishes after one question, and Undo goes back also after the very first time", async () => {
     await open();
     await choose("nordic-ink");
-    await press("Publish theme");
+    await press("Publish");
     expect(text("[role=dialog]")).toContain("Publish Nordic ink?");
     expect(text("[role=dialog]")).toContain("You can go back to Forest harvest in History.");
-    await press("Publish theme");
+    await press("Publish");
     expect(writes.at(-1)).toBe("POST /drafts/draft/publish nordic-ink");
     expect(text(".ui-toast")).toContain("Nordic ink is live");
     expect(radio("nordic-ink").closest("label")!.textContent).toContain("Live");
@@ -159,11 +203,11 @@ describe("publishing", () => {
   });
 
   it("does not publish a colleague's later choice, and shows it (#809)", async () => {
-    state.draft = { id: "draft", themeKey: "nordic-ink" };
+    state.draft = { id: "draft", lookKey: "classic", themeKey: "nordic-ink" };
     await open();
-    meanwhile = () => { state = { ...state, draft: { id: "draft", themeKey: "berry-season" } }; };
-    await press("Publish theme");
-    await press("Publish theme");
+    meanwhile = () => { state = { ...state, draft: { id: "draft", lookKey: "classic", themeKey: "berry-season" } }; };
+    await press("Publish");
+    await press("Publish");
     expect(state.publishedTheme).toBe("forest-harvest");
     expect(text("[role=alert]")).toContain("Nordic ink is not live. Somebody chose Berry season meanwhile.");
     expect(preview()).toBe("The shop in Berry season");
@@ -172,21 +216,21 @@ describe("publishing", () => {
   });
 
   it("says so when a colleague published something else meanwhile", async () => {
-    state.draft = { id: "draft", themeKey: "nordic-ink" };
+    state.draft = { id: "draft", lookKey: "classic", themeKey: "nordic-ink" };
     await open();
     meanwhile = () => publish("berry-season");
-    await press("Publish theme");
-    await press("Publish theme");
+    await press("Publish");
+    await press("Publish");
     expect(text("[role=alert]")).toContain("Customers see Berry season.");
     expect(canPublish()).toBe(false);
   });
 
   it("looks again when the answer is lost", async () => {
-    state.draft = { id: "draft", themeKey: "nordic-ink" };
+    state.draft = { id: "draft", lookKey: "classic", themeKey: "nordic-ink" };
     await open();
     lost = true;
-    await press("Publish theme");
-    await press("Publish theme");
+    await press("Publish");
+    await press("Publish");
     expect(text(".ui-toast")).toContain("Nordic ink is live");
     expect(document.querySelector("[role=alert]")).toBeNull();
   });
@@ -194,7 +238,7 @@ describe("publishing", () => {
 
 describe("history", () => {
   it("offers the way back only to a theme that is not live", async () => {
-    state = { publishedTheme: "forest-harvest", draft: { id: "draft", themeKey: "midnight-spruce" }, versions: [version(3, "forest-harvest", "PUBLISHED"), version(2, "arctic-mist"), version(0, "forest-harvest")] };
+    state = { ...state, publishedTheme: "forest-harvest", draft: { id: "draft", lookKey: "classic", themeKey: "midnight-spruce" }, versions: [version(3, "forest-harvest", "PUBLISHED"), version(2, "arctic-mist"), version(0, "forest-harvest")] };
     await open("history");
     const rows = [...document.querySelectorAll(".ui-theme-history > li")];
     expect(rows.map((row) => row.querySelector("button")?.getAttribute("aria-label") ?? null)).toEqual([null, "Go back to Arctic mist", null]);

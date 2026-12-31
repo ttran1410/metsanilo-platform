@@ -10,13 +10,14 @@ import {
   discardStorefrontThemeDraft,
   getStorefrontThemeState,
   publishStorefrontThemeDraft,
-  resolveStorefrontTheme,
   rollbackStorefrontTheme,
   saveStorefrontThemeDraft,
 } from "@/domain/storefront-themes";
+import { storefrontAppearance } from "@/domain/storefront-looks";
 import { resetEnvForTests } from "@/lib/env";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-storefront-theme-test-"));
+const classic = (themeKey: string) => ({ lookKey: "classic", themeKey });
 let database: Database;
 let closeDatabase: () => void;
 
@@ -49,7 +50,7 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe("controlled storefront theme lifecycle", () => {
   it("keeps a saved draft separate from the published shop theme", async () => {
-    const draft = await saveStorefrontThemeDraft(database, "nordic-ink", "admin@example.fi");
+    const draft = await saveStorefrontThemeDraft(database, classic("nordic-ink"), "admin@example.fi");
     const state = await getStorefrontThemeState(database);
     const shop = await database.query.shops.findFirst();
 
@@ -60,8 +61,8 @@ describe("controlled storefront theme lifecycle", () => {
   });
 
   it("publishes the exact draft and records an audited version", async () => {
-    const draft = await saveStorefrontThemeDraft(database, "berry-season", "manager@example.fi");
-    await publishStorefrontThemeDraft(database, draft.id, "berry-season", "manager@example.fi");
+    const draft = await saveStorefrontThemeDraft(database, classic("berry-season"), "manager@example.fi");
+    await publishStorefrontThemeDraft(database, draft.id, classic("berry-season"), "manager@example.fi");
 
     const state = await getStorefrontThemeState(database);
     const events = await database.select().from(auditEntries);
@@ -72,10 +73,10 @@ describe("controlled storefront theme lifecycle", () => {
   });
 
   it("rolls back by publishing a new version and preserves history", async () => {
-    const first = await saveStorefrontThemeDraft(database, "nordic-ink", "admin@example.fi");
-    await publishStorefrontThemeDraft(database, first.id, "nordic-ink", "admin@example.fi");
-    const second = await saveStorefrontThemeDraft(database, "berry-season", "admin@example.fi");
-    await publishStorefrontThemeDraft(database, second.id, "berry-season", "admin@example.fi");
+    const first = await saveStorefrontThemeDraft(database, classic("nordic-ink"), "admin@example.fi");
+    await publishStorefrontThemeDraft(database, first.id, classic("nordic-ink"), "admin@example.fi");
+    const second = await saveStorefrontThemeDraft(database, classic("berry-season"), "admin@example.fi");
+    await publishStorefrontThemeDraft(database, second.id, classic("berry-season"), "admin@example.fi");
     await rollbackStorefrontTheme(database, first.id, "admin@example.fi");
 
     const state = await getStorefrontThemeState(database);
@@ -88,8 +89,8 @@ describe("controlled storefront theme lifecycle", () => {
 
   it("goes back to the look from before the very first publish, which is recorded once", async () => {
     await database.update(shops).set({ storefrontTheme: "arctic-mist" });
-    const draft = await saveStorefrontThemeDraft(database, "nordic-ink", "admin@example.fi");
-    await publishStorefrontThemeDraft(database, draft.id, "nordic-ink", "admin@example.fi");
+    const draft = await saveStorefrontThemeDraft(database, classic("nordic-ink"), "admin@example.fi");
+    await publishStorefrontThemeDraft(database, draft.id, classic("nordic-ink"), "admin@example.fi");
 
     const [live, before, ...rest] = (await getStorefrontThemeState(database)).versions;
     expect(rest).toEqual([]);
@@ -97,36 +98,36 @@ describe("controlled storefront theme lifecycle", () => {
     expect(before).toMatchObject({ themeKey: "arctic-mist", status: "SUPERSEDED", publishedAt: null, publishedByName: null });
 
     await rollbackStorefrontTheme(database, before.id, "admin@example.fi");
-    const next = await saveStorefrontThemeDraft(database, "berry-season", "admin@example.fi");
-    await publishStorefrontThemeDraft(database, next.id, "berry-season", "admin@example.fi");
+    const next = await saveStorefrontThemeDraft(database, classic("berry-season"), "admin@example.fi");
+    await publishStorefrontThemeDraft(database, next.id, classic("berry-season"), "admin@example.fi");
     expect((await getStorefrontThemeState(database)).versions.map(({ version, themeKey }) => [version, themeKey])).toEqual([
       [3, "berry-season"], [2, "arctic-mist"], [1, "nordic-ink"], [0, "arctic-mist"],
     ]);
   });
 
   it("refuses to publish a theme a colleague chose after the review, and changes nothing (#809)", async () => {
-    const mine = await saveStorefrontThemeDraft(database, "nordic-ink", "first@example.fi");
-    const theirs = await saveStorefrontThemeDraft(database, "berry-season", "second@example.fi");
+    const mine = await saveStorefrontThemeDraft(database, classic("nordic-ink"), "first@example.fi");
+    const theirs = await saveStorefrontThemeDraft(database, classic("berry-season"), "second@example.fi");
     expect(theirs.id).toBe(mine.id);
     const rows = await database.select().from(storefrontThemeVersions);
     const events = await database.select().from(auditEntries);
 
-    await expect(publishStorefrontThemeDraft(database, mine.id, "nordic-ink", "first@example.fi")).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
+    await expect(publishStorefrontThemeDraft(database, mine.id, classic("nordic-ink"), "first@example.fi")).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
     expect(await database.select().from(storefrontThemeVersions)).toEqual(rows);
     expect(await database.select().from(auditEntries)).toEqual(events);
     expect((await getStorefrontThemeState(database)).publishedTheme).toBe("forest-harvest");
   });
 
   it("publishes when both people chose the same theme, and only once", async () => {
-    const draft = await saveStorefrontThemeDraft(database, "nordic-ink", "first@example.fi");
-    await saveStorefrontThemeDraft(database, "nordic-ink", "second@example.fi");
-    await publishStorefrontThemeDraft(database, draft.id, "nordic-ink", "first@example.fi");
-    await expect(publishStorefrontThemeDraft(database, draft.id, "nordic-ink", "second@example.fi")).rejects.toMatchObject({ code: "STALE_VERSION" });
+    const draft = await saveStorefrontThemeDraft(database, classic("nordic-ink"), "first@example.fi");
+    await saveStorefrontThemeDraft(database, classic("nordic-ink"), "second@example.fi");
+    await publishStorefrontThemeDraft(database, draft.id, classic("nordic-ink"), "first@example.fi");
+    await expect(publishStorefrontThemeDraft(database, draft.id, classic("nordic-ink"), "second@example.fi")).rejects.toMatchObject({ code: "STALE_VERSION" });
     expect((await getStorefrontThemeState(database)).versions.map(({ version }) => version)).toEqual([1, 0]);
   });
 
   it("keeps the draft when the audit entry of a discard fails", async () => {
-    const draft = await saveStorefrontThemeDraft(database, "nordic-ink", "admin@example.fi");
+    const draft = await saveStorefrontThemeDraft(database, classic("nordic-ink"), "admin@example.fi");
     await database.run(sql`create trigger refuse_audit before insert on audit_entries begin select raise(abort, 'refused'); end`);
     await expect(discardStorefrontThemeDraft(database, draft.id, "admin@example.fi")).rejects.toThrow();
     expect((await getStorefrontThemeState(database)).draft?.id).toBe(draft.id);
@@ -137,8 +138,11 @@ describe("controlled storefront theme lifecycle", () => {
     expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "theme.draft_discarded"))).toHaveLength(1);
   });
 
-  it("falls back safely when a persisted or preview key is unknown", () => {
-    expect(resolveStorefrontTheme("unknown-theme")).toBe("forest-harvest");
-    expect(resolveStorefrontTheme("nordic-ink")).toBe("nordic-ink");
+  it("shows the first look and theme for a stored one that this release does not know", async () => {
+    await database.update(shops).set({ storefrontLook: "kirkas", storefrontTheme: "metsa" });
+    await database.insert(storefrontThemeVersions).values(["PUBLISHED", "DRAFT"].map((status, index) => ({ id: status, shopId: "shop-theme", version: index + 1, lookKey: "kirkas", themeKey: "metsa", status: status as "PUBLISHED" | "DRAFT", createdBy: "admin", createdAt: "2027-01-01", updatedAt: "2027-01-01" })));
+    expect(await getStorefrontThemeState(database)).toEqual({ publishedLook: "classic", publishedTheme: "forest-harvest", draft: null, versions: [], beforeRedesign: null });
+    await expect(rollbackStorefrontTheme(database, "PUBLISHED", "admin@example.fi")).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+    expect(storefrontAppearance({ storefrontLook: "classic", storefrontTheme: "gone" }).themeKey).toBe("forest-harvest");
   });
 });

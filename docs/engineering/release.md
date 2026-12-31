@@ -179,6 +179,8 @@ curl -fsS https://metsanilo.vercel.app/api/health; echo
 
 A rollback pins the domain: later production deployments are not aliased until a `vercel promote`. Step 7 always promotes, so the next normal release clears it.
 
+**A new look is live:** go back to "The shop before the redesign" in Storefront → History first. The release before #1140 does not know looks: it shows the old shop, but its theme page does not change the look, so the new one returns with the next release.
+
 **Schema involved:** Vercel rollback never reverts Turso. Prefer a forward fix. Restoring the backup loses every write made after it; that is an incident decision for the owner, see [if a migration fails](#if-a-migration-fails).
 
 ## If a migration fails

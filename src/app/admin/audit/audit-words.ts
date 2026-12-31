@@ -1,5 +1,6 @@
 import type { AuditChange, AuditListItem } from "@/domain/audit";
 import { isPhoneCountry } from "@/domain/phone-number";
+import { STOREFRONT_LOOK_KEYS, storefrontLook } from "@/domain/storefront-looks";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
 import { PERMISSION_LABELS, permissionLabel, type Permission } from "@/lib/permissions";
@@ -9,7 +10,6 @@ import { methodName } from "../orders/detail/payment-method-names";
 import { clock, orderDay, orderLitres, orderMoment, orderMoney, ORDER_STATUS_OPTIONS } from "../orders/list/order-presentation";
 import { shopTimezone, shopToday } from "../shared/shop-location";
 import { SEASON_STATUS_LABELS } from "../seasons/season-model";
-import { THEME_NAMES } from "../theme/theme-requests";
 
 /** How the audit log says what an entry stored (#959). Older entries stored other shapes, so every value has a readable fallback. */
 
@@ -19,7 +19,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   volumeMl: "Litres", capacityMl: "Capacity", reservedMl: "Reserved", targetVolumeMl: "Target",
   nameFi: "Name in Finnish", nameEn: "Name in English", descriptionFi: "Finnish description", descriptionEn: "English description", labelFi: "Name in Finnish", labelEn: "Name in English",
   productNameEn: "Berry", packageLabelEn: "Package", fulfillmentDate: "Day", fulfillmentMethod: "Handover", businessDate: "Day", rescheduledDate: "New day",
-  themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", role: "Role", targetRole: "Role",
+  lookKey: "Look", themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", role: "Role", targetRole: "Role",
   fullyRefunded: "Paid back", availableFrom: "First day", availableThrough: "Last day", startDate: "First day", endDate: "Last day", active: "State", enabled: "State", isDefault: "Default", displayName: "Name", timezone: "Time zone", method: "Method", until: "Until",
 };
 const words = (name: string) => { const text = name.replace(/(Cents|Ml)$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replaceAll(/[_.]/g, " ").toLowerCase().trim(); return text.charAt(0).toUpperCase() + text.slice(1); };
@@ -50,7 +50,8 @@ export function valueText(field: string, value: unknown, action = ""): string {
   if (field === "method") return methodName(text);
   if (field === "contactChannel" && Object.hasOwn(CHANNELS, text)) return CHANNELS[text];
   if (field === "country" && isPhoneCountry(text)) return countryName(text, "en");
-  if (field === "themeKey" && Object.hasOwn(THEME_NAMES, text)) return THEME_NAMES[text as keyof typeof THEME_NAMES];
+  if (field === "lookKey") return STOREFRONT_LOOK_KEYS.filter((key) => key === text).map((key) => storefrontLook(key).name)[0] ?? text;
+  if (field === "themeKey") return STOREFRONT_LOOK_KEYS.flatMap((key) => storefrontLook(key).themes).find(({ key }) => key === text)?.name ?? text;
   if (field === "status" || field === "value") {
     if (action.includes("season") && Object.hasOwn(SEASON_STATUS_LABELS, text)) return SEASON_STATUS_LABELS[text as keyof typeof SEASON_STATUS_LABELS];
     if (action.startsWith("order.")) return ORDER_STATUS_OPTIONS.find((option) => option.value === text)?.label ?? words(text);
@@ -79,7 +80,8 @@ export function auditWords({ action, diff }: Pick<AuditListItem, "action" | "dif
   const readable = [...day, ...(diff.changes ?? [])].filter(({ field }) => !/(^id|Ids?)$/.test(field) && field !== "version" && field !== "updatedAt");
   const changes = readable.map(({ field, oldVal, newVal }) => ({ label: fieldLabel(field, name), before: valueText(field, oldVal, name), after: valueText(field, newVal, name) }));
   const inPairs = (key: string) => /^(from|to)([A-Z]|$)/.test(key) || /(Before|After|Old|New)$/.test(key);
-  const facts = Object.entries(stored).filter(([key, value]) => !NOT_FACTS.has(key) && !/(^id|Ids?)$/.test(key) && !inPairs(key) && value !== null && value !== "" && (typeof value !== "object" || (Array.isArray(value) && value.every((item) => typeof item !== "object"))))
+  // The shop before the redesign had themes and no other look, so its entries name the theme alone.
+  const facts = Object.entries(stored).filter(([key, value]) => !NOT_FACTS.has(key) && !(key === "lookKey" && value === "classic") && !/(^id|Ids?)$/.test(key) && !inPairs(key) && value !== null && value !== "" && (typeof value !== "object" || (Array.isArray(value) && value.every((item) => typeof item !== "object"))))
     .map(([key, value]) => ({ label: fieldLabel(key, name), text: valueText(key, value, name) }));
   const unkept = diff.changedFields?.filter((field) => !readable.some((change) => change.field === field)).map((field) => fieldLabel(field, name)) ?? [];
   if (unkept.length) facts.unshift({ label: "Changed", text: unkept.join(", ") });

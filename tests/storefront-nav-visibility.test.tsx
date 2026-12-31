@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { reviews, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
@@ -21,6 +21,8 @@ import EnglishPrivacyNoticePage from "@/app/en/privacy/page";
 import FinnishCookiesPage from "@/app/fi/evasteet/page";
 import FinnishPrivacyNoticePage from "@/app/fi/tietosuoja/page";
 import { BROWSER_STORAGE } from "@/lib/browser-storage";
+
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-nav-visibility-"));
 let database: Database;
@@ -123,7 +125,7 @@ it("shows the chosen reviews on the home and reservation pages only while the sh
 });
 
 it("gives a look only the settings it may show, because a look can pass them to the browser", async () => {
-  const shown = ["aboutUsVisible", "contactEmail", "contactPhone", "howItWorksVisible", "logoUrl", "reviewsVisible", "storefrontTheme"];
+  const shown = ["aboutUsVisible", "contactEmail", "contactPhone", "howItWorksVisible", "logoUrl", "reviewsVisible", "storefrontLook", "storefrontTheme"];
   expect(Object.keys((await loadHome("en"))!.shop).sort()).toEqual(shown);
   expect(Object.keys((await loadReserve("en", {}))!.shop).sort()).toEqual(shown);
 });

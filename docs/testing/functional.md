@@ -347,6 +347,8 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Default location | Delete it | Refused | ST-04 |
 | Theme | Draft, publish, restore | The storefront changes only on publish and restore | ST-06 |
 | Theme, first publish | Publish once, then Undo or go back in History | The theme from before is live again | ST-06 |
+| Try in the shop | Choose a theme, press Try in the shop, open several pages in both languages, then Stop trying | Every page has the choice and the bar; another browser sees the live shop; after stopping, so does this one | ST-06 |
+| Try in the shop, signed out | Sign out in the admin and load the shop again | The live shop, without the bar | ST-06 |
 | Theme, two people | Choose a theme in two sessions, publish in the first | 409; nothing is published and the page shows the other choice | ST-06 |
 
 ## 12. Dashboard, notifications, reports and audit
