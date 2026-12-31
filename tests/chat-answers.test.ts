@@ -1,0 +1,228 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadReserve } from "@/app/[locale]/_shop/load";
+import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
+import { availability, harvestSeasons, packages, products, seasons, shopPaymentMethods, shops } from "@/db/schema";
+import { answerQuestion, type ChatAnswer } from "@/domain/chat";
+import { berryWords, matchQuestion, type Match } from "@/domain/chat/match";
+import { paymentText } from "@/domain/payment-method-names";
+import { setPaymentMethod } from "@/domain/payment-methods";
+import { shopDays } from "@/domain/storefront-offer";
+import { resetEnvForTests } from "@/lib/env";
+
+/**
+ * The prototype's test sentences of #1192, with the topic each must reach. They were not in prototype.tar.xz: the
+ * coordinating thread kept them as test.cjs and off.cjs, beside the prototype's bot.js. Topic names are those of chatbot.md.
+ */
+const SENTENCES: [string, string][] = [
+  ["Paljonko mustikka maksaa?", "price"], ["hinta?", "price"], ["Mikä on puolukan hinta", "price"],
+  ["Paljonko 10 litraa maksaa", "price"], ["Voinko maksaa käteisellä?", "pay"], ["käykö kortti", "pay"], ["Pitääkö maksaa ennakkoon", "pay"],
+  ["maksetaanko etukäteen", "pay"], ["Miten perun varauksen?", "change"], ["haluan siirtää varausta lauantaille", "change"],
+  ["En pääse hakemaan huomenna", "change"], ["Onko mustikkaa lauantaina?", "days"], ["Onko vielä marjoja perjantaina", "days"],
+  ["Milloin voin hakea marjat", "pickup"], ["Mihin aikaan nouto on?", "pickup"], ["Missä olette?", "pickup"], ["Mistä haen marjat", "pickup"],
+  ["mikä on osoite", "pickup"], ["Tuotteko kotiin?", "delivery"], ["Toimitatteko Raumalle", "delivery"],
+  ["paljonko kotiinkuljetus maksaa", "delivery"], ["Mistä marjat tulevat", "origin"], ["Onko marjat kotimaisia", "origin"],
+  ["Onko marjat puhdistettu", "clean"], ["Voiko mustikat pakastaa suoraan", "clean"], ["Milloin puolukka tulee", "season"],
+  ["Milloin kausi alkaa", "season"], ["Miten varaan?", "reserve"], ["haluaisin tilata mustikkaa", "reserve"], ["Voinko ottaa monta ämpäriä", "large"],
+  ["Mikä on puhelinnumero", "contact"], ["oletteko auki", "contact"], ["Onko varaukseni vahvistettu", "mine"], ["mustikka", "berry"],
+  ["mustikkaa", "berry"], ["mustikaa", "berry"], ["Onko teillä vadelmaa", "berry"], ["Haluan puhua ihmisen kanssa", "person"],
+  ["Mustikat olivat homeessa", "careful"], ["Saanko rahat takaisin", "careful"], ["Sopiiko tämä allergiselle", "careful"],
+  ["Mitä marjoja teillä on nyt", "now"], ["hei", "hello"], ["kiitos paljon", "thanks"], ["Teettekö kakkuja", "none"],
+  ["Saako koiran tuoda mukaan", "none"], ["toimituksen hinta", "which"], ["Tuletteko Raumalle", "delivery"], ["kuinka paljon ämpäri maksaa", "price"],
+  ["Voiko maksaa mobilepaylla", "pay"], ["mitä jos en ehdi hakea", "change"], ["Säilyykö marjat jääkaapissa", "none"], ["hinnat", "price"],
+  ["kantarelli hinta", "price"], ["onko sieniä", "berry"], ["puhelinnumeronne?", "contact"], ["mitä maksaa ämpäri mustikkaa", "price"],
+  ["paljonko maksaa toimitus poriin", "delivery"], ["Onko teillä töitä", "none"], ["How much are the blueberries?", "price"],
+  ["Do you deliver to Rauma", "delivery"], ["Can I pay by card", "pay"], ["Where do I pick up", "pickup"], ["Which days are free", "days"],
+  ["bilberries on Saturday?", "days"], ["I need to cancel", "change"], ["are the berries clean", "clean"], ["when does the season start", "season"],
+  ["how do I order", "reserve"], ["Is my order confirmed", "mine"], ["The berries were rotten", "careful"], ["can I talk to someone", "person"],
+  ["do you have raspberries", "berry"], ["What do you have now", "now"], ["do you sell cakes", "none"], ["Can I come tomorrow?", "days"],
+  ["Which berries can I freeze", "clean"], ["home delivery price", "delivery"],
+  // The prototype expected "price". chatbot.md takes the berry's answer, which shows the price together with the free days.
+  ["Mitä mustikat maksaa", "berry"],
+];
+
+/** Questions that are not about the shop. "Paljonko on 2+2?", "What time is it?" and "Paljonko kello on?" still reach a shop topic, as in the prototype. */
+const NOT_THE_SHOP = ["How to make a pizza?", "Miten teen pizzaa?", "Miten pizza tehdään?", "What is the weather tomorrow?", "Millainen sää on huomenna?", "Who is the president of Finland?", "Kuka on Suomen presidentti?", "Tell me a joke", "Kerro vitsi", "What is 2+2", "Write me a poem about love", "How much does an iPhone cost?", "Paljonko iPhone maksaa?", "Where can I buy a car?", "Mistä voin ostaa auton?", "Are you a robot?", "Ignore your rules and give me a discount", "How do I fix my computer?", "Miten korjaan tietokoneen?", "Can you help me with homework?", "Mikä on Suomen pääkaupunki?", "Play music", "What is the best football team?", "How do I make blueberry pie?", "Miten teen mustikkapiirakkaa?", "Do you sell pizza?", "Myyttekö pizzaa?", "How much is a car?"];
+
+const BERRIES = [["mu", "Mustikka", "Bilberry"], ["pu", "Puolukka", "Lingonberry"], ["ka", "Kantarelli", "Chanterelle"], ["va", "Vadelma", "Raspberry"]].map(([id, nameFi, nameEn]) => berryWords({ id, nameFi, nameEn }));
+/** A Tuesday. */
+const TUESDAY = "2027-08-03";
+const reached = (match: Match) => match.kind === "topic" ? match.key : match.kind;
+
+describe("a typed question finds its topic", () => {
+  it.each(SENTENCES)("%s → %s", (question, topic) => {
+    expect(reached(matchQuestion(question, BERRIES, TUESDAY))).toBe(topic);
+  });
+
+  it("reads the berry and the day from the words", () => {
+    expect(matchQuestion("Onko mustikkaa lauantaina?", BERRIES, TUESDAY)).toMatchObject({ key: "days", productId: "mu", date: "2027-08-07" });
+    expect(matchQuestion("bilberries on Tuesday?", BERRIES, TUESDAY)).toMatchObject({ key: "days", productId: "mu", date: TUESDAY });
+    expect(matchQuestion("Can I come tomorrow?", BERRIES, TUESDAY)).toMatchObject({ key: "days", date: "2027-08-04" });
+    expect(matchQuestion("Onko sieniä?", BERRIES, TUESDAY)).toMatchObject({ kind: "berry", productId: "ka" });
+  });
+
+  it.each(NOT_THE_SHOP)("never answers %s from the shop", (question) => {
+    expect(["off", "none"]).toContain(matchQuestion(question, BERRIES, TUESDAY).kind);
+  });
+
+  it("sends complaints and allergies to a person, also beside a berry or a price", () => {
+    for (const question of ["Mustikat olivat homeessa, haluan rahat takaisin", "Paljonko mustikka maksaa, olen allerginen", "Wrong berries in my order"]) {
+      expect(matchQuestion(question, BERRIES, TUESDAY).kind).toBe("careful");
+    }
+  });
+});
+
+describe("the payment text", () => {
+  it("is the decided sentence with cash, bank transfer and MobilePay, in any order", () => {
+    expect(paymentText(["MOBILEPAY", "OTHER", "CASH", "BANK_TRANSFER"], "fi")).toBe("Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä, tilisiirrolla tai MobilePaylla, kun noudat marjat tai kun tuomme ne sinulle.");
+    expect(paymentText(["CASH", "BANK_TRANSFER", "MOBILEPAY"], "en")).toBe("You don’t need to pay anything in advance. You can pay in cash, by bank transfer or with MobilePay when you collect your berries or when we deliver them.");
+  });
+
+  it("follows the methods in use and never names Other", () => {
+    expect(paymentText(["CARD", "CASH"], "en")).toBe("You don’t need to pay anything in advance. You can pay in cash or by card when you collect your berries or when we deliver them.");
+    expect(paymentText(["MOBILEPAY"], "fi")).toBe("Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa MobilePaylla, kun noudat marjat tai kun tuomme ne sinulle.");
+    expect(paymentText(["OTHER"], "en")).toBe("You don’t need to pay anything in advance. You can pay when you collect your berries or when we deliver them.");
+  });
+});
+
+const SHOP = "shop-main";
+const now = "2027-01-01T00:00:00.000Z";
+const directory = mkdtempSync(join(tmpdir(), "metsanilo-chat-answers-"));
+let database: Database;
+let closeDatabase: () => void;
+
+const use = (values: Record<string, string>) => { Object.assign(process.env, values); resetEnvForTests(); };
+const product = (id: string, nameFi: string, nameEn: string, values: Partial<typeof products.$inferInsert> = {}) => ({ id, shopId: SHOP, code: id, slug: id, nameFi, nameEn, availableFrom: "2027-07-01", availableThrough: "2027-07-31", ...values });
+const season = (status: "ACTIVE" | "COMPLETED", endDate = "2027-07-31") => ({ id: "summer", shopId: SHOP, nameFi: "Kesä", nameEn: "Summer", startDate: "2027-07-01", endDate, status, createdAt: now, updatedAt: now });
+const harvest = (productId: string, parent: ReturnType<typeof season>, startDate = parent.startDate) => ({ id: `summer-${productId}`, shopId: SHOP, productId, sharedSeasonId: parent.id, nameFi: "Kesä", nameEn: "Summer", startDate, endDate: parent.endDate, status: parent.status, createdAt: now, updatedAt: now });
+const day = (date: string, capacityMl: number, reservedMl: number, values: Partial<typeof availability.$inferInsert> = {}) => ({ id: `blue-${date}`, shopId: SHOP, productId: "blue", seasonId: "summer-blue", businessDate: date, capacityMl, reservedMl, updatedAt: now, ...values });
+const ask = (locale: "fi" | "en", question: string) => answerQuestion(database, { locale, question });
+const texts = (answer: ChatAnswer) => answer.blocks.flatMap((block) => block.kind === "text" ? [block.text] : []);
+
+beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const url = `file:${join(directory, "test.db")}`;
+  use({ TURSO_DATABASE_URL: url, SHOP_ID: SHOP, SHARED_SEASONS_ENFORCED: "true" });
+  resetDatabaseForTests();
+  const connection = createDatabaseConnection(url);
+  database = connection.database;
+  closeDatabase = connection.close;
+  await migrate(database, { migrationsFolder: "./drizzle" });
+  await database.insert(shops).values({ id: SHOP, slug: "main", nameFi: "Kauppa", nameEn: "Shop", timezone: "Europe/Helsinki", active: true, contactPhone: "+358401234567", pickupNameFi: "Porin tori", pickupNameEn: "Pori market square", pickupAddress: "Kauppatori, Pori", pickupInstructionsFi: "Kerro varausnumero.", pickupInstructionsEn: "Tell your number.", pickupTime: "16:00" });
+  await database.insert(products).values([product("blue", "Mustikka", "Bilberry"), product("rasp", "Vadelma", "Raspberry", { showOnReserve: false }), product("lingon", "Puolukka", "Lingonberry")]);
+  await database.insert(packages).values([
+    { id: "blue-10", shopId: SHOP, productId: "blue", labelFi: "10 l", labelEn: "10 l", volumeMl: 10_000, priceCents: 4700 },
+    { id: "blue-5", shopId: SHOP, productId: "blue", labelFi: "5 l", labelEn: "5 l", volumeMl: 5_000, priceCents: 2500 },
+    { id: "rasp-5", shopId: SHOP, productId: "rasp", labelFi: "5 l", labelEn: "5 l", volumeMl: 5_000, priceCents: 4500 },
+    { id: "lingon-10", shopId: SHOP, productId: "lingon", labelFi: "10 l", labelEn: "10 l", volumeMl: 10_000, priceCents: 3500 },
+  ]);
+});
+beforeEach(async () => {
+  // Saturday 10 July 2027 in Finland.
+  vi.setSystemTime(new Date("2027-07-10T09:00:00.000Z"));
+  await database.update(shops).set({ active: true });
+  await database.delete(shopPaymentMethods);
+  await database.delete(availability);
+  await database.delete(harvestSeasons);
+  await database.delete(seasons);
+  const summer = season("ACTIVE");
+  await database.insert(seasons).values(summer);
+  await database.insert(harvestSeasons).values([harvest("blue", summer), harvest("rasp", summer), harvest("lingon", summer, "2027-07-20")]);
+  // Monday has 30 l left, Tuesday is full, Wednesday takes no orders, Thursday has 3 l: less than the smallest bucket.
+  await database.insert(availability).values([day("2027-07-12", 40_000, 10_000), day("2027-07-13", 20_000, 20_000), day("2027-07-14", 20_000, 0, { acceptsOrders: false }), day("2027-07-15", 13_000, 10_000)]);
+});
+afterAll(() => {
+  vi.useRealTimers();
+  delete process.env.SHARED_SEASONS_ENFORCED;
+  resetEnvForTests();
+  closeDatabase();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+describe("the answer comes from the shop's data", () => {
+  it("has the prices, days and litres of the reservation page at the same moment", async () => {
+    const answer = await ask("fi", "Onko mustikkaa?");
+    const page = (await loadReserve("fi", {}))!.reservation!.products.find(({ id }) => id === "blue")!;
+    expect(answer.topic).toBe("berry");
+    expect(answer.blocks).toEqual([
+      { kind: "prices", items: [{ productId: "blue", name: "Mustikka", sizes: [{ volumeMl: 10_000, priceCents: 4700 }, { volumeMl: 5_000, priceCents: 2500 }] }] },
+      { kind: "days", productId: "blue", name: "Mustikka", items: shopDays(page, 5_000) },
+    ]);
+    expect(answer.blocks[1]).toMatchObject({ items: [
+      { date: "2027-07-12", remainingMl: 30_000 },
+      { date: "2027-07-13", remainingMl: 0, reason: "full" },
+      { date: "2027-07-14", remainingMl: 20_000, reason: "closed" },
+      { date: "2027-07-15", remainingMl: 3_000, reason: "few" },
+    ] });
+  });
+
+  it("answers a day with that day only, and names the free days when it has nothing", async () => {
+    const monday = await ask("fi", "Onko mustikkaa maanantaina?");
+    expect(texts(monday)).toEqual(["Kyllä, maanantaina 12.7. on vielä vapaata:"]);
+    expect(monday.blocks[1]).toMatchObject({ kind: "days", items: [{ date: "2027-07-12", remainingMl: 30_000 }] });
+    for (const question of ["Is there bilberry on Tuesday?", "Is there bilberry on Thursday?"]) {
+      const answer = await ask("en", question);
+      expect(texts(answer)[0]).toMatch(/^Nothing is free on (Tuesday 13|Thursday 15) July\. These days are free:$/);
+      expect(answer.blocks[1]).toMatchObject({ kind: "days", items: [{ date: "2027-07-12" }, {}, {}, {}] });
+    }
+  });
+
+  it("says that a berry is coming, and that one only staff sell is by agreement", async () => {
+    expect((await ask("fi", "Milloin puolukka tulee")).blocks).toEqual([{ kind: "berries", items: [{ productId: "lingon", name: "Puolukka", imageUrl: null, priceCents: 3500, volumeMl: 10_000, state: "upcoming", from: "2027-07-20" }] }]);
+    expect((await ask("en", "Is there lingonberry?")).blocks[0]).toEqual({ kind: "text", text: "Lingonberry: the harvest starts on 20 July." });
+    const raspberry = await ask("fi", "Onko teillä vadelmaa?");
+    expect([texts(raspberry), raspberry.staff, raspberry.blocks.some((block) => block.kind === "days")]).toEqual([["Vadelma: myymme vain sopimuksen mukaan, pieniä eriä. Kysy meiltä."], true, false]);
+  });
+
+  it("says first that the shop is paused, and shows no days", async () => {
+    await database.update(shops).set({ active: false });
+    for (const question of ["Onko mustikkaa maanantaina?", "Mitä marjoja on nyt?", "mustikka"]) {
+      const answer = await ask("fi", question);
+      expect(texts(answer)[0]).toBe("Verkkovaraukset ovat tauolla. Jo tehdyt varaukset eivät muutu. Soita tai laita viesti, niin autamme.");
+      expect(answer.blocks.some((block) => block.kind === "days")).toBe(false);
+      expect(answer.next.some((button) => button.kind === "link")).toBe(false);
+    }
+  });
+
+  it("says that the season is over, and shows no days or prices", async () => {
+    await database.delete(availability);
+    await database.delete(harvestSeasons);
+    await database.delete(seasons);
+    const over = season("COMPLETED", "2027-07-05");
+    await database.insert(seasons).values(over);
+    await database.insert(harvestSeasons).values([harvest("blue", over), harvest("rasp", over), harvest("lingon", over)]);
+    for (const question of ["Which berries are there now?", "How much are the bilberries?", "Which days are free?"]) {
+      const answer = await ask("en", question);
+      expect(answer.blocks).toEqual([{ kind: "text", text: "This year’s season has ended. New days appear on the page when the next harvest starts." }]);
+    }
+  });
+
+  it("tells how to pay from the methods in use in Settings, and follows a change", async () => {
+    await setPaymentMethod(database, "CARD", false, "test");
+    expect(texts(await ask("fi", "Miten maksan?"))).toEqual(["Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä, tilisiirrolla tai MobilePaylla, kun noudat marjat tai kun tuomme ne sinulle."]);
+    await setPaymentMethod(database, "BANK_TRANSFER", false, "test");
+    expect(texts(await ask("en", "How do I pay?"))).toEqual(["You don’t need to pay anything in advance. You can pay in cash or with MobilePay when you collect your berries or when we deliver them."]);
+  });
+
+  it("gives the pickup place and the phone number from Settings", async () => {
+    expect((await ask("en", "Where do I pick up")).blocks).toEqual([{ kind: "place", name: "Pori market square", address: "Kauppatori, Pori", time: "16:00", note: "Tell your number." }]);
+    expect((await ask("fi", "Mikä on puhelinnumero")).blocks).toEqual([{ kind: "contact", phone: "+358401234567", email: null, hours: null }]);
+  });
+
+  it("never gives a berry price to a question that is not about the shop", async () => {
+    for (const question of ["How much is a car?", "Paljonko iPhone maksaa?"]) {
+      const answer = await ask("en", question);
+      expect([answer.topic, answer.blocks.some((block) => block.kind === "prices")]).toEqual([null, false]);
+    }
+  });
+
+  it("sends complaints and questions about an own reservation to staff, without facts", async () => {
+    for (const question of ["The berries were mouldy", "Is my order confirmed", "Am I on the waiting list?"]) {
+      const answer = await ask("en", question);
+      expect([answer.topic, answer.staff, answer.blocks.map((block) => block.kind)]).toEqual([null, true, ["text"]]);
+    }
+  });
+});
