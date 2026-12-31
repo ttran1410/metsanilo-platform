@@ -19,7 +19,7 @@ function detail(order: Partial<OrderDetailOrder>, more: Partial<OrderDetail> = {
   } as OrderDetailOrder;
   const total = full.finalTotalCents;
   return {
-    order: full, audit: [], payments: [], paymentMethods: ["MOBILEPAY", "CASH", "CARD"], customerHistory: { ordersBefore: 3, usually: "PICKUP" },
+    order: full, audit: [], customerLink: { link: { state: "NONE" }, review: null, reviewRejected: false, cannotAsk: "PAGE_OFF" }, payments: [], paymentMethods: ["MOBILEPAY", "CASH", "CARD"], customerHistory: { ordersBefore: 3, usually: "PICKUP" },
     notes: [{ id: "story-note", body: "Will come after 17.00. Call first.", actor: "story-user", actorName: "Shop admin", createdAt: minutesAgo(4) }],
     paymentSummary: { paidCents: 0, refundedCents: 0, outstandingCents: total ?? 0, status: total === null ? "PENDING_FEE" : "UNPAID" }, ...more,
   };

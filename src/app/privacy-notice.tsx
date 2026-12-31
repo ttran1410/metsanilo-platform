@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ORDER_LINK_MONTHS } from "@/domain/order-links";
+import { ORDER_LINK_MONTHS } from "@/domain/order-link-values";
 import { formatPhone } from "@/domain/phone-number";
 import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS } from "@/domain/picker-values";

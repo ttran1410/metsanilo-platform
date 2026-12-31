@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { DELETE as turnOffRoute, POST as linkRoute } from "@/app/api/admin/orders/[id]/link/route";
 import { GET as orderRoute } from "@/app/api/admin/orders/[id]/route";
 import { GET as customerRoute } from "@/app/api/admin/customers/[id]/route";
+import { POST as staffReviewRoute } from "@/app/api/admin/reviews/route";
 import { POST as reviewRoute } from "@/app/api/public/reviews/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, customers, orderCustomerIdentityReviews, orderLinks, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
@@ -208,7 +209,7 @@ describe("one review of one order", () => {
     const { secret } = await make("one");
     await database.insert(reviews).values({ id: "other", shopId: SHOP, orderId: "one", displayName: "Aino", rating: 3, originalText: "Good berries", status, publicationAcknowledgement: true, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString() });
     const free = status === "REJECTED";
-    expect(await linkOf("one")).toMatchObject({ review: free ? null : { id: "other", rating: 3, status }, cannotAsk: free ? null : "HAS_REVIEW" });
+    expect(await linkOf("one")).toMatchObject({ review: free ? null : { id: "other", rating: 3, status }, reviewRejected: free, cannotAsk: free ? null : "HAS_REVIEW" });
     expect(await page(secret)).toMatchObject({ review: free ? "FORM" : "SENT" });
     if (free) return;
     expect(await send(secret)).toMatchObject({ status: 409, code: "ORDER_LINK_REVIEW_SENT" });
@@ -222,7 +223,7 @@ describe("the last day", () => {
     expect(await open(orderId, new Date(Date.parse(end) - 1000).toISOString())).toBe("OPEN");
     expect((await linkOf(orderId)).link).toMatchObject({ endsAt: end });
     expect(await open(orderId, end)).toBe("ENDED");
-    expect((await linkOf(orderId)).link).toEqual({ state: "ENDED", endedAt: end });
+    expect((await linkOf(orderId)).link).toEqual({ state: "ENDED", path: `/fi/order/${await secretOf(orderId)}`, endedAt: end });
     expect(await page(await secretOf(orderId))).toEqual({ state: "ENDED" });
     expect(await send(await secretOf(orderId))).toMatchObject({ status: 410, code: "ORDER_LINK_ENDED" });
   };
@@ -488,7 +489,7 @@ describe("the calls for staff", () => {
     });
     const seen = await read(boss.cookie);
     expect(seen.order).toMatchObject({ link: { state: "OPEN", path }, review: { rating: 5, status: "PENDING" }, cannotAsk: "HAS_REVIEW" });
-    expect(seen.customer).toEqual({ one: seen.order, two: { link: { state: "NONE" }, review: null, cannotAsk: null } });
+    expect(seen.customer).toEqual({ one: seen.order, two: { link: { state: "NONE" }, review: null, reviewRejected: false, cannotAsk: null } });
 
     const noReviews = await signIn("STAFF", { "reviews.read": false });
     for (const answer of [(await read(noReviews.cookie)).order, (await ask(noReviews.cookie)).data]) expect(answer).toMatchObject({ link: { path }, review: null });
@@ -500,8 +501,36 @@ describe("the calls for staff", () => {
     expect(redacted.order).toMatchObject({ link: { state: "OPEN", path: null }, review: null });
     expect(redacted.customer.one).toEqual(redacted.order);
     const noOrders = await signIn("STAFF", { "orders.read": false });
+    await database.update(reviews).set({ status: "REJECTED" });
+    expect((await read(boss.cookie)).order).toMatchObject({ link: { formClosed: true }, review: null, reviewRejected: true, cannotAsk: null });
+    // Only the order of that review.
+    expect((await read(boss.cookie)).customer).toMatchObject({ one: { reviewRejected: true }, two: { reviewRejected: false } });
+    expect((await read(noReviews.cookie)).order).toMatchObject({ link: { formClosed: true }, reviewRejected: false });
+    expect((await ask(boss.cookie, { askForReview: true })).data).toMatchObject({ link: { formClosed: false }, reviewRejected: true });
     const { data } = await call(customerRoute, "GET", noOrders.cookie, "aino");
     expect(data.orders.every((row: object) => !("customerLink" in row))).toBe(true);
     expect(JSON.stringify([redacted, data])).not.toContain(path.split("/").at(-1));
   });
+
+  it("add the answer of a customer as the review of the order, and the page then says thank you", async () => {
+    const boss = await signIn("ADMIN");
+    const { path } = (await ask(boss.cookie)).data.link;
+    const answer = { orderId: "one", displayName: "Aino E.", rating: 4, originalText: "Hyvät marjat, kiitos!", locale: "fi", acknowledgementSource: "WHATSAPP", publicationConsentNote: "Agreed in WhatsApp" };
+    expect(await call(staffReviewRoute, "POST", boss.cookie, "one", answer)).toMatchObject({ status: 201 });
+    expect((await linkOf("one"))).toMatchObject({ review: { rating: 4 }, cannotAsk: "HAS_REVIEW" });
+    expect(await page(path.split("/").at(-1))).toMatchObject({ review: "SENT" });
+    expect(await saved()).toEqual([expect.objectContaining({ orderId: "one", customerId: "aino", verifiedBuyer: true })]);
+  });
+});
+
+it("reads the links of 80 orders with as many queries as of one (#1219)", async () => {
+  const ids = Array.from({ length: 80 }, (_, index) => `many-${index}`);
+  for (const id of ids) await order(id);
+  await make(ids[0]);
+  const queries = vi.spyOn((database as unknown as { $client: { execute: () => unknown } }).$client, "execute");
+  await customerLinks(database, ids.slice(0, 1), access);
+  const forOne = queries.mock.calls.length;
+  expect(forOne).toBeGreaterThan(0);
+  expect((await customerLinks(database, ids, access)).size).toBe(80);
+  expect(queries.mock.calls.length).toBe(forOne * 2);
 });

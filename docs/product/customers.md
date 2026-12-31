@@ -22,6 +22,7 @@ code:
   - scripts/customer-retention.ts
   - src/app/api/admin/customers
   - src/app/admin/customers
+  - src/app/admin/orders/detail/customer-link.tsx
   - src/app/admin/settings/customer-levels.tsx
 last_verified: 2026-12-31
 ---
@@ -71,6 +72,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 **Profile** (`/admin/customers/ID`)
 
 - Orders by season, reviews and activity, with cards for contact, note, totals and personal data. A profile with a possible duplicate says so at the top.
+- With `orders.read`, the orders have a **Review** column, shown only when some order has something to say: the review's stars and state, **Ask for a review** or **Ask again** (`orders.update` and `reviews.create`), or "After the handover". A narrow table shows it under the status, a phone under the order. The button opens the [message window](orders.md#the-card-on-the-order-1219) of that order.
 - A note that is not saved survives a reload of the same customer (#807). Leaving, or opening another customer, asks first. If somebody else changed the profile meanwhile, the message names who changed what, and shows their note before it can be replaced. While a note is written, **Save note** is the only main button. Erasing the customer drops it.
 - The edit form names who changed what, takes that in and keeps what was typed, then asks to save again.
 - **Erase personal data** is replaced by what stands in the way: a hold, or open orders with a link to the first one. The dialog lists what is erased and what stays.

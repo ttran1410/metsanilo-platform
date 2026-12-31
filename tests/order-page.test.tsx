@@ -32,7 +32,7 @@ function makeDetail(order: Partial<OrderDetail["order"]> = {}, { paid = 0, retur
   } as OrderDetail["order"];
   const total = full.finalTotalCents;
   return {
-    order: full, notes: [], audit: [], paymentMethods: ["CASH", "MOBILEPAY"],
+    order: full, notes: [], audit: [], customerLink: { link: { state: "NONE" }, review: null, reviewRejected: false, cannotAsk: "PAGE_OFF" }, paymentMethods: ["CASH", "MOBILEPAY"],
     payments: [
       ...(returned ? [{ id: "r1", amountCents: returned, method: "CASH", kind: "REFUND", recordedAt: "2026-12-19T10:00:00.000Z" }] : []),
       ...(paid ? [{ id: "p1", amountCents: paid, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: "2026-12-18T10:00:00.000Z" }] : []),

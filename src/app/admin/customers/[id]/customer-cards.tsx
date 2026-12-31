@@ -3,8 +3,11 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Copy, Mail } from "lucide-react";
+import type { CustomerLink } from "@/domain/order-links";
+import { isCapacityReleasingStatus, type OrderStatus } from "@/domain/order-transitions";
 import { secondNamesText } from "@/domain/customer-search";
 import { formatPhone } from "@/domain/phone-number";
+import { AskForReviewDialog, askLabel } from "../../orders/detail/customer-link";
 import { Entry, copyToClipboard } from "../../orders/detail/order-cards";
 import { facebookLink } from "../../orders/list/order-presentation";
 import { orderDay, orderLitres, orderMoment, orderMoney, OrderStatusBadge, type ProductLabel } from "../../orders/list/order-presentation";
@@ -68,19 +71,26 @@ export function BuyingCard({ profile: { customer, metrics, levelRule, anonymized
 
 type Tab = "orders" | "reviews" | "activity";
 
-export function HistoryCard({ profile, products, permissions: { canReadOrders }, phone }: { profile: CustomerProfile; products: ProductLabel[]; permissions: CustomerPermissions; phone: boolean }) {
+export function HistoryCard({ profile, products, permissions: { canReadOrders, canAskForReview }, phone, onChanged }: { profile: CustomerProfile; products: ProductLabel[]; permissions: CustomerPermissions; phone: boolean; onChanged: () => void }) {
   const [tab, setTab] = useState<Tab>("orders");
   const { orders, reviews, audit, timelineBySeason, customer } = profile;
+  /** The order whose customer is asked for a review. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const cells: ReviewCells = new Map(orders.flatMap((order) => {
+    const cell = reviewCell(order, canAskForReview ? () => setAsking(order.id) : null, order.publicReference);
+    return cell ? [[order.id, cell]] : [];
+  }));
+  const seasonProps = { customer, products, canReadOrders, cells };
   const tabs: Array<{ id: Tab; label: string; count?: number }> = [{ id: "orders", label: "Orders", count: orders.length }, ...(reviews ? [{ id: "reviews" as const, label: "Reviews", count: reviews.length }] : []), { id: "activity", label: "Activity" }];
   return (
     <section className="ui-order-card" aria-label="Orders, reviews and activity">
       <div className="ui-list-views" role="group" aria-label="Show">{tabs.map(({ id, label, count }) => <button key={id} type="button" aria-current={tab === id || undefined} onClick={() => setTab(id)}>{label}{count !== undefined && <> <span>{count}</span></>}</button>)}</div>
       {tab === "orders" && (orders.length === 0 ? <p className="ui-customer-empty">No orders yet.</p>
-        : phone ? timelineBySeason.map((group) => <SeasonLines key={group.sharedSeasonId ?? ""} group={group} customer={customer} products={products} canReadOrders={canReadOrders} />)
-          : <table className="ui-customer-orders">
-            <thead><tr><th scope="col">Order</th><th scope="col">Day</th><th scope="col">Berries</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead>
-            {timelineBySeason.map((group) => <SeasonRows key={group.sharedSeasonId ?? ""} group={group} customer={customer} products={products} canReadOrders={canReadOrders} />)}
-          </table>)}
+        : phone ? timelineBySeason.map((group) => <SeasonLines key={group.sharedSeasonId ?? ""} group={group} {...seasonProps} />)
+          : <div className="ui-customer-orders-box"><table className="ui-customer-orders">
+            <thead><tr><th scope="col">Order</th><th scope="col">Day</th><th scope="col">Berries</th><th scope="col">Status</th>{cells.size > 0 && <th scope="col" className="ui-customer-review-column">Review</th>}<th scope="col">Total</th></tr></thead>
+            {timelineBySeason.map((group) => <SeasonRows key={group.sharedSeasonId ?? ""} group={group} {...seasonProps} />)}
+          </table></div>)}
       {tab === "reviews" && reviews && (reviews.length === 0 ? <p className="ui-customer-empty">No reviews yet.</p> : <ul className="ui-order-entries ui-order-box">{reviews.map((review) => (
         <li key={review.id} className="ui-customer-review">
           <div className="ui-order-line"><ReviewStars rating={review.rating} /><ReviewStatus review={review} /></div>
@@ -93,11 +103,23 @@ export function HistoryCard({ profile, products, permissions: { canReadOrders },
         const { title, lines } = describeCustomerActivity(entry);
         return <Entry key={entry.id} by={entry} at={entry.createdAt}><p>{title}</p>{lines.map((line) => <p className="ui-order-quiet" key={line}>{line}</p>)}</Entry>;
       })}</ul>)}
+      {asking && <AskForReviewDialog orderId={asking} onAsked={onChanged} onClose={() => setAsking(null)} />}
     </section>
   );
 }
 
-type SeasonProps = { group: SeasonTimelineGroup; customer: CustomerRow; products: ProductLabel[]; canReadOrders: boolean };
+/** What stands under Review, by order. Empty while the order page is off and nothing has a review: then there is no such column. */
+type ReviewCells = Map<string, ReactNode>;
+/** An order of the customer's history: its review, or the button that asks for one. Null when there is nothing to say. */
+function reviewCell({ customerLink, status }: { customerLink?: CustomerLink; status: OrderStatus }, onAsk: (() => void) | null, reference: string): ReactNode {
+  if (!customerLink) return null;
+  const { review, cannotAsk } = customerLink;
+  if (review) return <span className="ui-customer-reviewed"><ReviewStars rating={review.rating} /><ReviewStatus review={{ status: review.status, featured: false }} /></span>;
+  if (!cannotAsk) return onAsk && <AdminButton size="small" aria-label={`${askLabel(customerLink)}, ${reference}`} onClick={onAsk}>{askLabel(customerLink)}</AdminButton>;
+  return cannotAsk === "NOT_HANDED_OVER" && !isCapacityReleasingStatus(status) ? <small>After the handover</small> : null;
+}
+
+type SeasonProps = { group: SeasonTimelineGroup; customer: CustomerRow; products: ProductLabel[]; canReadOrders: boolean; cells: ReviewCells };
 const STEP = 20;
 
 /** A long season opens in steps. Its totals already cover every order. */
@@ -119,29 +141,33 @@ function SeasonTitle({ group }: { group: SeasonTimelineGroup }) {
 
 const Reference = ({ order, canReadOrders }: { order: OrderItem; canReadOrders: boolean }) => canReadOrders ? <Link href={`/admin/orders/${order.id}`}>{order.publicReference}</Link> : <strong>{order.publicReference}</strong>;
 
-function SeasonRows({ group, customer, products, canReadOrders }: SeasonProps) {
+function SeasonRows({ group, customer, products, canReadOrders, cells }: SeasonProps) {
   const { shown, more } = useSteps(group);
+  const showReviews = cells.size > 0;
+  const columns = showReviews ? 6 : 5;
   return (
     <tbody>
-      <tr className="ui-customer-season"><th colSpan={5} scope="rowgroup"><div><SeasonTitle group={group} /></div></th></tr>
+      <tr className="ui-customer-season"><th colSpan={columns} scope="rowgroup"><div><SeasonTitle group={group} /></div></th></tr>
       {shown.map((order) => <tr key={order.id}>
         <td><Reference order={order} canReadOrders={canReadOrders} />{orderedBy(order, customer) && <small className="ui-customer-by">{orderedBy(order, customer)}</small>}</td>
         <td>{sentence(orderDay(order.fulfillmentDate))}</td>
         <td><AdminProductName color={berryOf(order, products)} amount={orderLitres(order.volumeMl)}>{order.productNameEn}</AdminProductName></td>
-        <td><OrderStatusBadge status={order.status} /></td>
+        {/* A narrow table has no room for one more column, so the review stands under the status there. The style sheet shows one of the two. */}
+        <td><OrderStatusBadge status={order.status} />{cells.has(order.id) && <div className="ui-customer-review-under">{cells.get(order.id)}</div>}</td>
+        {showReviews && <td className="ui-customer-review-column">{cells.get(order.id)}</td>}
         <td>{orderMoney(order.finalTotalCents ?? order.itemSubtotalCents)}</td>
       </tr>)}
-      {more && <tr><td colSpan={5}>{more}</td></tr>}
+      {more && <tr><td colSpan={columns}>{more}</td></tr>}
     </tbody>
   );
 }
 
-function SeasonLines({ group, customer, products, canReadOrders }: SeasonProps) {
+function SeasonLines({ group, customer, products, canReadOrders, cells }: SeasonProps) {
   const { shown, more } = useSteps(group);
   return (
     <div className="ui-customer-season-phone">
       <h3><SeasonTitle group={group} /></h3>
-      <ul>{shown.map((order) => <li key={order.id}>{canReadOrders ? <Link href={`/admin/orders/${order.id}`} aria-label={`${order.publicReference}, ${orderDay(order.fulfillmentDate)}, ${order.productNameEn} ${orderLitres(order.volumeMl)}, ${orderValue(order)}${orderedBy(order, customer) && `, ${orderedBy(order, customer)}`}`}><OrderLine order={order} products={products} by={orderedBy(order, customer)} /></Link> : <OrderLine order={order} products={products} by={orderedBy(order, customer)} />}</li>)}</ul>
+      <ul>{shown.map((order) => <li key={order.id}>{canReadOrders ? <Link href={`/admin/orders/${order.id}`} aria-label={`${order.publicReference}, ${orderDay(order.fulfillmentDate)}, ${order.productNameEn} ${orderLitres(order.volumeMl)}, ${orderValue(order)}${orderedBy(order, customer) && `, ${orderedBy(order, customer)}`}`}><OrderLine order={order} products={products} by={orderedBy(order, customer)} /></Link> : <OrderLine order={order} products={products} by={orderedBy(order, customer)} />}{cells.has(order.id) && <div className="ui-customer-review-cell">{cells.get(order.id)}</div>}</li>)}</ul>
       {more}
     </div>
   );

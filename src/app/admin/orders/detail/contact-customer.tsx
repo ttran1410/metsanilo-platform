@@ -4,15 +4,16 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { CircleCheck, Copy, MessageSquare } from "lucide-react";
-import { firstName, orderMessage, type MessageMoment } from "@/domain/order-message";
+import { firstName, LINK_PLACE, orderMessage, type MessageMoment } from "@/domain/order-message";
 import { CONTACT_CHANNELS, type ContactChannel, type OrderStatus } from "@/domain/order-transitions";
 import { formatPhone } from "@/domain/phone-number";
 import { CHANNELS } from "../../customers/[id]/customer-activity";
 import { AdminDialog } from "../../presentation";
-import { messageLink, type MessageWay } from "../../shared/message-link";
+import { messageLink, withPrivateLink, type MessageWay } from "../../shared/message-link";
 import { shopToday } from "../../shared/shop-location";
 import { AdminButton, AdminField, AdminRadioCards } from "../../ui/admin-controls";
-import { AdminNote } from "../../ui/admin-messages";
+import { usePhone } from "../../ui/admin-list";
+import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import type { OrderFailure } from "../actions/order-page-requests";
 import { stepLabel } from "../list/order-presentation";
 import type { AdminOrder } from "../types/admin-order";
@@ -21,21 +22,32 @@ import "./contact-customer.css";
 /** Staff contact the customer before they confirm, and tell them when the berries are ready or on their way (#925). */
 
 /** Where a message after Mark ready or Send out can go: to the phone number, or else what the order has. */
-const waysToWrite = ({ mobile }: AdminOrder): MessageWay[] => mobile ? ["SMS", "WHATSAPP"] : ["EMAIL", "FACEBOOK"];
-const contactOf = ({ mobile, email, facebookProfile }: AdminOrder) => mobile ? formatPhone(mobile) : email ?? facebookProfile;
+export const waysToWrite = ({ mobile }: AdminOrder): MessageWay[] => mobile ? ["SMS", "WHATSAPP"] : ["EMAIL", "FACEBOOK"];
+export const contactOf = ({ mobile, email, facebookProfile }: AdminOrder) => mobile ? formatPhone(mobile) : email ?? facebookProfile;
 
 const OPEN: Partial<Record<MessageWay, string>> = { SMS: "Open text message", WHATSAPP: "Open WhatsApp", EMAIL: "Open email", FACEBOOK: "Open Facebook" };
 /** The ready message, which can be changed, and the ways to send it. Nothing is sent or kept by the system. */
-function ReadyMessage({ order, ways, text, onText }: { order: AdminOrder; ways: MessageWay[]; text: string; onText: (text: string) => void }) {
+export function ReadyMessage({ order, ways, text, onText, page, onUse }: {
+  order: AdminOrder; ways: MessageWay[]; text: string; onText: (text: string) => void;
+  /** The address of the customer's page, which takes the place of `LINK_PLACE`. The window then has no other main button (#1219). */
+  page?: { path: string; hint: string };
+  /** Staff opened or copied the message. Nobody can know if it was sent. */
+  onUse?: () => void;
+}) {
+  const phone = usePhone();
   const [copied, setCopied] = useState("");
+  const missing = page && !text.includes(LINK_PLACE);
+  const message = page ? withPrivateLink(text, page.path) : text;
+  // A computer often cannot send a text message, and Facebook takes no text.
+  const mainWay = page && phone ? ways.find((way) => way !== "FACEBOOK" && messageLink(order, way, message)) : null;
   return <>
-    <AdminField label="Message">{(control) => <textarea {...control} rows={5} lang={order.locale} value={text} onChange={(event) => onText(event.target.value)} />}</AdminField>
+    <AdminField label="Message" hint={page?.hint} error={missing ? `The message has no link now. Write ${LINK_PLACE} where it should be.` : undefined}>{(control) => <textarea {...control} rows={5} lang={order.locale} value={text} onChange={(event) => onText(event.target.value)} />}</AdminField>
     <div className="ui-contact-ways">
       {ways.map((way) => {
-        const link = messageLink(order, way, text);
-        return link && <a key={way} className="ui-button ui-button-second ui-button-medium" href={link} {...(link.startsWith("http") && { target: "_blank", rel: "noreferrer" })}><MessageSquare aria-hidden="true" />{OPEN[way]}</a>;
+        const link = messageLink(order, way, message);
+        return link && <a key={way} className={`ui-button ui-button-${way === mainWay ? "main" : "second"} ui-button-medium`} href={link} onClick={onUse} {...(link.startsWith("http") && { target: "_blank", rel: "noreferrer" })}><MessageSquare aria-hidden="true" />{OPEN[way]}</a>;
       })}
-      <AdminButton icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(text), () => undefined)}>{copied && copied === text ? "Copied" : "Copy the message"}</AdminButton>
+      <AdminButton kind={page && !mainWay ? "main" : "second"} icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(message).then(() => { setCopied(text); onUse?.(); }, () => showAdminToast("The message was not copied. Try again."))}>{copied && copied === text ? "Copied" : "Copy the message"}</AdminButton>
     </div>
   </>;
 }
@@ -84,6 +96,9 @@ function setWriting(next: typeof writing) {
 }
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
+/** A dialog of something inside the page. Outside it, so that the styles of the page do not reach the dialog. */
+export const overPage = (dialog: ReactNode) => createPortal(dialog, document.querySelector(".admin-app") ?? document.body);
+
 /** For the message that a step worked: a button that opens a ready message for the customer. Nothing opens by itself. */
 export function writeToCustomer(order: AdminOrder, step: OrderStatus) {
   if ((step !== "READY" && step !== "OUT_FOR_DELIVERY") || !contactOf(order)) return undefined;
@@ -95,7 +110,7 @@ export function CustomerMessageRegion() {
   const open = useSyncExternalStore(subscribe, () => writing, () => null);
   const path = usePathname();
   useEffect(() => () => setWriting(null), [path]);
-  return open && createPortal(<WriteDialog {...open} onClose={() => setWriting(null)} />, document.querySelector(".admin-app") ?? document.body);
+  return open && overPage(<WriteDialog {...open} onClose={() => setWriting(null)} />);
 }
 
 function WriteDialog({ order, moment, onClose }: { order: AdminOrder; moment: MessageMoment; onClose: () => void }) {

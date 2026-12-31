@@ -7,6 +7,8 @@ code:
   - src/domain/reviews.ts
   - src/domain/order-intake.ts
   - src/domain/order-links.ts
+  - src/domain/order-link-values.ts
+  - src/domain/order-message.ts
   - src/lib/private-link.ts
   - src/app/api/admin/orders
   - src/app/api/public
@@ -15,7 +17,7 @@ last_verified: 2026-12-31
 
 # Private order link: technical design
 
-The code examples show the shape. Names may change while building; the rules may not. Built in #1217: the table, the shared part (`src/lib/private-link.ts`, [ADR-0028](../../decisions/0028-private-links.md)), `order-links.ts`, both admin calls, the longer review call, `customerLink` and erasing. Built in #1218: the customer's page and the tick in Settings. What it does now: [orders](../../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217).
+The code examples show the shape. Names may change while building; the rules may not. Built in #1217: the table, the shared part (`src/lib/private-link.ts`, [ADR-0028](../../decisions/0028-private-links.md)), `order-links.ts`, both admin calls, the longer review call, `customerLink` and erasing. Built in #1218: the customer's page and the tick in Settings. Built in #1219: the staff card, the message window, Add their answer and the Review column, with no new table or call. What it does now: [orders](../../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217).
 
 ## One new table, one row per order
 **src/db/schema.ts**
@@ -69,15 +71,16 @@ Always the end of that day in the shop's time zone (`shops.timezone`). If the mo
 **src/domain/order-links.ts**
 
 ```ts
-export const ORDER_LINK_MONTHS = 3;
+export const ORDER_LINK_MONTHS = 3; // src/domain/order-link-values.ts, so screens can read it
 
 /** What the order page and the customer's history show for one order. */
 export type CustomerLink = {
   link:
     | { state: "NONE" }
-    | { state: "OPEN"; path: string | null; endsAt: string | null; reviewAskedAt: string | null }
-    | { state: "ENDED"; endedAt: string };
+    | { state: "OPEN"; path: string | null; endsAt: string | null; reviewAskedAt: string | null; formClosed: boolean }
+    | { state: "ENDED"; path: string | null; endedAt: string };
   review: { id: string; rating: number; status: ReviewStatus } | null;
+  reviewRejected: boolean;
   /** Null when staff may ask for a review now. */
   cannotAsk: null | "NOT_HANDED_OVER" | "HAS_REVIEW" | "REFUNDED" | "REVIEWS_HIDDEN" | "CUSTOMER_ERASED" | "PAGE_OFF" | "CUSTOMER_UNCLEAR";
 };
@@ -138,9 +141,11 @@ POST /api/admin/orders/9b1c…/link
       "state": "OPEN",
       "path": "/fi/order/7c1e…(32)",
       "endsAt": "2027-11-14T22:00:00.000Z",
-      "reviewAskedAt": "2027-08-14T07:20:11.000Z"
+      "reviewAskedAt": "2027-08-14T07:20:11.000Z",
+      "formClosed": false
     },
     "review": null,
+    "reviewRejected": false,
     "cannotAsk": null
   }, "correlationId": "…" }
 ```
@@ -211,7 +216,7 @@ Only one request can change an empty “sent” to a time, so two taps at the sa
 | Money returned after the handover | The page and an open review form still work. The person did buy, and hiding unhappy buyers would make the rating false. Staff are not offered to ask. |
 | The order already has a review from way 2, or a published one from way 1 | The page thanks for the review instead of showing the form. |
 | A review from way 1 waits, and found this order | The page still shows the form. A review sent there gets the order; the waiting one stays without it ([open-form.md](open-form.md)). |
-| Staff reject or delete a review sent through the link | The page still says it was sent. The form opens again when staff ask again (owner, 31 December 2026), or with a new link after the old one was turned off. |
+| Staff reject or delete a review sent through the link | The page still says it was sent. The form opens again when staff ask again (owner, 31 December 2026), or with a new link after the old one was turned off. The card says so and offers Ask again. |
 | The order waits for who is ordering | No review through the link, and staff cannot ask. |
 | Two customer profiles are joined | Nothing to do. The customer is read from the order when the review is sent. |
 | Customer's data is erased | Links of their orders are deleted in the same transaction. |
