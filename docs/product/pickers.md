@@ -55,7 +55,7 @@ Staff and Content creator have neither, and the server refuses them. Without `pi
 | `note` | Only for the admin. The picker never sees it |
 | `status` | `NEW` (New), `CALLED` (Called), `TEAM` (In the team), `DECLINED` (Not now) |
 
-Being 18 or over and living in Finland is a rule, not a field: New picker and the shop's form ask for it, and the server refuses a person without it (`confirmedAdultInFinland`). The private link comes with #1190.
+Being 18 or over and living in Finland is a rule, not a field: New picker and the shop's form ask for it, and the server refuses a person without it (`confirmedAdultInFinland`).
 
 ## The page in the shop (#1186)
 
@@ -213,6 +213,7 @@ Pickers, Trips (`/admin/pickers/trips`) plans a day of picking for one berry and
 | `TRIP_FULL` (409) | No place left for a yes |
 | `TOO_FEW_PLACES` (409) | Fewer places than people holding one |
 | `TRIP_CANCELLED`, `TRIP_PAST` (409) | The trip can no longer change or take answers |
+| `TRIP_STARTED` (409) | The picker answers on their own page after the start time; staff may still write an answer that day |
 | `PICKER_NOT_IN_TEAM` (409) | A yes, or a first answer, for somebody out of the team |
 | `PRODUCT_ARCHIVED` (409) | A new trip for an archived berry |
 | `IDEMPOTENCY_CONFLICT` (409) | The same key again with other details: an earlier try saved a trip, which the list shows |

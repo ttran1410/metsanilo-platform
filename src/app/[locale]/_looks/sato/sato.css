@@ -390,6 +390,7 @@
 .sato-picker-facts dd strong { font-size: 1.25rem; }
 .sato-picker-facts del { color: var(--sato-quiet); }
 .sato .sato-picker-trip .sato-picker-levels { grid-template-columns: minmax(0, 1fr); margin-block: 0; }
+.sato .sato-picker-trip .sato-note + .sato-picker-levels { margin-top: .75rem; }
 .sato .sato-picker-trip .sato-picker-levels .sato-card { display: flex; align-items: center; gap: .875rem; box-shadow: none; }
 .sato-picker-trip .sato-card svg { flex: none; }
 .sato-picker-trip .sato-card > div { min-width: 0; }

@@ -628,6 +628,7 @@
 .classic-picker-trip > .classic-picker-strong { margin-top: 1rem; }
 .classic-picker-trip .classic-picker-note { margin-top: 1rem; }
 .classic-picker-trip .classic-picker-levels { grid-template-columns: minmax(0, 1fr); margin: 0; }
+.classic-picker-trip .classic-picker-note + .classic-picker-levels { margin-top: .75rem; }
 .classic-picker-trip .classic-picker-level { display: flex; align-items: center; gap: .875rem; }
 .classic-picker-trip .classic-picker-level svg { flex: none; }
 .classic-picker-trip .classic-picker-level > div { min-width: 0; overflow-wrap: break-word; }
