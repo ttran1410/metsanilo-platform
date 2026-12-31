@@ -2,18 +2,19 @@
 
 import { PhoneField } from "@/app/phone-field";
 import { formatPhone } from "@/domain/phone-number";
+import Link from "next/link";
 import { capital, longDay, reservationWords, sizeText } from "../../_shop/reservation-words";
 import { waitingWords, wishDay } from "../../_shop/waiting-words";
 import { ContactButtons, ContactCard, HelpLine, LegalLinks, Note } from "./contact";
 import { Field } from "./details-step";
 import type { StepProps } from "./reservation";
 
-/** What is waited for: the berry, the size and the day. */
-function Wish({ name, packageMl, quantity, date, locale }: { name: string; packageMl: number; quantity: number; date: string; locale: StepProps["setup"]["locale"] }) {
-  return <div className="sato-wish"><p><strong>{name}</strong>, {sizeText({ volumeMl: packageMl }, quantity, locale)}</p><p>{capital(longDay(date, locale))}</p></div>;
+/** What is waited for: the berry, the size, and the day or any new day (#1209). */
+function Wish({ name, packageMl, quantity, date, locale }: { name: string; packageMl: number; quantity: number; date: string | null; locale: StepProps["setup"]["locale"] }) {
+  return <div className="sato-wish"><p><strong>{name}</strong>, {sizeText({ volumeMl: packageMl }, quantity, locale)}</p><p>{date ? capital(longDay(date, locale)) : waitingWords[locale].any}</p></div>;
 }
 
-/** The form of the waiting list for a full day (#1196). Not a reservation: a name and a number. */
+/** The form of the waiting list for a full day (#1196) or for any new day (#1209). Not a reservation: a name and a number. */
 export function WaitStep({ setup, steps }: StepProps) {
   const { locale, country, contact } = setup;
   const t = waitingWords[locale];
@@ -33,7 +34,7 @@ export function WaitStep({ setup, steps }: StepProps) {
         : problem === "paused" ? <><Note bad title={shared.pausedTitle} text={t.pausedText} /><ContactButtons locale={locale} {...contact} main /></>
         : problem === "no answer" ? <Note bad title={t.noAnswer} text={t.noAnswerText} />
         : problem && <Note bad title={t.other} text={t.otherText} />}</div>
-      <Note title={t.notYet} text={t.notYetText} />
+      <Note title={t.notYet} text={wait.date ? t.notYetText : t.anyText} />
       {steps.asksBuckets && <fieldset className="sato-buckets">
         <legend>{t.howMany}</legend>
         <div className="sato-bucket-field">
@@ -49,7 +50,8 @@ export function WaitStep({ setup, steps }: StepProps) {
         <PhoneField {...described("mobile", t.phoneHelp)} className="sato-phone-box" home={country} locale={locale} value={typed.mobile} onChange={(value) => type("mobile", value)} autoComplete="tel" maxLength={30} required />
       </Field>
       {!stops && <button type="submit" className="sato-button sato-next-step" aria-disabled={steps.sending || undefined}>{steps.sending ? shared.sending : problem === "no answer" ? t.sendAgain : t.send}</button>}
-      <p className="sato-fine">{t.small}</p>
+      <p className="sato-fine">{wait.date ? t.small : t.anySmall}</p>
+      <p className="sato-fine">{t.limit}</p>
       <p className="sato-legal"><LegalLinks locale={locale} /></p>
       {/* "Send my number" stays in sight: the chat is a line here, not a bar over it (#1200). */}
       <HelpLine locale={locale} contact={contact} chat />
@@ -73,18 +75,18 @@ export function WaitingStep({ setup, steps }: StepProps) {
     </section>
     <h2>{t.next}</h2>
     <ol>
-      <li><strong>{t.weSend}</strong><p>{t.weSendText(formatPhone(mobile))}</p></li>
+      <li><strong>{date ? t.weSend : t.suggest}</strong><p>{t.weSendText(formatPhone(mobile))}</p></li>
       <li><strong>{t.youAnswer}</strong><p>{t.youAnswerText}</p></li>
-      <li><strong>{t.noContact}</strong><p>{t.noContactText}</p></li>
+      {date && <li><strong>{t.noContact}</strong><p>{t.noContactText}</p></li>}
     </ol>
     <p className="sato-fine">{t.limit}</p>
-    <button type="button" className="sato-button sato-quiet" onClick={steps.goBack}>{t.another}</button>
+    {date ? <button type="button" className="sato-button sato-quiet" onClick={steps.goBack}>{t.another}</button> : <Link className="sato-button sato-quiet" href={`/${locale}#catalog`} prefetch={false}>{t.berries}</Link>}
     <ContactCard locale={locale} contact={contact} about="questions" />
   </main>;
 }
 
-/** On the day step after the wish found room: the day can be reserved at once. */
+/** On the day step after the wish found room: the day, or a free day of the berry, can be reserved at once. */
 export function RoomAgainNote({ setup: { locale }, steps }: StepProps) {
   const t = waitingWords[locale];
-  return <div role="status">{steps.roomAgain && <Note title={capital(t.room(wishDay(steps.roomAgain, locale)))} text={t.roomText} />}</div>;
+  return <div role="status">{steps.roomAgain !== undefined && <Note title={steps.roomAgain ? capital(t.room(wishDay(steps.roomAgain, locale))) : t.free} text={t.roomText} />}</div>;
 }

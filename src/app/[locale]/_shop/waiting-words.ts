@@ -6,8 +6,8 @@ export const wishDay = (date: string, locale: Locale) =>
   `${formatStorefrontDate(date, locale, { weekday: "long" })} ${formatStorefrontDate(date, locale, { day: "numeric", month: locale === "fi" ? "numeric" : "short" })}`;
 
 /**
- * The words of "Tell me if Friday frees up" (#1196), the same in every new look. The coordinator of #1196 approved
- * them on 31 December 2026. The shop answers the same for every number, so nothing here says that a number was saved.
+ * The words of "Tell me if Friday frees up" (#1196) and "Tell me when there are new days" (#1209), the same in every
+ * new look. The coordinator approved them on 31 December 2026. Nothing promises a message or guesses why none came. The shop answers the same for every number, so nothing here says that a number was saved.
  * The limit of 5 days is `MAX_OPEN_PLACES`, written out because Finnish says it in words.
  */
 const words = {
@@ -16,6 +16,7 @@ const words = {
     starts: "Ilmoita minulle, kun sato alkaa",
     any: "Mikä tahansa uusi päivä",
     suggest: "Jos marjoja riittää sinulle, voimme ehdottaa päivää.",
+    anyText: "Et maksa mitään etkä sitoudu mihinkään. Jos marjoja riittää sinulle, voimme ehdottaa päivää. Vastaat kyllä tai ei.",
     free: "Hyvä uutinen: vapaita päiviä on nyt",
     berries: "Katso muita marjoja",
     anySmall: `Käytämme nimeäsi ja numeroasi vain tähän. Poistamme ne, kun tämän marjan kausi päättyy tai kun jonopaikkasi arkistoinnista on kulunut ${ARCHIVE_DAYS} päivää, sen mukaan kumpi tulee ensin, tai pian sen jälkeen.`,
@@ -53,6 +54,7 @@ const words = {
     starts: "Tell me when the harvest starts",
     any: "Any new day",
     suggest: "If we have enough berries for you, we may suggest a day.",
+    anyText: "You pay nothing and promise nothing. If we have enough berries for you, we may suggest a day. You answer yes or no.",
     free: "Good news: there are free days now",
     berries: "See other berries",
     anySmall: `We use your name and number only for this. We delete them when this berry’s season ends or ${ARCHIVE_DAYS} days after your place is archived, whichever comes first, or soon after.`,
@@ -88,3 +90,6 @@ const words = {
 };
 
 export const waitingWords: Record<Locale, (typeof words)["fi"]> = words;
+
+/** The button of a berry that nobody can reserve now: before its harvest, or while no size fits any day (#1209). */
+export const newDaysLabel = ({ coming }: { coming: boolean }, locale: Locale) => words[locale][coming ? "starts" : "newDays"];

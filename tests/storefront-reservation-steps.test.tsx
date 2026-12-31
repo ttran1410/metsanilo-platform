@@ -545,7 +545,7 @@ describe("the waiting list of a full day (#1196)", () => {
     await sendWish();
     expect(sent).toEqual([{ productId: "blue", packageId: "blue-10", quantity: 1, fulfillmentDate: "2027-08-06", name: "Kaisa Esimerkki", phone: "+358405550101", language: "fi", idempotencyKey: expect.any(String) }]);
     expect(heading()).toBe("Pyyntösi on lähetetty");
-    expect(text()).toContain("Jos numerosi odotti jo viittä päivää, tätä ei lisätty.");
+    expect(text()).toContain("Yhdellä numerolla voi olla enintään viisi jonopaikkaa kerrallaan.");
     expect(text()).toContain("Odotat. Mitään ei ole vielä varattu.");
     await press("Varaa toinen päivä");
     expect(heading()).toBe(DAY);
@@ -656,5 +656,80 @@ describe("the waiting list of a full day (#1196)", () => {
     await fill();
     await sendWish();
     expect(sent[0]).toMatchObject({ packageId: "blue-10", quantity: 3, fulfillmentDate: "2027-08-05" });
+  });
+});
+
+describe("any new day of a berry with no free day (#1209)", () => {
+  const WINDOW = "harvest:late";
+  const soon: PublicProduct = { ...lingon, dates: [], newDays: { window: WINDOW, coming: true } };
+  const full: PublicProduct = { ...blue, dates: [{ ...day("2027-08-05", 0), soldOut: true }], newDays: { window: "harvest:now", coming: false } };
+  const fill = async () => { await type("customerName", "Kaisa Esimerkki"); await type("mobile", "040 555 0101"); };
+  const sendWish = async () => { await act(async () => document.querySelector("form")!.requestSubmit()); await settle(); };
+  const list = { waitingList: true, initialProductId: undefined, initialPackageId: undefined };
+  const fromLink = { ...list, initialProductId: "", waitFor: { productId: "lingon", packageId: "lingon-10", newDays: true } };
+  const buttons = () => [...document.querySelectorAll(".sato-berry-list button")].map((item) => item.textContent!).filter((name) => name.includes("Ilmoita"));
+  beforeEach(() => { answer = () => Response.json({ data: { received: true } }, { status: 201 }); });
+
+  it("offers it in the list of berries, before the day that can free up, and never while a size fits or the list is off", async () => {
+    await open({ ...list, products: [full, soon] });
+    expect(buttons()).toEqual(["Mustikka: Ilmoita minulle, kun uusia päiviä tulee", "Mustikka: Ilmoita minulle, kun päivä vapautuu", "Puolukka: Ilmoita minulle, kun sato alkaa"]);
+    // 5 l fits, so the 10 l bucket can wait for a day only.
+    await open({ ...list, idempotencyKey: "key-2", products: [{ ...full, dates: [day("2027-08-05", 5)] }] });
+    expect(buttons()).toEqual(["Mustikka: Ilmoita minulle, kun päivä vapautuu"]);
+    await open({ ...list, waitingList: false, idempotencyKey: "key-3", products: [full, soon] });
+    expect(buttons()).toEqual([]);
+  });
+
+  it("sends the wish without a day for the harvest shown, promises nothing, and Back returns to the berries", async () => {
+    await open({ ...list, products: [full, soon] });
+    await press("Puolukka: Ilmoita minulle, kun sato alkaa");
+    expect(heading()).toBe("Ilmoita minulle, kun sato alkaa");
+    expect(text()).toContain("Mikä tahansa uusi päivä");
+    expect(text()).toContain("Jos marjoja riittää sinulle, voimme ehdottaa päivää.");
+    expect(text()).toContain("kun tämän marjan kausi päättyy");
+    expect(text()).toContain("Myös pyyntö ilman päivää vie yhden paikan.");
+    expect(entries[position].address).toContain("&wait=new");
+    await browser(-1);
+    expect(buttons()).toHaveLength(3);
+    await press("Puolukka: Ilmoita minulle, kun sato alkaa");
+    await fill();
+    await press("Lisää");
+    await sendWish();
+    expect(sent).toEqual([expect.objectContaining({ productId: "lingon", packageId: "lingon-10", quantity: 2, fulfillmentDate: null, waitWindow: WINDOW, phone: "+358405550101" })]);
+    expect(heading()).toBe("Pyyntösi on lähetetty");
+    expect(text()).toContain("Mikä tahansa uusi päivä");
+    expect(text()).not.toContain("Jos emme ota yhteyttä");
+    expect(document.querySelector('a[href="/fi#catalog"]')!.textContent).toBe("Katso muita marjoja");
+    await browser(-1);
+    expect(heading()).not.toBe("Pyyntösi on lähetetty");
+  });
+
+  it("opens from a link, and shows the free days with the sizes when some appeared, with everything typed kept", async () => {
+    await open({ ...fromLink, products: [full, soon] });
+    expect(heading()).toBe("Ilmoita minulle, kun sato alkaa");
+    await fill();
+    answer = () => refused("DAY_HAS_ROOM", 409);
+    // Only the 5 l bucket fits, so the sizes are open.
+    const five = { ...lingon.packages[0], id: "lingon-5", label: "5 l", volumeMl: 5000, priceCents: 2000 };
+    products = () => Response.json({ data: { products: [full, { ...lingon, packages: [...lingon.packages, five], dates: [day("2027-08-05", 5)] }] } });
+    await sendWish();
+    expect(heading()).toBe(DAY);
+    expect(text()).toContain("Hyvä uutinen: vapaita päiviä on nyt");
+    expect(document.querySelector(".sato-berry-list")).not.toBeNull();
+    await press("to 5.8.");
+    await press("Jatka");
+    expect([value("customerName"), value("mobile")]).toEqual(["Kaisa Esimerkki", "040 555 0101"]);
+  });
+
+  it("refuses another harvest than the one shown, keeps what was typed, and offers the new one only from the berries", async () => {
+    await open({ ...fromLink, products: [full, soon] });
+    await fill();
+    answer = () => refused("DATE_CLOSED", 409);
+    products = () => Response.json({ data: { products: [{ ...soon, newDays: { window: "harvest:next", coming: true } }] } });
+    await sendWish();
+    expect(text()).toContain("Jonoon ei voi liittyä juuri nyt");
+    expect(value("customerName")).toBe("Kaisa Esimerkki");
+    expect([...document.querySelectorAll("form button[type=submit]")]).toEqual([]);
+    expect(sent).toHaveLength(1);
   });
 });

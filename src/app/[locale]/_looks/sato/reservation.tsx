@@ -12,7 +12,7 @@ import { DayStep } from "./day-step";
 import { DetailsStep } from "./details-step";
 import { SentStep } from "./sent-step";
 import { WaitingStep, WaitStep } from "./wait-step";
-import { waitingWords, wishDay } from "../../_shop/waiting-words";
+import { newDaysLabel, waitingWords, wishDay } from "../../_shop/waiting-words";
 
 export type StepProps = { setup: ReservationSetup; steps: ReservationSteps };
 
@@ -36,7 +36,7 @@ export function Reservation({ setup, notice: linkNotice, footer, children }: { s
       {step !== "wait" && <span>{t.step(steps.stepNumber)}</span>}
     </div>
     {step === "berry" && linkNote}
-    <h1 tabIndex={-1}>{step === "berry" ? t.berryTitle : step === "day" ? t.dayTitle : step === "wait" && steps.wait ? waitingWords[locale].title(wishDay(steps.wait.date, locale)) : t.detailsTitle}</h1>
+    <h1 tabIndex={-1}>{step === "berry" ? t.berryTitle : step === "day" ? t.dayTitle : step === "wait" && steps.wait ? steps.wait.date ? waitingWords[locale].title(wishDay(steps.wait.date, locale)) : newDaysLabel({ coming: !!steps.product?.newDays?.coming }, locale) : t.detailsTitle}</h1>
     {step === "details" ? <DetailsStep setup={setup} steps={steps} /> : step === "wait" ? <WaitStep setup={setup} steps={steps} /> : <>
       {step === "day" && linkNote}
       {step === "berry" && <LostNote setup={setup} steps={steps} />}

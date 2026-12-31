@@ -687,7 +687,7 @@ describe("any new day of one harvest (#1209)", () => {
     await database.insert(waitingListEntries).values([place("open", { harvestId: "early" }), place("archived", { harvestId: "early", archivedAt: new Date().toISOString() }), place("late", { harvestId: "late" }), place("exact", { fulfillmentDate: ROOM })]);
     enforce(true);
     if (which === "harvest") await updateHarvestSeason(database, "early", "blue", { status: "COMPLETED" }, "admin");
-    else await setSharedSeasonStatus(database, "early-season", { status: "COMPLETED" }, "admin");
+    else await setSharedSeasonStatus(database, "early-season", { expectedVersion: 1, status: "COMPLETED" }, "admin");
     expect((await places()).map(({ id }) => id).sort()).toEqual(["exact", "late"]);
     const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "data.cleaned_up"));
     expect(JSON.parse(entry.detailsJson!)).toEqual({ startedBy: "SEASON_COMPLETED", waitingPlaces: 2 });

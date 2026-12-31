@@ -1,5 +1,5 @@
 import type { Locale } from "@/lib/format";
-import { canOrderProduct, canOrderVolume, packageSizes, shopDays, type PublicProduct } from "./catalog";
+import { canOrderProduct, canOrderVolume, newDaysOffer, packageSizes, shopDays, type PublicProduct } from "./catalog";
 
 /** Why the link did not open what it asks for. */
 export type ReserveNotice = "sold-out" | "invalid-selection" | "invalid-package";
@@ -38,10 +38,12 @@ export function resolveReserveSelection(
  * The berry and size of a link that has no free day, when one of its days can be waited for (#1196). The new looks open
  * its days instead of the notice, so a full day can be pressed; `classic` keeps the notice. `wait=DATE` (the chat, #1200)
  * adds that day while it can still be waited for; a day that is free again, sold out by staff or past adds nothing.
+ * `wait=new` opens the form without a day, while no size of the berry fits any day (#1209).
  */
-export function waitableSelection(products: PublicProduct[], query: { product?: string; package?: string; wait?: string }) {
+export function waitableSelection(products: PublicProduct[], query: { product?: string; package?: string; wait?: string }): { productId: string; packageId: string; date?: string; newDays?: boolean } | undefined {
   const product = products.find((item) => item.id === query.product);
   const size = product && (query.package ? product.packages.find((item) => item.id === query.package) : packageSizes(product).main);
+  if (product && size && query.wait === "new" && newDaysOffer(product)) return { productId: product.id, packageId: size.id, newDays: true };
   const days = product && size ? shopDays(product, size.volumeMl) : [];
   if (!product || !size || !days.some((day) => day.canWait)) return undefined;
   return { productId: product.id, packageId: size.id, ...days.some((day) => day.date === query.wait && day.canWait) ? { date: query.wait } : {} };
