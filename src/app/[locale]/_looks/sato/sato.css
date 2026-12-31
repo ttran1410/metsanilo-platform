@@ -262,7 +262,7 @@
 }
 /* A tablet has the layout of a phone, with room at the sides. */
 @media (min-width: 37.5rem) and (max-width: 59.99rem) {
-  .sato-width { max-width: 43.75rem; }
+  .sato-width:not(.sato-step) { max-width: 43.75rem; }
 }
 @media (min-width: 37.5rem) {
   .sato-bucket-buttons { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(8.375rem, 1.9fr); }
