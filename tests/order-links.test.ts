@@ -362,7 +362,7 @@ describe("privacy", () => {
     const { secret } = await make("one");
     expect(await page(secret)).toEqual({
       state: "OPEN", stage: "READY", review: "NOT_YET", firstName: "Aino", shortName: "Aino E.", publicReference: "R-ONE",
-      productName: { fi: "Mustikka", en: "Blueberry" }, packageLabel: { fi: "10 litraa", en: "10 litres" }, quantity: 2, volumeMl: 20000, fulfillmentDate: "2026-08-19", fulfillmentMethod: "DELIVERY",
+      productName: { fi: "Mustikka", en: "Blueberry" }, quantity: 2, volumeMl: 20000, fulfillmentDate: "2026-08-19", fulfillmentMethod: "DELIVERY", handedOverOn: null,
     });
   });
 
@@ -375,6 +375,14 @@ describe("privacy", () => {
     await turnOffOrderLink(database, { orderId: "one", actor: "boss", access });
     expect(await audits()).toEqual(["order.link_created", "order.review_asked", "order.link_turned_off"].map((action) => ({ action, actor: "boss", entityId: "one", details: { publicReference: "R-ONE" } })));
     expect(JSON.stringify(await database.select().from(auditEntries))).not.toContain(secret);
+  });
+
+  it("opens the page and takes the review while the web shop is paused", async () => {
+    await order("one");
+    const { secret } = await make("one");
+    await database.update(shops).set({ active: false });
+    expect(await page(secret)).toMatchObject({ state: "OPEN", review: "FORM" });
+    expect((await send(secret)).status).toBe(201);
   });
 
   it("does not show the address when the database fails", async () => {

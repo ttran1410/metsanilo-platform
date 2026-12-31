@@ -4,13 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { PhoneCountry } from "@/domain/phone-number";
 import type { Locale } from "@/lib/format";
-import { ReviewForm, type ReviewFormStyles } from "../../_shop/review-form";
+import { ReviewForm } from "../../_shop/review-form";
 import { reviewWords } from "../../_shop/review-words";
-
-const styles: ReviewFormStyles = {
-  form: "sato-form", rating: "sato-field sato-rating", field: "sato-field", wrongField: "sato-field-wrong", label: "sato-field-name", help: "sato-field-help", error: "sato-error",
-  fixedName: "sato-fixed-name", check: "sato-check", permission: "sato-permission", button: "sato-button", refusal: "sato-note sato-note-bad", privacy: "sato-legal",
-};
+import { reviewFormStyles } from "./review-form-styles";
 
 export function WriteReview({ locale, country }: { locale: Locale; country: PhoneCountry }) {
   const t = reviewWords[locale];
@@ -25,6 +21,6 @@ export function WriteReview({ locale, country }: { locale: Locale; country: Phon
     <h1 ref={heading} tabIndex={-1}>{sent ? t.sentTitle : t.write}</h1>
     {sent
       ? <><p className="sato-lead">{t.sentText}</p><Link className="sato-button" href={`/${locale}`} prefetch={false}>{t.home}</Link></>
-      : <ReviewForm locale={locale} country={country} styles={styles} onSent={() => setSent(true)} />}
+      : <ReviewForm locale={locale} country={country} styles={reviewFormStyles} onSent={() => setSent(true)} />}
   </main>;
 }

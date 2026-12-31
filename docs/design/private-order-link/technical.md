@@ -15,7 +15,7 @@ last_verified: 2026-12-31
 
 # Private order link: technical design
 
-The code examples show the shape. Names may change while building; the rules may not. Built in #1217: the table, the shared part (`src/lib/private-link.ts`, [ADR-0028](../../decisions/0028-private-links.md)), `order-links.ts`, both admin calls, the longer review call, `customerLink` and erasing. What it does now: [orders](../../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217).
+The code examples show the shape. Names may change while building; the rules may not. Built in #1217: the table, the shared part (`src/lib/private-link.ts`, [ADR-0028](../../decisions/0028-private-links.md)), `order-links.ts`, both admin calls, the longer review call, `customerLink` and erasing. Built in #1218: the customer's page and the tick in Settings. What it does now: [orders](../../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217).
 
 ## One new table, one row per order
 **src/db/schema.ts**
@@ -90,8 +90,9 @@ export type OrderLinkPage =
       stage: "RECEIVED" | "CONFIRMED" | "READY" | "ON_THE_WAY" | "HANDED_OVER" | "CANCELLED" | "NOT_PICKED_UP";
       review: "NOT_YET" | "FORM" | "SENT" | "HIDDEN";
       firstName: string; shortName: string; publicReference: string;
-      productName: Localized; packageLabel: Localized; quantity: number; volumeMl: number;
+      productName: Localized; quantity: number; volumeMl: number;
       fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY";
+      handedOverOn: string | null;
       // Built up to here. The page before the handover (#1220) adds the rest.
       pickup: { name: string; address: string; instructions: string; time: string } | null;
       itemsCents: number; deliveryFeeCents: number | null; totalCents: number | null; paid: boolean;
@@ -121,7 +122,7 @@ export function takeReviewRight(tx, token: PrivateLinkToken | null, now): Promis
 | `POST /api/public/reviews` | Takes an optional `linkToken` | None; the token |
 | `POST /api/admin/orders/{id}/status` | To confirm, staff must send `contactChannel`: PHONE, SMS, WHATSAPP or FACEBOOK | orders.transition, as today |
 | `POST /api/admin/reviews` | Changed in #1216: `orderId` is the ID or number of a handed over order without a review, and `customerId` a saved customer. “Add their answer” sends `orderId` | `reviews.create`; with `orderId` or `customerId` also `orders.read` and `customers.read` |
-| `PUT /api/admin/shop-settings` | Not built (#1218): takes the new tick | As today |
+| `PUT /api/admin/shop-settings` | Takes `orderPageVisible` (#1218) | As today |
 
 Admin, Manager and Staff have these permissions by default. No new permission is needed. The customer's page reads the order on the server, so there is no public call that returns a reservation.
 

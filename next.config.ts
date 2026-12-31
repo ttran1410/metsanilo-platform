@@ -10,13 +10,14 @@ const PRIVATE_PAGE_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
-  logging: { incomingRequests: { ignore: [/^\/(?:fi|en|api\/public)\/picker\//] } },
+  logging: { incomingRequests: { ignore: [/^\/(?:fi|en|api\/public)\/(?:picker|order)\//] } },
   experimental: {
     typedEnv: true,
   },
   async headers() {
     return [
       { source: "/:locale(fi|en)/picker/:token*", headers: PRIVATE_PAGE_HEADERS },
+      { source: "/:locale(fi|en)/order/:path*", headers: PRIVATE_PAGE_HEADERS },
       { source: "/api/public/picker/:path*", headers: PRIVATE_PAGE_HEADERS },
     ];
   },

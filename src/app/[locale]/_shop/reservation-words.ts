@@ -90,6 +90,9 @@ export const pricePerLitre = ({ priceCents, volumeMl }: { priceCents: number; vo
 export const shortDay = (date: string, locale: Locale) => formatStorefrontDate(date, locale, { weekday: "short", day: "numeric", month: locale === "fi" ? "numeric" : "short" });
 /** "torstaina 5.8.": the day on which something happens. */
 export const longDay = (date: string, locale: Locale) => formatStorefrontDate(date, locale, { weekday: "long", day: "numeric", month: locale === "fi" ? "numeric" : "long" });
+/** "Lauantai 7.8." and "Saturday 7 August", to stand alone. Finnish needs the weekday by itself, or it becomes "lauantaina". */
+export const dayAlone = (date: string, locale: Locale) => locale === "en" ? longDay(date, "en")
+  : `${capital(formatStorefrontDate(date, "fi", { weekday: "long" }))} ${formatStorefrontDate(date, "fi", { day: "numeric", month: "numeric" })}`;
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** "3 × 10 l ämpäri (30 l)" */

@@ -53,8 +53,10 @@ export type OrderLinkPage =
     /** For the greeting, and for the name field: "Päivi" and "Päivi M." */
     firstName: string; shortName: string;
     publicReference: string;
-    productName: { fi: string; en: string }; packageLabel: { fi: string; en: string }; quantity: number; volumeMl: number;
+    productName: { fi: string; en: string }; quantity: number; volumeMl: number;
     fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY";
+    /** The day the customer got the berries. Null before that. */
+    handedOverOn: string | null;
   };
 type ReviewForm = "NOT_YET" | "FORM" | "SENT" | "HIDDEN";
 
@@ -75,7 +77,7 @@ async function loadOrders(database: LinkDatabase, condition: SQL) {
   const rows = await database.select({
     order: {
       id: orders.id, publicReference: orders.publicReference, status: orders.status, locale: orders.locale, customerId: orders.customerId, customerName: orders.customerName,
-      productId: orders.productId, productNameFi: orders.productNameFi, productNameEn: orders.productNameEn, packageLabelFi: orders.packageLabelFi, packageLabelEn: orders.packageLabelEn,
+      productId: orders.productId, productNameFi: orders.productNameFi, productNameEn: orders.productNameEn,
       quantity: orders.quantity, volumeMl: orders.volumeMl, fulfillmentDate: orders.fulfillmentDate, fulfillmentMethod: orders.fulfillmentMethod, completedAt: orders.completedAt, historicalEntry: orders.historicalEntry,
     },
     link: { id: orderLinks.id, token: orderLinks.token, createdAt: orderLinks.createdAt, reviewAskedAt: orderLinks.reviewAskedAt, reviewSentAt: orderLinks.reviewSentAt },
@@ -185,8 +187,9 @@ export async function readOrderLink(database: LinkDatabase, token: PrivateLinkTo
   return {
     state: "OPEN", stage: STAGES[order.status], review: reviewForm(row),
     firstName: order.customerName.trim().split(/\s+/)[0], shortName: shortName(order.customerName), publicReference: order.publicReference,
-    productName: { fi: order.productNameFi, en: order.productNameEn }, packageLabel: { fi: order.packageLabelFi, en: order.packageLabelEn },
+    productName: { fi: order.productNameFi, en: order.productNameEn },
     quantity: order.quantity, volumeMl: order.volumeMl, fulfillmentDate: order.fulfillmentDate, fulfillmentMethod: order.fulfillmentMethod,
+    handedOverOn: isHandedOver(order) ? handoverDay(order, row.shop.timezone) : null,
   };
 }
 
