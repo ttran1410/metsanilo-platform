@@ -8,7 +8,7 @@ import type { AskedVia, Place } from "./waiting-list-requests";
 
 /** How the waiting list and its preview say where somebody is (#1197). */
 
-export type WaitingPermissions = { canWrite: boolean; canCreateOrders: boolean; canReadOrders: boolean; canReadCustomers: boolean };
+export type WaitingPermissions = { canWrite: boolean; canCreateOrders: boolean; canReadOrders: boolean; canReadCustomers: boolean; /** `inbox.reply`, to say whether a conversation is the same person's. */ canReply: boolean };
 
 export const VIA: Record<AskedVia, string> = { TEXT: "Text message", WHATSAPP: "WhatsApp", PHONE: "Phone" };
 export const SOURCE: Record<Place["source"], string> = { WEBSITE: "Website", PHONE: "Phone", SMS: "Text message", WHATSAPP: "WhatsApp", FACEBOOK: "Facebook", OTHER: "Other" };

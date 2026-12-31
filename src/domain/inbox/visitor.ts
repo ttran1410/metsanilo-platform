@@ -40,10 +40,10 @@ async function assertStaffChat(database: Database) {
 }
 
 /** The conversation that a key opens now. An old key, a wrong one and one from another shop find nothing. */
-async function findOpen(database: Database, key: string | null, now = new Date()) {
+export async function findOpen(database: Database, key: string | null, now = new Date()) {
   if (!key || !VISITOR_KEY.test(key)) return undefined;
   const { SHOP_ID: shopId } = env();
-  const [found] = await database.select({ id: conversations.id, contactId: channelContacts.id, lastInboundAt: conversations.lastInboundAt, blockedAt: channelContacts.blockedAt, account: channelAccounts.status }).from(channelContacts)
+  const [found] = await database.select({ id: conversations.id, contactId: channelContacts.id, phone: channelContacts.phone, lastInboundAt: conversations.lastInboundAt, blockedAt: channelContacts.blockedAt, account: channelAccounts.status }).from(channelContacts)
     .innerJoin(conversations, eq(conversations.contactId, channelContacts.id))
     .innerJoin(channelAccounts, eq(channelAccounts.id, channelContacts.channelAccountId))
     .where(and(eq(channelContacts.shopId, shopId), eq(channelContacts.externalId, visitorHash(key)), eq(channelAccounts.channel, "WEB_CHAT"), eq(channelAccounts.provider, "OWN")));

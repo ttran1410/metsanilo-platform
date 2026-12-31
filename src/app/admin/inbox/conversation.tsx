@@ -8,6 +8,7 @@ import { Composer, type Attempts } from "./composer";
 import { shownName, type Me } from "./inbox-presentation";
 import { closedToVisitor, loadEarlier, markConversation, type Message, type OpenConversation } from "./inbox-requests";
 import { NotSeenNote } from "./not-seen-note";
+import { WaitingEvent } from "./waiting-card";
 
 const isBefore = (one: Message, other: Message) => one.createdAt < other.createdAt || (one.createdAt === other.createdAt && one.id < other.id);
 
@@ -75,6 +76,9 @@ export function Conversation({ open, me, visible, attempts, failure, onReload }:
   if (visible && away && detail.unread > 0) { setAway(false); setDivider(firstNew(page.items, detail.unread)); }
 
   const list = shown.list;
+  /** What happened in the waiting list, by time. What is older than the messages on the screen comes with them. */
+  const events = (detail.waiting?.lines ?? []).filter(({ at }) => !hasEarlier || !list.length || at >= list[0].createdAt);
+  const eventsBetween = (after: Message | undefined, until?: Message) => events.filter(({ at }) => (!after || at > after.createdAt) && (!until || at <= until.createdAt)).map((line) => <WaitingEvent key={line.id} line={line} />);
   function add(message: Message) {
     setShown((current) => current.list.some(({ id }) => id === message.id) ? current : { ...current, list: [...current.list, message] });
     onReload();
@@ -106,6 +110,8 @@ export function Conversation({ open, me, visible, attempts, failure, onReload }:
     // Somebody who reads further up stays there.
     if (atEnd.current || mine) { box.scrollTop = box.scrollHeight; setBelow(false); } else setBelow(true);
   }, [lastId, mine]);
+  const eventCount = events.length;
+  useLayoutEffect(() => { if (atEnd.current) log.current!.scrollTop = log.current!.scrollHeight; }, [eventCount]);
   // A note above the writing box, or a longer text in it, must not hide the last message.
   useEffect(() => {
     const box = log.current!;
@@ -144,11 +150,12 @@ export function Conversation({ open, me, visible, attempts, failure, onReload }:
         if (atEnd.current && below) setBelow(false);
       }}>
         {hasEarlier && <div className="ui-inbox-earlier"><AdminButton size="small" aria-busy={earlier === "loading" || undefined} onClick={() => void showEarlier()}>{earlier === "loading" ? "Loading…" : "Show earlier messages"}</AdminButton>{earlier === "failed" && <p role="alert">Earlier messages did not load. Try again.</p>}</div>}
-        <ul>{list.map((message) => [
+        <ul>{list.map((message, index) => [
+          ...eventsBetween(list[index - 1], message),
           message.id === divider && <li key="new" className="ui-inbox-new-line" data-new-line=""><span>New</span></li>,
           message.asked && <AskedBot key={`${message.id}-asked`} asked={message.asked} />,
           <MessageBubble key={message.id} message={message} me={me} />,
-        ])}</ul>
+        ])}{eventsBetween(last)}</ul>
       </div>
       {below && <AdminButton className="ui-inbox-below" size="small" icon={<ArrowDown aria-hidden="true" />} onClick={() => { log.current!.scrollTop = log.current!.scrollHeight; }}>New message</AdminButton>}
     </div>

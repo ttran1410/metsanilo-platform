@@ -77,5 +77,6 @@
   "0075_waiting_new_days": "ecb086ae07734b3f686d9b928e0175773eb7f1a2f4225855fa9dbc5dc365ca91",
   "0076_berry_purchases": "e370092ca1241bad31aa8f3257deeee6b9ead807ef3816d2c7d942fc24e98b59",
   "0077_chat_staff": "42806c83d8890804954dbfde731e30fd86ba4a9df9aef53628f59d5ee793e0ad",
-  "0078_chat_answers_by_staff": "59cdc2542a63f14ef67219d64ffdcbeb74a548837b3ca60be2d1380a30666050"
+  "0078_chat_answers_by_staff": "59cdc2542a63f14ef67219d64ffdcbeb74a548837b3ca60be2d1380a30666050",
+  "0079_waiting_list_refused_links": "c8d80eef68f6e422197f3f7353b375ba2aedff75b22df7fdd95df5304ab9ee48"
 }

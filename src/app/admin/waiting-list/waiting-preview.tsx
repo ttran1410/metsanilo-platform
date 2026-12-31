@@ -2,11 +2,13 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Archive, Ban, CalendarDays, Clock, MessageSquare, Phone } from "lucide-react";
+import { Archive, Ban, CalendarDays, Check, CircleMinus, Clock, MessageSquare, Phone } from "lucide-react";
+import type { PlaceConversation } from "@/domain/inbox/views";
 import { formatPhone } from "@/domain/phone-number";
+import { conversationHref } from "../inbox/url-state";
 import { orderLitres, orderMoment, orderMoney, type ProductLabel } from "../orders/list/order-presentation";
 import { sentence } from "../customers/customer-presentation";
-import { AdminButton, AdminButtonLink } from "../ui/admin-controls";
+import { AdminBadge, AdminButton, AdminButtonLink } from "../ui/admin-controls";
 import { AdminListPreview } from "../ui/admin-list";
 import { AdminNote } from "../ui/admin-messages";
 import type { Place, PlaceFailure } from "./waiting-list-requests";
@@ -14,8 +16,28 @@ import { canPutBack, firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, pla
 
 const NOTE_ICONS = { needs: MessageSquare, information: Clock, blocked: Ban };
 
+const STATES: Record<PlaceConversation["state"], string> = { WAITS: "Waits for your reply", ANSWERED: "Answered", LATER: "Later", CLOSED: "Closed" };
+
+/** The conversation of the same person, or one with the same number that staff must check first (#1207). Left out when there is neither. */
+function ConversationPart({ place: { conversation }, permissions: { canWrite, canReply }, busy, onLink }: Pick<Parameters<typeof WaitingPreview>[0], "place" | "permissions" | "busy" | "onLink">) {
+  const shown = conversation?.linked ?? conversation?.suggested;
+  if (!shown) return null;
+  const linked = !!conversation?.linked;
+  const StateIcon = { WAITS: MessageSquare, ANSWERED: Check, LATER: Clock, CLOSED: CircleMinus }[shown.state];
+  const answer = (action: "LINK" | "REFUSE_LINK" | "UNLINK", label: string, kind: "second" | "quiet") => canWrite && canReply
+    && <AdminButton kind={kind} saving={busy === action} disabled={!!busy && busy !== action} onClick={() => onLink(action, action === "UNLINK" ? undefined : shown.id)}>{label}</AdminButton>;
+  return <section className="ui-customer-note" aria-label="Conversation">
+    <div><h3>Conversation</h3>{linked && <AdminBadge tone={shown.state === "WAITS" ? "needs" : undefined} icon={<StateIcon aria-hidden="true" />}>{STATES[shown.state]}</AdminBadge>}</div>
+    {!linked && <div className="ui-note ui-note-needs" role="note"><Phone aria-hidden="true" /><p><strong>Same number as a conversation.</strong> Anybody can type any number, so read the conversation before you decide.</p></div>}
+    <div className="ui-waiting-conversation">
+      <AdminButtonLink href={conversationHref(shown.id)}>Open conversation</AdminButtonLink>
+      {linked ? answer("UNLINK", "Unlink", "quiet") : <>{answer("LINK", "Same person", "second")}{answer("REFUSE_LINK", "Somebody else", "quiet")}</>}
+    </div>
+  </section>;
+}
+
 /** One place beside the list, or as the whole page on a phone: the three figures, what to do now, and the request. */
-export function WaitingPreview({ place, products, permissions, menu, failure, busy, onWrite, onOffer, onStep, onDelete, onClose }: {
+export function WaitingPreview({ place, products, permissions, menu, failure, busy, onWrite, onOffer, onStep, onLink, onDelete, onClose }: {
   place: Place;
   products: ProductLabel[];
   permissions: WaitingPermissions;
@@ -27,6 +49,7 @@ export function WaitingPreview({ place, products, permissions, menu, failure, bu
   onWrite: () => void;
   onOffer: () => void;
   onStep: (action: "NO_ANSWER" | "KEEP_WAITING" | "ARCHIVE" | "PUT_BACK") => void;
+  onLink: (action: "LINK" | "REFUSE_LINK" | "UNLINK", conversationId?: string) => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
@@ -58,6 +81,7 @@ export function WaitingPreview({ place, products, permissions, menu, failure, bu
       </div>
       {view === "to_contact" && place.passedOver.map((before) => <p key={before.id}>{before.name} is before, but wants {orderLitres(before.wantedMl)}.</p>)}
       {place.orderId && permissions.canReadOrders && <AdminButtonLink kind="quiet" size="small" className="ui-customer-open" href={`/admin/orders/${encodeURIComponent(place.orderId)}`}>Open the order</AdminButtonLink>}
+      <ConversationPart place={place} permissions={permissions} busy={busy} onLink={onLink} />
       <section className="ui-customer-note" aria-label="Request"><div><h3>Request</h3></div></section>
       <dl>
         <div><dt>Berries</dt><dd><PlaceBerries place={place} products={products} /></dd></div>

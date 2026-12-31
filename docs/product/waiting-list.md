@@ -4,6 +4,8 @@ area: orders
 code:
   - src/domain/waiting-list.ts
   - src/domain/waiting-list-values.ts
+  - src/domain/inbox/waiting-link.ts
+  - src/domain/inbox/views.ts
   - src/app/api/public/waiting-list
   - src/app/[locale]/_shop/use-reservation-steps.ts
   - src/app/[locale]/_shop/waiting-words.ts
@@ -23,7 +25,7 @@ last_verified: 2026-12-31
 
 # Waiting list
 
-People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Customers join from a full day in the shop (#1196), or from the website chat's "Tell me if Friday frees up" (#1200). While a berry has nothing free, or its harvest has not started, they can also wait without a day, for any new day of that harvest (#1209). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). **Not built yet:** the link to the inbox ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Customers join from a full day in the shop (#1196), or from the website chat's "Tell me if Friday frees up" (#1200). While a berry has nothing free, or its harvest has not started, they can also wait without a day, for any new day of that harvest (#1209). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). A place can be [linked to a conversation](#the-conversation-of-the-same-person-1207). **Not built yet:** asking in the chat from here, and one order that closes the place and is linked to the conversation (part 2 of [#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## In the shop (#1196)
 
@@ -63,7 +65,7 @@ The form says that name and number are deleted when the berry's season ends or 7
 | `waiting_list.read` | The list, with names and numbers | Admin, Manager, Staff |
 | `waiting_list.write` | Add a person, mark who was asked, archive, put back, delete; close a place with an order | Admin, Manager, Staff |
 
-Content creators get neither. The saved customer with the same number shows only with `customers.read`. The menu item is a shortcut under Orders, so somebody without `orders.read` has no menu item and opens the list only by its address. "Make the order" needs `orders.create` too.
+Content creators get neither. The conversation of a place shows only with `inbox.read`. The saved customer with the same number shows only with `customers.read`. The menu item is a shortcut under Orders, so somebody without `orders.read` has no menu item and opens the list only by its address. "Make the order" needs `orders.create` too.
 
 ## A place in line
 
@@ -123,6 +125,24 @@ Somebody who waits without a day has "Any new day" as the day, and "Suggested da
 - **Make the order** opens New order with `?waiting=ID` ([orders](orders.md)). Saving it closes the place.
 - **Archive** has Undo (Put back). Put back shows only for a place staff archived, without an order, whose day has not passed. **Delete now** asks for a reason and warns not to write names or numbers in it.
 
+## The conversation of the same person (#1207)
+
+A place has at most one conversation, in `conversation_id`. `src/domain/inbox/waiting-link.ts` is the only file that knows both; the list works without the inbox ([ADR-0024](../decisions/0024-waiting-list-and-inbox-linked-by-person.md)).
+
+| What happens | Link |
+|---|---|
+| A customer joins from the shop in the browser of their own chat, **with the same number**, and the place is new | By itself |
+| The same browser, another number: a shared computer | None, and no suggestion |
+| Staff press "Add to waiting list" in a conversation | At once, also with another number |
+| Only the number is the same | A suggestion. Staff press **Same person** or **Somebody else** |
+
+- **The shop's form never tells anything.** The server reads the chat's cookie; the page sends no conversation. The answer is the same with a working key, an old one, an ended chat, a blocked visitor, another number and no cookie, and only the first links. A lookup that fails links nothing and never stops the request.
+- **A place that was there before is never linked by the form.** Otherwise somebody who types another person's number in a chat and in the form could turn that person's messages to themselves.
+- **Somebody else** and **Unlink** are remembered for that place and that conversation (`waiting_list_refused_links`), so nobody is asked again; another conversation with the number is still suggested. Both have Undo for 10 seconds (`UNDO_LINK`): only the person's own last answer, and only while nobody changed the place since (`NOTHING_TO_UNDO`).
+- `LINK` and `REFUSE_LINK` need the same number on both sides, an open place without a link (`WAITING_PLACE_LINKED` otherwise) and a visitor who is not blocked.
+- **In the preview**, "Conversation" stands above Request: Waits for your reply, Answered, Later or Closed, with **Open conversation**, or the suggestion. The part is left out when there is neither. In the inbox the place stands [beside the conversation](inbox.md#the-waiting-list-beside-a-conversation-1207).
+- **Rights.** Seeing it needs `inbox.read`; a suggestion also needs `customers.read`, because it says that the number is known. Changing needs `waiting_list.write` and `inbox.reply`, and an answer to a suggestion `customers.read` too, checked before anything is looked up.
+
 ## When litres come free
 
 The people under To contact are the same everywhere: the menu number, the dashboard rows and the alert all use `waitingToContact`.
@@ -139,11 +159,11 @@ The people under To contact are the same everywhere: the menu number, the dashbo
 |---|---|---|
 | `POST /api/public/waiting-list` | Public | Join. Answers `201 {received: true}`. `fulfillmentDate: null` waits for any new day and needs `waitWindow`, the harvest or sale dates the page showed (`newDays.window` of the public catalog); with a day, `waitWindow` is refused |
 | `GET /api/admin/waiting-list?view&productId&date&q&page&pageSize` | `waiting_list.read` | The list, with counts per view for the whole shop. Starts the cleanup |
-| `POST /api/admin/waiting-list` | `waiting_list.write` | Add somebody who called or wrote, with `source` and `idempotencyKey` |
+| `POST /api/admin/waiting-list` | `waiting_list.write`; with `conversationId` also `inbox.reply` | Add somebody who called or wrote, with `idempotencyKey` and `source`, or with `conversationId` in its place: then the source is Website |
 | `GET /api/admin/waiting-list/{id}` | `waiting_list.read` | One place |
 | `GET /api/admin/waiting-list/{id}/other-days` | `waiting_list.read` | Days in the next 14 with enough litres for the wish now, besides its own or suggested day; none for a place in the Archive. Without a day, only days of its harvest, with what the line leaves |
 | `GET /api/admin/waiting-list/days?from&to&productId` | `waiting_list.read` | `days`: per berry and day with open places, `people`, `wantedMl`, `toContact` and `freeMl`; somebody without a day counts on their suggested day. `waiting`: everybody in line per berry (`productId`, `people`). At most 62 days |
-| `PATCH /api/admin/waiting-list/{id}` | `waiting_list.write` | One action |
+| `PATCH /api/admin/waiting-list/{id}` | `waiting_list.write`; to link also `inbox.reply`, and `customers.read` for `LINK` and `REFUSE_LINK` | One action. `LINK` and `REFUSE_LINK` take `conversationId`; `UNLINK` and `UNDO_LINK` need none |
 | `DELETE /api/admin/waiting-list/{id}` | `waiting_list.write` | Delete now, from the Archive |
 
 The public route works only when `shops.waiting_list_visible` is on: the tick "Waiting list" in Settings ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)). Staff use the list either way. The route refuses another website and a request without `Origin` (`403`), a body over 16 KB (`413`), and more than 5 sends an hour from one connection (`429`, [request limits](../architecture/system.md#request-limits)).
@@ -154,8 +174,8 @@ The public route works only when `shops.waiting_list_visible` is on: the tick "W
 
 - A place is deleted 7 days after it moves to the Archive: after staff archived it, or after the day it waited for, whichever is first ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). The [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) does it. Until then a place past that day is never shown and cannot be changed.
 - A place without a day (#1209, migration 0075) is deleted the day after its harvest's last day, or 7 days after staff archived it, whichever is first. Completing the harvest or its season, or deleting the harvest, deletes all its places without a day at once, also archived ones, in the same transaction (`forgetPlacesIn`). The audit entry `data.cleaned_up` then has `startedBy` `SEASON_COMPLETED` or `HARVEST_DELETED`.
-- Erasing a customer deletes the places with the customer's number or a number the profile holds a claim on. Joining customers changes nothing, because a place has no customer.
+- Erasing a customer deletes the places with the customer's number or a number the profile holds a claim on, and the places linked to their conversations (#1207). A linked place can have another number and be for somebody else, so the erase dialog says how many before the person confirms. Joining customers changes nothing, because a place has no customer.
 - While one of a customer's numbers has an active place, that customer's data has no end ([customers](customers.md#retention-and-anonymization), #1201). An archived place, or one whose day has passed, does not count.
-- `conversation_id` and `asked_message_id` are emptied when the conversation or message is deleted; the place stays (`src/domain/inbox/waiting-link.ts`). Nothing sets them before #1207.
+- `conversation_id` and `asked_message_id` are emptied when the conversation or message is deleted; the place stays (`src/domain/inbox/waiting-link.ts`). A row of `waiting_list_refused_links` (migration 0079) goes with its place or its conversation. Nothing sets `asked_message_id` before part 2 of #1207.
 - A product or size that a place uses, also an archived one, cannot be deleted.
-- Audit actions `waiting_list.created`, `.updated`, `.asked`, `.no_answer`, `.kept_waiting`, `.archived`, `.put_back`, `.ordered` and `.deleted` (HIGH), under Orders and Personal data. They hold IDs, the berry, the day, litres and how staff asked, never the name or the number. Without `waiting_list.read` their details are hidden.
+- Audit actions `waiting_list.created`, `.updated`, `.asked`, `.no_answer`, `.kept_waiting`, `.archived`, `.put_back`, `.ordered`, `.linked`, `.unlinked`, `.link_refused`, `.refusal_undone` and `.deleted` (HIGH), under Orders and Personal data. A link that nobody pressed is by `system`. They hold IDs, the berry, the day, litres and how staff asked, never the name or the number. Without `waiting_list.read` their details are hidden.

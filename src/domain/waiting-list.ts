@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, getTableColumns, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, packages, products, seasons, shops, waitingListEntries } from "@/db/schema";
+import { auditEntries, availability, conversations, customerIdentityKeys, customers, harvestSeasons, notifications, packages, products, seasons, shops, waitingListEntries } from "@/db/schema";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone, todayInTimezone } from "@/lib/format";
@@ -20,8 +20,8 @@ import { canOrderProduct, canTakeSeveral, reserveProducts } from "./storefront-o
 import { ARCHIVE_DAYS, MAX_OPEN_PLACES, WAITING_LIST_FREE, WAITING_LIST_VIEWS, type WAITING_LIST_ASKED_VIA, type WAITING_LIST_STAFF_SOURCES, type WaitingListAction, type WaitingListView } from "./waiting-list-values";
 
 /**
- * The waiting list (#1195): people who want litres of a full day. It works without the inbox; the link to a conversation
- * comes with #1207. What is saved is the wish and the last question. The place in line, the view and who fits now are
+ * The waiting list (#1195): people who want litres of a full day. It works without the inbox; what knows both is in
+ * `inbox/waiting-link.ts` (#1207). What is saved is the wish and the last question. The place in line, the view and who fits now are
  * worked out on reading, so every way litres come free counts and nothing is held for anybody.
  */
 
@@ -34,8 +34,10 @@ type Kept = Entry & { seasonEnd: string | null };
 /** `fulfillmentDate` is null for any new day of one harvest, which `waitWindow` names as the shop's page showed it (#1209). */
 export type WaitingWish = { productId: string; packageId: string; quantity: number; fulfillmentDate: string | null; waitWindow?: string; name: string; phone: string; language: "fi" | "en" };
 
-const placeChanged = () => new DomainError("STALE_VERSION", "Somebody else changed this place in line. Reload and try again.", 409);
+export const placeChanged = () => new DomainError("STALE_VERSION", "Somebody else changed this place in line. Reload and try again.", 409);
 const notFound = () => new DomainError("NOT_FOUND", "Place in line not found", 404);
+/** One place has one conversation (#1207). */
+export const placeLinked = () => new DomainError("WAITING_PLACE_LINKED", "This place in line is linked to another conversation. Unlink it first.", 409);
 
 /**
  * When the harvest of a place without a day ends. A place that was made while the berry had no harvest keeps the date it
@@ -70,10 +72,10 @@ function deletedOn(entry: Pick<Kept, "archivedAt" | "fulfillmentDate" | "seasonE
 
 const NO_ANSWER_AFTER_MS = 2 * 60 * 60 * 1000;
 
-const isOpen = (entry: Pick<Kept, "archivedAt" | "fulfillmentDate" | "seasonEnd">, today: string) => !entry.archivedAt && (entry.fulfillmentDate ?? entry.seasonEnd ?? "") >= today;
+export const isOpen = (entry: Pick<Kept, "archivedAt" | "fulfillmentDate" | "seasonEnd">, today: string) => !entry.archivedAt && (entry.fulfillmentDate ?? entry.seasonEnd ?? "") >= today;
 const openPlaces = (shopId: string, today: string) => and(eq(waitingListEntries.shopId, shopId), isNull(waitingListEntries.archivedAt), or(gte(waitingListEntries.fulfillmentDate, today), sql`${seasonEnd} >= ${today}`));
 
-async function shopClock(reader: Pick<Database, "select">, shopId: string, now = new Date()) {
+export async function shopClock(reader: Pick<Database, "select">, shopId: string, now = new Date()) {
   const timezone = await shopTimezone(reader, shopId);
   return { timezone, today: todayInTimezone(timezone, now) };
 }
@@ -96,10 +98,10 @@ async function readPhone(reader: Pick<Database, "select">, shopId: string, phone
   return saved;
 }
 
-function audit(tx: Pick<Database, "insert">, shopId: string, actor: string, action: string, entryId: string, details: Record<string, unknown>, createdAt: string) {
-  // Never the name or the number: the audit log is kept longer than the place.
-  return tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: `waiting_list.${action}`, entityType: "waiting_list_entry", entityId: entryId, detailsJson: JSON.stringify(details), createdAt });
-}
+// Never the name or the number: the audit log is kept longer than the place.
+const auditRow = (shopId: string, actor: string, action: string, entryId: string, details: Record<string, unknown>, createdAt: string) =>
+  ({ id: randomUUID(), shopId, actor, action: `waiting_list.${action}`, entityType: "waiting_list_entry", entityId: entryId, detailsJson: JSON.stringify(details), createdAt });
+export const audit = (tx: Pick<Database, "insert">, ...row: Parameters<typeof auditRow>) => tx.insert(auditEntries).values(auditRow(...row));
 
 const sameWish = (entry: Entry, wish: WaitingWish & { phone: string }) =>
   entry.productId === wish.productId && entry.packageId === wish.packageId && entry.quantity === wish.quantity && entry.fulfillmentDate === wish.fulfillmentDate
@@ -131,11 +133,13 @@ async function newDaysRoom(tx: Transaction, wish: WaitingWish) {
   return { wantedMl: size.volumeMl * wish.quantity, period: { harvestId, waitsThrough: harvestId ? null : endDate, startDate } };
 }
 
-type Saving = { shopId: string; actor: string; createdBy: string | null; source: Entry["source"]; idempotencyKey: string; forStaff: boolean };
+type Saving = { shopId: string; actor: string; createdBy: string | null; source: Entry["source"]; idempotencyKey: string; forStaff: boolean; /** The conversation of the same person (#1207). */ conversationId?: string | null };
 
 /**
  * Saves a wish for a full day, or without a day for one harvest (#1209). The same number, berry and day again changes the first place and keeps its turn and its
  * question. Returns null when the number already waits for `MAX_OPEN_PLACES` days and nothing was saved.
+ * Only staff link a place that exists (#1207): otherwise somebody who types another person's number in a chat and in the
+ * form could turn that person's messages to themselves.
  */
 async function savePlace(database: Database, wish: WaitingWish, saving: Saving): Promise<Entry | null> {
   const { shopId } = saving;
@@ -165,12 +169,16 @@ async function savePlace(database: Database, wish: WaitingWish, saving: Saving):
     const open = await openPlacesOf(tx, shopId, today, wanted.phone);
     const same = open.find((entry) => entry.productId === wanted.productId && entry.fulfillmentDate === wanted.fulfillmentDate
       && (entry.fulfillmentDate !== null || samePeriod(period, { ...entry, startDate: entry.harvestStart ?? undefined })));
+    const conversationId = saving.conversationId ?? null;
     if (same) {
+      const link = saving.forStaff && conversationId !== null && same.conversationId !== conversationId;
+      if (link && same.conversationId) throw placeLinked();
       const [updated] = await tx.update(waitingListEntries)
-        .set({ packageId: wanted.packageId, quantity: wanted.quantity, name: wanted.name, language: wanted.language, version: same.version + 1, updatedAt: now })
+        .set({ ...(link && { conversationId }), packageId: wanted.packageId, quantity: wanted.quantity, name: wanted.name, language: wanted.language, version: same.version + 1, updatedAt: now })
         .where(and(eq(waitingListEntries.id, same.id), eq(waitingListEntries.shopId, shopId), eq(waitingListEntries.version, same.version))).returning();
       if (!updated) throw placeChanged();
       await audit(tx, shopId, saving.actor, "updated", same.id, details, now);
+      if (link) await audit(tx, shopId, saving.actor, "linked", same.id, { conversationId }, now);
       return updated;
     }
     if (open.length >= MAX_OPEN_PLACES) return null;
@@ -179,32 +187,36 @@ async function savePlace(database: Database, wish: WaitingWish, saving: Saving):
       id, shopId, productId: wanted.productId, packageId: wanted.packageId, quantity: wanted.quantity, fulfillmentDate: wanted.fulfillmentDate,
       harvestId: period.harvestId, waitsThrough: period.waitsThrough, name: wanted.name, phone: wanted.phone, language: wanted.language, source: saving.source, createdBy: saving.createdBy,
       idempotencyKey: saving.idempotencyKey, createdAt: now, updatedAt: now,
+      // Empty when the conversation was deleted at the same moment: the column has no key of its own.
+      conversationId: conversationId && sql`(select ${conversations.id} from ${conversations} where ${conversations.id} = ${conversationId})`,
     }).onConflictDoNothing().returning();
     // Another request saved the same key or place at the same moment.
     if (!created) throw placeChanged();
-    await audit(tx, shopId, saving.actor, "created", id, details, now);
+    // One statement with and without a link, so the time the shop's form takes does not tell whether the number waited. Nobody pressed anything for that link.
+    await tx.insert(auditEntries).values([auditRow(shopId, saving.actor, "created", id, details, now),
+      ...(created.conversationId ? [auditRow(shopId, saving.forStaff ? saving.actor : "system", "linked", id, { conversationId: created.conversationId }, now)] : [])]);
     return created;
   });
 }
 
 /**
  * A customer joins from the shop. The answer is the same whether the number waited before, is already waiting for this
- * day, or already waits for `MAX_OPEN_PLACES` days, so nobody can find out who waits.
+ * day, or already waits for `MAX_OPEN_PLACES` days, so nobody can find out who waits. `conversationId` is only for a new place.
  */
-export async function joinWaitingList(database: Database, wish: WaitingWish & { idempotencyKey: string }) {
+export async function joinWaitingList(database: Database, wish: WaitingWish & { idempotencyKey: string }, conversationId: string | null = null) {
   const { SHOP_ID } = env();
   const shop = await database.query.shops.findFirst({ columns: { waitingListVisible: true }, where: eq(shops.id, SHOP_ID) });
   if (shop?.waitingListVisible !== true) throw new DomainError("NOT_AVAILABLE", "The waiting list is not open", 404);
   const { idempotencyKey, ...rest } = wish;
-  await savePlace(database, rest, { shopId: SHOP_ID, actor: "public", createdBy: null, source: "WEBSITE", idempotencyKey, forStaff: false });
+  await savePlace(database, rest, { shopId: SHOP_ID, actor: "public", createdBy: null, source: "WEBSITE", idempotencyKey, forStaff: false, conversationId });
   return { received: true };
 }
 
 /** Staff add somebody who called or wrote. Staff are told when the number already waits for too many days. */
-export async function addToWaitingList(database: Database, context: AdminActionContext, wish: WaitingWish & { source: (typeof WAITING_LIST_STAFF_SOURCES)[number]; idempotencyKey: string }) {
+export async function addToWaitingList(database: Database, context: AdminActionContext, wish: WaitingWish & { source: (typeof WAITING_LIST_STAFF_SOURCES)[number] | "WEBSITE"; idempotencyKey: string }, conversationId: string | null = null) {
   assertAdminActionContext(context);
   const { source, idempotencyKey, ...rest } = wish;
-  const saved = await savePlace(database, rest, { shopId: context.shop.id, actor: context.actor.id, createdBy: context.actor.id, source, idempotencyKey, forStaff: true });
+  const saved = await savePlace(database, rest, { shopId: context.shop.id, actor: context.actor.id, createdBy: context.actor.id, source, idempotencyKey, forStaff: true, conversationId });
   if (!saved) throw new DomainError("TOO_MANY_PLACES", `This number already waits for ${MAX_OPEN_PLACES} days. Archive one first.`, 409);
   return getWaitingPlace(database, context, saved.id);
 }
@@ -330,7 +342,7 @@ function viewOf(entry: Kept, fits: boolean, today: string): WaitingListView {
 export type WaitingPlace = Awaited<ReturnType<typeof readPlaces>>[number];
 
 /** Every place the shop still keeps, with its line, newest data first. A place past its deletion day is never shown. */
-async function readPlaces(database: Database, context: AdminActionContext, onlyIds?: string[]) {
+export async function readPlaces(database: Database, context: AdminActionContext, onlyIds?: string[]) {
   const shopId = context.shop.id;
   const { timezone, today } = await shopClock(database, shopId);
   const rows = await database.select({ entry: placeColumns, product: { nameFi: products.nameFi, nameEn: products.nameEn }, pack: { labelFi: packages.labelFi, labelEn: packages.labelEn, volumeMl: packages.volumeMl, priceCents: packages.priceCents, active: packages.active } })
@@ -595,7 +607,7 @@ export async function waitingDays(database: Database, context: AdminActionContex
 }
 
 /** The place, after a check that it is the one the person read. */
-async function current(tx: Transaction, shopId: string, id: string, expectedVersion: number) {
+export async function currentPlace(tx: Transaction, shopId: string, id: string, expectedVersion: number) {
   const [entry] = await tx.select(placeColumns).from(waitingListEntries).where(and(eq(waitingListEntries.id, id), eq(waitingListEntries.shopId, shopId)));
   const { timezone, today } = await shopClock(tx, shopId);
   const end = entry && deletedOn(entry, timezone, today);
@@ -605,7 +617,7 @@ async function current(tx: Transaction, shopId: string, id: string, expectedVers
   return entry;
 }
 
-const notNow = (message: string) => new DomainError("INVALID_TRANSITION", message, 409);
+export const notNow = (message: string) => new DomainError("INVALID_TRANSITION", message, 409);
 
 export type WaitingPlaceChange = { action: WaitingListAction; expectedVersion: number; via?: (typeof WAITING_LIST_ASKED_VIA)[number]; otherDay?: boolean };
 
@@ -614,7 +626,7 @@ export async function changeWaitingPlace(database: Database, context: AdminActio
   assertAdminActionContext(context);
   const shopId = context.shop.id;
   await database.transaction(async (tx) => {
-    const before = await current(tx, shopId, id, change.expectedVersion);
+    const before = await currentPlace(tx, shopId, id, change.expectedVersion);
     const { today } = await shopClock(tx, shopId);
     const open = isOpen(before, today);
     const contacted = !!(before.askedAt || before.noAnswerAt);
@@ -674,7 +686,7 @@ export async function deleteWaitingPlace(database: Database, context: AdminActio
     throw new DomainError("VALIDATION_ERROR", `Give a reason of ${DELETION_REASON_LENGTH.min} to ${DELETION_REASON_LENGTH.max} characters.`, 422, { reason: "Write a short reason." });
   }
   return database.transaction(async (tx) => {
-    const before = await current(tx, shopId, id, input.expectedVersion);
+    const before = await currentPlace(tx, shopId, id, input.expectedVersion);
     const { today } = await shopClock(tx, shopId);
     if (isOpen(before, today)) throw notNow("Archive the place before deleting it.");
     const deleted = await tx.delete(waitingListEntries).where(and(eq(waitingListEntries.id, id), eq(waitingListEntries.shopId, shopId), eq(waitingListEntries.version, before.version))).returning({ id: waitingListEntries.id });
@@ -697,14 +709,12 @@ export async function closeWaitingPlace(tx: Transaction, input: { id: string; ex
 }
 
 /** For erasing a customer: the places with the profile's number or a number it holds a claim on. */
-export async function forgetWaitingPlacesOf(tx: Transaction, shopId: string, customerId: string) {
-  const [profile] = await tx.select({ mobile: customers.mobile }).from(customers).where(and(eq(customers.shopId, shopId), eq(customers.id, customerId)));
-  const claims = new Set((await tx.select({ hash: customerIdentityKeys.identifierHash }).from(customerIdentityKeys)
+export async function waitingPlacesOf(reader: Pick<Database, "select">, shopId: string, customerId: string) {
+  const [profile] = await reader.select({ mobile: customers.mobile }).from(customers).where(and(eq(customers.shopId, shopId), eq(customers.id, customerId)));
+  const claims = new Set((await reader.select({ hash: customerIdentityKeys.identifierHash }).from(customerIdentityKeys)
     .where(and(eq(customerIdentityKeys.shopId, shopId), eq(customerIdentityKeys.customerId, customerId), eq(customerIdentityKeys.identifierType, "MOBILE")))).map(({ hash }) => hash));
-  const places = await tx.select({ id: waitingListEntries.id, phone: waitingListEntries.phone }).from(waitingListEntries).where(eq(waitingListEntries.shopId, shopId));
-  const ids = places.filter(({ phone }) => phone === profile?.mobile || claims.has(mobileClaimHash(phone))).map(({ id }) => id);
-  if (!ids.length) return 0;
-  return (await tx.delete(waitingListEntries).where(and(eq(waitingListEntries.shopId, shopId), inArray(waitingListEntries.id, ids)))).rowsAffected;
+  const places = await reader.select({ id: waitingListEntries.id, phone: waitingListEntries.phone }).from(waitingListEntries).where(eq(waitingListEntries.shopId, shopId));
+  return places.filter(({ phone }) => phone === profile?.mobile || claims.has(mobileClaimHash(phone))).map(({ id }) => id);
 }
 
 /** Customers whose number, or a number they hold a claim on, has an active place in line. Their data is kept meanwhile (#1201). */

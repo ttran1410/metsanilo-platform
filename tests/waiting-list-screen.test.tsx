@@ -28,7 +28,7 @@ import { shownText } from "./shown-text";
 
 /** The screen writes a day of this year without the year. */
 const YEAR = shopToday().slice(0, 4);
-const everything: WaitingPermissions = { canWrite: true, canCreateOrders: true, canReadOrders: true, canReadCustomers: true };
+const everything: WaitingPermissions = { canWrite: true, canCreateOrders: true, canReadOrders: true, canReadCustomers: true, canReply: true };
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Bilberry", color: "blue" as const }];
 const formProducts = [{ product: { id: "blue", nameEn: "Bilberry", color: "blue" as const, active: true }, packages: [{ id: "five", labelEn: "5 L", volumeMl: 5000, priceCents: 2000, active: true }] }];
 
@@ -235,5 +235,36 @@ describe("the waiting list (#1197)", () => {
     expect(writes).toEqual([{ request: "PATCH helmi", body: { action: "ASKED", expectedVersion: 1, via: "PHONE", otherDay: true } }]);
     expect(text(".ui-toast-region")).toContain("Saved: Helmi was asked");
     expect(control("Undo")).toBeUndefined();
+  });
+});
+
+describe("the conversation of a place (#1207)", () => {
+  const part = () => text('[aria-label="Conversation"]');
+  it("is left out when there is none, and links or refuses one with the same number", async () => {
+    places = [place("kaisa", "Kaisa Esimerkki")];
+    await openList("?open=kaisa");
+    expect(part()).toBe("");
+    places[0].conversation = { linked: null, suggested: { id: "talk", state: "WAITS" } };
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await openList("?open=kaisa");
+    expect(part()).toContain("Same number as a conversation.");
+    expect((control("Open conversation") as HTMLAnchorElement).getAttribute("href")).toBe("/admin/inbox?open=talk");
+    await press("Same person");
+    expect(writes.at(-1)).toEqual({ request: "PATCH kaisa", body: { action: "LINK", expectedVersion: 1, conversationId: "talk" } });
+    await press("Somebody else");
+    expect(writes.at(-1)!.body).toMatchObject({ action: "REFUSE_LINK", conversationId: "talk" });
+    await press("Undo");
+    expect(writes.at(-1)!.body).toEqual({ action: "UNDO_LINK", expectedVersion: 3 });
+  });
+
+  it("says where a linked one is, and only somebody who answers in the inbox unlinks it", async () => {
+    places = [place("kaisa", "Kaisa Esimerkki", { conversation: { linked: { id: "talk", state: "WAITS" }, suggested: null } })];
+    await openList("?open=kaisa", { ...everything, canReply: false });
+    expect(part()).toContain("Waits for your reply");
+    expect(control("Unlink")).toBeUndefined();
+    await openList("?open=kaisa");
+    await press("Unlink");
+    expect(writes.at(-1)!.body).toEqual({ action: "UNLINK", expectedVersion: 1 });
   });
 });

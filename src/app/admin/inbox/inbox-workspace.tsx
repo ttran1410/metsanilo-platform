@@ -5,11 +5,15 @@ import { ArrowLeft, Check, Clock, FileQuestion, Inbox, Lock, RotateCcw, Triangle
 import { INBOX_VIEWS } from "@/domain/inbox/inbox-values";
 import { saveInboxDraft } from "@/lib/browser-storage";
 import { languageText } from "../customers/customer-presentation";
+import type { FormProduct } from "../orders/form/order-form-model";
 import { orderMoment } from "../orders/list/order-presentation";
 import { useAdminListAddress } from "../shared/use-admin-list";
 import { AdminButton, AdminIconButton } from "../ui/admin-controls";
 import { AdminList, AdminListFailure, AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import { AddDialog } from "../waiting-list/waiting-dialogs";
+import { changeLink, placeFailure, type Place } from "../waiting-list/waiting-list-requests";
+import { firstName } from "../waiting-list/waiting-presentation";
 import type { Attempts } from "./composer";
 import { Conversation } from "./conversation";
 import { ConversationOrders, LinkOrderDialog } from "./conversation-orders";
@@ -20,6 +24,7 @@ import { LaterDialog } from "./later-dialog";
 import { BlockDialog, DeleteConversationDialog } from "./problem-dialogs";
 import { inboxListQuery, INBOX_ADDRESS } from "./url-state";
 import { useInbox } from "./use-inbox";
+import { WaitingCard } from "./waiting-card";
 import { WatchLine } from "./watch-line";
 import "../customers/customers.css";
 import "./inbox.css";
@@ -27,7 +32,7 @@ import "./inbox.css";
 const focusRow = (id: string) => ([...document.querySelectorAll<HTMLElement>(".ui-list-rows [data-row]")].find((row) => row.dataset.row === id) ?? document.querySelector<HTMLElement>(".ui-list-rows :is([data-row], h2)"))?.focus();
 
 /** The inbox: who waits, the conversation, and the customer beside it (#1203). */
-export function InboxWorkspace({ me, canCreateOrders = false }: { me: Me; canCreateOrders?: boolean }) {
+export function InboxWorkspace({ me, canCreateOrders = false, products = [] }: { me: Me; canCreateOrders?: boolean; /** For "Add to waiting list". */ products?: FormProduct[] }) {
   const [address, change] = useAdminListAddress(INBOX_ADDRESS);
   const phone = usePhone();
   const openId = address.open;
@@ -40,6 +45,7 @@ export function InboxWorkspace({ me, canCreateOrders = false }: { me: Me; canCre
   /** Which conversation, so a dialog never moves to the next one. */
   const [problem, setProblem] = useState<{ id: string; step: "block" | "delete" } | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
   const [failure, setFailure] = useState<(InboxFailure & { id: string }) | null>(null);
   const attempts = useRef<Attempts>(new Map());
   const openedByKey = useRef(false);
@@ -80,12 +86,12 @@ export function InboxWorkspace({ me, canCreateOrders = false }: { me: Me; canCre
     return () => document.removeEventListener("keydown", onEscape);
   }, [openId]);
 
-  const act = async (id: string, step: string, title: string, run: () => Promise<unknown>) => {
+  const act = async (id: string, step: string, title: string, run: () => Promise<unknown>, readFailure: (error: unknown, title: string) => InboxFailure = inboxFailure) => {
     if (busy) return false;
     setBusy(step);
     setFailure(null);
     try { await run(); return true; }
-    catch (error) { setFailure({ ...inboxFailure(error, title), id }); return false; }
+    catch (error) { setFailure({ ...readFailure(error, title), id }); return false; }
     finally { setBusy(null); reload(); }
   };
 
@@ -108,6 +114,13 @@ export function InboxWorkspace({ me, canCreateOrders = false }: { me: Me; canCre
   async function unlink(id: string, order: { id: string; publicReference: string }) {
     if (!await act(id, "unlink", "Not unlinked.", () => unlinkOrder(id, order.id))) return;
     showAdminToast(`${order.publicReference} is no longer linked.`, { label: "Undo", onClick: () => void linkOrder(id, { orderId: order.id }).then(() => { showAdminToast("Undone"); setFailure(null); }, (error) => setFailure({ ...inboxFailure(error, "Not undone."), id })).finally(reload) });
+  }
+  /** Whether a place in line is this person's (#1207). Undo takes back the person's own answer. */
+  async function answerPlace(id: string, place: Place, action: "LINK" | "REFUSE_LINK" | "UNLINK") {
+    let saved: Place | undefined;
+    if (!await act(id, action, action === "UNLINK" ? "Not unlinked." : "Not saved.", async () => { saved = await changeLink(place, action, action === "UNLINK" ? undefined : id); }, placeFailure)) return;
+    if (action === "LINK") { showAdminToast("Linked."); return; }
+    showAdminToast(action === "UNLINK" ? "No longer linked." : "Not linked.", { label: "Undo", onClick: () => void changeLink(saved!, "UNDO_LINK").then(() => { showAdminToast("Undone"); setFailure(null); }, (error) => setFailure({ ...placeFailure(error, "Not undone."), id })).finally(reload) });
   }
   async function markUnread(target: ConversationDetail) {
     // Closed first: an open conversation would count as seen again.
@@ -184,6 +197,10 @@ export function InboxWorkspace({ me, canCreateOrders = false }: { me: Me; canCre
               </>}
               customer={detail && <CustomerPanel detail={detail} me={me} canReply={canReply && !detail.blocked} phone={phone} covering={covering} busy={busy} onReload={reload} failure={covering && failureHere} onFailure={(problem) => setFailure(problem && { ...problem, id: detail.id })} onClose={closeCustomer}
                 orders={detail.linkedOrders && <ConversationOrders detail={detail} canCreate={canCreateOrders && !!steps} {...(steps && { onLink: () => setLinking(detail.id), onUnlink: (order) => void unlink(detail.id, order) })} />}
+                waiting={detail.waiting && <WaitingCard detail={detail} waiting={detail.waiting} busy={busy} {...(steps && detail.waiting.canChange && {
+                  onLink: (place) => void answerPlace(detail.id, place, "LINK"), onRefuse: (place) => void answerPlace(detail.id, place, "REFUSE_LINK"), onUnlink: (place) => void answerPlace(detail.id, place, "UNLINK"),
+                  ...(products.length > 0 && { onAdd: () => setAdding(detail.id) }),
+                })} />}
                 onTake={() => void act(detail.id, "assign", "Not taken.", () => changeConversation(detail, { action: "assign", userId: me.id }))}
                 onUnread={() => void markUnread(detail)}
                 onLater={phone && steps && detail.status !== "CLOSED" ? () => setLater(detail) : undefined}
@@ -210,6 +227,8 @@ export function InboxWorkspace({ me, canCreateOrders = false }: { me: Me; canCre
           reload();
         }} />)}
       {linking && linking === detail?.id && <LinkOrderDialog conversationId={linking} onClose={() => setLinking(null)} onLinked={() => { setLinking(null); reload(); }} />}
+      {detail && adding === detail.id && <AddDialog products={products} from={{ conversationId: detail.id, name: detail.contact.name ?? knownCustomer(detail)?.name, phone: detail.contact.phone ?? knownCustomer(detail)?.phone, language: knownCustomer(detail)?.language }} onClose={() => setAdding(null)}
+        onAdded={(added) => { setAdding(null); showAdminToast(`${firstName(added.name)} is on the waiting list`); reload(); }} />}
       {later && <LaterDialog name={shownName(later.name)} busy={busy === "snooze"} onClose={() => setLater(null)} onChoose={(until) => {
         void putAway(later, { action: "snooze", until: until.toISOString() }, `${shownName(later.name)} comes back ${orderMoment(until.toISOString())}`, "Not set for later.").finally(() => setLater(null));
       }} />}
