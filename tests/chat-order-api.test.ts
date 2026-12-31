@@ -34,7 +34,9 @@ async function post(route: (request: Request) => Promise<Response>, body: object
   const response = await route(new Request("http://localhost/api/public/chat/x", { method, headers, ...(method === "POST" && { body: JSON.stringify(body) }) }));
   return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() };
 }
-const order = (extra: object = {}) => ({ locale: "fi", productId: "blue", packageId: "blue-10", quantity: 1, fulfillmentDate: MONDAY, fulfillmentMethod: "PICKUP", customerName: "Aino Laine", mobile: "040 555 0110", idempotencyKey: `chat-order-key-${String(++number).padStart(6, "0")}`, ...extra });
+/** What the summary in the chat shows. */
+const shown = ({ packageId = "blue-10", quantity = 1 }: { packageId?: string; quantity?: number }) => ({ shownSubtotalCents: quantity * (packageId === "blue-10" ? 4700 : packageId === "blue-5" ? 2500 : 4500), shownVolumeMl: quantity * (packageId === "blue-10" ? 10_000 : 5_000) });
+const order = (extra: { packageId?: string; quantity?: number; [field: string]: unknown } = {}) => ({ ...shown(extra), locale: "fi", productId: "blue", packageId: "blue-10", quantity: 1, fulfillmentDate: MONDAY, fulfillmentMethod: "PICKUP", customerName: "Aino Laine", mobile: "040 555 0110", idempotencyKey: `chat-order-key-${String(++number).padStart(6, "0")}`, ...extra });
 const send = (body: object, sent?: Sent) => post(orderRoute, body, sent);
 const saved = () => database.select().from(orders);
 const reservedMl = async () => (await database.select().from(availability)).reduce((sum, day) => sum + day.reservedMl, 0);
@@ -107,6 +109,14 @@ describe("the last button of an order in the chat (#1210)", () => {
     expect(await cameIn()).toEqual(["Phone"]);
   });
 
+  it("makes no order at a price or for litres that the summary did not show, and always asks for both (#1365, #1366)", async () => {
+    const wish = order();
+    for (const wrong of [{ shownSubtotalCents: 4600 }, { shownVolumeMl: 8_000 }]) expect(await send({ ...wish, ...wrong })).toMatchObject({ status: 409, body: { code: "PACKAGE_CHANGED" } });
+    for (const missing of ["shownSubtotalCents", "shownVolumeMl"]) expect(await send({ ...wish, [missing]: undefined })).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    expect([await saved(), await reservedMl()]).toEqual([[], 0]);
+    expect((await send(wish)).status).toBe(201);
+  });
+
   it("lets no browser say where an order came from", async () => {
     expect((await send(order({ entryPoint: "CHAT" }))).status).toBe(422);
     expect((await post(websiteRoute, order({ entryPoint: "CHAT" }))).status).toBe(201);
@@ -131,7 +141,7 @@ describe("the last button of an order in the chat (#1210)", () => {
   });
 
   it("keeps the rules of the reservation page", async () => {
-    const refused: [object, number, string][] = [
+    const refused: [Parameters<typeof order>[0], number, string][] = [
       [{ packageId: "blue-5", quantity: 2 }, 422, "INVALID_QUANTITY"], [{ quantity: 6 }, 409, "CAPACITY_CHANGED"], [{ fulfillmentDate: TUESDAY }, 409, "CAPACITY_CHANGED"], [{ fulfillmentDate: WEDNESDAY }, 409, "DATE_CLOSED"],
       [{ fulfillmentDate: "2027-07-09" }, 409, "DATE_CLOSED"], [{ productId: "rasp", packageId: "rasp-5" }, 404, "NOT_AVAILABLE"], [{ packageId: "rasp-5" }, 404, "NOT_AVAILABLE"],
     ];
@@ -173,7 +183,7 @@ describe("the last button of an order in the chat (#1210)", () => {
 
   it("takes three orders an hour from one visitor, and counts no wrong form and no repeat", async () => {
     const address = "203.0.113.7";
-    const wrong: [object, string | null][] = [[{ mobile: "12" }, "mobile"], [{ mobile: undefined }, "mobile"], [{ customerName: "A" }, "customerName"], [{ fulfillmentMethod: "DELIVERY" }, "streetAddress"], [{ fulfillmentMethod: "DELIVERY", streetAddress: "Tie 1", postalCode: "1" }, "postalCode"], [{ email: "a@example.com" }, null], [{ marketingConsent: true }, null]];
+    const wrong: [Parameters<typeof order>[0], string | null][] = [[{ mobile: "12" }, "mobile"], [{ mobile: undefined }, "mobile"], [{ customerName: "A" }, "customerName"], [{ fulfillmentMethod: "DELIVERY" }, "streetAddress"], [{ fulfillmentMethod: "DELIVERY", streetAddress: "Tie 1", postalCode: "1" }, "postalCode"], [{ email: "a@example.com" }, null], [{ marketingConsent: true }, null]];
     for (const [change, field] of wrong) {
       const { status, body } = await send(order(change), { address });
       expect([status, body.code], JSON.stringify(change)).toEqual([422, "VALIDATION_ERROR"]);

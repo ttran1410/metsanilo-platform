@@ -129,6 +129,8 @@ export async function submitOrder(database: Database, unknownInput: unknown, { e
       city: input.city,
       notes: input.notes,
       marketingConsent: input.marketingConsent,
+      shownSubtotalCents: input.shownSubtotalCents,
+      shownVolumeMl: input.shownVolumeMl,
       entryPoint,
       idempotencyKey: input.idempotencyKey,
     });

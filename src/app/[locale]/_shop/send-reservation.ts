@@ -34,6 +34,9 @@ export async function loadProductsNow(locale: Locale): Promise<PublicProduct[] |
   }
 }
 
+/** The size has another price or other litres than the page showed. The page never sends a number that the size does not allow, so that one means other litres too. */
+export const isChangedSize = (code: string | undefined) => code === "PACKAGE_CHANGED" || code === "INVALID_QUANTITY";
+
 /** Without a `code` the shop did not answer, so it is not known whether the reservation arrived. */
 type Answer = { receipt: SentOrder } | { receipt?: undefined; code?: string; fieldErrors?: Record<string, string> };
 
