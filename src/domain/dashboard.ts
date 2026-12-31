@@ -9,12 +9,15 @@ import { orderRefundedCentsSql, orderRevenueCentsSql } from "./order-payment-sum
 import { FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { needsActionRank, needsActionReason, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { shopToday } from "./shop-time";
+import { waitingToContact } from "./waiting-list";
 
 type DashboardAccess = {
   /** `orders.read`: without it customer names are null (#604 B9). */
   canReadOrders: boolean;
   /** Payment read or write: without it there are no amounts and no unpaid orders (#455). */
   canReadPayments: boolean;
+  /** `waiting_list.read`: without it there are no rows "Free on …" (#1197). */
+  canReadWaitingList?: boolean;
 };
 
 /** More than anybody works through on this page; the Orders list has the rest. */
@@ -27,8 +30,9 @@ const DAYS_AHEAD = 7;
  */
 export async function getDashboard(database: Database, access: DashboardAccess) {
   const businessDate = await shopToday(database, env().SHOP_ID);
-  const [needsAction, today, stock] = await Promise.all([
+  const [needsAction, waitingList, today, stock] = await Promise.all([
     part("needsAction", loadNeedsAction(database, access, businessDate)),
+    access.canReadWaitingList ? part("waitingList", waitingToContact(database, env().SHOP_ID)) : undefined,
     part("today", loadToday(database, businessDate)),
     part("stock", loadStock(database, businessDate)),
     part("cleanup", cleanUpOnce(database, "DASHBOARD")),
@@ -37,6 +41,8 @@ export async function getDashboard(database: Database, access: DashboardAccess) 
     businessDate,
     asOf: new Date().toISOString(),
     needsAction,
+    /** The people on the waiting list who can get their berries now, by day and place in line. Left out without the right. */
+    ...(waitingList !== undefined && { waitingList }),
     funnel: today && today.funnel,
     // Left out without payment access.
     financials: access.canReadPayments ? today && today.financials : undefined,

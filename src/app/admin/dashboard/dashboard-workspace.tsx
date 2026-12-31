@@ -161,7 +161,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
       </ul> : <section className="ui-dash-card" aria-label="Today's orders by stage"><PartFailed onRetry={refresh} /></section>}
 
       <div className="ui-dash-columns ui-dash-top">
-        {needsAction ? <NeedsYouNow needsAction={needsAction} products={products} capabilities={capabilities} phone={phone} confirming={confirming} onConfirm={(item) => void ask(item)} finished={finished}
+        {needsAction ? <NeedsYouNow needsAction={needsAction} waiting={data.waitingList ?? []} products={products} capabilities={capabilities} phone={phone} confirming={confirming} onConfirm={(item) => void ask(item)} finished={finished}
           automation={capabilities.canTransitionOrders && <AdminButton size="small" saving={running} onClick={() => void runAutomation()}>Run automation</AdminButton>} />
           : <Card title="Needs you now"><PartFailed onRetry={refresh} /></Card>}
 

@@ -21,6 +21,7 @@ export default async function OrderDetailPage({ params, searchParams }: { params
         capabilities={await resolveOrderDetailCapabilities((permission) => hasAdminPermission(permission))}
         canChangeCustomers={await hasAdminPermission("customers.write")}
         canReadCustomers={await hasAdminPermission("customers.read")}
+        canReadWaitingList={await hasAdminPermission("waiting_list.read")}
       />
     </AdminRouteFrame>
   );

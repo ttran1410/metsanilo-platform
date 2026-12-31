@@ -4,6 +4,7 @@ import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, packages, products, seasons, shops } from "@/db/schema";
 import { DomainError } from "./errors";
 import { isHiddenOffSeason } from "./product-sales";
+import { noteFreedLitres } from "./waiting-list";
 import { env } from "@/lib/env";
 import { formatStorefrontDate, todayInTimezone } from "@/lib/format";
 import { isSupportedCalendarDate, isSupportedCalendarDateRange } from "@/lib/calendar-date";
@@ -463,6 +464,7 @@ export async function updateAvailability(
       )
       .run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Availability changed", 409);
+    await noteFreedLitres(tx, SHOP_ID, { productId: current.availability.productId, date: current.availability.businessDate });
 
     const audits: (typeof auditEntries.$inferInsert)[] = [];
     if (input.operation === "CAPACITY") {
@@ -751,8 +753,9 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
   const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID) });
   if (!product || !shop) throw new DomainError("NOT_FOUND", "Product not found", 404);
   const touched = await writeAvailabilityPlan(tx, prepared, { product, today: todayInTimezone(shop.timezone) });
-  const rows = await tx.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), input.seasonId ? eq(availability.seasonId, input.seasonId) : undefined));
-  return rows.filter((row) => touched.has(row.id));
+  const rows = (await tx.select().from(availability).where(and(eq(availability.shopId, SHOP_ID), eq(availability.productId, input.productId), input.seasonId ? eq(availability.seasonId, input.seasonId) : undefined))).filter((row) => touched.has(row.id));
+  for (const date of new Set(rows.map(({ businessDate }) => businessDate))) await noteFreedLitres(tx, SHOP_ID, { productId: input.productId, date });
+  return rows;
 }
 
 export async function planAvailability(database: Database, input: AvailabilityPlanInput) {

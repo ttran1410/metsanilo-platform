@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { and, count, eq, gt, gte, inArray, isNull, or } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import { and, count, eq, gt, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, customerIdentityKeys, customers, packages, products, shops, waitingListEntries } from "@/db/schema";
+import { auditEntries, availability, customerIdentityKeys, customers, notifications, packages, products, shops, waitingListEntries } from "@/db/schema";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
-import { dateKeyInTimezone, todayInTimezone } from "@/lib/format";
+import { dateKeyInTimezone, formatStorefrontDate, todayInTimezone } from "@/lib/format";
 import { env } from "@/lib/env";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { findClaimHolders, mobileClaimHash } from "./customer-identity";
@@ -14,7 +14,7 @@ import { normalizeMobile } from "./order-input";
 import { resolveSaleDay } from "./order-intake";
 import { shopCountry } from "./shop-location";
 import { shopTimezone } from "./shop-time";
-import { ARCHIVE_DAYS, MAX_OPEN_PLACES, WAITING_LIST_VIEWS, type WAITING_LIST_ASKED_VIA, type WAITING_LIST_STAFF_SOURCES, type WaitingListAction, type WaitingListView } from "./waiting-list-values";
+import { ARCHIVE_DAYS, MAX_OPEN_PLACES, WAITING_LIST_FREE, WAITING_LIST_VIEWS, type WAITING_LIST_ASKED_VIA, type WAITING_LIST_STAFF_SOURCES, type WaitingListAction, type WaitingListView } from "./waiting-list-values";
 
 /**
  * The waiting list (#1195): people who want litres of a full day. It works without the inbox; the link to a conversation
@@ -337,21 +337,74 @@ export async function otherWaitingDays(database: Database, context: AdminActionC
 }
 
 /**
- * The menu's number: the people under To contact. The menu asks every 30 seconds, so one query first finds the days that
- * have somebody nobody asked and litres left. Only those lines are walked, which gives the same number as the list.
+ * The people under To contact, for the menu and the dashboard's rows "Free on …", which ask every 30 seconds. One query first finds the days
+ * that have somebody nobody asked and litres left. Only those lines are walked, which gives the same people as the list.
+ * `only` limits it to one berry and day, for the alert after litres came free.
  */
-export async function countWaitingToContact(database: Database, shopId: string) {
-  const { today } = await shopClock(database, shopId);
-  const days = await database.selectDistinct({ productId: waitingListEntries.productId, day: waitingListEntries.fulfillmentDate }).from(waitingListEntries)
+export async function waitingToContact(reader: Reader, shopId: string, only?: { productId: string; date: string }) {
+  const { today } = await shopClock(reader, shopId);
+  const onlyThere = only && and(eq(waitingListEntries.productId, only.productId), eq(waitingListEntries.fulfillmentDate, only.date));
+  const days = await reader.selectDistinct({ productId: waitingListEntries.productId, day: waitingListEntries.fulfillmentDate }).from(waitingListEntries)
     .innerJoin(availability, and(eq(availability.shopId, waitingListEntries.shopId), eq(availability.productId, waitingListEntries.productId), eq(availability.businessDate, waitingListEntries.fulfillmentDate),
       eq(availability.acceptsOrders, true), eq(availability.manualSoldOut, false), gt(availability.capacityMl, availability.reservedMl)))
-    .where(and(openPlaces(shopId, today), or(and(isNull(waitingListEntries.askedAt), isNull(waitingListEntries.noAnswerAt)), eq(waitingListEntries.askedOtherDay, true))));
-  if (!days.length) return 0;
+    .where(and(openPlaces(shopId, today), onlyThere, or(and(isNull(waitingListEntries.askedAt), isNull(waitingListEntries.noAnswerAt)), eq(waitingListEntries.askedOtherDay, true))));
+  if (!days.length) return [];
+  const rows = await reader.select({ entry: waitingListEntries, volumeMl: packages.volumeMl, productNameEn: products.nameEn }).from(waitingListEntries)
+    .innerJoin(packages, and(eq(packages.id, waitingListEntries.packageId), eq(packages.shopId, waitingListEntries.shopId)))
+    .innerJoin(products, and(eq(products.id, waitingListEntries.productId), eq(products.shopId, waitingListEntries.shopId)))
+    .where(and(openPlaces(shopId, today), or(...days.map(({ productId, day }) => and(eq(waitingListEntries.productId, productId), eq(waitingListEntries.fulfillmentDate, day!))))));
+  const lines = await walkLines(reader, shopId, rows.map(({ entry, volumeMl }) => ({ ...entry, volumeMl })));
+  return rows.filter(({ entry }) => viewOf(entry, lines.get(entry.id)?.fits ?? false, today) === "to_contact")
+    .sort((a, b) => a.entry.fulfillmentDate!.localeCompare(b.entry.fulfillmentDate!) || (lines.get(a.entry.id)?.place ?? 0) - (lines.get(b.entry.id)?.place ?? 0))
+    .map(({ entry, volumeMl, productNameEn }) => ({ id: entry.id, name: entry.name, productId: entry.productId, productNameEn, wantedMl: volumeMl * entry.quantity, fulfillmentDate: entry.fulfillmentDate! }));
+}
+
+/** The menu's number: the people under To contact. */
+export async function countWaitingToContact(database: Database, shopId: string) {
+  return (await waitingToContact(database, shopId)).length;
+}
+
+/**
+ * After litres came free on a day, inside the same transaction: a bell alert when somebody in line can get them now.
+ * Without a name or number (#1197). The same people get one alert, however often litres change.
+ */
+export async function noteFreedLitres(tx: Transaction, shopId: string, day: { productId: string; date: string }) {
+  const people = await waitingToContact(tx, shopId, day);
+  if (!people.length) return;
+  const ids = people.map(({ id }) => id).sort().join(",");
+  const key = createHash("sha256").update(ids).digest("hex").slice(0, 16);
+  const [{ nameEn }] = await tx.select({ nameEn: products.nameEn }).from(products).where(and(eq(products.shopId, shopId), eq(products.id, day.productId)));
+  await tx.insert(notifications).values({
+    id: randomUUID(), shopId, eventKey: `waiting-list:${day.productId}:${day.date}:${key}`, category: WAITING_LIST_FREE,
+    title: "Litres free for the waiting list",
+    body: `${people.length === 1 ? "1 person" : `${people.length} people`} on the waiting list can get ${nameEn.toLowerCase()} for ${formatStorefrontDate(day.date, "en", { weekday: "short", day: "numeric", month: "short" })}.`,
+    createdAt: new Date().toISOString(),
+  }).onConflictDoNothing();
+}
+
+/**
+ * The people who wait for each berry and day in the range, for Availability and the toast after litres came free:
+ * how many wait, the litres they want, and how many could get them now.
+ */
+export async function waitingDays(database: Database, context: AdminActionContext, range: { from: string; to: string; productId?: string }) {
+  assertAdminActionContext(context);
+  const shopId = context.shop.id;
+  const { today } = await shopClock(database, shopId);
   const rows = await database.select({ entry: waitingListEntries, volumeMl: packages.volumeMl }).from(waitingListEntries)
     .innerJoin(packages, and(eq(packages.id, waitingListEntries.packageId), eq(packages.shopId, waitingListEntries.shopId)))
-    .where(and(openPlaces(shopId, today), or(...days.map(({ productId, day }) => and(eq(waitingListEntries.productId, productId), eq(waitingListEntries.fulfillmentDate, day!))))));
+    .where(and(openPlaces(shopId, today), gte(waitingListEntries.fulfillmentDate, range.from), lte(waitingListEntries.fulfillmentDate, range.to), range.productId ? eq(waitingListEntries.productId, range.productId) : undefined));
   const lines = await walkLines(database, shopId, rows.map(({ entry, volumeMl }) => ({ ...entry, volumeMl })));
-  return rows.filter(({ entry }) => viewOf(entry, lines.get(entry.id)?.fits ?? false, today) === "to_contact").length;
+  const days = new Map<string, { productId: string; date: string; people: number; wantedMl: number; toContact: number; freeMl: number }>();
+  for (const { entry, volumeMl } of rows) {
+    const key = `${entry.productId}|${entry.fulfillmentDate}`;
+    const line = lines.get(entry.id);
+    const day = days.get(key) ?? { productId: entry.productId, date: entry.fulfillmentDate!, people: 0, wantedMl: 0, toContact: 0, freeMl: line?.room.freeMl ?? 0 };
+    day.people += 1;
+    day.wantedMl += volumeMl * entry.quantity;
+    if (viewOf(entry, line?.fits ?? false, today) === "to_contact") day.toContact += 1;
+    days.set(key, day);
+  }
+  return { days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date) || a.productId.localeCompare(b.productId)) };
 }
 
 /** The place, after a check that it is the one the person read. */

@@ -42,7 +42,7 @@ export async function getAdminNavigationSummary(database: Database, context: Adm
   assertAdminActionContext(context);
   const [triageCount, unreadCount, waitingOrders, pendingReviews, duplicates, products, pickersToDecideCount, waitingListToContactCount] = await Promise.all([
     permissions.orders ? countAdminTriageOrders(database, context) : 0,
-    permissions.notifications ? countUnreadNotifications(database, context.actor.id, permissions.orders, permissions.pickers) : 0,
+    permissions.notifications ? countUnreadNotifications(database, context.actor.id, permissions.orders, { canReadPickers: permissions.pickers, canReadWaitingList: permissions.waitingList }) : 0,
     permissions.orders ? countWaitingOrders(database, context) : undefined,
     permissions.reviews ? countPendingReviews(database, context) : undefined,
     permissions.duplicates ? findDuplicateCustomers(database, context.shop.id) : undefined,

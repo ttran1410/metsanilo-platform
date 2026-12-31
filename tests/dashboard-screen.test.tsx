@@ -25,7 +25,7 @@ function dashboard(more: Partial<Dashboard> = {}, items: NeedsActionItem[] = [ne
     ...more,
   };
 }
-const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true };
+const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true, canReadWaitingList: true, canWriteWaitingList: true };
 const none = Object.fromEntries(Object.keys(all).map((name) => [name, false])) as DashboardCapabilities;
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
 const ok = (data: unknown) => new Response(JSON.stringify({ data }));
@@ -83,6 +83,33 @@ describe("what the dashboard shows", () => {
   it("never breaks the line between a number of litres and its unit in Needs you now", async () => {
     await render();
     expect(shownText(area("Needs you now"))).toContain("Blueberry 5\u00a0L");
+  });
+
+  it("puts the people on the waiting list who can get their berries now above the orders, with Write or Open (#1197)", async () => {
+    const kaisa = { id: "w1", name: "Kaisa Esimerkki", productId: "blue", productNameEn: "Blueberry", wantedMl: 10000, fulfillmentDate: "2026-08-21" };
+    const timo = { ...kaisa, id: "w2", name: "Timo Esimerkki", fulfillmentDate: "2026-08-25" };
+    await render(dashboard({ waitingList: [kaisa, timo] }));
+    expect(shownText(area("Needs you now").querySelector("h2")!)).toBe("Needs you now 4");
+    const rows = [...container.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => shownText(cell)!.replace(/\u00a0/g, " ")));
+    expect(rows.slice(0, 2)).toEqual([["Free tomorrow", "Waiting list", "Kaisa Esimerkki", "Blueberry 10 L", "Write"], ["Free on 25 Aug", "Waiting list", "Timo Esimerkki", "Blueberry 10 L", "Write"]]);
+    expect(rows[2][0]).toBe("New for 42 min");
+    expect(control("Write, Kaisa Esimerkki").getAttribute("href")).toBe("/admin/waiting-list?view=to_contact&open=w1");
+
+    // Somebody who may read the list but not orders still sees the names of those waiting.
+    await render(dashboard({ waitingList: [kaisa] }), { ...none, canReadWaitingList: true });
+    expect(control("Open, Kaisa Esimerkki").getAttribute("href")).toBe("/admin/waiting-list?view=to_contact&open=w1");
+    expect([...container.querySelectorAll("tbody tr")].map((row) => row.querySelectorAll("td").length)).toEqual([5, 5, 5]);
+
+    phone = true;
+    await render(dashboard({ waitingList: [kaisa, timo] }, [newItem("a", 42), newItem("b", 9), newItem("c", 3)]));
+    expect([...area("Needs you now").querySelectorAll("li")].map((row) => shownText(row))).toEqual(["Kaisa EsimerkkiFree tomorrowWrite", "Timo EsimerkkiFree on 25 AugWrite", "Customer aNew for 42 minConfirm", "Customer bNew, 9 min agoConfirm"]);
+    expect(control("Show all 5")).toBeDefined();
+  });
+
+  it("says nothing needs you only when nobody waits either", async () => {
+    await render(dashboard({ waitingList: [{ id: "w1", name: "Kaisa Esimerkki", productId: "blue", productNameEn: "Blueberry", wantedMl: 5000, fulfillmentDate: "2026-08-20" }] }, []));
+    expect(areaText("Needs you now")).toContain("Free today");
+    expect(areaText("Needs you now")).not.toContain("Nothing needs you now");
   });
 
   it.each<[string, NeedsActionItem, string, string, string | null]>([

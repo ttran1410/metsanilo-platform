@@ -103,6 +103,12 @@ describe("Notifications (#961)", () => {
     expect([...document.querySelectorAll("td a")].map((link) => link.textContent)).toEqual(["Open", "Open"]);
   });
 
+  it("opens the waiting list from its alert, which names nobody (#1197)", async () => {
+    items = [{ ...fresh, category: "WAITING_LIST_FREE", title: "Litres free for the waiting list", body: "1 person on the waiting list can get bilberry for Fri 1 Jan.", order: null, relatedOrderState: null, deepLink: "/admin/waiting-list" }];
+    await show({ ...everything, canReadOrders: false });
+    expect([...document.querySelectorAll("td a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Open", "/admin/waiting-list"]]);
+  });
+
   it("keeps a notification whose order is gone as history, without a link and never unread", async () => {
     items = [{ ...fresh, order: null, relatedOrderState: "UNAVAILABLE", deepLink: null }];
     await show(everything, "?state=all");
