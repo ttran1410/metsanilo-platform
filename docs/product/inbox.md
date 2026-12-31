@@ -14,25 +14,27 @@ code:
   - src/domain/inbox/inbox-values.ts
   - src/domain/inbox/retention.ts
   - src/domain/inbox/waiting-link.ts
+  - src/domain/inbox/conversation-orders.ts
+  - src/domain/inbox/order-start.ts
   - src/domain/order-message.ts
 last_verified: 2026-12-31
 ---
 
 # Inbox
 
-Conversations between customers and staff (#1201). The base, the staff API ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)) and [the screen](#the-screen-admininbox-1203) are built. **Staff see it when the first conversation exists**, and customers can write while Settings, Website chat has both boxes on ([the customer's side](#the-customers-side-1205)). [The dashboard and the bell](#the-dashboard-and-the-bell-1203) say when somebody waits. Staff write notes and calls there, use ready texts, block a visitor and delete a conversation. Orders come to the screen in [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+Conversations between customers and staff (#1201). The base, the staff API ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)) and [the screen](#the-screen-admininbox-1203) are built. **Staff see it when the first conversation exists**, and customers can write while Settings, Website chat has both boxes on ([the customer's side](#the-customers-side-1205)). [The dashboard and the bell](#the-dashboard-and-the-bell-1203) say when somebody waits. Staff write notes and calls there, use ready texts, make and link orders, block a visitor and delete a conversation ([#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204)). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## Who sees it
 
 | Permission | Gives | Default |
 |---|---|---|
 | `inbox.read` | Conversations, and the details of their audit entries | Admin, Manager, Staff |
-| `inbox.reply` | Answer, write a note or a call, give to a colleague, set for later, close and open again, say who is writing | Admin, Manager, Staff |
+| `inbox.reply` | Answer, write a note or a call, give to a colleague, set for later, close and open again, say who is writing; with `orders.read` link an order, with `orders.create` make one | Admin, Manager, Staff |
 | `inbox.manage` | Block and unblock a visitor, delete a conversation for good | Admin, Manager |
 
 Content creators get none. Only somebody with `inbox.reply` can be given a conversation. Saying who is writing also needs `customers.read`, and sharing a number or giving it to a new owner `customers.write`, as for website orders.
 
-**Without `customers.read`** a conversation shows the name the visitor typed, never the saved customer: no `customerId`, `nameFits`, customer, question or orders, and the search never matches the saved name or number, because a hit would reveal it.
+**Without `customers.read`** a conversation shows the name the visitor typed, never the saved customer: no `customerId`, `nameFits`, customer, question or open orders, and the search never matches the saved name or number, because a hit would reveal it. Linked orders need only `orders.read`, because somebody chose them. Link an order suggests nothing, and **no answer, warning or error says whether an order's name or number fits the visitor, or whether the number is saved**.
 
 ## Channels and contacts
 
@@ -85,8 +87,19 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 - The question and the answers are those of website orders (#1177): `askWhoOrdered` with the typed name and number, and `CUSTOMER`, `SHARED`, `NEW_OWNER` or `NEW_CUSTOMER`, each about the customer's version. The question is asked again in the transaction; an answer to an older one gets `CUSTOMER_QUESTION_OPEN` with the new question. `NEW_CUSTOMER` is refused while somebody else has the number.
 - `NOT_THEM` unlinks: no customer, `UNLINKED`, `linked_by` the person. `UNDO` by the same person right after brings back the earlier link exactly as it was, also a link nobody had checked; the earlier link is kept in the audit entry, so the browser sends nothing. Anything that changed the contact since ends the undo (`NOTHING_TO_UNDO`).
 - The question is shown while nobody has checked the link, and whenever the conversation has no customer, also after "somebody else", so staff can then say who it is (`NEW_OWNER`, `SHARED`). A new number made its customer with the first message, so there is nothing to compare and nothing is asked (`madeHere`, from the customer's ID in that message's `meta_json`). `canChangeCustomers` says whether the person may share the number or give it to a new owner. A checked link is not asked again, because the question reads every customer of the shop.
-- A visitor who left no number cannot be linked here (`NO_NUMBER`): the order rules need a number to look up. Linking them comes with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204), where staff make an order from the conversation or choose a customer.
+- A visitor who left no number cannot be linked here (`NO_NUMBER`): the order rules need a number to look up. They get a customer when staff make an order from the conversation ([orders](#orders-in-a-conversation-1204)). Choosing a saved customer without an order is not built.
 - The contact has its own `version`; these changes and blocking take it as `expectedVersion`. Audit: `conversation.customer_linked`, `conversation.customer_unlinked`.
+
+## Orders in a conversation (#1204)
+
+`conversation-orders.ts` links orders. A link changes nothing in the order, and it stays when the order moves to another customer.
+
+- **New order** opens the order form with `?conversation=ID` (`orders.create` and `inbox.reply`). It starts with the saved customer when somebody checked who is writing or the name fits. Otherwise it has the typed name and number, so the form asks [who is ordering](orders.md#who-is-ordering-srcdomainorder-customerts-1176). The source is Website and can be changed.
+- **The order and its link are saved together or not at all.** A conversation without a customer gets the order's (`conversation.customer_linked`); one that has a customer keeps it. The form then returns to the conversation.
+- **A reply waits in the writing box** (`newOrderReply`): the berries, the day, the place and the price, and whether the order is confirmed. Staff send it. It stands under what was already written, and an unfinished note stays a note. It never holds the customer's address, or a saved name that nobody checked. No reply waits for somebody without `orders.read`, or when nobody can answer there now.
+- **Link an order** suggests at most ten orders with the typed number, only with `customers.read`, and takes any whole order number. Linking the same order twice changes nothing.
+- **Unlink** can be undone for 10 seconds. The audit entries `conversation.order_linked` and `conversation.order_unlinked` hold IDs only.
+- **The order and the customer** show "Website chat", the time of the last message and **Open conversation**. The server leaves them out without `inbox.read`, and when the messages are past their storage time.
 
 ## Blocking and deleting
 
@@ -116,7 +129,7 @@ Both need `inbox.read`, and like the menu they show nothing while the shop has n
 - **The name** in a row is the saved customer's for a reader of customers. While nobody checked the link and the typed name does not fit, it is the typed one, so nobody greets the wrong person. The preview says who wrote the last words.
 - **The menu count** (`countNeedingReply`) is the number under Needs reply. The menu asks every 30 seconds, so it is one query that writes nothing. A later time that has come counts already; opening the inbox wakes the conversation.
 - The search matches the typed name and number, the saved customer's name and number for a reader of customers, and words of messages that are still kept. The search words stay in the address, as on every admin list, and never go to logs, errors or the audit log.
-- `getConversation` adds the contact, whether the person may answer (`reply`), and for readers of customers and orders the customer, the question and their open orders. `listMessages` gives 50 at a time, newest first.
+- `getConversation` adds the contact, whether the person may answer (`reply`), for readers of customers the customer and the question, for readers of orders the linked orders (`linkedOrders`), and for readers of both the customer's open orders (`openOrders`). `listMessages` gives 50 at a time, newest first.
 - `inboxUpdates` returns the list and the open conversation with a short fingerprint of them. While the fingerprint is the one the screen sent, it returns nothing more. It also says whether the person may still answer (`canReply`), and block and delete (`canManage`). So it also catches what does not change the conversation: an answer not seen after 10 minutes, a link or block on the contact, a renamed customer or colleague, a deleted conversation, and a later time that ended, which it wakes.
 
 The routes are listed in [technical.md](../design/inbox-chat-waiting-list/technical.md#api). `PUT /read` and `DELETE /conversations/{id}` answer 200 with no data.
@@ -129,12 +142,13 @@ The routes are listed in [technical.md](../design/inbox-chat-waiting-list/techni
 - **Seen.** Opening a conversation marks it, and so does a message that arrives while it is on the screen. A hidden page marks nothing, nor does a phone while the customer covers the messages. A line "New" stands above the first new message. Somebody who reads further up stays there and gets a button "New message". Screen readers hear new messages, and the focus stays where it is.
 - **Answering.** Enter makes a new line, and Ctrl or ⌘ with Enter sends. When a colleague answered meanwhile, Send stops once and offers "Send mine too" or "Delete my text"; the keyboard cannot pass that choice. A lost answer keeps the text, and "Try again" uses the same key, so the customer gets one message.
 - **Note and Call** (#1204) are chosen beside Reply, above the writing box, which is yellow for both. The customer never receives them. A note changes nothing; a call counts as an answer and may be saved without text. The text moves along when the choice changes, but a failed try does not: "Try again" goes away, and each kind has its own key. After saving, the box is back on Reply. A colleague's newer answer stops neither. Both work also while the visitor is blocked, the chat is paused or the customer ended it, when Reply only says why it cannot be used.
-- **Ready texts** (#1204) are three texts in `src/domain/order-message.ts`: we call today, the pickup place and time, and cancelled. They are in the saved customer's language, else in Finnish, and staff can switch. One goes under what is already written, and nothing is sent. The greeting has the typed name until somebody checked who is writing, and only "Hei!" or "Hello!" without a name. The place and time are those of Settings now. A missing place shows as `[paikka]` or `[place]`, and Send stops until it is filled in; other brackets stop nothing. No text holds the facts of an order, because anybody can type any number in the chat.
+- **Ready texts** (#1204) are three texts in `src/domain/order-message.ts`: we call today, the pickup place and time, and cancelled. They are in the saved customer's language, else in Finnish, and staff can switch. One goes under what is already written, and nothing is sent. The greeting has the typed name until somebody checked who is writing, and only "Hei!" or "Hello!" without a name. The place and time are those of Settings now. A missing place shows as `[paikka]` or `[place]`, and Send stops until it is filled in; other brackets stop nothing. No ready text holds the facts of an order, because anybody can type any number in the chat. The one exception is the reply that waits after [New order](#orders-in-a-conversation-1204), because staff agreed that order with this visitor.
 - **Drafts** stay in the tab (`sessionStorage`) for one person: at most 20, only the text, the conversation's ID and whether it is a note or a call, so a note never comes back as a reply. A draft goes when it is sent, saved or emptied and when its conversation is gone. All go at sign-out, at the end of the session and when the sign-in page opens.
 - **Close and Later** put the conversation away and can be undone for 10 seconds. Undo uses the saved version: when somebody changed the conversation meanwhile, it changes nothing and says so. Later offers 3 hours, tomorrow at 8, Monday at 8 or a chosen time, by the shop's clock.
 - **Not seen** (#1205). While an answer is not seen, a yellow note above the writing box offers **Call**, which opens the phone, and **I called** and **Sent as text**, which write it down. After the customer ended the chat it shows at once, also when they still wait for the first answer. Pressing twice, or again after a lost answer, writes it down once.
 - **Who is writing?** (#1205) stands in the customer's part, with the box of the order forms. When the name fits: Same person or Somebody else. When the number belongs to somebody else: that customer, they share the number, new owner of the number, or Wrong number. When several customers have it: one button for each. When nobody has it any more: Save as a new customer. Nothing changes before an answer. A new owner is asked once more in a dialog, because the number leaves the earlier profile. Somebody else and Wrong number can be undone for 10 seconds.
-- **The customer.** While the link is unchecked and the person cannot answer the question, "Nobody has checked that this is the customer" stands above the saved details. The panel has the note, the open orders, "Take it" and "Mark as unread", which shows only while the customer waits.
+- **The customer.** While the link is unchecked and the person cannot answer the question, "Nobody has checked that this is the customer" stands above the saved details. The panel has the note, the orders, "Take it" and "Mark as unread", which shows only while the customer waits.
+- **Orders** (#1204): the linked ones first, marked "Linked to this conversation", then the customer's other open ones. [New order and Link an order](#orders-in-a-conversation-1204) stand below them.
 - **Problems** (#1204), under the customer, for `inbox.manage`: Block, which asks first, Unblock, and Delete conversation. Deleting takes one of three fixed reasons, so no name gets into the audit log. What did not work is said in the dialog.
 - **View only.** Without `inbox.reply` there is no writing box, no change of the conversation and no "I'm watching today". If the right goes while somebody writes, their text stays to read.
 - Whether a message is "yours" is decided by the shown name, because messages carry only that. Two people with the same name both read "You".

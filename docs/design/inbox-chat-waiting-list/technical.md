@@ -287,7 +287,7 @@ Everything is under `/api/admin/inbox`, uses `success` and `failure`, and is nev
 | `PATCH /conversations/{id}` | `inbox.reply` | Status, later, assign; needs `expectedVersion` |
 | PUT /conversations/{id}/read | inbox.read | Your own mark: seen up to a message, or unread again |
 | `PUT /conversations/{id}/customer` | `inbox.reply` and `customers.read`; `SHARED` and `NEW_OWNER` also `customers.write` | The answers of website orders, `NOT_THEM` and `UNDO`; `expectedVersion` is the contact's |
-| `POST`, `DELETE /conversations/{id}/orders` | `inbox.reply` and `orders.read` | Link an order |
+| `GET`, `POST`, `DELETE /conversations/{id}/orders` | `inbox.reply` and `orders.read`; the suggestions of `GET` also `customers.read`, else none | Orders with the typed number; link one by `orderId` or `publicReference`; unlink |
 | `POST /conversations` | `inbox.reply` | Later: start one with a WhatsApp template |
 | `POST /attachments`, `GET /attachments/{id}` | `inbox.reply`, `inbox.read` | Upload; download through our server |
 | `POST`, `DELETE /contacts/{id}/block` | `inbox.manage` | Block or unblock; `expectedVersion` is the contact's |
@@ -320,7 +320,8 @@ type ConversationDetail = ConversationRow & {
     | { allowed: false; reason: "WINDOW_CLOSED" | "PAUSED" | "BLOCKED" | "NO_PERMISSION" };
   customer: { id: string; name: string; phone: string | null; language: "fi" | "en"; note: string | null } | null;
   suggestedCustomers: number;
-  openOrders: OrderSummary[];   // left out without orders.read
+  linkedOrders: OrderSummary[]; // left out without orders.read
+  openOrders: OrderSummary[];   // left out without orders.read and customers.read
 };
 
 type MessageView = {
@@ -370,7 +371,7 @@ A provider’s refusal is not an API error: the message is saved, and the answer
 | `PATCH /api/admin/waiting-list/{id}` | `ASKED` takes `via` and otherDay. New actions KEEP_WAITING, ARCHIVE, PUT_BACK, `LINK` and `UNLINK` | `waiting_list.write`, and `inbox.reply` to link |
 | DELETE /api/admin/waiting-list/{id} | Only for an archived record. The audit list says that it happened, without the name or number | waiting_list.write |
 | `POST /api/admin/inbox/conversations/{id}/messages` | Can take `waitingEntry {id, expectedVersion}`. The message and “Asked” are saved together or not at all | `inbox.reply` and `waiting_list.write` |
-| `POST /api/admin/orders/external` | `waitingEntry` closes the place, and links the order to the conversation, in the same transaction | `orders.create` and `waiting_list.write` |
+| `POST /api/admin/orders/external` | `waitingEntry` closes the place, and `conversationId` links the order to the conversation, in the same transaction | `orders.create`; `waiting_list.write` for the place, `inbox.reply` for the conversation |
 
 The code has one direction. `src/domain/waiting-list.ts` works without the inbox. A small file, `src/domain/inbox/waiting-link.ts`, knows both. So the list can go live first and the link comes later.
 
@@ -400,7 +401,7 @@ Manager gets every permission except a short list, so `inbox.channels.manage` mu
 
 ## Screen
 
-What staff see and do is in [inbox.md](inbox.md). This is how it is built. **Built in [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203)** in `src/app/admin/inbox/`: `inbox-workspace.tsx` with the shared list, `use-inbox.ts` (refreshing), `conversation.tsx`, `composer.tsx`, `customer-panel.tsx` and `later-dialog.tsx`. Its rows on the dashboard are in `needs-you-now.tsx`, and `receiveCustomerMessage` writes the bell alert. Ready texts are in the code, in `src/domain/order-message.ts` and `ready-texts.tsx`: there is no table, because nobody edits them yet. Block and Delete are in `problem-dialogs.tsx`. Notes and calls are in `composer.tsx` ([#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204)). The other parts come with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204) and [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206).
+What staff see and do is in [inbox.md](inbox.md). This is how it is built. **Built in [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203)** in `src/app/admin/inbox/`: `inbox-workspace.tsx` with the shared list, `use-inbox.ts` (refreshing), `conversation.tsx`, `composer.tsx`, `customer-panel.tsx` and `later-dialog.tsx`. Its rows on the dashboard are in `needs-you-now.tsx`, and `receiveCustomerMessage` writes the bell alert. Ready texts are in the code, in `src/domain/order-message.ts` and `ready-texts.tsx`: there is no table, because nobody edits them yet. Block and Delete are in `problem-dialogs.tsx`. Notes and calls are in `composer.tsx`, and orders in `conversation-orders.tsx` ([#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204)). The other parts come with [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206).
 
 | Part | Built from |
 | --- | --- |
@@ -414,7 +415,7 @@ What staff see and do is in [inbox.md](inbox.md). This is how it is built. **Bui
 - The address holds the view, the search and the conversation. The search words stay out of logs.
 - `/updates` is asked every 5 seconds with a conversation open and every 15 seconds on the list, never while the page is hidden. Each row carries your own number of new messages. The menu count is Needs reply, never unread, and joins `navigation-summary`.
 - Drafts stay in the tab for that person until sent, and are removed at sign-out and when the session ends.
-- New order opens `/admin/manual-orders?customer=ID&source=FACEBOOK&conversation=ID`, or `WHATSAPP`.
+- New order opens `/admin/manual-orders?conversation=ID`; the server finds the customer and the source from the conversation. Messenger and WhatsApp will give their own source.
 - `contactChannel` on order status accepts PHONE, SMS, WHATSAPP and FACEBOOK (#925, #1263). "Website chat" can be added later, for when staff agreed the order in the chat (#1192).
 
 ## Security and personal data
