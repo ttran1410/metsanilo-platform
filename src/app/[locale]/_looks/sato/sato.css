@@ -420,6 +420,14 @@
 .sato .sato-picker-trip .sato-button[aria-disabled] { opacity: .7; cursor: default; }
 .sato-picker-box { margin-top: 2rem; padding: 1rem; border-radius: var(--sato-radius); background: var(--sato-muted); }
 .sato .sato-picker-box h2 { margin-bottom: .25rem; font-family: var(--sato-text); font-size: 1.1875rem; font-weight: 700; letter-spacing: 0; }
+.sato-picker-bought { margin-top: .75rem; }
+.sato-picker-bought ul { margin: 0; padding: 0; list-style: none; }
+.sato-picker-bought li + li { margin-top: .875rem; padding-top: .875rem; border-top: 1px solid var(--sato-line); }
+.sato-picker-bought :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
+.sato-picker-bought li > p:first-child, .sato-picker-bought small { color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato-picker-bought > p { display: grid; margin-top: .875rem; padding-top: .875rem; border-top: 1px solid var(--sato-line); }
+.sato-picker-bought > p strong { font-size: 1.1875rem; }
+.sato .sato-picker-bought h3 { font-family: var(--sato-text); font-size: 1.1875rem; font-weight: 700; letter-spacing: 0; }
 .sato-picker-trip { container-type: inline-size; overflow-wrap: anywhere; }
 .sato:has(.sato-picker-own) .sato-footer > div > div { min-width: 0; overflow-wrap: anywhere; }
 @container (width < 18rem) {

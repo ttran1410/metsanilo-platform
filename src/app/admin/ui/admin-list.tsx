@@ -107,6 +107,8 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
   phoneHref?: (row: Row) => string;
   /** The field the rows are sorted by, with "-" in front for the last first. */
   sort?: string;
+  /** What the rows of every page add up to, after their number, such as "101 € to pay". */
+  sum?: ReactNode;
   /** Why the view has no rows when nothing is searched or filtered. */
   empty: { title: string; text: string; action?: ReactNode; /** Empty because the work is finished. */ done?: boolean };
   /** Why these filters can never match, instead of naming them. */
@@ -128,7 +130,7 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
 };
 
 export function AdminList<Row, View extends string, Filter extends string>(props: AdminListProps<Row, View, Filter>) {
-  const { one, many, views, view, search, filters = [], rows, rowId, total, page, pageSize, fixedPageSize, failure, empty, impossible, elsewhere, notice, openId, preview, selection, onChange, onRetry } = props;
+  const { one, many, views, view, search, filters = [], rows, rowId, total, page, pageSize, fixedPageSize, failure, sum, empty, impossible, elsewhere, notice, openId, preview, selection, onChange, onRetry } = props;
   const phone = usePhone();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const used = filters.filter(isUsed);
@@ -182,7 +184,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
             : phone || props.rowsOnly ? <PhoneRows {...props} /> : <Table {...props} openedByKeyRef={openedByKeyRef} />}
         </div>
         {selection && selection.ids.size > 0 && !phone && <div className="ui-list-selection" role="region" aria-label="Selected rows" onFocus={() => { focusedPlace.current = rows?.findIndex((row) => selection.ids.has(rowId(row))) ?? -1; }} onBlur={() => { focusedPlace.current = -1; }}><strong>{selection.ids.size} selected</strong>{selection.actions}<AdminButton size="small" kind="quiet" onClick={() => selection.onChange(new Set())}>Clear</AdminButton></div>}
-        {!failure && <AdminPager one={one} many={many} shown={rows && !gone ? rows.length : null} total={rows ? total : null} page={page} pageSize={pageSize} fixedPageSize={fixedPageSize} onChange={onChange} />}
+        {!failure && <AdminPager one={one} many={many} shown={rows && !gone ? rows.length : null} total={rows ? total : null} page={page} pageSize={pageSize} fixedPageSize={fixedPageSize} sum={sum} onChange={onChange} />}
       </section>
       <OpenPlace value={openPlace}><OpenedByKey value={openedByKeyRef}>{preview}</OpenedByKey></OpenPlace>
       {filtersOpen && (phone || behindMore.length > 0) && <FilterPanel filters={phone ? filters : behindMore} one={one} many={many} total={rows ? total : null} onFilter={setFilter} onClear={phone ? clear : () => onChange({ filters: filterValues((filter) => filter.more ? filter.initial ?? "" : filter.value) })} onClose={() => setFiltersOpen(false)} />}
@@ -191,10 +193,10 @@ export function AdminList<Row, View extends string, Filter extends string>(props
 }
 
 /** The page buttons under a list or a long table. */
-export function AdminPager({ one, many, shown, total, page, pageSize, fixedPageSize, onChange }: { one: string; many: string; /** The rows on this page; null while they load. */ shown: number | null; /** Null until it is known. */ total: number | null; page: number; pageSize: number; /** Leaves out the choice of rows per page. */ fixedPageSize?: boolean; onChange: (update: { page?: number; pageSize?: number }) => void }) {
+export function AdminPager({ one, many, shown, total, page, pageSize, fixedPageSize, sum, onChange }: { one: string; many: string; /** The rows on this page; null while they load. */ shown: number | null; /** Null until it is known. */ total: number | null; page: number; pageSize: number; /** Leaves out the choice of rows per page. */ fixedPageSize?: boolean; sum?: ReactNode; onChange: (update: { page?: number; pageSize?: number }) => void }) {
   const pages = total === null ? null : Math.max(1, Math.ceil(total / pageSize));
   return <div className="ui-list-pager">
-    <p role="status">{shown === null || total === null ? `Loading ${many}` : <><strong>{total === 0 ? 0 : `${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + shown}`}</strong> of {total} {total === 1 ? one : many}</>}</p>
+    <p role="status">{shown === null || total === null ? `Loading ${many}` : <><strong>{total === 0 ? 0 : `${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + shown}`}</strong> of {total} {total === 1 ? one : many}{sum && total > 0 && <>, {sum}</>}</>}</p>
     {!fixedPageSize && <label>Rows<AdminSelect aria-label="Rows per page" value={pageSize} onChange={(event) => onChange({ pageSize: Number(event.target.value) })}>{ADMIN_PAGE_SIZES.map((size) => <option key={size}>{size}</option>)}</AdminSelect></label>}
     <PageButton label="Previous page" icon={<ChevronLeft aria-hidden="true" />} off={pages === null || page <= 1} onPage={() => onChange({ page: page - 1 })} />
     <span>Page {page} of {pages ?? "…"}</span>

@@ -74,7 +74,7 @@ export function TripsWorkspace({ access }: { access: TripAccess }) {
           </nav>
           <div className="ui-season-side">
             {list.failure && <AdminNote kind="blocking-error" title="The list of trips may be out of date." text={formatAdminQueryError(list.failure, "Trips did not load")} action={<AdminButton size="small" onClick={list.reload}>Try again</AdminButton>} />}
-            {!canManage && <AdminNote kind="information" id="trips-view-only" title="You can look, but not change trips." text={canAnswer ? `You can write a yes or no that somebody says on the phone. To change trips, ask an admin for “${permissionLabel("pickers.manage")}”.` : `Ask an admin for the permission “${permissionLabel("pickers.manage")}”.`} />}
+            {!canManage && <AdminNote kind="information" id="trips-view-only" title="You can look, but not change trips." text={canAnswer ? `You can write a yes or no that somebody says on the phone, and record litres. To change trips, ask an admin for “${permissionLabel("pickers.manage")}”.` : `Ask an admin for the permission “${permissionLabel("pickers.manage")}”.`} />}
             <TripPanel key={openId} tripId={openId} access={access} onChanged={list.reload} onOpen={open} />
           </div>
         </>}

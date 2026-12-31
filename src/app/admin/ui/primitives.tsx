@@ -33,6 +33,9 @@ export function AdminConfirmDialog({ open, title, description, confirmLabel = "C
   );
 }
 
+/** The amount a dialog is about, in large figures. */
+export const AdminDialogSum = ({ label, children }: { label: string; children: ReactNode }) => <p className="ui-dialog-sum"><span>{label}</span><strong>{children}</strong></p>;
+
 /** Without the default, the browser would take the focus from the control that gets it when the dialog closes or asks. */
 function onBackdrop(event: MouseEvent<HTMLElement>, close: () => void) {
   if (event.target !== event.currentTarget) return;

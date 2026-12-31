@@ -4,7 +4,7 @@ area: design
 code:
   - src/app/[locale]
   - src/app/admin
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Picker team: the plan
@@ -212,6 +212,8 @@ Admin and Manager: the usual prices and the price of a trip. A staff member you 
 - “To pay” shows everyone you still owe.
 - A wrong record is cancelled with a reason and written again. The old one stays under Cancelled. The picker sees that it was cancelled, but not your reason. If it was already paid, you agree about the money yourselves.
 - Berries without a trip are rare, and only from people in the team. You tick the same quality check, then choose the person, the berry and the day. The usual price is filled in and cannot be changed there.
+- With litres recorded, only the places of a trip can change. Everything else waits until the records are cancelled.
+- For cash, the picker signs a paper receipt with the number of the record.
 - The list for your accountant has one row for each purchase: day, name, berry, litres and price of each level, sum, and how it was paid.
 
 The litres you buy do not change what the shop has for sale. You still set that in Availability. Comparing the two can come later in Reports.
@@ -252,8 +254,8 @@ The two official pages were read on 30 December 2026. This is not legal or tax a
 | Data | Kept | Then |
 |---|---|---|
 | Application that did not lead to the team | 12 months | Deleted |
-| Picker in the team | 24 months after the last trip or purchase, like customers | Name and phone removed |
-| Bought litres and payments | As long as bookkeeping needs. Your accountant confirms | Deleted |
+| Picker in the team | 24 months after the last trip or purchase, like customers | Deleted. With purchases: the phone and everything else is deleted, and the name stays on the purchases |
+| Bought litres and payments, with the name | 6 years from the end of the year, for bookkeeping. Your accountant confirms | Deleted |
 
 You delete with one button when the admin reminds you; nothing disappears by itself. The privacy notice must tell pickers this before the form opens. Pickers are kept apart from customers, even when it is the same person. The private link works while the person is in the team. If it goes to the wrong person, you make a new one and the old one stops at once.
 
@@ -279,7 +281,7 @@ Shares its base with the order link you already agreed on. Whichever comes first
 
 Recording litres for each level, berries without a trip, To pay, marking as paid, cancelling a wrong record, the staff permission, and a list your accountant can open in Excel.
 
-Needs your accountant's answers first.
+Recording, paying and cancelling are built in part A of #1191. The list for the accountant and the deleting are part B. Your accountant confirms the rules before the release.
 
 The shop page should follow the new shop design, so it waits for #1139. The admin part does not have to wait.
 

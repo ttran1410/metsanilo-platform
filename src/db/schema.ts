@@ -358,6 +358,60 @@ export const pickingTripAnswers = sqliteTable(
   ],
 );
 
+/**
+ * Berries bought from a picker (#1191): what was checked, measured and paid. A record is never deleted or changed: a wrong
+ * one is cancelled and written again. No foreign key cascades, so nothing can take a purchase with it.
+ */
+export const berryPurchases = sqliteTable(
+  "berry_purchases",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    /** With `recordNumber` the number people read, such as 2027-014: the shop's year when it was written, and a running number in it. Never used again. */
+    recordYear: integer("record_year").notNull(),
+    recordNumber: integer("record_number").notNull(),
+    /** Always filled now. It may be empty so that the details of a former picker can go while the purchase stays. */
+    pickerId: text("picker_id").references(() => pickers.id),
+    /** The name when it was written. It stays as long as the purchase, for the bookkeeping. */
+    sellerName: text("seller_name").notNull(),
+    /** Empty: picked alone, not on a trip. */
+    tripId: text("trip_id").references(() => pickingTrips.id),
+    productId: text("product_id").notNull().references(() => products.id),
+    /** The day of the berries: the trip's day, or the chosen one. */
+    businessDate: text("business_date").notNull(),
+    cleanMl: integer("clean_ml").notNull(),
+    needsCleaningMl: integer("needs_cleaning_ml").notNull(),
+    /** Cents for one litre, copied from the trip or the usual price. */
+    cleanPriceCents: integer("clean_price_cents").notNull(),
+    needsCleaningPriceCents: integer("needs_cleaning_price_cents"),
+    totalCents: integer("total_cents").notNull(),
+    /** The user who checked the berries and wrote the litres. */
+    recordedBy: text("recorded_by").notNull(),
+    /** When it was marked as paid, the day the money moved, how, and by whom. A cancelled record keeps them. */
+    paidAt: text("paid_at"),
+    paidOn: text("paid_on"),
+    paidMethod: text("paid_method", { enum: ["MOBILEPAY", "CASH", "BANK_TRANSFER"] }),
+    paidBy: text("paid_by"),
+    cancelledAt: text("cancelled_at"),
+    cancelledBy: text("cancelled_by"),
+    /** Only for the admin. The picker never sees it. */
+    cancelReason: text("cancel_reason"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    version: integer("version").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("berry_purchases_shop_number_unique").on(table.shopId, table.recordYear, table.recordNumber),
+    uniqueIndex("berry_purchases_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
+    uniqueIndex("berry_purchases_open_trip_picker_unique").on(table.tripId, table.pickerId).where(sql`${table.cancelledAt} is null`),
+    index("berry_purchases_shop_picker_idx").on(table.shopId, table.pickerId),
+    index("berry_purchases_shop_date_idx").on(table.shopId, table.businessDate),
+    check("berry_purchases_valid_litres", sql`${table.cleanMl} >= 0 AND ${table.needsCleaningMl} >= 0 AND ${table.cleanMl} + ${table.needsCleaningMl} > 0`),
+    check("berry_purchases_positive_total", sql`${table.totalCents} > 0`),
+  ],
+);
+
 export const reviews = sqliteTable(
   "reviews",
   {

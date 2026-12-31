@@ -1,10 +1,12 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { levelCents } from "@/domain/berry-purchase-values";
+import type { OwnPurchase } from "@/domain/berry-purchases";
 import { formatPhone } from "@/domain/phone-number";
 import type { PickerPage, PickerTrip } from "@/domain/picker-links";
 import { tripTime } from "@/domain/picking-trip-values";
-import { formatEuros, type Locale } from "@/lib/format";
+import { formatEuros, formatLitres, formatShortEuros, type Locale } from "@/lib/format";
 import type { ShopInfo } from "./load";
 import type { PickerParts } from "./picker-sign-up";
 import { pickerOwnWords, pickerWords } from "./picker-words";
@@ -155,9 +157,29 @@ export function PickerOwnPage({ locale, shop, link, initial, parts }: { locale: 
     </li>;
   }
 
+  const litres = (ml: number) => t.litres(formatLitres(ml, locale));
+  const line = (level: string, ml: number, cents: number) => <p>{level}: {litres(ml)} × {formatEuros(cents, locale)} = {formatShortEuros(levelCents(ml, cents), locale)}</p>;
+  /** What the shop bought, how the sum came together, and whether it is paid (#1191). */
+  const purchase = (item: OwnPurchase) => <li key={item.number}>
+    <p>{dayAlone(item.businessDate, locale)}{item.businessDate.slice(0, 4) !== page.purchases.year.key && ` ${item.businessDate.slice(0, 4)}`}</p>
+    <h3>{item.berry[locale]} {litres(item.cleanMl + item.needsCleaningMl)}, {formatShortEuros(item.totalCents, locale)}</h3>
+    {item.cleanMl > 0 && line(words.clean, item.cleanMl, item.cleanPriceCents)}
+    {item.needsCleaningMl > 0 && line(words.needsCleaning, item.needsCleaningMl, item.needsCleaningPriceCents ?? 0)}
+    <p><strong>{item.state === "PAID" ? t.paid : item.state === "CANCELLED" ? t.notCounted : t.toPay}</strong></p>
+    <small>{t.number(item.number)}</small>
+  </li>;
+  const { items: bought, year } = page.purchases;
+
   return <div ref={top} className={parts.main}>
     <h1>{t.hello(page.firstName)}</h1>
-    <p className={parts.lead}>{t.lead}</p>
+    <p className={parts.lead}>{bought.length ? t.leadBought : t.lead}</p>
+    {bought.length > 0 && <>
+      <h2>{t.bought}</h2>
+      <section className={`${parts.box} ${parts.bought}`} aria-label={t.bought}>
+        <ul>{bought.map(purchase)}</ul>
+        <p>{t.year}<strong>{litres(year.ml)}, {formatShortEuros(year.cents, locale)}</strong></p>
+      </section>
+    </>}
     <h2>{t.trips}</h2>
     {page.trips.length ? <ul className={parts.trips}>{page.trips.map(tripCard)}</ul> : <p>{t.none}</p>}
     <section className={parts.box}><h2>{t.bring}</h2><p>{t.bringText}</p></section>

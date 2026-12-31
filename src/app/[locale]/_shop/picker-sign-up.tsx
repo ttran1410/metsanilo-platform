@@ -16,8 +16,8 @@ export type PickerParts = {
   steps: string; levels: string; level: string; strong: string;
   field: string; fieldWrong: string; error: string; choices: string; choice: string; phoneBox: string;
   note: string; noteBad: string; link: string; fine: string; contact: string; actions: string;
-  /** The picker's own page (#1190): the list of trips, one trip, its day and place, a price, and what to bring. */
-  trips: string; trip: string; facts: string; price: string; box: string;
+  /** The picker's own page (#1190): the list of trips, one trip, its day and place, a price, what to bring, and what the shop bought (#1191), inside `box`. */
+  trips: string; trip: string; facts: string; price: string; box: string; bought: string;
 };
 
 type Typed = { name: string; mobile: string; town: string; weekdays: boolean; evenings: boolean; weekends: boolean; hasCar: "" | "yes" | "no"; experience: "" | PickerExperience; message: string; adult: boolean };

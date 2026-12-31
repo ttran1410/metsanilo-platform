@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, gt, gte, inArray, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, pickerPrices, pickingTrips, products, reviews, waitingListEntries } from "@/db/schema";
+import { auditEntries, availability, berryPurchases, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, pickerPrices, pickingTrips, products, reviews, waitingListEntries } from "@/db/schema";
 import { addCalendarDays, isSupportedCalendarDate } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
@@ -158,7 +158,7 @@ export async function listManagerProducts(database: Database, productIds?: strin
 
 /** Everything that refers to a product and so stops its deletion; `openOrders` are the ones not finished yet. */
 export async function getProductUsage(database: Pick<Database, "select">, productId: string, shopId: string) {
-  const countIn = async (table: typeof availability | typeof harvestSeasons | typeof orders | typeof reviews | typeof waitingListEntries | typeof pickingTrips, open?: ReturnType<typeof notInArray>) => {
+  const countIn = async (table: typeof availability | typeof harvestSeasons | typeof orders | typeof reviews | typeof waitingListEntries | typeof pickingTrips | typeof berryPurchases, open?: ReturnType<typeof notInArray>) => {
     const [row] = await database.select({ value: count() }).from(table).where(and(eq(table.productId, productId), eq(table.shopId, shopId), open));
     return row.value;
   };
@@ -180,6 +180,8 @@ export async function getProductUsage(database: Pick<Database, "select">, produc
     waitingPlaces: await countIn(waitingListEntries),
     // Cancelled ones too: a trip keeps its berry (#1189).
     pickingTrips: await countIn(pickingTrips),
+    // Cancelled ones too: a record is never deleted (#1191).
+    berryPurchases: await countIn(berryPurchases),
   };
 }
 

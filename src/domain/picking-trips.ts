@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, gte, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, pickerPrices, pickers, pickingTripAnswers, pickingTrips, products } from "@/db/schema";
+import { auditEntries, pickerPrices, pickers, pickingTripAnswers, pickingTrips, products, shops } from "@/db/schema";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
+import { assertNoLitresOnTrip, litresOnTrip } from "./berry-purchases";
 import { DomainError } from "./errors";
 import { withBusyRetry } from "./payment-retry";
 import { lowersPrice, tripDetailProblems, tripHasStarted, tripPriceProblems, type TripAnswer, type TripDetails, type TripPrices } from "./picking-trip-values";
@@ -73,7 +74,7 @@ export async function listPickingTrips(database: Database, context: AdminActionC
   return { items: rows, today: await shopToday(database, context.shop.id) };
 }
 
-/** The trip, the usual prices now, and everybody in the team or with an answer. */
+/** The trip, the usual prices now, what the levels mean, and everybody in the team, with an answer or with litres. */
 export async function getPickingTrip(database: Database, context: AdminActionContext, id: string) {
   assertAdminActionContext(context);
   const shopId = context.shop.id;
@@ -84,17 +85,20 @@ export async function getPickingTrip(database: Database, context: AdminActionCon
     .where(and(eq(pickingTrips.id, id), eq(pickingTrips.shopId, shopId)));
   if (!trip) throw new DomainError("NOT_FOUND", "Trip not found", 404);
   const answers = await database.select().from(pickingTripAnswers).where(and(eq(pickingTripAnswers.tripId, id), eq(pickingTripAnswers.shopId, shopId)));
-  const answered = answers.map(({ pickerId }) => pickerId);
+  const litres = await litresOnTrip(database, shopId, id);
+  const answered = [...answers.map(({ pickerId }) => pickerId), ...litres.keys()];
+  const levels = await database.query.shops.findFirst({ columns: { pickerCleanEn: true, pickerNeedsCleaningEn: true }, where: eq(shops.id, shopId) });
   const people = await database.select({ id: pickers.id, name: pickers.name, status: pickers.status }).from(pickers)
     .where(and(eq(pickers.shopId, shopId), answered.length ? sql`(${pickers.status} = 'TEAM' or ${inArray(pickers.id, answered)})` : eq(pickers.status, "TEAM")))
     .orderBy(asc(pickers.name), asc(pickers.id));
   return {
     ...withoutFields(trip.trip, ["shopId", "idempotencyKey"]), berry: trip.berry, berryFi: trip.berryFi, color: trip.color,
     usual: { cleanCents: trip.usualCleanCents ?? null, needsCleaningCents: trip.usualNeedsCleaningCents ?? null },
+    levels: { clean: levels?.pickerCleanEn ?? "", needsCleaning: levels?.pickerNeedsCleaningEn ?? "" },
     today: await shopToday(database, shopId),
     people: people.map((person) => {
       const answer = answers.find(({ pickerId }) => pickerId === person.id);
-      return { pickerId: person.id, name: person.name, inTeam: person.status === "TEAM", answer: answer?.answer ?? null, answeredAt: answer?.answeredAt ?? null, byPhone: answer?.source === "STAFF" };
+      return { pickerId: person.id, name: person.name, inTeam: person.status === "TEAM", answer: answer?.answer ?? null, answeredAt: answer?.answeredAt ?? null, byPhone: answer?.source === "STAFF", litres: litres.get(person.id) ?? null };
     }),
   };
 }
@@ -125,7 +129,8 @@ export async function createPickingTrip(database: Database, context: AdminAction
 
 /**
  * Day, time, meeting place and places. Another day, time or place asks everybody who said yes again, in the same
- * transaction, and keeps their places. Fewer places than people holding one is refused.
+ * transaction, and keeps their places. Fewer places than people holding one is refused. With litres recorded on the trip
+ * only its places can change (#1191).
  */
 export async function changePickingTrip(database: Database, context: AdminActionContext, id: string, input: TripDetails & Expected) {
   assertAdminActionContext(context);
@@ -137,6 +142,7 @@ export async function changePickingTrip(database: Database, context: AdminAction
     const after = { businessDate: input.businessDate, startTime: input.startTime, endTime: input.endTime, meetingPlace: input.meetingPlace.trim(), places: input.places };
     const changed = (Object.keys(after) as Array<keyof typeof after>).filter((field) => before[field] !== after[field]);
     if (!changed.length) return { id, askedAgain: 0 };
+    if (changed.some((field) => field !== "places")) await assertNoLitresOnTrip(tx, context.shop.id, id);
     const now = new Date().toISOString();
     // The count is in the statement, so an answer written at the same moment cannot slip past it.
     const [saved] = await tx.update(pickingTrips).set({ ...after, version: before.version + 1, updatedAt: now })
@@ -165,6 +171,7 @@ export async function changePickingTripPrices(database: Database, context: Admin
     const before = await openTrip(tx, context, id, input);
     const changed = (Object.keys(after) as Array<keyof TripPrices>).filter((field) => before[field] !== after[field]);
     if (!changed.length) return { id, askedAgain: 0 };
+    await assertNoLitresOnTrip(tx, context.shop.id, id);
     const now = new Date().toISOString();
     const [saved] = await tx.update(pickingTrips).set({ ...after, version: before.version + 1, updatedAt: now })
       .where(and(eq(pickingTrips.id, id), eq(pickingTrips.shopId, context.shop.id), eq(pickingTrips.version, before.version))).returning({ id: pickingTrips.id });
@@ -181,6 +188,7 @@ export async function cancelPickingTrip(database: Database, context: AdminAction
   // Two people writing at the same moment: the later one runs again and sees the first (#1189).
   return withBusyRetry(() => database.transaction(async (tx) => {
     const before = await openTrip(tx, context, id, input);
+    await assertNoLitresOnTrip(tx, context.shop.id, id);
     const now = new Date().toISOString();
     const [saved] = await tx.update(pickingTrips).set({ status: "CANCELLED", cancelledAt: now, version: before.version + 1, updatedAt: now })
       .where(and(eq(pickingTrips.id, id), eq(pickingTrips.shopId, context.shop.id), eq(pickingTrips.version, before.version))).returning({ id: pickingTrips.id });

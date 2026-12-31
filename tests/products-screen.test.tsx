@@ -28,7 +28,7 @@ import { shownText } from "./shown-text";
 type Values = Record<string, unknown>;
 const everything: ProductWorkspaceCapabilities = { canEditCopy: true, canEditProducts: true, canDeleteProducts: true, canManagePackages: true, canManageMedia: true, canManageSeasons: true, canPlanCapacity: true };
 const nothing = Object.fromEntries(Object.keys(everything).map((name) => [name, false])) as ProductWorkspaceCapabilities;
-const noUse = { openOrders: 0, orders: 0, harvests: 0, plannedDays: 0, photos: 0, reviews: 0, waitingPlaces: 0, pickingTrips: 0 };
+const noUse = { openOrders: 0, orders: 0, harvests: 0, plannedDays: 0, photos: 0, reviews: 0, waitingPlaces: 0, pickingTrips: 0, berryPurchases: 0 };
 
 let container: HTMLDivElement;
 let root: Root;
