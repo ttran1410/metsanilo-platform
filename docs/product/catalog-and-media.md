@@ -99,6 +99,12 @@ Earlier addresses (`?product=`, `?tab=`, `?status=`, `/products/new`, `/products
 
 It also answers while the web shop is paused, with `shop.active = false`; whoever shows it must then offer nothing to reserve (#917). It is `null` only when the shop does not exist.
 
+`seasonOver` is true when the last harvest of the listed products has ended and no season of the shop goes on or is planned: no season with an end date from today on that is active, upcoming or paused, also when it has no berries yet. Products hidden out of season count too. A new year changes nothing. With `SHARED_SEASONS_ENFORCED` off, the `availableThrough` of the products says when they ended.
+
+The home page offers a day (next pickup, litres left, "Available") only when it is open and the smallest package fits (`canOrderProduct`, `_shop/catalog.ts`; #746).
+
+`GET /api/public/catalog?locale=fi|en` needs no sign-in, is never cached and returns `{ products }`: the berries, days and litres of the reserve page as they are now. An unknown or missing `locale` is `422 VALIDATION_ERROR`, a paused shop `409 SHOP_PAUSED`, a missing shop `404 NOT_FOUND`.
+
 A product appears when it is active, has an active package, has `showOnHomepage` or `showOnReserve`, and is not hidden out of season. With `showOnHomepage` alone, only staff take orders for it (#745): its card keeps the prices, says "Ask us" where it would say "Available", and links to the shop's phone and email at the bottom of the page. Its days and litres are left out of the next pickup at the top. Its orderable dates are availability rows from today onward, filtered by the season resolver, sold-out state, `acceptsOrders`, remaining capacity, and the same-day cutoff (see [availability.md](availability.md)).
 
 ### Out of season (`isHiddenOffSeason`, `src/domain/product-sales.ts`, #1066)

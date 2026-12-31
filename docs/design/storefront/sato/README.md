@@ -37,11 +37,11 @@ Exact sizes: [look.css](look.css), and [shared.css](../shared.css) for what seve
 | Part | State |
 |---|---|
 | Home and reservation | Built in `src/app/[locale]/_looks/sato/` ([#1141](https://github.com/ttran1410/metsanilo-platform/issues/1141)). Home also has "Näin varaat" in three steps, which the pictures lack and the [rules](../rules.md) ask for |
-| Every refusal as drawn below | Not built ([#1142](https://github.com/ttran1410/metsanilo-platform/issues/1142)) |
+| Refusals, full, coming, paused, season over, old links, page not found | Built ([#1142](https://github.com/ttran1410/metsanilo-platform/issues/1142)). Where the pictures differ: [the design gives way to the code](../README.md#where-the-design-gives-way-to-the-code) |
 | The other pages | Drawn by `classic` ([#1143](https://github.com/ttran1410/metsanilo-platform/issues/1143)) |
 | Area, slogan and season from Brand and texts | Not built: written in the code ([#1147](https://github.com/ttran1410/metsanilo-platform/issues/1147)) |
 
-Until #1142 and #1143 are done, staff can try Sato but not publish it.
+Until #1143 is done, staff can try Sato but not publish it.
 
 ## Theme
 

@@ -470,7 +470,7 @@ describe("sending", () => {
     await open();
     await fill();
     await send();
-    expect(document.querySelector("[data-refusal]")).toBeTruthy();
+    expect(document.querySelector("[data-refusal]")!.textContent).not.toBe("");
   });
 
   it("puts what the server says about a field on the field", async () => {

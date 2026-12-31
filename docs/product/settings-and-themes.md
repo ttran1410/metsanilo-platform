@@ -144,7 +144,7 @@ An update of a location, payment method or order channel takes an optional `expe
 
 - A look is the layout, fonts and shapes of the shop; a theme is its colours. `STOREFRONT_LOOKS` (`src/domain/storefront-look-registry.ts`) lists every look with its own themes, the default first ([rules](../design/storefront/rules.md#building-a-look)). They are saved, published and restored together, because two looks can have a theme with the same key (#1140).
 - `classic`, the shop before the redesign: `forest-harvest` (default), `nordic-ink`, `berry-season`, `arctic-mist`, `midnight-spruce`. It is never offered as a look. Its themes can be chosen while it is live; after that the way back to it is History.
-- `sato` ("Sato"): `forest-harvest`. It is marked `unfinished`: staff can choose and try it, and publishing it is refused with 422 `VALIDATION_ERROR`. It draws the home and reserve pages ([reservation in steps](orders.md#reservation-in-steps-1141)); `classic` draws its other pages.
+- `sato` ("Sato"): `forest-harvest`. It is marked `unfinished`: staff can choose and try it, and publishing it is refused with 422 `VALIDATION_ERROR`. It draws the home, reserve and not-found pages ([reservation in steps](orders.md#reservation-in-steps-1141)); `classic` draws its other pages.
 - `shops.storefrontLook` and `shops.storefrontTheme` hold what customers see. Read them through `storefrontAppearance`: an unknown look gives `classic` and `forest-harvest`, an unknown theme the default of its look.
 - A theme of another look, or `classic` while another look is live, is refused with 422 `VALIDATION_ERROR`.
 - `GET /api/admin/storefront-theme` accepts `settings.read` or `theme.manage`; every change needs `theme.manage`.

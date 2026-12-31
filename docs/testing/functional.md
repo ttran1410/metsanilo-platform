@@ -27,6 +27,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 | Product shown | Active, inactive, no active package, hidden from reserve | Only active products with an active package | SF-09 |
 | Product only on the front page | A package with litres | "Ask us" in place of "Available"; its links lead to the phone and email at the bottom, none to the reservation page | SF-20 |
 | Date shown | Open, full, frozen, paused harvest, today after cutoff | Only days that fit the chosen litres | SF-07, SF-11 |
+| Less left than the smallest package | Home page, both looks | That day is not the next pickup; a berry with no other day is not "Available" | — |
 | Package too large | One package fits, the other needs more litres than any open day has left | The other is muted, says "Not enough litres left" and cannot be chosen | — |
 | Quantity | 5 L and 10 L package | Stepper only for 10 L | SF-10 |
 | Required fields | Empty name, empty phone, delivery without street | Message at the field; focus moves to the first one | SF-12, SF-13 |
@@ -43,6 +44,13 @@ The rows above are for `classic`. Sato: Admin, Look and theme, Sato, Try in the 
 | Calendar | A berry with 7 days, then with 8 | Buttons, then a calendar; a crossed-out day says why | — |
 | Change of berry | Choose a berry that is not sold on the chosen day, on the last step | Asks only for the day; name and phone are kept | — |
 | Other pages | Open Reviews | Drawn by `classic`, with the try-out bar | — |
+| Refused day or berry | Before sending: fill the day, close it, pass the cutoff, or hide the berry | Back to that step with the reason and the days as they are now; typed text kept | — |
+| Lost answer | Cut the connection, send, then send again | "Send again"; one order | — |
+| Used retry key | An answer of `IDEMPOTENCY_CONFLICT` | Call and Send a message in place of Send | — |
+| Season over | End the last season, none planned; open home and reserve | Message at the top, no way to reserve | — |
+| Next season planned | Save an upcoming season, also without berries | No message that the season has ended | — |
+| Old link | `/en/reserve?product=unknown` | A sentence above the berries | — |
+| Page not found | An unknown address under `/en` | Sato's page with a button to the home page and the contact | — |
 
 ## 2. Public order intake
 
