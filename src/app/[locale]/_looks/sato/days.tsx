@@ -54,7 +54,8 @@ function Calendar({ setup, steps }: StepProps) {
   const litres = (day: ShopDay) => formatLitres(day.remainingMl, locale);
   const why = (day: ShopDay) => day.reason === "full" ? t.whyFull : day.reason === "few" ? t.whyFew(litres(day)) : t.whyClosed;
   const chosen = days.find((day) => day.date === date);
-  const askedDay = asked && cells.find((day) => day?.date === asked);
+  // Only while it still cannot be chosen: another berry, size or number can give the pressed day room.
+  const askedDay = asked ? cells.find((day) => day?.date === asked && day.reason) : undefined;
   const open = (to: string) => { setShown(to); setAsked(""); };
   return <>
     <div className="sato-calendar" role="group" aria-label={`${t.days}, ${monthName}`}>

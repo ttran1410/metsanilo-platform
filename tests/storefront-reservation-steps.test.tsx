@@ -584,6 +584,18 @@ describe("the waiting list of a full day (#1196)", () => {
     expect(new Set(sent.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(3);
   });
 
+  it("in the calendar, says no reason for a pressed day that has room again for what is chosen now", async () => {
+    const many = ["2027-08-02", "2027-08-03", "2027-08-04", "2027-08-05", "2027-08-09", "2027-08-10", "2027-08-11"].map((date) => day(date, 40));
+    await open({ waitingList: true, products: [{ ...blue, dates: [...many, day("2027-08-06", 12)] }, lingon] });
+    await press("2 ämpäriä");
+    await press("perjantaina 6.8., vain 12 l jäljellä");
+    expect(text()).toContain("Perjantai 6.8.: vain 12 l jäljellä");
+    await press("1 ämpäri");
+    expect(text()).not.toContain("tälle päivälle ei voi varata");
+    expect(text()).not.toContain("Ilmoita minulle");
+    expect(nameOf(button("perjantaina 6.8."))).toBe("perjantaina 6.8., 12 l jäljellä");
+  });
+
   it("closes the offer when the day has room for what is chosen now", async () => {
     await open({ waitingList: true, products: [{ ...blue, dates: [day("2027-08-04", 40), day("2027-08-06", 12)] }, lingon] });
     await press("2 ämpäriä");
