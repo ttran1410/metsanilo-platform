@@ -10,13 +10,15 @@ import { shownName, type Me } from "./inbox-presentation";
 import type { ConversationDetail } from "./inbox-requests";
 
 /** Who writes, their open orders and who has the conversation. Beside the conversation on a wide screen, over it on a tablet, and the whole page on a phone. */
-export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onClose }: {
+export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onBlock, onDelete, onClose }: {
   detail: ConversationDetail; me: Me; canReply: boolean; phone: boolean;
   /** Opened over the conversation, so it can be closed. */
   covering: boolean;
   busy: string | null; onTake: () => void; onUnread: () => void;
   /** On a phone the header has no room for these two. */
-  onLater?: () => void; onBringBack?: () => void; onClose: () => void;
+  onLater?: () => void; onBringBack?: () => void;
+  /** Only for somebody who may block and delete. */
+  onBlock?: () => void; onDelete?: () => void; onClose: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -62,6 +64,13 @@ export function CustomerPanel({ detail, me, canReply, phone, covering, busy, onT
           {detail.waitingSince && <AdminButton onClick={onUnread}>Mark as unread</AdminButton>}
         </div>
       </section>
+      {onBlock && onDelete && <section aria-labelledby="ui-inbox-problems">
+        <h3 id="ui-inbox-problems">Problems</h3>
+        <div className="ui-inbox-steps">
+          <AdminButton saving={busy === "unblock"} onClick={onBlock}>{contact.blocked ? "Unblock" : "Block"}</AdminButton>
+          <AdminButton onClick={onDelete}>Delete conversation</AdminButton>
+        </div>
+      </section>}
     </div>
   </aside>;
 }

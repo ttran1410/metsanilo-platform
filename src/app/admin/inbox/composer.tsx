@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { Check, Info, Send, UserRound } from "lucide-react";
+import { Check, Info, Send, TextQuote, UserRound } from "lucide-react";
 import { MESSAGE_MAX_LENGTH } from "@/domain/inbox/inbox-values";
+import { blankIn } from "@/domain/order-message";
 import { readInboxDraft, saveInboxDraft, type WritingKind } from "@/lib/browser-storage";
 import { AdminButton, AdminSegmented } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { checkAdminConnection } from "../ui/admin-connection-bar";
 import { greetedName, type Me } from "./inbox-presentation";
 import { codeOf, inboxFailure, isUnknown, saveNote, sendReply, type ConversationDetail, type InboxFailure, type Message } from "./inbox-requests";
+import { ReadyTextsDialog } from "./ready-texts";
 
 /**
  * One text and its key, by kind and conversation. It outlives the writing box, so another try after a lost answer never
@@ -58,6 +60,14 @@ export function Composer({ detail, messages, me, attempts, onSent, onReload }: {
     done.current = false;
     (field.current ?? composer.current?.querySelector<HTMLElement>("input:checked"))?.focus();
   }, [sending]);
+  const [choosing, setChoosing] = useState(false);
+  const chosen = useRef(false);
+  // After the dialog gave the focus back to its button.
+  useEffect(() => {
+    if (choosing || !chosen.current) return;
+    chosen.current = false;
+    field.current?.focus();
+  }, [choosing]);
   const hintId = `ui-inbox-hint-${id}`;
 
   const forStaff = kind === "REPLY" ? null : FOR_STAFF[kind];
@@ -88,6 +98,13 @@ export function Composer({ detail, messages, me, attempts, onSent, onReload }: {
   async function send(sendAnyway = false) {
     const body = text.trim();
     if (running.current || cannotSend) return;
+    const blank = kind === "REPLY" && blankIn(text);
+    if (blank) {
+      setFailure({ title: `Fill in ${blank} first.`, text: "Settings has no pickup place. Nothing was sent." });
+      field.current?.focus();
+      field.current?.setSelectionRange(text.indexOf(blank), text.indexOf(blank) + blank.length);
+      return;
+    }
     running.current = true;
     setSending(true);
     setFailure(null);
@@ -147,7 +164,9 @@ export function Composer({ detail, messages, me, attempts, onSent, onReload }: {
     <textarea ref={field} className="ui-control" rows={3} maxLength={MESSAGE_MAX_LENGTH} aria-label={label} aria-describedby={hintId} placeholder={forStaff?.placeholder ?? label} value={text} readOnly={sending} onChange={(event) => write(event.target.value)} onKeyDown={onKeyDown} />
     <div className="ui-inbox-send">
       <p id={hintId}>{forStaff?.hint ?? "Appears in the chat on the website."}<span> Ctrl or ⌘ with Enter {forStaff ? "saves" : "sends"}.</span></p>
+      {!forStaff && <AdminButton icon={<TextQuote aria-hidden="true" />} disabled={sending} onClick={() => setChoosing(true)}>Ready texts</AdminButton>}
       {!mustChoose && <AdminButton kind="main" icon={forStaff ? <Check aria-hidden="true" /> : <Send aria-hidden="true" />} aria-disabled={sending || cannotSend || undefined} aria-busy={sending || undefined} onClick={() => void send()}>{sending ? forStaff ? "Saving…" : "Sending…" : forStaff?.button ?? "Send"}</AdminButton>}
     </div>
+    {choosing && <ReadyTextsDialog detail={detail} onClose={() => setChoosing(false)} onChoose={(ready) => { write(text.trim() ? `${text.trimEnd()}\n\n${ready}` : ready); chosen.current = true; setChoosing(false); }} />}
   </div>;
 }

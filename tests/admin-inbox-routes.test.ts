@@ -96,7 +96,7 @@ const conversation = async (id: string) => (await database.select().from(convers
 const as = (id: string): AdminActionContext => ({ actor: { id, role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } });
 /** What the inbox wrote in the audit log; signing in and new customers write there too. */
 const inboxAudit = () => database.select().from(auditEntries).where(eq(auditEntries.entityType, "conversation"));
-const everything: DetailRights = { canReadCustomers: true, canReadOrders: true, canReply: true };
+const everything: DetailRights = { canReadCustomers: true, canReadOrders: true, canReply: true, canManage: true };
 
 /** Liisa is a saved customer; Pekka writes with her number, so the system linked him to her and nobody has checked. */
 async function pekkaWithLiisasNumber() {
@@ -435,6 +435,9 @@ describe("updates", () => {
     const { conversationId: id } = await write("kaisa", "Hei", { name: "Kaisa Virta", phone: "040 555 0101" });
     const first = await call(UPDATES, "GET", `/updates?conversationId=${id}`, "admin");
     expect(first.body.data).toMatchObject({ changed: true, list: { items: [{ id }] }, conversation: { detail: { id }, messages: { items: [{ body: "Hei" }] } } });
+    // For the ready texts, and who sees Block and Delete (#1204).
+    expect(first.body.data).toMatchObject({ canReply: true, canManage: true, conversation: { detail: { pickup: { fi: { name: "T", address: "T", time: "20:00" }, en: { name: "T" } } } } });
+    expect((await call(UPDATES, "GET", "/updates", "staff")).body.data).toMatchObject({ canReply: true, canManage: false });
     expect((await call(UPDATES, "GET", `/updates?conversationId=${id}&since=${first.body.data.token}`, "admin")).body.data).toEqual({ changed: false, token: first.body.data.token });
     await write("kaisa", "Haloo?");
     expect((await call(UPDATES, "GET", `/updates?conversationId=${id}&since=${first.body.data.token}`, "admin")).body.data.changed).toBe(true);

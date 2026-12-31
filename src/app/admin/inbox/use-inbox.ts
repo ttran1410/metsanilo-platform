@@ -17,7 +17,7 @@ function subscribeToVisibility(listener: () => void) {
 export const usePageVisible = () => useSyncExternalStore(subscribeToVisibility, () => !document.hidden, () => true);
 
 type Loaded = {
-  listQuery: string; list: InboxList; canReply: boolean; token: string;
+  listQuery: string; list: InboxList; canReply: boolean; canManage: boolean; token: string;
   openId: string; /** Null when it is gone. */ conversation: OpenConversation | null | undefined;
 };
 
@@ -54,7 +54,7 @@ export function useInbox(listQuery: string, openId: string) {
       if (result.ok) {
         setFailure(null);
         const answer = result.data;
-        if (answer.changed) setLoaded({ listQuery, list: answer.list, canReply: answer.canReply, token: answer.token, openId, conversation: answer.conversation });
+        if (answer.changed) setLoaded({ listQuery, list: answer.list, canReply: answer.canReply, canManage: answer.canManage, token: answer.token, openId, conversation: answer.conversation });
       } else {
         setFailure(result);
         if (result.status === 401) { setEnded("signed-out"); return; }
@@ -86,6 +86,7 @@ export function useInbox(listQuery: string, openId: string) {
     /** The counts and who watches, also while another view is on its way. */
     latest: loaded?.list ?? null,
     canReply: loaded?.canReply ?? false,
+    canManage: loaded?.canManage ?? false,
     /** Undefined while it loads. */
     conversation: openId && loaded?.openId === openId ? loaded.conversation : undefined,
   };

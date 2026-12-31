@@ -6,12 +6,13 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import {
-  auditEntries, channelContacts, conversationReads, conversations, customerIdentityKeys, customers, messages, packages, products, shops, users, waitingListEntries,
+  auditEntries, channelContacts, conversationOrders, conversationReads, conversations, customerIdentityKeys, customers, messages, orders, packages, products, shops, users, waitingListEntries,
 } from "@/db/schema";
 import { mobileClaimHash } from "@/domain/customer-identity";
 import { anonymizeCustomer, findRetentionEligibleCustomers, getCustomerProfile, mergeCustomers } from "@/domain/customers";
 import { cleanUpOldData } from "@/domain/data-cleanup";
 import { lastMessageTimes, markSeen, receiveCustomerMessage } from "@/domain/inbox/conversations";
+import { deleteConversation } from "@/domain/inbox/retention";
 import { normalizeMobile } from "@/domain/order-input";
 import { resetEnvForTests } from "@/lib/env";
 
@@ -94,6 +95,23 @@ describe("erasing a customer", () => {
     expect(await database.select({ conversationId: waitingListEntries.conversationId, askedMessageId: waitingListEntries.askedMessageId }).from(waitingListEntries))
       .toEqual([{ conversationId: null, askedMessageId: null }]);
   });
+});
+
+it("deletes a conversation and keeps its customer, order and place in line (#1204)", async () => {
+  const { conversationId, messageId } = await write("kaisa", "Hei", "2027-06-01T09:00:00.000Z", { name: "Kaisa Virta", phone: KAISA });
+  const [saved] = await database.select().from(customers);
+  const [{ version }] = await database.select().from(conversations);
+  await database.insert(orders).values({ id: "order", shopId: "shop-main", publicReference: "R-1", idempotencyKey: "order-key", customerId: saved.id, productId: "blue", packageId: "five", productNameFi: "Mustikka", productNameEn: "Bilberry", packageLabelFi: "5 l", packageLabelEn: "5 L", quantity: 1, volumeMl: 5000, itemSubtotalCents: 2000, finalTotalCents: 2000, fulfillmentDate: "2027-07-05", fulfillmentMethod: "PICKUP", customerName: "Kaisa Virta", mobile: KAISA, locale: "fi", status: "CONFIRMED", createdAt: OLD, updatedAt: OLD });
+  await database.insert(conversationOrders).values({ id: "link", shopId: "shop-main", conversationId, orderId: "order", linkedBy: "anna", createdAt: OLD });
+  await place("place", KAISA, "2027-07-05", { conversationId, askedMessageId: messageId });
+  const before = await Promise.all([customers, orders, waitingListEntries].map((table) => database.select().from(table)));
+
+  await deleteConversation(database, { actor: { id: "anna", role: "STAFF", shopId: "shop-main" }, shop: { id: "shop-main" } }, conversationId, { expectedVersion: version, reason: "Spam or a test" });
+
+  expect(await Promise.all([conversations, messages, channelContacts, conversationOrders].map((table) => database.$count(table)))).toEqual([0, 0, 0, 0]);
+  const [people, reserved, [waiting]] = await Promise.all([customers, orders, waitingListEntries].map((table) => database.select().from(table)));
+  expect([people, reserved]).toEqual(before.slice(0, 2));
+  expect(waiting).toEqual({ ...before[2][0], conversationId: null, askedMessageId: null });
 });
 
 it("keeps a suggested conversation when another customer claims its number", async () => {
