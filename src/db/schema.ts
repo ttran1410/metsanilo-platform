@@ -46,6 +46,10 @@ export const shops = sqliteTable("shops", {
   pickersVisible: integer("pickers_visible", { mode: "boolean" }).notNull().default(false),
   /** Whether openings of the shop's pages are counted (#1252). Off until the owner turns it on. */
   visitCountingEnabled: integer("visit_counting_enabled", { mode: "boolean" }).notNull().default(false),
+  /** Whether customers may ask the website chat (#1199). Off until staff turn it on in Settings, Website chat. */
+  chatEnabled: integer("chat_enabled", { mode: "boolean" }).notNull().default(false),
+  /** Whether the private links of orders work (#1217). Off until Settings has its tick (#1218). */
+  orderPageVisible: integer("order_page_visible", { mode: "boolean" }).notNull().default(false),
   /** What the two quality levels mean; pickers read them next to the price (#1188). See `src/domain/picker-prices.ts`. */
   pickerCleanFi: text("picker_clean_fi").notNull().default("Kypsiä ja ehjiä, ei juuri lehtiä."),
   pickerCleanEn: text("picker_clean_en").notNull().default("Ripe and whole, almost no leaves."),
@@ -366,7 +370,7 @@ export const reviews = sqliteTable(
     rating: integer("rating").notNull(),
     originalText: text("original_text").notNull(),
     displayText: text("display_text"),
-    source: text("source", { enum: ["PUBLIC_FORM", "MANUAL_IMPORT"] }).notNull().default("PUBLIC_FORM"),
+    source: text("source", { enum: ["PUBLIC_FORM", "MANUAL_IMPORT", "ORDER_LINK"] }).notNull().default("PUBLIC_FORM"),
     status: text("status", { enum: ["PENDING", "PENDING_CONFIRMATION", "APPROVED", "REJECTED", "HIDDEN", "ARCHIVED"] }).notNull().default("PENDING"),
     publicationAcknowledgement: integer("publication_acknowledgement", { mode: "boolean" }).notNull().default(false),
     acknowledgementSource: text("acknowledgement_source"),
@@ -871,6 +875,25 @@ export const orderCustomerIdentityReviews = sqliteTable("order_customer_identity
   index("order_customer_identity_reviews_shop_status_idx").on(table.shopId, table.status),
 ]);
 
+/** The customer's private link to one order (#1217), at most one per order. Turning it off deletes the row; the audit log keeps who did it. See `src/domain/order-links.ts`. */
+export const orderLinks = sqliteTable("order_links", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  orderId: text("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  /** Readable, because staff send the same link again. Goes in and out only through `PrivateLinkToken`, never into a log or the audit log. */
+  token: text("token").notNull(),
+  createdAt: text("created_at").notNull(),
+  /** A user, or "public" when the customer's own reservation made it. */
+  createdBy: text("created_by").notNull(),
+  /** The last time staff asked for a review. It opens the form again. */
+  reviewAskedAt: text("review_asked_at"),
+  /** Set together with the review, and closes the form. */
+  reviewSentAt: text("review_sent_at"),
+}, (table) => [
+  uniqueIndex("order_links_token_unique").on(table.token),
+  uniqueIndex("order_links_shop_order_unique").on(table.shopId, table.orderId),
+]);
+
 /** How often one visitor sent one kind of request in one window (#1194). `visitorHash` is made with the key of `day`, so without that key nobody can work out the network address. See `src/domain/request-limits.ts`. */
 export const requestLimits = sqliteTable("request_limits", {
   shopId: text("shop_id").notNull().references(() => shops.id),
@@ -881,6 +904,35 @@ export const requestLimits = sqliteTable("request_limits", {
   windowStart: text("window_start").notNull(),
   count: integer("count").notNull(),
 }, (table) => [primaryKey({ columns: [table.shopId, table.day, table.kind, table.visitorHash, table.windowStart] })]);
+
+/** How many questions the website chat got on one shop day for one topic, and how many said the answer helped (#1199). Only counts; the cleanup deletes them after 15 months. See `src/domain/chat`. */
+export const chatDailyCounts = sqliteTable("chat_daily_counts", {
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  day: text("day").notNull(),
+  /** A topic of the chat, or what it did with a question that has none: `none`, `off`, `staff`, `which`, `other`, `hello`, `thanks`. */
+  topic: text("topic").notNull(),
+  asked: integer("asked").notNull().default(0),
+  helped: integer("helped").notNull().default(0),
+  notHelped: integer("not_helped").notNull().default(0),
+}, (table) => [primaryKey({ columns: [table.shopId, table.day, table.topic] })]);
+
+/**
+ * A question the chat did not understand, cleaned of numbers, email and web addresses and words that look like names (#1199).
+ * The same cleaned text in the same language adds to `count`. The cleanup deletes it 30 days after `firstDay`, however often it is asked.
+ */
+export const chatUnknownQuestions = sqliteTable("chat_unknown_questions", {
+  id: text("id").primaryKey(),
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  language: text("language", { enum: ["fi", "en"] }).notNull(),
+  text: text("text").notNull(),
+  count: integer("count").notNull().default(1),
+  /** The shop's date when it was first asked. */
+  firstDay: text("first_day").notNull(),
+  lastAskedAt: text("last_asked_at").notNull(),
+}, (table) => [
+  uniqueIndex("chat_unknown_questions_shop_language_text_unique").on(table.shopId, table.language, table.text),
+  index("chat_unknown_questions_shop_first_day_idx").on(table.shopId, table.firstDay),
+]);
 
 /** The random key of each day's `visitorHash`, deleted together with that day's counts. */
 export const requestLimitKeys = sqliteTable("request_limit_keys", {

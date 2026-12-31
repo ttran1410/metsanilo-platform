@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Ban, Copy, HandCoins, Pencil, Printer, Tag, Trash2, TriangleAlert, Truck, Undo2, User, UserX } from "lucide-react";
-import type { OrderStatus } from "@/domain/order-transitions";
+import { isCapacityReleasingStatus, type OrderStatus } from "@/domain/order-transitions";
 import { permissionLabel } from "@/lib/permissions";
 import { adminRequest } from "@/app/admin/shared/admin-response";
 import { AdminDialog } from "../../presentation";
@@ -23,12 +23,13 @@ import { OrderDialogs } from "../detail/order-dialogs";
 import { orderFacts, waitingFor, type OrderDialog } from "../detail/order-facts";
 import { WhoIsOrdering } from "../detail/who-is-ordering";
 import { BatchPackingSlip } from "../list/batch-packing-slip";
-import { OrderStatusBadge, orderMoney, OrderStatusIcon, STEPS, type ProductLabel } from "../list/order-presentation";
+import { orderDay, orderLitres, OrderStatusBadge, orderMoney, OrderStatusIcon, STEPS, type ProductLabel } from "../list/order-presentation";
+import { whoCanGetThem } from "../../waiting-list/waiting-list-requests";
 import "../detail/order-page.css";
 
 type OpenDialog = { kind: OrderDialog; retryKey: string };
 
-export function OrderDetailView({ initial, updated = false, products = [], capabilities, canChangeCustomers = false, canReadCustomers = false }: {
+export function OrderDetailView({ initial, updated = false, products = [], capabilities, canChangeCustomers = false, canReadCustomers = false, canReadWaitingList = false }: {
   initial: OrderDetail;
   /** The edit form saved and came back here. */
   updated?: boolean;
@@ -37,6 +38,8 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   /** Offers the answers about who is ordering that change a saved customer. */
   canChangeCustomers?: boolean;
   canReadCustomers?: boolean;
+  /** After litres came free, says who on the waiting list can get them (#1197). */
+  canReadWaitingList?: boolean;
 }) {
   const router = useRouter();
   const phone = usePhone();
@@ -105,6 +108,10 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
     }
     setOpened(null);
     showAdminToast(done, request.kind === "status" ? writeToCustomer(facts.row, request.payload.status as OrderStatus) : undefined);
+    const freed = !facts.closed && (request.kind === "delete" || (request.kind === "status" && isCapacityReleasingStatus(request.payload.status)));
+    if (freed && canReadWaitingList) void whoCanGetThem(order.productId, order.fulfillmentDate).then((who) => {
+      if (who) showAdminToast(`${done}. ${orderLitres(order.volumeMl)} free for ${orderDay(order.fulfillmentDate)}. ${who.text}`, who.next);
+    });
     const cancelled = request.kind === "status" && request.payload.reason !== undefined;
     // On a phone a cancelled order is done with, unless its money must go back.
     if (request.kind === "delete" || (phone && cancelled && !facts.heldCents)) {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCheck, ChevronLeft, CircleDot, Clock, Info, Trees } from "lucide-react";
+import { Bell, CheckCheck, ChevronLeft, CircleDot, Clock, Info, ListOrdered, Trees } from "lucide-react";
 import { NOTIFICATION_FILTER_LIMITS } from "@/domain/notification-filter-limits";
 import { orderLitres } from "../orders/list/order-presentation";
 import { useAdminListAddress, useAdminListData } from "../shared/use-admin-list";
@@ -28,7 +28,7 @@ async function send(path: string, body?: unknown) {
 }
 
 function TypeIcon({ item }: { item: NotificationItem }) {
-  const Icon = item.category === "NEW_ORDER" ? CircleDot : item.category === "NEW_ORDER_OVERDUE" || item.category === "READY_REVIEW" ? Clock : item.category === "NEW_PICKER" ? Trees : Bell;
+  const Icon = item.category === "NEW_ORDER" ? CircleDot : item.category === "NEW_ORDER_OVERDUE" || item.category === "READY_REVIEW" ? Clock : item.category === "NEW_PICKER" ? Trees : item.category === "WAITING_LIST_FREE" ? ListOrdered : Bell;
   return <Icon className="ui-notification-icon" data-tone={isUnread(item) ? Icon === Clock ? "needs" : "new" : undefined} aria-hidden="true" />;
 }
 
@@ -54,7 +54,7 @@ export function NotificationsWorkspace({ canReadOrders, canReadAvailability, can
   }, [reload]);
 
   // The server lists a picker's notification only to readers of pickers, and drops its link once the picker is deleted.
-  const linkOf = ({ deepLink }: NotificationItem) => deepLink && (deepLink.startsWith("/admin/orders") ? canReadOrders : deepLink.startsWith("/admin/availability") ? canReadAvailability : deepLink.startsWith("/admin/reviews") ? canReadReviews : deepLink.startsWith("/admin/pickers")) ? deepLink : null;
+  const linkOf = ({ deepLink }: NotificationItem) => deepLink && (deepLink.startsWith("/admin/orders") ? canReadOrders : deepLink.startsWith("/admin/availability") ? canReadAvailability : deepLink.startsWith("/admin/reviews") ? canReadReviews : deepLink.startsWith("/admin/pickers") || deepLink.startsWith("/admin/waiting-list")) ? deepLink : null;
 
   async function markRead(item: NotificationItem, stays: boolean) {
     if (!isUnread(item)) return;

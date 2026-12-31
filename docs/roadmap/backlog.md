@@ -49,7 +49,7 @@ last_verified: 2026-12-31
 
 ## Reviews
 
-- **Private order link (#1214).** The customer follows the order and reviews it on one private page. Planned: [../design/private-order-link/](../design/private-order-link/README.md).
+- **Private order link (#1214).** The customer follows the order and reviews it on one private page. The base is built ([orders](../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217)); the page, the staff card and the link at reservation are not (#1218–#1221). Plan: [../design/private-order-link/](../design/private-order-link/README.md).
 - **“Added by the shop” on reviews that staff wrote down.** Not before 200 reviews or 3 seasons (owner, 2026-12-30).
 - **Edit a review's display text.** Placeholder permission: `reviews.edit_display`. Source: ADR-0014.
 - **Publication confirmation step.** Placeholder permissions: `reviews.confirm_publication`, `reviews.write`. Source: ADR-0014.
@@ -73,7 +73,7 @@ last_verified: 2026-12-31
 - **MFA (enrollment, challenge, recovery).** Source: ADR-0003.
 - **User invitations and password recovery.** Today, admins set temporary passwords. Blockers: identity policy (Q10).
 - **Admin UI in Finnish and Vietnamese.** Admin is English only.
-- **Rate limiting on public endpoints** (order, review submission). The shared limit exists ([request limits](../architecture/system.md#request-limits), #1194); these two routes do not use it yet.
+- **Rate limiting on order submission.** The shared limit exists ([request limits](../architecture/system.md#request-limits), #1194); `POST /api/public/orders` does not use it yet.
 - **Customer consent read view.** Placeholder permission: `customers.consent.read`.
 - **Package read permission.** Placeholder permission: `catalog.package.read`.
 

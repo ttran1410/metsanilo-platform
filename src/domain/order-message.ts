@@ -46,7 +46,7 @@ export function orderMessage(order: MessageOrder, moment: MessageMoment, today: 
   return `${fi ? "Hei" : "Hello"} ${firstName(order.customerName)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`.replace(/[\u00a0\u202f]/g, " ");
 }
 
-export type MessagePlace = { language: Locale; name: string; productName: Record<Locale, string>; wantedMl: number; fulfillmentDate: string | null };
+export type MessagePlace = { language: Locale; name: string; productName: Record<Locale, string>; wantedMl: number; fulfillmentDate: string | null; /** The day takes orders now. */ dayOpen: boolean; freeMl: number };
 
 /**
  * The message to somebody on the waiting list (#1197), in their language: the day they wanted has litres, or, with `days`,
@@ -66,7 +66,8 @@ export function waitingMessage(place: MessagePlace, { days }: { days?: string[] 
   if (days) {
     const named = days.map(onDay);
     const list = named.length > 1 ? `${named.slice(0, -1).join(", ")} ${fi ? "ja" : "and"} ${named.at(-1)}` : named[0] ?? "";
-    if (place.fulfillmentDate) lines.push(fi ? `Toivomasi päivä ${formatStorefrontDate(place.fulfillmentDate, locale, { day: "numeric", month: "numeric" })} on yhä täynnä.` : `The day you wanted, ${formatStorefrontDate(place.fulfillmentDate, locale, { weekday: "long", day: "numeric", month: "long" })}, is still full.`);
+    // Only true when the day takes orders and has too few litres: not when it has room, is closed, or the berry is not sold.
+    if (place.fulfillmentDate && place.dayOpen && place.freeMl < place.wantedMl) lines.push(fi ? `Toivomasi päivä ${formatStorefrontDate(place.fulfillmentDate, locale, { day: "numeric", month: "numeric" })} on yhä täynnä.` : `The day you wanted, ${formatStorefrontDate(place.fulfillmentDate, locale, { weekday: "long", day: "numeric", month: "long" })}, is still full.`);
     lines.push(sentence(fi ? `Meillä on vapaana ${berries}` : `We have ${berries} free`, list));
     lines.push(named.length > 1
       ? fi ? "Sopisiko jokin näistä päivistä? Kerro päivä, niin teemme varauksen." : "Would one of these days suit you? Tell us the day, and we will make the reservation."

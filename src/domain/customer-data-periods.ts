@@ -5,6 +5,9 @@ import { isClosedOrderStatus } from "./order-transitions";
 /** How long customer data stays (ADR-0018). Settings shows these numbers, so they must be the ones the code uses. */
 export const PROFILE_KEPT_MONTHS = 24;
 export const CONTACT_CONFIRMATION_MONTHS = 12;
+/** How long the website chat keeps its daily counts, and the questions it did not understand, counted from the first time (#1199). */
+export const CHAT_COUNTS_KEPT_MONTHS = 15;
+export const CHAT_QUESTIONS_KEPT_DAYS = 30;
 
 export type CustomerDataEnd = {
   /** The last day the data is kept, by the shop's date. */

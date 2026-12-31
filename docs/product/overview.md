@@ -106,7 +106,7 @@ While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-
 
 | Group | Notes |
 | --- | --- |
-| `/api/public/orders`, `/api/public/reviews` | Unauthenticated submission |
+| `/api/public/orders`, `/api/public/reviews` | Unauthenticated submission. Reviews have a request limit and also take the token of a [private link](orders.md#the-customers-private-link-srcdomainorder-linksts-1217) |
 | `/api/public/waiting-list`, `/api/public/picker-applications` | Unauthenticated submission from the shop's own pages only, with a request limit ([waiting list](waiting-list.md), [pickers](pickers.md)) |
 | `/api/public/catalog` | Unauthenticated, read-only: what the reserve page shows ([public catalog](catalog-and-media.md)) |
 | `/api/auth/better/*`, `/api/auth/session`, `/api/auth/change-password` | Better Auth sign-in and session |
@@ -117,7 +117,7 @@ While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-
 
 | Doc | Covers |
 | --- | --- |
-| [orders.md](orders.md) | Intake, idempotency, pricing, payments, refunds, lifecycle, batches, historical orders, identity review |
+| [orders.md](orders.md) | Intake, idempotency, pricing, payments, refunds, lifecycle, batches, historical orders, identity review, the private link of an order |
 | [availability.md](availability.md) | Capacity, seasons, resolver, sold-out, cutoff, planning |
 | [catalog-and-media.md](catalog-and-media.md) | Products, packages, product copy, media |
 | [customers.md](customers.md) | Identity matching, merge, consent, retention, anonymization |

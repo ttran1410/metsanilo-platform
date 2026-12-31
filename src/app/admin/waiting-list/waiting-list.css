@@ -1,3 +1,5 @@
 /* The rest comes from customers.css and admin-list.css. Archive gets a row of its own under the two main steps, as in the plan's pictures. */
 .ui-list-preview > footer:has(> .ui-waiting-archive) { flex-wrap: wrap; }
 .ui-list-preview > footer > .ui-waiting-archive:not(:first-child) { flex: 1 0 100%; }
+/* Without initials the text is the first part of a phone row, so it is the one that grows. */
+.ui-customer-phone-row.ui-waiting-phone-row > span:first-child { display: grid; min-width: 0; flex: 1; gap: 2px; }

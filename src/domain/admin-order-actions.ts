@@ -21,6 +21,7 @@ import { getOrderTriageReasons, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSE
 import { DEFAULT_ADMIN_ORDERS_SORT, type AdminOrdersSort } from "@/lib/admin-orders-query";
 import { orderScopeFilter } from "./season-reporting";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
+import { customerLinks, getOrMakeOrderLink, turnOffOrderLink, type LinkAccess } from "./order-links";
 import { shopCountry } from "./shop-location";
 import { shopToday } from "./shop-time";
 import { withoutFields } from "./without-fields";
@@ -168,7 +169,7 @@ async function customersInActivity(database: Database, { order, audit }: Manager
  */
 export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
-  const [detail, canReadPayments, canReadCustomers, canTransition, methods] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.transition"), listPaymentMethods(database)]);
+  const [detail, canReadPayments, canReadCustomers, canTransition, methods, links] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.transition"), listPaymentMethods(database), linkAccess(database, context).then((access) => customerLinks(database, [orderId], access))]);
   const { order, identityReview } = detail;
   return {
     ...visibleOrderDetail(detail, canReadPayments),
@@ -177,8 +178,25 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
     customerHistory: canReadCustomers ? await customerHistory(database, order) : undefined,
     savedUnder: canReadCustomers ? await savedUnder(database, order) : undefined,
     customerNames: canReadCustomers ? await customersInActivity(database, detail) : undefined,
+    customerLink: links.get(orderId)!,
     whoOrders: identityReview && canTransition && order.status === "NEW" ? await getWaitingQuestion(database, order, canReadCustomers) : undefined,
   };
+}
+
+/** Who may see and give away the private address of an order, and who may see its review (#1217). */
+export async function linkAccess(database: Database, context: AdminActionContext): Promise<LinkAccess> {
+  const permissions = await listUserPermissions(database, context.actor);
+  return { canUpdate: permissions.includes("orders.update"), canReadReviews: permissions.includes("reviews.read") };
+}
+
+export async function getOrMakeAdminOrderLink(database: Database, context: AdminActionContext, input: { orderId: string; askForReview: boolean }) {
+  assertAdminActionContext(context);
+  return getOrMakeOrderLink(database, { ...input, actor: context.actor.id, access: await linkAccess(database, context) });
+}
+
+export async function turnOffAdminOrderLink(database: Database, context: AdminActionContext, orderId: string) {
+  assertAdminActionContext(context);
+  return turnOffOrderLink(database, { orderId, actor: context.actor.id, access: await linkAccess(database, context) });
 }
 
 export async function getAdminOrderEditData(database: Database, context: AdminActionContext, orderId: string) {

@@ -17,6 +17,7 @@ import type { CustomerAnswer } from "./order-customer";
 import { moveOrder, takeEditedCustomer } from "./order-customer-change";
 import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import { orderScopeFilter } from "./season-reporting";
+import { forgetOrderLink } from "./order-links";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
 import { countryOf } from "./shop-location";
 
@@ -85,6 +86,7 @@ function isClosedForCutover(row: typeof availability.$inferSelect | undefined) {
 
 const nowIso = () => new Date().toISOString();
 import { closedByStaff, intakeOrderCore, type OrderReceipt, toReceipt } from "./order-intake";
+import { noteFreedLitres } from "./waiting-list";
 
 export { type OrderReceipt, toReceipt };
 
@@ -436,6 +438,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
       if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
       const reserved = await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} + ${sold.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, to!.id), gte(sql`${availability.capacityMl} - ${availability.reservedMl}`, sold.volumeMl))).run();
       if (reserved.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "Capacity changed while saving", 409);
+      await noteFreedLitres(tx, SHOP_ID, [{ productId: current.productId, dates: [current.fulfillmentDate] }]);
     }
     let location: Partial<Pick<typeof current, "pickupName" | "pickupAddress" | "pickupInstructions" | "pickupTime" | "pickupLocationSnapshotJson" | "deliveryOriginSnapshotJson">> = {};
     if (fulfillmentMethod !== current.fulfillmentMethod) {
@@ -721,6 +724,7 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
       entityType: "order", entityId: current.id,
       detailsJson: JSON.stringify({ volumeMl: current.volumeMl, reason }), createdAt: now,
     });
+    await noteFreedLitres(tx, SHOP_ID, [{ productId: current.productId, dates: [current.fulfillmentDate] }]);
   }
   let handedOverUnpaid = false;
   if (input.status === "PICKED_UP" || input.status === "DELIVERED") {
@@ -798,6 +802,7 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
         )
         .run();
       if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
+      await noteFreedLitres(tx, SHOP_ID, [{ productId: current.productId, dates: [current.fulfillmentDate] }]);
     }
 
     if (current.customerId) {
@@ -818,6 +823,7 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
       .where(and(eq(reviews.shopId, SHOP_ID), eq(reviews.orderId, orderId))).run();
     await tx.delete(orderNotes).where(and(eq(orderNotes.shopId, SHOP_ID), eq(orderNotes.orderId, orderId))).run();
     await tx.delete(orderPayments).where(and(eq(orderPayments.shopId, SHOP_ID), eq(orderPayments.orderId, orderId))).run();
+    await forgetOrderLink(tx, SHOP_ID, orderId);
     // The conversation stays without the link (#1201).
     const unlinkedConversations = await tx.delete(conversationOrders).where(and(eq(conversationOrders.shopId, SHOP_ID), eq(conversationOrders.orderId, orderId))).run();
     await tx.delete(orders).where(and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID))).run();
