@@ -82,7 +82,7 @@ export function useInbox(listQuery: string, openId: string) {
 
   const list = loaded?.listQuery === listQuery ? loaded.list : null;
   return {
-    visible, failure, forbidden: ended === "forbidden", reload, retry, list,
+    visible, lost, failure, forbidden: ended === "forbidden", reload, retry, list,
     /** The counts and who watches, also while another view is on its way. */
     latest: loaded?.list ?? null,
     canReply: loaded?.canReply ?? false,

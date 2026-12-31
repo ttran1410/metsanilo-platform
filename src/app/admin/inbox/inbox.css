@@ -3,7 +3,7 @@
 .ui-inbox .ui-list-main { width: 330px; flex: none; }
 .ui-inbox .ui-list-search:not(#_) { width: 100%; }
 /* The page buttons say enough without "Page 1 of 1". */
-.ui-inbox .ui-list-pager > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.ui-inbox .ui-list-pager > span:not(.ui-tooltip-anchor) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 
 /* Who watches today stands above the search, as the first thing of the day. */
 .ui-inbox .ui-list-views { order: -2; }
@@ -109,7 +109,7 @@
   .ui-inbox-customer > header { justify-content: flex-start; }
   .ui-inbox-customer { inset: 0; width: auto; border: 0; box-shadow: none; }
   .ui-inbox-composer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
-  .ui-inbox-send { display: grid; gap: 8px; }
+  .ui-inbox-send { flex-direction: column; align-items: stretch; gap: 8px; }
   .ui-inbox-send > p > span { display: none; }
   .ui-inbox-send > .ui-button, .ui-inbox-moved > div { width: 100%; }
   .ui-inbox-send > .ui-button { height: 48px; }

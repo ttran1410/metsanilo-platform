@@ -25,7 +25,7 @@ export function LaterDialog({ name, busy, onClose, onChoose }: { name: string; b
     onChoose(at);
   }
 
-  return <AdminDialog title="Set for later" description={`${name} leaves Needs reply and comes back at the time you choose, or as soon as they write.`} busy={busy} unsaved={false} onClose={onClose} onSubmit={submit}
+  return <AdminDialog title="Set for later" description={`${name} moves to Later and comes back to Needs reply at the time you choose, or as soon as they write.`} busy={busy} unsaved={false} onClose={onClose} onSubmit={submit}
     actions={<AdminButton type="submit" kind="main" saving={busy}>Set for later</AdminButton>}>
     <AdminRadioCards label="When" value={choice} onChange={(next) => { setChoice(next); setError(""); }} options={[...choices.map(({ id, label, at }) => ({ value: id as LaterChoice | "own", label, text: orderMoment(at.toISOString()) })), { value: "own", label: "Choose a time" }]} />
     {choice === "own" && <div className="ui-inbox-own-time">

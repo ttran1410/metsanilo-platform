@@ -258,7 +258,7 @@ export function AdminMenu({ items, counts, role, displayName, onOpenShortcutHelp
       {tabs.map(({ id, label, Icon, href, current, waiting }) => (
         <Link key={id} href={href} aria-current={current && !phoneMenuOpen ? "page" : undefined} onClick={onVisit()}><Icon aria-hidden="true" /><span>{label}</span><Count waiting={waiting} /></Link>
       ))}
-      <button ref={menuTabRef} type="button" aria-expanded={phoneMenuOpen} aria-controls="admin-navigation" data-current={(phoneMenuOpen || !tabs.some(({ current }) => current)) || undefined} onClick={() => setPhoneMenuOpen((open) => !open)}><Menu aria-hidden="true" /><span>Menu</span></button>
+      <button ref={menuTabRef} type="button" aria-expanded={phoneMenuOpen} aria-controls="admin-navigation" data-current={(phoneMenuOpen || !tabs.some(({ current }) => current)) || undefined} onClick={() => setPhoneMenuOpen((open) => !open)}><Menu aria-hidden="true" /><span>Menu</span><Count waiting={modules.some(({ id }) => id === "inbox") ? waitingFor("inbox", counts) : null} /></button>
     </nav>
     <aside id="admin-navigation" className="ui-menu" data-collapsed={collapsed || undefined} data-phone-open={phoneMenuOpen || undefined}>
       <div className="ui-menu-top">

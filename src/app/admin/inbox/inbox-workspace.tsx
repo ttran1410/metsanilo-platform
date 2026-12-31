@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ArrowLeft, Check, Clock, FileQuestion, Inbox, Lock, RotateCcw, User } from "lucide-react";
+import { ArrowLeft, Check, Clock, FileQuestion, Inbox, Lock, RotateCcw, TriangleAlert, User } from "lucide-react";
 import { INBOX_VIEWS } from "@/domain/inbox/inbox-values";
 import { saveInboxDraft } from "@/lib/browser-storage";
 import { languageText } from "../customers/customer-presentation";
@@ -120,7 +120,8 @@ export function InboxWorkspace({ me }: { me: Me }) {
   const note = failure && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} supportId={failure.supportId} onClose={() => setFailure(null)} />;
   const failureHere = failure?.id === openId ? note : null;
   const steps = detail && canReply && !detail.blocked;
-  const language = detail?.customer?.language ? languageText(detail.customer.language) : "";
+  // The saved language may be another person's.
+  const language = detail?.customer?.language && (detail.customerLink.checked || detail.customerLink.nameFits !== false) ? languageText(detail.customer.language) : "";
   const about = detail && ["Website chat", language && `in ${language}`, detail.assignee && `with ${detail.assignee.id === me.id ? "you" : detail.assignee.name}`, detail.status === "CLOSED" && "closed", detail.snoozedUntil && `for later, until ${orderMoment(detail.snoozedUntil)}`].filter(Boolean).join(", ");
 
   const reopen = detail && (() => void act(detail.id, "reopen", "Not opened again.", () => changeConversation(detail, { action: "reopen" })));
@@ -148,7 +149,7 @@ export function InboxWorkspace({ me }: { me: Me }) {
           pageSize={address.pageSize}
           failure={list ? null : inbox.failure}
           onRetry={inbox.retry}
-          onChange={({ view, q, page, open }) => change({ ...(view !== undefined && { view }), ...(q !== undefined && { q }), ...(page !== undefined && { page }), ...(open !== undefined && { open }) })}
+          onChange={({ view, q, page, open = "" }) => change({ ...(view !== undefined && { view }), ...(q !== undefined && { q }), page: page ?? (open ? address.page : 1), open, filters: { customer: "" } })}
           rowId={({ id }) => id}
           columns={[]}
           phoneRow={(item) => <ConversationRow row={item} me={me} now={now} />}
@@ -160,7 +161,7 @@ export function InboxWorkspace({ me }: { me: Me }) {
           </>}
           openId={openId}
           preview={openId
-            ? <ConversationPane key={openId} id={openId} name={name} about={about} phone={phone} openedByKey={openedByKey} onClose={close}
+            ? <ConversationPane key={openId} id={openId} name={name} about={about} phone={phone} lost={inbox.lost} openedByKey={openedByKey} onClose={close}
               tools={<>
                 {detail && <AdminIconButton className="ui-inbox-person" kind={phone ? "quiet" : "second"} label="Show the customer" icon={<User aria-hidden="true" />} aria-expanded={covering} onClick={openCustomer} />}
                 {steps && detail.status !== "CLOSED" && <>
@@ -187,9 +188,12 @@ export function InboxWorkspace({ me }: { me: Me }) {
 }
 
 /** The open conversation beside the list, or the whole page on a phone. Opened with the keyboard, or on a phone, it takes the focus; closed, it gives it back to the row. */
-function ConversationPane({ id, name, about, phone, openedByKey, tools, customer, onClose, children }: { id: string; name: string; about?: string; phone: boolean; openedByKey: RefObject<boolean>; tools: ReactNode; customer?: ReactNode; onClose: () => void; children: ReactNode }) {
+function ConversationPane({ id, name, about, phone, lost, openedByKey, tools, customer, onClose, children }: { id: string; name: string; about?: string; phone: boolean; /** The open conversation covers the page's own bar on a phone. */ lost: boolean; openedByKey: RefObject<boolean>; tools: ReactNode; customer?: ReactNode; onClose: () => void; children: ReactNode }) {
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { if (phone || openedByKey.current) title.current?.focus({ preventScroll: true }); }, [openedByKey, phone]);
+  useEffect(() => {
+    // Turning a phone or tablet must not take the focus out of the writing box.
+    if ((phone || openedByKey.current) && !document.activeElement?.closest(".ui-inbox-open")) title.current?.focus({ preventScroll: true });
+  }, [openedByKey, phone]);
   useEffect(() => () => { setTimeout(() => { if (document.activeElement === document.body && !new URLSearchParams(window.location.search).get("open")) focusRow(id); }, 0); }, [id]);
   return <div className="ui-inbox-open">
     <section className="ui-inbox-conversation" aria-label={`Conversation with ${name}`}>
@@ -198,6 +202,7 @@ function ConversationPane({ id, name, about, phone, openedByKey, tools, customer
         <div><h2 ref={title} tabIndex={-1}>{name}</h2>{about && !phone && <p>{about}</p>}</div>
         {tools}
       </header>
+      {phone && lost && <div className="ui-connection-bar" role="status"><TriangleAlert aria-hidden="true" /><p><strong>No connection.</strong> New messages are not shown.</p></div>}
       {children}
     </section>
     {customer}

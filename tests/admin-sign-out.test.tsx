@@ -8,6 +8,7 @@ const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/admin/profile", useSearchParams: () => new URLSearchParams() }));
 
 import { AdminMenu } from "@/app/admin/menu";
+import { readInboxDraft, saveInboxDraft } from "@/lib/browser-storage";
 import { MyProfile } from "@/app/admin/profile/my-profile";
 
 type Answer = Response | "nothing" | Promise<Response>;
@@ -97,6 +98,17 @@ describe.each(places)("signing out from %s (#1111)", (_place, phone, page) => {
 });
 
 describe("signing out (#1111)", () => {
+  it("removes unsent replies, and keeps them while the person may still be signed in (#1203)", async () => {
+    saveInboxDraft("mika", "conversation", "Luonnos");
+    answer = () => "nothing";
+    await open(false, menu);
+    await click("Sign out");
+    expect(readInboxDraft("mika", "conversation")).toBe("Luonnos");
+    answer = () => Response.json({ success: true });
+    await click("Try again");
+    expect(readInboxDraft("mika", "conversation")).toBe("");
+  });
+
   it("opens the sign-in page when the session had already ended", async () => {
     answer = () => Response.json({ code: "UNAUTHORIZED" }, { status: 401 });
     await open(false, menu);

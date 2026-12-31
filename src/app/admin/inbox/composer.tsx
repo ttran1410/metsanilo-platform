@@ -38,6 +38,8 @@ export function Composer({ detail, messages, me, attempts, onSent, onReload }: {
   const running = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // Without a draft there is nothing to try again, and the same words later are a new reply.
+  useEffect(() => { if (!text.trim()) attempts.current.delete(id); }, [attempts, id, text]);
   const hintId = `ui-inbox-hint-${id}`;
 
   const place = messages.findIndex((message) => message.id === startedAt);
