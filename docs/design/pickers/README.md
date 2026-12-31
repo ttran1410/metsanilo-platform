@@ -10,7 +10,7 @@ last_verified: 2026-12-31
 
 # Picker team
 
-The agreed design for people who pick berries with the shop: they sign up in the shop, come on trips, and the shop checks and buys their berries. Approved by the owner on 30 December 2026. [Pickers](../../product/pickers.md) describes the list, sign-up, retention, prices, trips and private page (#1185–1190). Litres and payments follow in #1191. The work is in #1182.
+The agreed design for people who pick berries with the shop: they sign up in the shop, come on trips, and the shop checks and buys their berries. Approved by the owner on 30 December 2026. [Pickers](../../product/pickers.md) describes the list, sign-up, retention, prices, trips, private page, litres and payments (#1185–1191). The download list and deleting old purchases follow in part B of #1191. The work is in #1182.
 
 | File | Holds |
 |---|---|

@@ -96,6 +96,8 @@ While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-
 | Look and theme | `/admin/theme` | `theme.manage` |
 | Customers | `/admin/customers` | `customers.read` |
 | Pickers | `/admin/pickers` | `pickers.read` |
+| Trips | `/admin/pickers/trips` | `picking.read` |
+| To pay | `/admin/pickers/to-pay` | `picking.pay` |
 | Reviews | `/admin/reviews` | `reviews.read` |
 | Reports | `/admin/reports` | any `reports.*.read` |
 | Notifications | `/admin/notifications` | `notifications.read` |
@@ -124,7 +126,7 @@ While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-
 | [availability.md](availability.md) | Capacity, seasons, resolver, sold-out, cutoff, planning |
 | [catalog-and-media.md](catalog-and-media.md) | Products, packages, product copy, media |
 | [customers.md](customers.md) | Identity matching, merge, consent, retention, anonymization |
-| [pickers.md](pickers.md) | People who want to pick with the shop: list, statuses, note, adding by hand, and the usual picker prices |
+| [pickers.md](pickers.md) | People who want to pick with the shop: list, statuses, note, adding by hand, the usual picker prices, trips, private links, litres and payments |
 | [waiting-list.md](waiting-list.md) | Places in line for a full day or any new day: the shop's form, rules, first in line, the list for staff, API |
 | [inbox.md](inbox.md) | Conversations with customers: rights, the rule for each event, new and needs reply, storage, and the screen for staff |
 | [reviews.md](reviews.md) | Submission, moderation, verification, rollup |

@@ -113,6 +113,7 @@ Notes that a release operator must know about specific migrations:
 - **0063 request limits (#1194).** Adds the tables `request_limits` and `request_limit_keys`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them. After a rollback nobody deletes the counts that are there, and the next opening of the dashboard after rolling forward does.
 - **0069 visit counts (#1252).** Adds the table `page_visit_counts` and `shops.visit_counting_enabled`, off by default; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them: after a rollback nothing is counted.
 - **0074 picker links (#1190).** Adds the nullable `pickers.link_token` with a unique index; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. After a rollback the links open nothing, and that release does not clear the link of somebody who leaves the team: after rolling forward, make a new link for anybody who left and came back meanwhile.
+- **0076 berry purchases (#1191).** Adds the table `berry_purchases` with its indexes; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. No row is deleted with its picker, trip or berry: the database refuses that, so after a rollback the earlier release fails with an error, and deletes nothing, when somebody deletes one of them that has a purchase.
 
 ## If a migration fails in production
 

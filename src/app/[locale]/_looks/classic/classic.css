@@ -647,6 +647,14 @@
 .classic-picker-box { margin-top: 2rem; padding: 1rem; border-radius: 1rem; background: var(--store-primary-soft); }
 .classic-picker-box h2 { margin: 0 0 .25rem; font-size: 1.1875rem; font-weight: 800; }
 .classic-picker-box p { margin: 0; }
+.classic-picker-bought { margin-top: .75rem; }
+.classic-picker-bought ul { margin: 0; padding: 0; list-style: none; }
+.classic-picker-bought li + li { margin-top: .875rem; padding-top: .875rem; border-top: 1px solid var(--store-line); }
+.classic-picker-bought :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
+.classic-picker-bought li > p:first-child, .classic-picker-bought small { color: var(--store-muted); font-size: 1.0625rem; }
+.classic-picker-bought > p { display: grid; margin-top: .875rem; padding-top: .875rem; border-top: 1px solid var(--store-line); }
+.classic-picker-bought > p strong { font-size: 1.1875rem; }
+.classic-picker-bought h3 { font-size: 1.1875rem; font-weight: 800; }
 .classic-picker-trip { container-type: inline-size; overflow-wrap: anywhere; }
 @container (width < 18rem) {
   .classic-picker-trip .classic-picker-level { display: block; padding: .5rem; }

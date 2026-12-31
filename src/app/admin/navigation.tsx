@@ -34,7 +34,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
   // Possible duplicates and Data ends soon.
   const countsCustomers = items.some((item) => item.id === "customers" && item.enabled && Boolean(item.shortcuts?.length));
   const countsProducts = items.some((item) => item.id === "products" && item.enabled);
-  const countsPickers = items.some((item) => item.id === "pickers" && item.enabled && item.shortcuts?.some(({ id }) => id === "to-decide"));
+  const countsPickers = items.some((item) => item.id === "pickers" && item.enabled && item.shortcuts?.some(({ id }) => id === "to-decide" || id === "to-pay"));
   const canCreateOrders = items.some((item) => item.id === "manual-orders" && item.enabled);
 
   const refreshBadges = useCallback(async () => {

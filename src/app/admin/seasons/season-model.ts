@@ -277,7 +277,7 @@ export function ordersHref(assignment: SeasonAssignment, seasonId: string) {
   return `/admin/orders?${new URLSearchParams({ view: "ALL", sharedSeasonId: seasonId, productId: assignment.productId, archive: "ALL" })}`;
 }
 
-export type FormFailure = { message: string; stale: boolean; /** Who changed what, when it is stale. */ changed: string; fields: Record<string, string> };
+export type FormFailure = { /** "Not saved." when left out. */ title?: string; message: string; stale: boolean; /** Who changed what, when it is stale. */ changed: string; fields: Record<string, string> };
 
 /** What the API calls each field, in the words of the forms. */
 const FIELD_NAMES: Record<string, string> = { nameFi: "name in Finnish", nameEn: "name in English", startDate: "first day", endDate: "last day", notes: "note", targetVolumeMl: "target", status: "state", archivedAt: "state", sharedSeasonId: "season" };

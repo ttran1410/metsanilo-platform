@@ -97,7 +97,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Quality level | Clean (Puhdistetut) or Needs cleaning (Puhdistamattomat): how the shop judges a picker's berries. Spoiled berries are not bought. What each means is written in Settings, Picker prices ([pickers](pickers.md#picker-prices-1188)). |
 | Usual picker price | What the shop usually pays a picker for one litre of a berry at each quality level, in Settings (`picker_prices`, #1188). Only the starting value of a trip ([pickers](pickers.md#picker-prices-1188)). |
 | Trip | A planned day of picking for one berry, with a meeting place, places and its own copy of the usual prices for the two quality levels (`picking_trips`, #1189). People in the team answer Coming or Can't come; a changed day, time, place or lower price asks them again ([pickers](pickers.md#trips-1189)). |
-| Purchase | Berries the shop buys from one picker after the quality check: litres and price for each level, kept with the price of that day. Not built yet ([plan](../design/pickers/plan.md#buying-berries), #1191). Not an order. |
+| Purchase | Berries the shop buys from one picker after the quality check: litres and price for each level, kept with the price of that day and a number such as `2027-014` (`berry_purchases`, #1191). To pay, Paid or Cancelled ([pickers](pickers.md#litres-and-payments-1191)). Not an order. |
 | Possible duplicate | A profile that shares a phone, email or Facebook profile with another one that staff did not decide to keep apart (`customer_distinct_pairs`). |
 | Identity key | Hashed normalized phone, email, or Facebook ID that resolves to one customer (`customer_identity_keys`). |
 | Marketing consent | Opt-in status `NOT_CONSENTED`, `CONSENTED`, `REVOKED` with source and actor. |
@@ -206,7 +206,8 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Season, harvest | `SEASON_WINDOW_CONFLICT` (dates overlap), `SEASON_OUTSIDE_PARENT`, `SEASON_ASSIGNMENT_EXISTS`, `SEASON_REQUIRED`, `SEASON_IN_USE`, `SEASON_HAS_UNFINISHED_ORDERS`, `SEASON_NOT_COMPLETED`, `SEASON_WINDOWS_OPEN`, `SEASON_ARCHIVED`, `IDEMPOTENCY_CONFLICT` (same form ID, other season details) |
 | Product | `DUPLICATE_PRODUCT`, `PRODUCT_IN_USE`, `PRODUCT_WINDOW_CONFLICT`, `PRODUCT_DATES_MANAGED` (harvests set the dates), `DEFAULT_PACKAGE_REQUIRED`, `PACKAGE_IN_USE`, `MEDIA_LIMIT`, `PRIMARY_MEDIA_REQUIRED` |
 | Customer, review | `CUSTOMER_ALREADY_EXISTS`, `CUSTOMER_IDENTITY_AMBIGUOUS`, `CUSTOMER_IDENTITY_PENDING`, `CUSTOMER_MERGE_REVIEW_REQUIRED`, `CONFLICT_REVIEW` (records do not match), `CUSTOMER_RETENTION_HOLD_ACTIVE` and `CUSTOMER_HAS_OPEN_ORDERS` (cannot anonymize yet), `IDENTITY_REVIEW_NOT_PENDING`, `IDENTITY_REVIEW_BUSY`, `STALE_CONSENT`, `ORDER_NOT_HANDED_OVER` and `ORDER_ALREADY_REVIEWED` (the order cannot verify this review), `REVIEW_BUYER_CHANGED` (another order, or none, is found now) |
-| Picker | `PICKER_PHONE_TAKEN` (another picker has the number; `detail.pickerId`) |
+| Picker | `PICKER_PHONE_TAKEN` (another picker has the number; `detail.pickerId`), `PICKER_HAS_PURCHASES` (cannot delete), `TRIP_HAS_PURCHASES` (only its places can change) |
+| Purchase | `TRIP_NOT_YET`, `PURCHASE_EXISTS`, `PURCHASE_PAID`, `PURCHASE_CANCELLED`, `PRICE_MISSING` |
 | Private link | `ORDER_LINK_NOT_FOUND`, `ORDER_LINK_ENDED`, `ORDER_LINK_REVIEW_SENT`, `ORDER_PAGE_OFF`, `REVIEWS_HIDDEN`, `ORDER_REFUNDED`, `CUSTOMER_ERASED` |
 | Website chat | `CHAT_OFF` (`409`: staff turned the chat, or messages to staff, off in Settings, Website chat), `CONVERSATION_ENDED` (`404`: this browser has no conversation with staff any more), `CONVERSATION_OPEN` (`409`: it has one already) |
 | Users | `PERMISSION_REVIEW_REQUIRED`; reason `PASSWORD_CHANGE_REQUIRED` |

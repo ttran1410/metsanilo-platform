@@ -67,7 +67,7 @@ export function valueText(field: string, value: unknown, action = ""): string {
 }
 
 /** What the line of the list says for these actions. The panel has the rest, such as the number of packages. */
-const LINE_FIELDS: Readonly<Record<string, readonly string[]>> = { "order.created": ["volumeMl", "source"], "capacity.reserved": ["volumeMl"] };
+const LINE_FIELDS: Readonly<Record<string, readonly string[]>> = { "order.created": ["volumeMl", "source"], "capacity.reserved": ["volumeMl"], "berry_purchase.recorded": ["number", "totalCents"], "berry_purchase.paid": ["number", "totalCents"], "berry_purchase.cancelled": ["number", "totalCents"] };
 
 /** Said elsewhere in the entry, or of no use to a reader. All of it is still under "Everything stored". */
 const NOT_FACTS = new Set(["before", "after", "changedFields", "summary", "message", "reason", "moderationReason", "correlationId", "traceId", "requestId", "version", "createdAt", "updatedAt", "publicReference", "reference", "mechanism", "affectedCount", "selfService", "scope", "deltaMl", "active", "enabled", "acceptsOrders", "profilePrecedence", "impact", "capacityChanged", "sizeBytes"]);
