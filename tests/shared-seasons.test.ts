@@ -50,6 +50,8 @@ async function insertOrder(id: string, productId: string, seasonId: string | nul
 }
 
 beforeEach(async () => {
+  // Before the 2027 seasons below: litres reserved on a day that has passed no longer block a change (#724).
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-20T10:00:00Z") });
   testNumber += 1;
   databaseUrl = `file:${join(directory, `test-${testNumber}.db`)}`;
   process.env.TURSO_DATABASE_URL = databaseUrl;
@@ -72,7 +74,10 @@ beforeEach(async () => {
   }
 });
 
-afterEach(() => closeDatabase());
+afterEach(() => {
+  vi.useRealTimers();
+  closeDatabase();
+});
 
 afterAll(() => {
   delete process.env.SHARED_SEASONS_ENFORCED;
