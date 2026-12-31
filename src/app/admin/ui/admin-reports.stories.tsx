@@ -51,7 +51,14 @@ function server({ empty = false, fails = false, waits = false } = {}) {
         capacity: { rows: rows as NonNullable<ReportData["capacity"]>["rows"], configuredMl: sum("configuredMl"), reservedMl: sum("reservedMl"), remainingMl: sum("remainingMl"), utilizationPercent: 24 },
         payments: { recordedPaymentsCents: 17650, refundsCents: 1000, netCashCents: 16650, refundCount: 1, byMethod: empty ? [] : [{ method: "CASH", paymentsCents: 4800, refundsCents: 0 }, { method: "MOBILEPAY", paymentsCents: 8850, refundsCents: 1000 }, { method: "CARD", paymentsCents: 4000, refundsCents: 0 }], events },
         customers: { fulfilledCustomers: 2, repeatCustomers: 1, repeatRatePercent: 50, unlinkedOrders: 2, groups },
-        ...(season ? {} : { comparison: { from: addCalendarDays(from, -7), to: addCalendarDays(from, -1), fulfilledSalesCents: 436000, fulfilledLitresMl: 590000, fulfilledOrders: 72, capacityUtilizationPercent: 31 } }),
+        visits: {
+          counting: true, firstDay: "2025-05-01", startedOn: "2025-05-01", lastDay: today, whole: true, openings: empty ? 0 : dates.length * 51, reservePageOpenings: dates.length * 12, reservations: dates.length * 3, reservationsPer100: 25,
+          timeline: dates.map((date, index) => ({ date, openings: [41, 58, 47, 62, 70, 44, 35][index % 7] })),
+          byBerry: options.products.slice(0, 2).map(({ id, nameEn }, index) => ({ productId: id, name: nameEn, openings: dates.length * (6 - index * 3), reservations: dates.length * (2 - index) })), withoutBerry: dates.length * 3,
+          bySource: (["FACEBOOK", "UNKNOWN", "GOOGLE", "WHATSAPP", "SMS"] as const).map((source, index) => ({ source, openings: 82 - index * 17 })),
+          byPage: (["HOME", "RESERVE", "REVIEWS", "HOW_IT_WORKS"] as const).map((page, index) => ({ page, openings: dates.length * [30, 12, 6, 3][index] })),
+        },
+        ...(season ? {} : { comparison: { from: addCalendarDays(from, -7), to: addCalendarDays(from, -1), fulfilledSalesCents: 436000, fulfilledLitresMl: 590000, fulfilledOrders: 72, capacityUtilizationPercent: 31, openings: 330, reservePageOpenings: 73, reservations: 17 } }),
       };
       return Response.json({ data });
     };
@@ -62,7 +69,7 @@ function server({ empty = false, fails = false, waits = false } = {}) {
 const meta = {
   title: "Admin / Reports", component: ReportsWorkspace,
   parameters: { layout: "fullscreen", nextjs: { appDirectory: true, navigation: { pathname: "/admin/reports" } } },
-  args: { permissions: { sales: true, capacity: true, payments: true, customers: true }, moduleAccess: {} },
+  args: { permissions: { sales: true, capacity: true, payments: true, customers: true, visits: true }, moduleAccess: {} },
   beforeEach: server(),
   decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-shell-header" style={{ margin: 0 }}><div className="ui-header-row"><h1 className="ui-header-title">Reports</h1><div id="ui-header-actions" className="ui-header-actions" /></div></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
 } satisfies Meta<typeof ReportsWorkspace>;
@@ -75,8 +82,9 @@ export const Season: Story = { parameters: at({ sharedSeasonId: "now" }) };
 export const Capacity: Story = { parameters: at({ report: "capacity" }) };
 export const Payments: Story = { parameters: at({ report: "payments" }) };
 export const Customers: Story = { parameters: at({ report: "customers" }) };
+export const Visits: Story = { parameters: at({ report: "visits" }) };
 export const Nothing: Story = { beforeEach: server({ empty: true }) };
 export const Loading: Story = { beforeEach: server({ waits: true }) };
 export const DidNotLoad: Story = { beforeEach: server({ fails: true }) };
 /** Staff read only the capacity report and open no other module from it. */
-export const Staff: Story = { args: { permissions: { sales: false, capacity: true, payments: false, customers: false }, moduleAccess: { orders: false, availability: false, customers: false } } };
+export const Staff: Story = { args: { permissions: { sales: false, capacity: true, payments: false, customers: false, visits: false }, moduleAccess: { orders: false, availability: false, customers: false } } };

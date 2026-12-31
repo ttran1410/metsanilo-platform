@@ -56,7 +56,6 @@ last_verified: 2026-12-31
 
 ## Reporting and finance
 
-- **Visits report.** The totals are [counted](../product/overview.md#visit-counts-1252), but no screen shows them. Source: [#1253](https://github.com/ttran1410/metsanilo-platform/issues/1253).
 - **Expenses, suppliers, external purchases, quality rates.** Blockers: authoritative source records, approval controls.
 - **Invoice and order summary PDFs.** Blockers: seller and VAT legal fields, numbering, correction rules (Q7). Placeholder permissions: `invoices.read`, `invoices.issue`, `invoices.download`.
 - **Weekly financial statement, VAT report, PDF report export, accounting integration.** Blockers: Q7, accounting advice.
