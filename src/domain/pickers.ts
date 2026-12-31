@@ -4,12 +4,14 @@ import type { Database } from "@/db/client";
 import { auditEntries, pickers } from "@/db/schema";
 import type { AdminListQuery } from "@/lib/admin-list-query";
 import { paged } from "@/lib/admin-list-query";
+import { addCalendarMonths, dateKeyInTimezone } from "@/lib/format";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { DomainError } from "./errors";
 import { normalizeMobile } from "./order-input";
 import { settingsConflict } from "./settings-conflict";
 import { shopCountry } from "./shop-location";
-import type { PickerStatus, PickerTime, PickerView } from "./picker-values";
+import { shopTimezone } from "./shop-time";
+import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS, type PickerStatus, type PickerTime, type PickerView } from "./picker-values";
 import { matchesText } from "./text-search";
 import { withoutFields } from "./without-fields";
 
@@ -171,7 +173,70 @@ export async function changePickerStatus(database: Database, context: AdminActio
   return database.transaction(async (tx) => {
     const before = await current(tx, context, id, input);
     if (!NEXT_STATUSES[before.status].includes(input.status)) throw new DomainError("INVALID_TRANSITION", `A picker cannot go from ${before.status} to ${input.status}`, 409);
+    // Keep `from` and `to`: `findOldPickers` reads them to know who was in the team and when they left it.
     return write(tx, context, before, { status: input.status }, "picker.status_changed", { changedFields: ["status"], from: before.status, to: input.status });
+  });
+}
+
+export type OldPicker = Pick<Picker, "id" | "name" | "version"> & {
+  /** Never in the team: counted from the day they were added (`ADDED`) or our last answer (`ANSWERED`). Or `LEFT_TEAM`. */
+  reason: "ADDED" | "ANSWERED" | "LEFT_TEAM";
+  /** The shop's day the time counts from. */
+  since: string;
+};
+
+/**
+ * Who the privacy notice says must be deleted by now, by the shop's date. Nobody in the team is old. The team history
+ * comes from the `picker.status_changed` entries, which nothing deletes. Until trips and purchases exist (#1190, #1191),
+ * the 24 months count from leaving the team, and nobody has purchases that must be kept.
+ */
+async function findOldPickers(database: Pick<Database, "select">, shopId: string, now: Date): Promise<OldPicker[]> {
+  const rows = await database.select({ id: pickers.id, name: pickers.name, version: pickers.version, createdAt: pickers.createdAt }).from(pickers)
+    .where(and(eq(pickers.shopId, shopId), inArray(pickers.status, ["NEW", "CALLED", "DECLINED"])));
+  if (!rows.length) return [];
+  const moves = await database.select({
+    pickerId: auditEntries.entityId,
+    from: sql<string | null>`json_extract(${auditEntries.detailsJson}, '$.from')`,
+    to: sql<string | null>`json_extract(${auditEntries.detailsJson}, '$.to')`,
+    createdAt: auditEntries.createdAt,
+  }).from(auditEntries).where(and(eq(auditEntries.shopId, shopId), eq(auditEntries.entityType, "picker"), eq(auditEntries.action, "picker.status_changed"), inArray(auditEntries.entityId, rows.map(({ id }) => id))));
+  const timezone = await shopTimezone(database, shopId);
+  const today = dateKeyInTimezone(timezone, now);
+  const latest = (times: string[]) => times.sort().at(-1);
+  return rows.flatMap(({ createdAt, ...picker }): OldPicker[] => {
+    const own = moves.filter(({ pickerId }) => pickerId === picker.id);
+    const leftTeam = latest(own.filter(({ from }) => from === "TEAM").map((move) => move.createdAt));
+    const wasInTeam = own.some(({ to }) => to === "TEAM");
+    const since = dateKeyInTimezone(timezone, wasInTeam ? leftTeam ?? createdAt : latest([createdAt, ...own.map((move) => move.createdAt)])!);
+    const kept = addCalendarMonths(since, wasInTeam ? FORMER_TEAM_KEPT_MONTHS : APPLICATION_KEPT_MONTHS);
+    return today > kept ? [{ ...picker, reason: wasInTeam ? "LEFT_TEAM" : own.length ? "ANSWERED" : "ADDED", since }] : [];
+  }).sort((a, b) => a.since.localeCompare(b.since) || a.id.localeCompare(b.id));
+}
+
+/** Only `pickers.manage` sees this, because it leads to deleting. */
+export async function listOldPickers(database: Database, context: AdminActionContext, { now = new Date() } = {}) {
+  assertAdminActionContext(context);
+  return { items: await findOldPickers(database, context.shop.id, now) };
+}
+
+/**
+ * Deletes the old pickers the person saw, after deciding again what is too old. When one of them changed meanwhile, for
+ * example joined the team, nothing is deleted. One audit entry says how many, without who (#1187).
+ */
+export async function deleteOldPickers(database: Database, context: AdminActionContext, input: { pickers: Array<{ id: string; expectedVersion: number }> }, { now = new Date() } = {}) {
+  assertAdminActionContext(context);
+  const shopId = context.shop.id;
+  return database.transaction(async (tx) => {
+    const seen = new Map(input.pickers.map(({ id, expectedVersion }) => [id, expectedVersion]));
+    const rows = await tx.select({ id: pickers.id, version: pickers.version }).from(pickers).where(and(eq(pickers.shopId, shopId), inArray(pickers.id, [...seen.keys()])));
+    if (rows.some(({ id, version }) => seen.get(id) !== version)) throw new DomainError("STALE_VERSION", "Somebody changed one of these pickers. Look at the list again.", 409);
+    const old = (await findOldPickers(tx, shopId, now)).filter(({ id }) => seen.has(id));
+    if (!old.length) return { deleted: 0 };
+    await tx.delete(pickers).where(and(eq(pickers.shopId, shopId), inArray(pickers.id, old.map(({ id }) => id))));
+    const formerTeam = old.filter(({ reason }) => reason === "LEFT_TEAM").length;
+    const entryId = randomUUID();
+    await tx.insert(auditEntries).values({ id: entryId, shopId, actor: context.actor.id, action: "picker.old_deleted", entityType: "picker", entityId: entryId, detailsJson: JSON.stringify({ count: old.length, applications: old.length - formerTeam, formerTeam }), createdAt: now.toISOString() });
+    return { deleted: old.length };
   });
 }
 

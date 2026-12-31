@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { FileQuestion, Plus } from "lucide-react";
-import type { Picker } from "@/domain/pickers";
+import type { OldPicker, Picker } from "@/domain/pickers";
 import type { PickerStatus, PickerView } from "@/domain/picker-values";
 import { formatPhone } from "@/domain/phone-number";
 import { permissionLabel } from "@/lib/permissions";
@@ -17,10 +17,11 @@ import { AdminHeaderActions } from "../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState, type AdminListColumn } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
+import { OldPickersDialog, OldPickersNote } from "./old-pickers";
 import { PickerForm } from "./picker-form";
 import { canComeText, PickerStatusBadge, yesNo, type PickerPermissions } from "./picker-presentation";
 import { PickerPreview } from "./picker-preview";
-import { deletePicker, movePicker, pickerFailure, pickerPath, type PickerFailure } from "./picker-requests";
+import { deletePicker, movePicker, OLD_PICKERS_PATH, pickerFailure, pickerPath, type PickerFailure } from "./picker-requests";
 import { CAN_COME_OPTIONS, CAR_OPTIONS, PICKERS_ADDRESS, pickersRequestPath } from "./url-state";
 import "../customers/customers.css";
 import "./pickers.css";
@@ -47,6 +48,9 @@ export function PickersWorkspace({ permissions: { canManage } }: { permissions: 
   // A link can name somebody on another page or in another view.
   const detail = useAdminListData<Picker>(address.open && list.data && !row ? pickerPath(address.open) : null, "picker-detail", "The picker");
   const picker = useOpenRecord(row ?? detail.data, address.open, detail.failure !== null);
+  // Only people who may delete are reminded. When it does not load, the list works without the note.
+  const old = useAdminListData<{ items: OldPicker[] }>(canManage ? OLD_PICKERS_PATH : null, "pickers-old", "Old pickers");
+  const [deletingOld, setDeletingOld] = useState(false);
   const [form, setForm] = useState<{ picker?: Picker } | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [failure, setFailure] = useState<(PickerFailure & { id: string }) | null>(null);
@@ -54,7 +58,7 @@ export function PickersWorkspace({ permissions: { canManage } }: { permissions: 
   const summary = list.latest?.summary;
   const missing = detail.failure?.code === "NOT_FOUND";
 
-  const reload = () => { list.reload(); detail.reload(); window.dispatchEvent(new Event("metsanilo:pickers-updated")); };
+  const reload = () => { list.reload(); detail.reload(); old.reload(); window.dispatchEvent(new Event("metsanilo:pickers-updated")); };
   const close = () => change({ open: "" });
   const open = (id: string) => { setFailure(null); change({ open: id }); };
   /** From anywhere in the list: shows the picker, also outside the current view. */
@@ -134,7 +138,9 @@ export function PickersWorkspace({ permissions: { canManage } }: { permissions: 
           <span><PickerStatusBadge status={item.status} /></span>
         </span>}
         empty={{ ...EMPTY[address.view], action: address.view === "all" ? canManage && <AdminButton onClick={() => setForm({})}>New picker</AdminButton> : address.view === "decide" ? <AdminButton onClick={() => change({ view: "team" })}>See the team</AdminButton> : <AdminButton onClick={() => change({ view: "all" })}>All pickers</AdminButton> }}
-        notice={!canManage && <AdminNote kind="information" id="pickers-view-only" title="You can look, but not change pickers." text={`Ask an admin for the permission “${permissionLabel("pickers.manage")}”.`} />}
+        notice={canManage
+          ? address.view !== "team" && !!old.latest?.items.length && <OldPickersNote old={old.latest.items} onOpen={() => setDeletingOld(true)} />
+          : <AdminNote kind="information" id="pickers-view-only" title="You can look, but not change pickers." text={`Ask an admin for the permission “${permissionLabel("pickers.manage")}”.`} />}
         openId={address.open}
         preview={address.open && (picker
           ? <PickerPreview picker={picker} canManage={canManage} menu={<AdminRowActionMenu compact="row" label={`More actions for ${picker.name}`} items={menuItems(picker, { inPreview: true })} />}
@@ -146,6 +152,12 @@ export function PickersWorkspace({ permissions: { canManage } }: { permissions: 
       />
 
       {leaving && <AdminConfirmDialog open title="Leave without saving?" description="The note you wrote is not saved." confirmLabel="Discard the note" cancelLabel="Keep writing" destructive onCancel={leaving.onStay} onConfirm={leaving.onDiscard} />}
+      {deletingOld && old.latest && <OldPickersDialog old={old.latest.items} onClose={() => setDeletingOld(false)} onFailed={reload} onDone={(deleted) => {
+        setDeletingOld(false);
+        if (old.latest?.items.some(({ id }) => id === address.open)) close();
+        showAdminToast(deleted === 1 ? "1 old picker deleted" : `${deleted} old pickers deleted`);
+        reload();
+      }} />}
       {question && <QuestionDialog question={question} onClose={() => setQuestion(null)} onFailed={reload} onDone={(text) => { if (question.kind === "delete" && address.open === question.picker.id) close(); setQuestion(null); showAdminToast(text); reload(); }} />}
       {form && <PickerForm picker={form.picker} onClose={() => setForm(null)} onOpen={openAnywhere} onSaved={(saved) => {
         setForm(null);

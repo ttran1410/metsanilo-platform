@@ -29,6 +29,11 @@ export const changePickerSchema = z.discriminatedUnion("action", [
 
 export const createPickerCommand = pickerDetailsSchema.extend({ confirmedAdultInFinland: z.boolean() }).refine(atLeastOneTime, { path: ["weekdays"], message: "Choose at least one" });
 
+/** The old pickers the person saw in the dialog, each with the version they read. */
+export const deleteOldPickersCommand = z.object({
+  pickers: z.array(z.object({ id: z.string().min(1).max(100), expectedVersion: z.number().int().positive() })).min(1).max(500),
+});
+
 export function parseWith<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw fromZodError(parsed.error, "Invalid picker inputs");

@@ -10,3 +10,7 @@ export type PickerTime = (typeof PICKER_TIMES)[number];
 /** The tabs of the list. To decide is everybody who still waits for a yes or a no. */
 export const PICKER_VIEWS = ["all", "decide", "team", "declined"] as const;
 export type PickerView = (typeof PICKER_VIEWS)[number];
+
+/** How long the privacy notice keeps somebody who never joined the team, and somebody who left it (#1187). */
+export const APPLICATION_KEPT_MONTHS = 12;
+export const FORMER_TEAM_KEPT_MONTHS = 24;
