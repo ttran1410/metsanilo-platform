@@ -92,7 +92,9 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
     const top = (answer?.previousElementSibling ?? answer) as HTMLElement | null;
     // Only the conversation moves: `scrollIntoView` would also move the window and the page behind it.
     // A greeting that comes late goes first, so only a new last entry moves the conversation.
-    if (lastId !== seen.current && top && log.current) {
+    // A refusal has the focus, and so is in view already: its answer would push it below the window.
+    const refused = !!answer?.contains(document.activeElement) && !!document.activeElement?.hasAttribute("data-refusal");
+    if (lastId !== seen.current && top && log.current && !refused) {
       log.current.scrollTop = top.offsetTop - 8;
       // With large text the whole window scrolls instead (sato.css).
       if (dialog.current) dialog.current.scrollTop = log.current.offsetTop + top.offsetTop - 8;
@@ -186,6 +188,8 @@ function Entry({ entry, first, latest, rate, chat, writeAbout, ...props }: Entry
   </div>;
   const { answer, helped } = entry;
   const open = chat.order?.entry === entry.id ? chat.order : undefined;
+  // The form and the summary show only while they are open. Nothing is left of them.
+  if (!open && answer.order?.step === "details" && !entry.lost && !answer.blocks.length && !answer.order.notes.length && !answer.next.length && !answer.staff) return null;
   return <div className="sato-chat-answer" ref={latest}>
     <p className="sato-chat-who">{t.assistant}</p>
     {answer.blocks.map((block, index) => <Block key={index} block={block} t={t} locale={entry.locale} contact={contact} />)}

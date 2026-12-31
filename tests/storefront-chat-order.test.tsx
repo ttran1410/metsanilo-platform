@@ -90,9 +90,12 @@ const sentOrders = () => sent.filter(({ url }) => url.endsWith("/orders")).map((
 const SEND = "Send reservation request";
 async function toSummary() {
   await say("20 litres of bilberries for Thursday, I collect");
-  await fill("#sato-order-customerName", "Aino Laine");
-  await fill("#sato-order-mobile", "040 555 0110");
-  await press("Continue");
+  // After the first one, the name and number are still there.
+  if (!questionField()) {
+    await fill("#sato-order-customerName", "Aino Laine");
+    await fill("#sato-order-mobile", "040 555 0110");
+    await press("Continue");
+  }
   expect(heading()).toBe("Is everything right?");
 }
 
@@ -130,7 +133,7 @@ describe("a reservation in the chat window (#1210)", () => {
     await open();
     await toSummary();
     await press(SEND, 2);
-    expect(sentOrders()).toEqual([{ locale: "en", productId: "mu", packageId: "mu-10", quantity: 2, fulfillmentDate: THURSDAY, fulfillmentMethod: "PICKUP", customerName: "Aino Laine", mobile: "+358405550110", idempotencyKey: expect.any(String) }]);
+    expect(sentOrders()).toEqual([{ locale: "en", productId: "mu", packageId: "mu-10", quantity: 2, fulfillmentDate: THURSDAY, fulfillmentMethod: "PICKUP", customerName: "Aino Laine", mobile: "+358405550110", idempotencyKey: expect.any(String), shownSubtotalCents: 9400, shownVolumeMl: 20_000 }]);
     for (const text of ["Your request has been sent", "R-1234567890", "2 × 10 l bucket (20 l)", "What happens next?"]) expect(log()).toContain(text);
     expect(named("Open the page") ?? document.querySelector(".sato-own-page a")).toHaveProperty("href", expect.stringContaining("/en/order/secret"));
     expect(document.querySelector("dl")).toBeNull();
@@ -148,6 +151,8 @@ describe("a reservation in the chat window (#1210)", () => {
     await press(SEND);
     expect(log()).toContain("We did not get an answer");
     await press("Change: Day");
+    // The summary that was left makes no empty answer.
+    expect([...document.querySelectorAll(".sato-chat-answer")].filter((item) => item.textContent === "Assistant")).toEqual([]);
     await press("Sat 7 Aug");
     orders = () => refused("IDEMPOTENCY_CONFLICT", 409);
     await press(SEND);
@@ -157,6 +162,39 @@ describe("a reservation in the chat window (#1210)", () => {
     expect(named(SEND)).toBeUndefined();
     await press("Stop reserving");
     expect(log()).not.toContain("Nothing was saved");
+    // They were told, so the next one is meant.
+    await toSummary();
+    await press(SEND);
+    expect(sentOrders()[2].idempotencyKey).not.toBe(first.idempotencyKey);
+  });
+
+  it.each([["the button", () => press("Stop reserving")], ["a complaint", async () => {
+    const before = steps;
+    steps = () => ({ ...NOTHING, topic: null, orderStopped: true });
+    await say("The berries were mouldy");
+    steps = before;
+  }]])("does not say that nothing was saved when %s stops it after a lost answer, and the next one keeps the key", async (_, stop) => {
+    await open();
+    await toSummary();
+    orders = () => { throw new TypeError("offline"); };
+    await press(SEND);
+    await stop();
+    expect(log()).toContain("We may already have your reservation");
+    expect(log()).not.toContain("Nothing was saved");
+    // A question between them changes nothing.
+    const before = steps;
+    steps = () => ({ ...NOTHING, topic: "pay", blocks: [{ kind: "text", text: "You pay nothing in advance." }] });
+    await say("How do I pay?");
+    steps = before;
+    orders = () => Response.json({ data: receipt }, { status: 201 });
+    await say("20 litres of bilberries for Thursday, I collect");
+    await press(SEND);
+    steps = ({ draft = {} }) => ({ ...NOTHING, order: turnFor({ ...FULL, ...draft }) });
+    await press("Reserve another berry");
+    await press(SEND);
+    const [lost, again, another] = sentOrders().map(({ idempotencyKey }) => idempotencyKey);
+    expect(again).toBe(lost);
+    expect(another).not.toBe(lost);
   });
 
   it("keeps everything and asks for another day when the day fills up, with a message to staff ready", async () => {
@@ -182,6 +220,57 @@ describe("a reservation in the chat window (#1210)", () => {
     // Staff see how it began, not each press.
     await press("Send");
     expect(sent.find(({ url }) => url.endsWith("/conversations"))!.body.trail).toEqual([{ question: "20 litres of bilberries for Thursday, I collect", topic: "order" }]);
+  });
+
+  it.each([["higher", 9000, "€90"], ["lower", 9900, "€99"]])("asks again when the price was %s before the button was pressed", async (_, before, was) => {
+    let now = before;
+    const priced = (turn: OrderTurn): OrderTurn => ({ ...turn, berry: { ...berry, size: { ...berry.size, priceCents: now } } });
+    steps = ({ draft = FULL }) => ({ ...NOTHING, order: priced(turnFor(draft)) });
+    await open();
+    await toSummary();
+    orders = () => refused("PACKAGE_CHANGED", 409);
+    now = 9400;
+    await press(SEND);
+    expect(document.activeElement?.textContent).toBe(`The berries now cost €94The price was ${was} when you opened this page. No reservation has been made yet, and your details are kept. If the new price suits you, send again.`);
+    expect(document.querySelector("dl")!.textContent).toMatch(/Aino Laine.*€94/);
+    // A question in the middle does not hide it.
+    await say("How do I pay?");
+    expect(log()).toContain("The berries now cost €94");
+    orders = () => Response.json({ data: receipt }, { status: 201 });
+    await press("Send again");
+    const [first, second] = sentOrders();
+    expect([first.shownSubtotalCents, second]).toEqual([before, { ...first, shownSubtotalCents: 9400 }]);
+    expect(log()).toContain("Your request has been sent");
+  });
+
+  it.each(["PACKAGE_CHANGED", "INVALID_QUANTITY"])("asks how much when the shop no longer has these litres (%s), and keeps the name and the key", async (code) => {
+    await open();
+    await toSummary();
+    orders = () => refused(code, 409);
+    const eight = { packageId: "mu-10", packageMl: 8_000, quantity: 1, priceCents: 4000 };
+    steps = ({ draft = {} }) => draft.volumeMl === 8_000 ? { ...NOTHING, order: { ...turnFor(draft), berry: { ...berry, size: eight } } }
+      : { ...NOTHING, order: { ...turnFor({ ...draft, volumeMl: undefined }), berry: { name: "Bilberry" }, step: "amount", amounts: [{ volumeMl: 8_000, priceCents: 4000 }], notes: [{ kind: "sizes", volumesMl: [5_000, 8_000] }] } as OrderTurn };
+    await press(SEND);
+    expect(log()).toContain("We sell these sizes: 5 and 8 litres.");
+    expect(document.activeElement?.textContent).toContain("How much?");
+    await press("8 l, €40");
+    expect(log()).toContain("Aino Laine");
+    expect(log()).not.toContain("now cost");
+    await press(SEND);
+    const [first, second] = sentOrders();
+    expect(second).toEqual({ ...first, quantity: 1, shownSubtotalCents: 4000, shownVolumeMl: 8_000 });
+  });
+
+  it("still says the new price after another day had to be chosen", async () => {
+    await open();
+    await toSummary();
+    orders = () => refused("PACKAGE_CHANGED", 409);
+    const dearer = { ...berry, size: { ...berry.size, priceCents: 9900 } };
+    steps = ({ draft = {} }) => ({ ...NOTHING, order: { ...turnFor(draft.date === SATURDAY ? draft : { ...draft, date: undefined }), berry: dearer } });
+    await press(SEND);
+    expect(heading()).toBe("For which day?");
+    await press("Sat 7 Aug");
+    expect(log()).toContain("The berries now cost €99");
   });
 
   it("asks for the address when a delivery is chosen later, and Back undoes a change of the name", async () => {

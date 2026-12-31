@@ -11,6 +11,7 @@ import { chatOrderWords } from "./chat-order-words";
 import type { ChatSetup } from "./chat-place";
 import { localizeServerFieldErrors, validateReservationFields } from "./order-form-validation";
 import { reservationWords } from "./reservation-words";
+import { isChangedSize } from "./send-reservation";
 
 /** What was said. An answer keeps the language it was asked in, also after the page changes language. */
 export type ChatEntry =
@@ -39,6 +40,8 @@ export type OpenOrder = {
   key: string;
   /** An answer to the last button was lost: the shop may have the reservation. */
   unsure: boolean;
+  /** The total price in the summary that the shop refused, because the price or the litres of the size had changed (#1365). */
+  wasCents?: number;
   /** The name form was filled in. */
   named: boolean;
   /** What the form had before "Change", for "Back". */
@@ -57,7 +60,7 @@ export type ChatAsk = { question: string } | { topic: string; productId?: string
  * is gone after a reload. Nothing of it is stored in the browser, so the Cookies page stays true. Every page draws its own window,
  * so an answer that comes after a page change still reaches the window on the new page.
  */
-type Memory = { entries: ChatEntry[]; typed: string; next: number; sending: boolean; problem?: { kind: ChatProblem; start?: boolean; /** Only reservations are turned off. */ order?: boolean }; order?: OpenOrder; who: OrderTyped };
+type Memory = { entries: ChatEntry[]; typed: string; next: number; sending: boolean; problem?: { kind: ChatProblem; start?: boolean; /** Only reservations are turned off. */ order?: boolean }; order?: OpenOrder; /** The key of a reservation stopped after a lost answer: the next one uses it, so a second one is never made unnoticed. */ unsureKey?: string; who: OrderTyped };
 const NOBODY: OrderTyped = { customerName: "", mobile: "", streetAddress: "", postalCode: "" };
 const EMPTY: Memory = { entries: [], typed: "", next: 1, sending: false, who: NOBODY };
 let memory = EMPTY;
@@ -67,6 +70,8 @@ const subscribe = (listener: () => void) => { listeners.add(listener); return ()
 
 export function forgetChatMemoryForTests() { memory = EMPTY; }
 
+/** The key to keep when a reservation stops. "We may already have your reservation" has told the customer, so then the next one is meant. */
+const keyToKeep = (open: OpenOrder | undefined) => open ? open.unsure && open.problem !== "received" ? open.key : undefined : memory.unsureKey;
 const setOrder = (patch: Partial<OpenOrder>) => { if (memory.order) set({ order: { ...memory.order, ...patch } }); };
 
 function wrongFields(who: OrderTyped, { turn, locale }: OpenOrder) {
@@ -104,7 +109,7 @@ export function useChat({ locale, preview }: ChatSetup) {
   const setTyped = (text: string) => set({ typed: text });
 
   /** Sends a question. The customer's words and the answer appear together, so nothing is shown that was not sent. */
-  async function ask(asked: ChatAsk, { focus = false, silent = false, lost }: { /** A press in the open step, which goes away: the focus goes to the next one. */ focus?: boolean; /** Read again after a refusal: the customer said nothing. */ silent?: boolean; lost?: OrderLost } = {}) {
+  async function ask(asked: ChatAsk, { focus = false, silent = false, lost, wasCents }: { /** A press in the open step, which goes away: the focus goes to the next one. */ focus?: boolean; /** Read again after a refusal: the customer said nothing. */ silent?: boolean; lost?: OrderLost; wasCents?: number } = {}) {
     if (memory.sending) return false;
     const question = "question" in asked ? asked.question.trim() : "";
     if ("question" in asked && !question) return false;
@@ -122,15 +127,18 @@ export function useChat({ locale, preview }: ChatSetup) {
       { id: entry, kind: "answer", answer: reply.data, locale, lost, received: !!reply.data.orderStopped && open?.unsure },
     ];
     const turn = reply.data.order;
+    // Kept until the summary shows it, also when another day must be chosen first. Other litres have their own price.
+    const sameBerries = turn?.draft.productId === open?.turn.draft.productId && turn?.draft.volumeMl === open?.turn.draft.volumeMl;
     const next: OpenOrder | undefined = turn && {
-      key: open?.key ?? crypto.randomUUID(), unsure: open?.unsure ?? false, named: open?.named ?? Object.values(memory.who).some(Boolean),
-      turn, entry, locale, errors: {}, focus: focus ? "step" : undefined,
+      wasCents: sameBerries ? wasCents ?? open?.wasCents : undefined,
+      key: open?.key ?? memory.unsureKey ?? crypto.randomUUID(), unsure: open?.unsure ?? !!memory.unsureKey, named: open?.named ?? Object.values(memory.who).some(Boolean),
+      turn, entry, locale, errors: {}, focus: !focus ? undefined : wasCents !== undefined && turn.step === "details" ? "problem" : "step",
     };
     // A delivery chosen later needs the address first. Only "Continue" closes the form, never typing in it.
     if (next && Object.keys(wrongFields(memory.who, next)).length) next.named = false;
     // What the customer typed while waiting is the next question: keep it.
     const sent = "question" in asked && memory.typed.trim() === question;
-    set({ sending: false, problem: undefined, entries: [...memory.entries, ...said], next: memory.next + 2, order: next, ...sent ? { typed: "" } : {} });
+    set({ sending: false, problem: undefined, entries: [...memory.entries, ...said], next: memory.next + 2, order: next, unsureKey: next ? undefined : keyToKeep(open), ...sent ? { typed: "" } : {} });
     return true;
   }
 
@@ -140,8 +148,8 @@ export function useChat({ locale, preview }: ChatSetup) {
 
   function stopOrder() {
     if (memory.sending || !memory.order) return;
-    const { locale: spoken, unsure } = memory.order;
-    set({ ...say(chatOrderWords[spoken].stop, { kind: "answer", locale: spoken, received: unsure, answer: { topic: null, blocks: [], next: [], staff: false, askHelped: false, orderStopped: true } }), order: undefined, problem: undefined });
+    const { locale: spoken, unsure } = memory.order, unsureKey = keyToKeep(memory.order);
+    set({ ...say(chatOrderWords[spoken].stop, { kind: "answer", locale: spoken, received: unsure, answer: { topic: null, blocks: [], next: [], staff: false, askHelped: false, orderStopped: true } }), order: undefined, unsureKey, problem: undefined });
   }
 
   const typeWho = (field: OrderField, value: string) => { set({ who: { ...memory.who, [field]: value } }); setOrder({ errors: { ...memory.order?.errors, [field]: undefined } }); };
@@ -175,13 +183,14 @@ export function useChat({ locale, preview }: ChatSetup) {
     setOrder({ problem: undefined });
     const reply = await callChat<SentOrder>("/api/public/chat/orders", { method: "POST", body: JSON.stringify({
       locale: open.locale, productId: draft.productId, packageId: size.packageId, quantity: size.quantity, fulfillmentDate: draft.date, fulfillmentMethod: draft.method, customerName, mobile, idempotencyKey: open.key,
+      shownSubtotalCents: size.priceCents, shownVolumeMl: size.packageMl * size.quantity,
       ...draft.method === "DELIVERY" ? { streetAddress, postalCode, city } : {},
     }) });
     set({ sending: false });
     if (reply.ok) return set({ ...say(reservationWords[open.locale].send, { kind: "sent", locale: open.locale, sent: { receipt: reply.data, quantity: size.quantity, mobile, paymentMethods } }), order: undefined });
-    const why = LOST[reply.code ?? ""];
-    // The shop says what is left now, with everything typed kept.
-    if ((why || reply.code === "INVALID_QUANTITY") && await ask({ draft, label: "" }, { focus: true, silent: true, lost: why && { why, date: draft.date! } })) return;
+    const why = LOST[reply.code ?? ""], otherSize = isChangedSize(reply.code);
+    // The shop says what it has now, with everything typed kept.
+    if ((why || otherSize) && await ask({ draft, label: "" }, { focus: true, silent: true, lost: why && { why, date: draft.date! }, wasCents: otherSize ? size.priceCents : undefined })) return;
     const errors = Object.fromEntries(Object.entries(localizeServerFieldErrors(reply.fieldErrors, open.locale, country)).filter(([field]) => field in { ...NOBODY, city: "" }));
     if (Object.keys(errors).length) return setOrder({ named: false, errors, focus: "wrong" });
     const problem: OrderProblem = reply.problem === "offline" ? "no answer" : reply.problem === "busy" ? "limit" : reply.problem === "off" ? "off" : reply.code === "SHOP_PAUSED" ? "paused" : reply.code === "IDEMPOTENCY_CONFLICT" ? "received" : "other";

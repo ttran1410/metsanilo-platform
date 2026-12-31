@@ -660,6 +660,8 @@ html:has(.sato-chat-bar):not(:has(.sato-chat-line)) { scroll-padding-bottom: cal
 .sato-chat-summary dt + dd { grid-row: 2; font-weight: 700; overflow-wrap: anywhere; }
 .sato-chat-summary dd + dd { grid-area: 1 / 2 / span 2; }
 .sato-chat-order .sato-fine { margin: 0; }
+/* It takes the focus: above the last button, which stays in view. */
+.sato-chat-order .sato-chat-said { scroll-margin-bottom: 5.5rem; }
 .sato-chat-order .sato-chat-said:focus { outline: 0; }
 /* Days and amounts are short, so two fit beside each other. */
 .sato-chat-order .sato-chat-next { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); }

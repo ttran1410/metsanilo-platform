@@ -70,7 +70,7 @@ An order reserves one package × quantity of one product for a fulfillment date,
 | Channel | Endpoint | Permission | Initial status | Capacity |
 | --- | --- | --- | --- | --- |
 | Public | `POST /api/public/orders` (body ≤ 16 KB) | none | `NEW` | reserved |
-| Website chat (#1210, not open to customers yet) | `POST /api/public/chat/orders` (body ≤ 4 KB) | none; 3 an hour for one visitor | `NEW` | reserved |
+| Website chat (#1210, while Settings, Website chat allows it) | `POST /api/public/chat/orders` (body ≤ 4 KB) | none; 3 an hour for one visitor | `NEW` | reserved |
 | External (staff) | `POST /api/admin/orders/external` | `orders.create`; `CONFIRMED` also `orders.transition`; [some answers](#who-is-ordering-srcdomainorder-customerts-1176) also `customers.write`; `waitingEntry`, which closes a [place in line](waiting-list.md) in the same transaction, also `waiting_list.write`; `conversationId`, which links the order to a [conversation](inbox.md#orders-in-a-conversation-1204) in the same transaction, also `inbox.reply` | `NEW` or `CONFIRMED` | reserved |
 | Historical | `POST /api/admin/orders/historical` | `orders.create` | `PICKED_UP` or `DELIVERED` | none |
 

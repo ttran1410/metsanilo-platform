@@ -11,7 +11,7 @@ import { formatLitres, type Locale } from "@/lib/format";
 import { askStaffText, chatOrderWords, dayText, sizesText } from "../../_shop/chat-order-words";
 import { leaveChatForPage } from "../../_shop/chat-place";
 import { chatWords } from "../../_shop/chat-words";
-import { capital, longDay, price, reservationWords, shortDay } from "../../_shop/reservation-words";
+import { capital, changedSizeText, longDay, price, reservationWords, shortDay } from "../../_shop/reservation-words";
 import { asksWho, type Chat, type OpenOrder, type OrderField, type OrderLost, type SentFromChat } from "../../_shop/use-chat";
 import { waitingWords, wishDay } from "../../_shop/waiting-words";
 import { Note, PausedNote, ReceivedNote } from "./contact";
@@ -130,7 +130,7 @@ function WhoForm({ chat, order: { locale, errors }, turn: { draft, country, usua
 }
 
 function Summary({ chat, order, turn, contact }: Details & { contact: Contact }) {
-  const { locale, problem } = order;
+  const { locale, problem, wasCents } = order;
   const { draft, berry, pickup, paymentMethods, usualCity } = turn;
   const t = reservationWords[locale], o = chatOrderWords[locale];
   const { customerName, mobile, streetAddress, postalCode, city = usualCity } = chat.who;
@@ -141,16 +141,19 @@ function Summary({ chat, order, turn, contact }: Details & { contact: Contact })
     <dt>{label}</dt><dd>{value}</dd>
     {change && <dd><button type="button" className="sato-chat-link" aria-label={`${o.change}: ${label}`} onClick={change}>{o.change}</button></dd>}
   </div>;
+  // The litres are the same as before, or the amount would have been asked again.
+  const volumeMl = draft.volumeMl ?? 0, priceCents = berry?.size?.priceCents ?? 0;
+  const changed = wasCents === undefined ? undefined : changedSizeText({ volumeMl, priceCents: wasCents, quantity: 1 }, { volumeMl, priceCents, quantity: 1 }, locale);
   const closed = problem === "paused" || problem === "received" || problem === "off";
   return <>
     <h3 data-step tabIndex={-1}>{o.summary}</h3>
     <dl className="sato-chat-summary">
-      {row(o.berries, `${berry?.name}, ${formatLitres(draft.volumeMl ?? 0, locale)} l`, again(o.berries, "productId", "volumeMl"))}
+      {row(o.berries, `${berry?.name}, ${formatLitres(volumeMl, locale)} l`, again(o.berries, "productId", "volumeMl"))}
       {row(o.day, capital(longDay(draft.date!, locale)), again(o.day, "date"))}
       {row(o.how, delivery ? t.delivery : [pickup.name, pickup.address, pickup.time].filter(Boolean).join(", "), again(o.how, "method"))}
       {row(o.who, <>{customerName.trim()}<br />{formatPhone(mobile)}</>, chat.changeWho)}
       {delivery && row(o.address, [streetAddress.trim(), [postalCode.trim(), city.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", "), chat.changeWho)}
-      {row(o.price, `${price(berry?.size?.priceCents ?? 0, locale)}${delivery ? `, ${t.withoutDelivery}` : ""}`)}
+      {row(o.price, `${price(priceCents, locale)}${delivery ? `, ${t.withoutDelivery}` : ""}`)}
     </dl>
     <p>{delivery && `${t.deliveryAgreed} `}{paymentText(paymentMethods, locale)} {t.validOnceConfirmed}</p>
     <p className="sato-fine">{t.dataUse} <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"} className="sato-text-link" prefetch={false} target="_blank">{t.privacy}</Link></p>
@@ -158,9 +161,10 @@ function Summary({ chat, order, turn, contact }: Details & { contact: Contact })
       : problem === "received" ? <ReceivedNote locale={locale} contact={contact} />
       : problem === "no answer" ? <Note bad title={t.noAnswer} text={t.noAnswerText} />
       : problem === "limit" ? <Note bad text={o.limit} /> : problem === "off" ? <Note bad text={o.off} /> : problem === "preview" ? <Note text={o.preview} />
-      : problem && <Note bad title={t.notSentNow} text={t.notSentNowText} />}</div>
+      : problem ? <Note bad title={t.notSentNow} text={t.notSentNowText} />
+      : changed && <Note bad title={changed.title} text={[changed.before, changed.next].filter(Boolean).join(" ")} />}</div>
     {(problem === "limit" || problem === "off") && <Link className="sato-button sato-quiet" href={reserveHref(locale, { productId: draft.productId, packageId: berry?.size?.packageId })} prefetch={false} onClick={leaveChatForPage}>{o.page}</Link>}
-    {!closed && <div className="sato-chat-last"><button type="button" className="sato-button" aria-disabled={chat.sending || undefined} onClick={() => void chat.sendOrder()}>{chat.sending ? t.sending : problem === "no answer" ? t.sendAgain : t.send}</button></div>}
+    {!closed && <div className="sato-chat-last"><button type="button" className="sato-button" aria-disabled={chat.sending || undefined} onClick={() => void chat.sendOrder()}>{chat.sending ? t.sending : problem === "no answer" || changed ? t.sendAgain : t.send}</button></div>}
   </>;
 }
 
