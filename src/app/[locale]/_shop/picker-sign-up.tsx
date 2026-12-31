@@ -9,13 +9,15 @@ import { PICKER_EXPERIENCES, PICKER_TIMES, PICKER_TRAP_FIELD, type PickerExperie
 import type { PickerData } from "./load";
 import { pickerWords } from "./picker-words";
 
-/** The class names a look gives the shared page, as it gives `legal` its own (#1186). */
+/** The class names a look gives the shared pages, as it gives `legal` its own: "Become a picker" (#1186) and the picker's own page (#1190). */
 export type PickerParts = {
   /** Around the page and each step. */
   main: string; label: string; lead: string; button: string; quietButton: string;
   steps: string; levels: string; level: string; strong: string;
   field: string; fieldWrong: string; error: string; choices: string; choice: string; phoneBox: string;
   note: string; noteBad: string; link: string; fine: string; contact: string; actions: string;
+  /** The picker's own page (#1190): the list of trips, one trip, its day and place, a price, and what to bring. */
+  trips: string; trip: string; facts: string; price: string; box: string;
 };
 
 type Typed = { name: string; mobile: string; town: string; weekdays: boolean; evenings: boolean; weekends: boolean; hasCar: "" | "yes" | "no"; experience: "" | PickerExperience; message: string; adult: boolean };

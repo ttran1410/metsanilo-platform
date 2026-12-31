@@ -50,6 +50,7 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 | `/{locale}/reviews` | Published reviews; can be hidden. `classic` has the review form here, in a popup |
 | `/{locale}/reviews/write` | The review form of a new look; hidden with Reviews. `classic` redirects to Reviews |
 | `/{locale}/become-a-picker` | Become a picker: the page and its form ([pickers](pickers.md)); off until Settings turns it on, in every look |
+| `/{locale}/picker/{token}` | Private trips and answers for a team member ([pickers](pickers.md)); never counted as a visit, independent of sign-up |
 | `/fi/tietosuoja`, `/en/privacy` | Privacy notice; always on |
 | `/fi/evasteet`, `/en/cookies` | Cookies: what the shop stores in a browser; always on |
 
@@ -108,6 +109,7 @@ While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-
 | --- | --- |
 | `/api/public/orders`, `/api/public/reviews` | Unauthenticated submission. Reviews have a request limit and also take the token of a [private link](orders.md#the-customers-private-link-srcdomainorder-linksts-1217) |
 | `/api/public/waiting-list`, `/api/public/picker-applications` | Unauthenticated submission from the shop's own pages only, with a request limit ([waiting list](waiting-list.md), [pickers](pickers.md)) |
+| `/api/public/picker/{token}` and `/trips/{id}` beneath it | Read trips and answer as the linked picker. Separate limits for reads and answers. |
 | `/api/public/catalog` | Unauthenticated, read-only: what the reserve page shows ([public catalog](catalog-and-media.md)) |
 | `/api/auth/better/*`, `/api/auth/session`, `/api/auth/change-password` | Better Auth sign-in and session |
 | `/api/admin/*` | One folder per area above; every route runs through `executeAdminRoute` (`src/app/api/admin/module.ts`) with a server-side permission check |

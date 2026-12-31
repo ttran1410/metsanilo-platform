@@ -138,6 +138,8 @@ A full day on step 2 offers the waiting list while Settings has the tick "Waitin
 
 A link at the bottom of every page, only while Settings shows the page ([#1186](https://github.com/ttran1410/metsanilo-platform/issues/1186), [plan](../pickers/README.md)). The page and its form are shared (`_shop/picker-sign-up.tsx`, texts in `_shop/picker-words.ts`), in every look and in `classic`.
 
+The private page (#1190) has no menu entry. Give `picker.OwnPage` the same frame and preserve `otherLanguage` when switching languages. `_shop/picker-own-page.tsx` owns answers and changed details. Keep text at least 17 px and targets at least 48 px, including the header and footer. Let price cards stack at narrow widths. Pass `opening: null` even for an unusable link.
+
 ## The website chat
 
 Built for every new look ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200), [plan](../inbox-chat-waiting-list/chatbot.md)); `classic` never shows it. Only while Website chat is on in Settings, or while staff try a look.
