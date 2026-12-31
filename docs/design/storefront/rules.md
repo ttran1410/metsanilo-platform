@@ -2,11 +2,11 @@
 status: future
 area: design
 code:
-  - src/app/[locale]/reserve/page.tsx
-  - src/app/[locale]/order-form.tsx
+  - src/app/[locale]/_looks
+  - src/app/[locale]/_shop
+  - src/domain/storefront-looks.ts
   - src/domain/order-intake.ts
-  - src/app/[locale]/reviews
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Rules for every look
@@ -85,7 +85,7 @@ The words come from Payment methods in Settings, never from the code: "Maksutapa
 
 ## Choosing a day
 
-The same in every look. The limit of 7 is today's rule (`QUICK_SELECT_DATE_LIMIT` in `reservation-date-picker.tsx`).
+The same in every look. The limit of 7 is today's rule (`QUICK_SELECT_DATE_LIMIT` in `_looks/classic/reservation-date-picker.tsx`).
 
 | Days for the berry | How they are shown |
 |---|---|
@@ -145,8 +145,15 @@ The same in every look. No look and no page has its own year, area or slogan.
 
 ## Building a look
 
-- One folder per look in the code. Shared: data loading, the reservation's logic, form checks, translations. A look holds only markup and styles.
-- Load only the styles and fonts of the look on show, and serve the fonts from the shop itself, never from another company.
+- One private folder per look: `src/app/[locale]/_looks/<look>/`. It holds only markup and styles, and never imports from another look. `tests/storefront-looks.test.tsx` checks the imports, and that no page chooses a look or a theme.
+- Shared, in `src/app/[locale]/_shop/`: data loading (`load.ts`), what can be ordered and the next pickup day (`catalog.ts`), the reservation's state, checks and sending (`use-reservation.ts`), form checks and their texts.
+- A look exports the pages of the `Look` type (`_looks/look.ts`). They get their data and never load it. The text of the privacy notice and Cookies is shared; the look gives the frame around it.
+- `storefrontAppearance` (`src/domain/storefront-looks.ts`) is the only place that decides the look and the theme, and an unknown look gives `classic`. No setting stores a look yet ([#1140](https://github.com/ttran1410/metsanilo-platform/issues/1140)), so every shop gets `classic`. Pages draw through `showLook`, so none chooses for itself.
+- To add a look: its key in `STOREFRONT_LOOK_KEYS`, its folder, and one line each in `show-look.tsx` and `look-styles.tsx`.
+- The styles and fonts of a look are loaded by its `styles.tsx`, through `next/dynamic` in the client component `look-styles.tsx`. A normal import sends the styles of every look to every page. The small client scripts of the other looks still load.
+- Start each stylesheet with `@reference "tailwindcss";`. Without it the build leaves out what older browsers need, such as `-webkit-backdrop-filter`.
+- Give each look its own class names: a stylesheet stays loaded while a person moves between pages.
+- Serve the fonts from the shop itself, never from another company.
 - Add the look to the contrast test with every theme, in the same PR.
 - Check at 390 × 844, 768 × 1024 and 1280 × 800, in fi and en, with the keyboard and at 200% text.
 - Check in both languages at 320, 360, 390, 768, 960, 1024 and 1180 px that no text runs over a box, a button or other text, and that no price, day or button text breaks in two. English and Finnish break in different places. Below 960 px every look uses its phone layout.

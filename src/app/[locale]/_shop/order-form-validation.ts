@@ -1,7 +1,7 @@
 import { readPhone, type PhoneCountry, type PhoneProblem } from "@/domain/phone-number";
 import { hasFiveDigitPostcodes, isPostcode } from "@/domain/postcode";
 import type { Locale } from "@/lib/format";
-import { phoneProblemText } from "../phone-text";
+import { phoneProblemText } from "../../phone-text";
 import { customerValidationCopy } from "./customer-form-validation";
 
 export type ReservationField =

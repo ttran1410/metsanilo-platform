@@ -4,11 +4,12 @@ area: design
 code:
   - src/app/[locale]/page.tsx
   - src/app/[locale]/reserve/page.tsx
-  - src/app/[locale]/order-form.tsx
-  - src/app/[locale]/paused-notice.tsx
+  - src/app/[locale]/_looks/classic/order-form.tsx
+  - src/app/[locale]/_shop/use-reservation.ts
+  - src/app/[locale]/_looks/classic/paused-notice.tsx
   - src/domain/availability.ts
   - src/domain/order-intake.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Paused shop message

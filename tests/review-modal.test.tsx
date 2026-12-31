@@ -1,8 +1,8 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ReviewModal } from "@/app/[locale]/reviews/review-modal";
-import { initialReviewForm, reviewFormAfterClose } from "@/app/[locale]/reviews/review-form-state";
+import { ReviewModal } from "@/app/[locale]/_looks/classic/review-modal";
+import { initialReviewForm, reviewFormAfterClose } from "@/app/[locale]/_looks/classic/review-form-state";
 
 it.each(["en", "fi"] as const)("keeps the %s review dialog scrollable within the overlay", (locale) => {
   const html = renderToStaticMarkup(<ReviewModal locale={locale} isOpen onClose={() => {}} />);

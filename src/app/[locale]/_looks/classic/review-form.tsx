@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import type { Locale } from "@/lib/format";
-import { CustomerFieldError, customerValidationCopy, focusFirstCustomerFieldError } from "./customer-form-validation";
-import { validateReviewFields, type ReviewField } from "./review-form-validation";
+import { customerValidationCopy, focusFirstCustomerFieldError } from "../../_shop/customer-form-validation";
+import { CustomerFieldError } from "./field-error";
+import { validateReviewFields, type ReviewField } from "../../_shop/review-form-validation";
 
 const labels = {
   fi: { name: "Nimi / nimimerkki *", namePlaceholder: "esim. Liisa K.", rating: "Arvio *", review: "Arvostelu *", reviewPlaceholder: "Kerro marjoista ja palvelusta…", submit: "Lähetä arvostelu", moderation: "Arvostelut tarkistetaan ennen julkaisua.", acknowledgement: "Hyväksyn, että näyttönimeni, tähtiarvioni ja arvosteluni voidaan julkaista, jos arvostelu hyväksytään.", success: "Kiitos palautteestasi! Arvostelu odottaa tarkistusta." },
