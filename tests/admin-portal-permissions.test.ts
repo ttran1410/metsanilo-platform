@@ -100,7 +100,7 @@ describe("admin portal permission checks", () => {
       const items = await adminNavigation();
       return { at: items.findIndex(({ id }) => id === "pickers") - items.findIndex(({ id }) => id === "customers"), item: items.find(({ id }) => id === "pickers") };
     };
-    for (const role of ["ADMIN", "MANAGER"] as const) expect(await pickers(role)).toMatchObject({ at: 1, item: { enabled: true, group: "Daily work", shortcuts: [{ id: "to-decide", href: "/admin/pickers?view=decide" }, { id: "trips", href: "/admin/pickers/trips" }] } });
+    for (const role of ["ADMIN", "MANAGER"] as const) expect(await pickers(role)).toMatchObject({ at: 1, item: { enabled: true, group: "Daily work", shortcuts: [{ id: "to-decide", href: "/admin/pickers?view=decide" }, { id: "trips", href: "/admin/pickers/trips" }, { id: "to-pay", href: "/admin/pickers/to-pay" }] } });
     for (const role of ["STAFF", "CONTENT_CREATOR"] as const) expect((await pickers(role)).item).toMatchObject({ enabled: false });
   });
 

@@ -1,0 +1,12 @@
+/* The dialogs about bought berries (#1191). The rest comes from the Seasons forms and the shared dialog. */
+.ui-purchase-check { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ui-purchase-check legend { padding: 0; font-size: 12.5px; font-weight: 600; }
+.ui-purchase-check:focus { outline: none; }
+.ui-purchase-clean-only { align-self: center; }
+.ui-purchase-phone-row { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.ui-purchase-phone-row > span { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
+.ui-purchase-phone-row small { flex: none; }
+.ui-list-preview .ui-purchase-facts:not(#_) { padding-top: 0; border-top: 0; }
+.ui-purchase-facts dd { margin: 0; overflow-wrap: anywhere; text-align: right; }
+.ui-purchase-due:not(#_) { color: var(--ui-needs); font-weight: 600; }
+.ui-purchase-under { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

@@ -25,7 +25,7 @@ const ROLE_NAMES: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", S
 /** Long enough to cross the gap to the panel, and to pass a module without opening it. */
 const PEEK_MS = 150;
 
-export type MenuCounts = { inboxCount?: number; ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number; duplicateCustomerCount?: number; endingCustomerCount?: number; productsNeedingWorkCount?: number; pickersToDecideCount?: number; waitingListToContactCount?: number };
+export type MenuCounts = { inboxCount?: number; ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number; duplicateCustomerCount?: number; endingCustomerCount?: number; productsNeedingWorkCount?: number; pickersToDecideCount?: number; purchasesToPayCount?: number; waitingListToContactCount?: number };
 type Waiting = { count: number; words: string };
 function waitingFor(id: string, counts: MenuCounts): Waiting | null {
   const [count, words] = id === "orders" ? [counts.ordersTodayCount, "not finished today"]
@@ -34,6 +34,7 @@ function waitingFor(id: string, counts: MenuCounts): Waiting | null {
     : id === "duplicates" ? [counts.duplicateCustomerCount, "to check"]
     : id === "data-ends" ? [counts.endingCustomerCount, "to decide"]
     : id === "to-decide" ? [counts.pickersToDecideCount, "waiting"]
+    : id === "to-pay" ? [counts.purchasesToPayCount, "to pay"]
     : id === "waiting-list" ? [counts.waitingListToContactCount, "to contact"]
     : id === "inbox" ? [counts.inboxCount, "waiting for a reply"]
     : id === "needs-work" ? [counts.productsNeedingWorkCount, "to finish"]

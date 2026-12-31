@@ -89,9 +89,6 @@ li[data-done] > .ui-order-step { border-color: var(--ui-action); background: var
 .ui-order-entries li > div { min-width: 0; }
 
 /* Dialogs */
-.ui-dialog .ui-order-sum:not(#_) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; }
-.ui-order-sum span { color: var(--ui-ink-quiet); }
-.ui-order-sum strong:not(#_) { color: var(--ui-ink); font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.3; }
 .ui-order-more:not(#_) { margin: 0 -16px; padding: 0; list-style: none; }
 .ui-order-more li[data-danger]:not([data-danger] + [data-danger]) { border-top: 1px solid var(--ui-line); }
 .ui-order-more button { display: flex; width: 100%; height: 54px; align-items: center; gap: 13px; padding: 0 16px; border: 0; background: none; color: var(--ui-ink); font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }

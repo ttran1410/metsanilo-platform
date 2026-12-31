@@ -35,7 +35,7 @@ const FOLLOWS_THE_CONTACT = ["conversations", "messages", "conversation_orders",
  * kept apart on purpose: erasing or joining a customer never touches them, even with the
  * same phone number (#1185). A request to delete everything is looked up in both ([pickers](docs/product/pickers.md)).
  */
-const KEPT_APART = ["pickers", "picking_trip_answers"];
+const KEPT_APART = ["pickers", "picking_trip_answers", "berry_purchases"];
 /**
  * Free text without a customer, deleted after 30 days: questions the chat did not understand (#1199). Names and numbers are
  * taken out first, but a name written in lowercase can stay, so an erase cannot find it and the cleanup removes it instead.

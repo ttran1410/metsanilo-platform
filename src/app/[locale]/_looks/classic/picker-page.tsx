@@ -19,7 +19,7 @@ export const picker: Look["picker"] = {
     steps: "classic-picker-steps", levels: "classic-picker-levels", level: "classic-picker-level", strong: "classic-picker-strong",
     field: "classic-picker-field", fieldWrong: "classic-picker-wrong", error: "classic-picker-error", choices: "classic-picker-choices", choice: "classic-picker-choice", phoneBox: "classic-picker-phone",
     note: "classic-picker-note", noteBad: "classic-picker-note-bad", link: "classic-picker-link", fine: "classic-picker-fine", contact: "classic-picker-contact", actions: "classic-picker-actions",
-    trips: "classic-picker-trips", trip: "classic-picker-trip", facts: "classic-picker-facts", price: "classic-picker-price", box: "classic-picker-box",
+    trips: "classic-picker-trips", trip: "classic-picker-trip", facts: "classic-picker-facts", price: "classic-picker-price", box: "classic-picker-box", bought: "classic-picker-bought",
   },
 };
 

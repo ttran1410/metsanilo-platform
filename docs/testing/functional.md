@@ -339,7 +339,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 10. Pickers
 
-**UI** `/admin/pickers` · **API** `/pickers`, `/pickers/{id}` · **Permissions** `pickers.read`, `pickers.manage` · **Rules** [pickers](../product/pickers.md) · **Tests** `admin-picker-routes`, `admin-portal-permissions`
+**UI** `/admin/pickers`, `/admin/pickers/trips`, `/admin/pickers/to-pay` · **API** `/pickers`, `/pickers/{id}`, `/picking-trips/{id}/purchases`, `/berry-purchases` · **Permissions** `pickers.read`, `pickers.manage`, `picking.write`, `picking.pay` · **Rules** [pickers](../product/pickers.md) · **Tests** `admin-picker-routes`, `admin-berry-purchase-routes`, `trips-screen`, `admin-portal-permissions`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -349,9 +349,14 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Statuses | Mark as called, Add to the team, Not now, Take out of the team; Called after In the team | Each saved with its toast, To decide in the menu drops; `409 INVALID_TRANSITION` | — |
 | Two people | Both open Edit details; the first changes the town, the second the car | The second reads who changed the town, sees it, and keeps the car | — |
 | Note | Write, reload, open another picker, a colleague's note | As the customer's note | — |
-| Delete | Not now, then Delete for good; the API in another status | Asks first, then gone; allowed until purchases exist | — |
+| Delete | Not now, then Delete for good; the API in another status | Asks first, then gone; `409 PICKER_HAS_PURCHASES` when the shop bought berries from them, also with every record cancelled | — |
 | Kept apart | A customer with the same number; change, delete the picker; erase the customer | The other record never changes | — |
 | Audit | Add, change, note, status, delete | Five entries with the actor, without name, phone, town or note; hidden details without `pickers.read` | — |
+| Record litres | Without the tick; no litres; `14` and `1,5` at 2,50 € and 2,00 €; the trip's day and the day before; a past trip; the same person twice; the price changed meanwhile; the connection lost, then Save again | Asks for both; 38 €; saved and `409 TRIP_NOT_YET`; saved; `409 PURCHASE_EXISTS`; "Load the latest version" keeps the litres and shows the new sum; one record (#1191) | — |
+| Who pays | Staff with `picking.write` | Records litres without a payment choice; "You cannot open To pay" and `403` | — |
+| Mark as paid | MobilePay; cash; a day before the berries; two people at once | Moves to Paid; the toast has the number for the receipt; refused; the second reads who did it | — |
+| Cancel a record | Without a reason; a paid one; then record again | Asks for it; warns that the money moved and keeps the payment; saved with a new number | — |
+| Trip with litres | Change the trip; prices; cancel | Only the places; not offered, `409 TRIP_HAS_PURCHASES` | — |
 
 ## 11. Reviews
 

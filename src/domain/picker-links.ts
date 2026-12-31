@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { dateKeyInTimezone, type Locale } from "@/lib/format";
 import { PrivateLinkToken } from "@/lib/private-link";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
+import { ownPurchases, type OwnPurchases } from "./berry-purchases";
 import { DomainError } from "./errors";
 import { firstName } from "./order-message";
 import { withBusyRetry } from "./payment-retry";
@@ -52,6 +53,8 @@ export type PickerPage = {
   /** What the two quality levels mean, as staff wrote them in Settings, Picker prices. */
   levels: { clean: Record<Locale, string>; needsCleaning: Record<Locale, string> };
   trips: PickerTrip[];
+  /** What the shop bought from them (#1191). */
+  purchases: OwnPurchases;
 };
 
 /** Every link that does not work gets this one answer: unknown, replaced, out of the team, deleted or of another shop. */
@@ -100,6 +103,7 @@ async function pageOf(database: Pick<Database, "select">, picker: { id: string; 
     firstName: firstName(picker.name),
     levels: { clean: { fi: shop?.cleanFi ?? "", en: shop?.cleanEn ?? "" }, needsCleaning: { fi: shop?.needsCleaningFi ?? "", en: shop?.needsCleaningEn ?? "" } },
     trips,
+    purchases: await ownPurchases(database, shopId, picker.id, today),
   };
 }
 

@@ -18,6 +18,6 @@ export const picker: Look["picker"] = {
     steps: "sato-picker-steps", levels: "sato-picker-levels", level: "sato-card", strong: "sato-picker-strong",
     field: "sato-field", fieldWrong: "sato-field-wrong", error: "sato-error", choices: "sato-picker-choices", choice: "sato-picker-choice", phoneBox: "sato-phone-box",
     note: "sato-note", noteBad: "sato-note-bad", link: "sato-link", fine: "sato-picker-fine", contact: "sato-contact", actions: "sato-picker-actions",
-    trips: "sato-picker-trips", trip: "sato-card sato-picker-trip", facts: "sato-picker-facts", price: "sato-picker-price", box: "sato-picker-box",
+    trips: "sato-picker-trips", trip: "sato-card sato-picker-trip", facts: "sato-picker-facts", price: "sato-picker-price", box: "sato-picker-box", bought: "sato-picker-bought",
   },
 };

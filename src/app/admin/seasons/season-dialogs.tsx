@@ -29,7 +29,7 @@ type DialogProps = { title: string; description?: string; /** After someone else
 export const showFirst = () => setTimeout(() => [...document.querySelectorAll(":is(.ui-season-form, .ui-season-add)")].at(-1)?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')?.focus());
 
 /** `busy` stays on after success, because the dialog then closes or the page changes and must not save twice. */
-export function useDialogForm(wrong: () => Errors, save: () => Promise<void>) {
+export function useDialogForm(wrong: () => Errors, save: () => Promise<void>, readFailure: (error: unknown) => FormFailure = toFormFailure) {
   const [failure, setFailure] = useState<FormFailure | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,7 +40,7 @@ export function useDialogForm(wrong: () => Errors, save: () => Promise<void>) {
     if (Object.values(wrong()).some(Boolean)) return showFirst();
     setBusy(true);
     try { await save(); } catch (error) {
-      const refused = toFormFailure(error);
+      const refused = readFailure(error);
       setFailure(refused);
       setBusy(false);
       if (Object.keys(refused.fields).length > 0) showFirst();
@@ -59,10 +59,10 @@ export function useDialogForm(wrong: () => Errors, save: () => Promise<void>) {
   return { errors: { ...failure?.fields, ...(tried && wrong()) } as Errors, failure, busy, submit, loadLatest, typed };
 }
 
-export function FormDialog({ title, description, onClose, onLoadLatest, form, submitLabel, cancelLabel, blocked = false, children }: DialogProps & { form: ReturnType<typeof useDialogForm>; submitLabel: string; cancelLabel?: string; blocked?: boolean; children?: ReactNode }) {
+export function FormDialog({ title, description, onClose, onLoadLatest, form, submitLabel, cancelLabel, destructive = false, blocked = false, children }: DialogProps & { form: ReturnType<typeof useDialogForm>; submitLabel: string; cancelLabel?: string; destructive?: boolean; blocked?: boolean; children?: ReactNode }) {
   const { failure, busy } = form;
-  return <AdminDialog title={title} description={description} busy={busy} cancelLabel={cancelLabel} onClose={onClose} onSubmit={() => { if (!blocked) void form.submit(); }} actions={<AdminButton type="submit" kind="main" saving={busy} disabled={blocked}>{submitLabel}</AdminButton>}>
-    {failure && <AdminNote kind="blocking-error" title="Not saved." text={failure.message} action={failure.stale && onLoadLatest && <AdminButton size="small" onClick={() => void form.loadLatest(onLoadLatest)}>Load the latest version</AdminButton>} />}
+  return <AdminDialog title={title} description={description} busy={busy} cancelLabel={cancelLabel} onClose={onClose} onSubmit={() => { if (!blocked) void form.submit(); }} actions={<AdminButton type="submit" kind={destructive ? "danger" : "main"} saving={busy} disabled={blocked}>{submitLabel}</AdminButton>}>
+    {failure && <AdminNote kind="blocking-error" title={failure.title ?? "Not saved."} text={failure.message} action={failure.stale && onLoadLatest && <AdminButton size="small" onClick={() => void form.loadLatest(onLoadLatest)}>Load the latest version</AdminButton>} />}
     <div className="ui-season-form">{children}</div>
   </AdminDialog>;
 }
