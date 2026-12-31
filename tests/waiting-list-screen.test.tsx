@@ -34,7 +34,7 @@ const formProducts = [{ product: { id: "blue", nameEn: "Bilberry", color: "blue"
 
 const place = (id: string, name: string, values: Partial<Place> = {}): Place => ({
   id, version: 1, view: "to_contact", productId: "blue", productName: { fi: "Mustikka", en: "Bilberry" }, packageId: "ten", packageLabel: { fi: "10 l", en: "10 L" }, quantity: 1, wantedMl: 10000, priceCents: 4700,
-  fulfillmentDate: `${YEAR}-08-06`, name, phone: "+358405550132", language: "en", source: "WEBSITE", place: 2, fits: true, dayOpen: true, dayClosedBecause: null, freeMl: 10000,
+  fulfillmentDate: `${YEAR}-08-06`, suggestedDate: null, name, phone: "+358405550132", language: "en", source: "WEBSITE", place: 2, fits: true, dayOpen: true, dayClosedBecause: null, freeMl: 10000,
   passedOver: [{ id: "timo", name: "Timo Esimerkki", wantedMl: 20000 }], askedAt: null, askedVia: null, askedOtherDay: false, noAnswerAt: null, noAnswerDue: false, archivedAt: null, orderId: null,
   createdAt: `${YEAR}-08-03T08:32:00.000Z`, deletesOn: null, savedCustomerId: null, ...values,
 });

@@ -1,12 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, count, eq, gt, gte, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, eq, getTableColumns, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, customerIdentityKeys, customers, notifications, packages, products, shops, waitingListEntries } from "@/db/schema";
+import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, packages, products, seasons, shops, waitingListEntries } from "@/db/schema";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
-import { dateKeyInTimezone, formatStorefrontDate, todayInTimezone } from "@/lib/format";
+import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone, todayInTimezone } from "@/lib/format";
 import { env } from "@/lib/env";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
+import { getPublicCatalog } from "./availability";
+import { customerSaleRow } from "./availability-resolver";
 import { findClaimHolders, mobileClaimHash } from "./customer-identity";
 import { DomainError } from "./errors";
 import { DELETION_REASON_LENGTH } from "./order-deletion";
@@ -14,6 +16,7 @@ import { normalizeMobile } from "./order-input";
 import { resolveSaleDay } from "./order-intake";
 import { shopCountry } from "./shop-location";
 import { shopTimezone } from "./shop-time";
+import { canOrderProduct, canTakeSeveral, reserveProducts } from "./storefront-offer";
 import { ARCHIVE_DAYS, MAX_OPEN_PLACES, WAITING_LIST_FREE, WAITING_LIST_VIEWS, type WAITING_LIST_ASKED_VIA, type WAITING_LIST_STAFF_SOURCES, type WaitingListAction, type WaitingListView } from "./waiting-list-values";
 
 /**
@@ -25,11 +28,29 @@ import { ARCHIVE_DAYS, MAX_OPEN_PLACES, WAITING_LIST_FREE, WAITING_LIST_VIEWS, t
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Reader = Database | Transaction;
 type Entry = typeof waitingListEntries.$inferSelect;
+/** `seasonEnd`: the last day of the harvest that a place without a day waits in, "" when staff completed or archived it, null for a place with a day. */
+type Kept = Entry & { seasonEnd: string | null };
 
-export type WaitingWish = { productId: string; packageId: string; quantity: number; fulfillmentDate: string; name: string; phone: string; language: "fi" | "en" };
+/** `fulfillmentDate` is null for any new day of one harvest, which `waitWindow` names as the shop's page showed it (#1209). */
+export type WaitingWish = { productId: string; packageId: string; quantity: number; fulfillmentDate: string | null; waitWindow?: string; name: string; phone: string; language: "fi" | "en" };
 
 const placeChanged = () => new DomainError("STALE_VERSION", "Somebody else changed this place in line. Reload and try again.", 409);
 const notFound = () => new DomainError("NOT_FOUND", "Place in line not found", 404);
+
+/**
+ * When the harvest of a place without a day ends. A place that was made while the berry had no harvest keeps the date it
+ * was made with, whatever harvests come later; it ends earlier only when staff shorten the berry's own sale dates.
+ */
+const seasonEnd = sql<string | null>`case
+  when ${waitingListEntries.fulfillmentDate} is not null then null
+  when ${waitingListEntries.harvestId} is not null then coalesce((
+    select case when h.archived_at is not null or h.status = 'COMPLETED' or s.archived_at is not null or s.status = 'COMPLETED' then '' else h.end_date end
+    from ${harvestSeasons} h left join ${seasons} s on s.id = h.shared_season_id where h.id = ${waitingListEntries.harvestId}), '')
+  else coalesce(min(${waitingListEntries.waitsThrough}, (
+    select p.available_through from ${products} p where p.id = ${waitingListEntries.productId}
+      and not exists (select 1 from ${harvestSeasons} h where h.product_id = p.id and h.archived_at is null))), ${waitingListEntries.waitsThrough}, '')
+end`;
+const placeColumns = { ...getTableColumns(waitingListEntries), seasonEnd };
 
 /** The first day of the Archive: when staff archived it, or the day after the day it waited for, whichever came first. */
 function archivedOn(entry: Pick<Entry, "archivedAt" | "fulfillmentDate">, timezone: string) {
@@ -37,16 +58,20 @@ function archivedOn(entry: Pick<Entry, "archivedAt" | "fulfillmentDate">, timezo
   return days.length ? days.sort()[0] : null;
 }
 
-/** The day the place is deleted, or null while it is open. */
-function deletedOn(entry: Pick<Entry, "archivedAt" | "fulfillmentDate">, timezone: string, today: string) {
+/** The day the place is deleted, or null while it is open. Without a day, the end of its harvest deletes it at once, also from the Archive. */
+function deletedOn(entry: Pick<Kept, "archivedAt" | "fulfillmentDate" | "seasonEnd">, timezone: string, today: string) {
   const from = archivedOn(entry, timezone);
-  return from && from <= today ? addCalendarDays(from, ARCHIVE_DAYS) : null;
+  const archiveEnd = from && from <= today ? addCalendarDays(from, ARCHIVE_DAYS) : null;
+  if (entry.seasonEnd === null) return archiveEnd;
+  if (entry.seasonEnd < today) return today;
+  const afterSeason = addCalendarDays(entry.seasonEnd, 1);
+  return archiveEnd && (archiveEnd < afterSeason ? archiveEnd : afterSeason);
 }
 
 const NO_ANSWER_AFTER_MS = 2 * 60 * 60 * 1000;
 
-const isOpen = (entry: Pick<Entry, "archivedAt" | "fulfillmentDate">, today: string) => !entry.archivedAt && (!entry.fulfillmentDate || entry.fulfillmentDate >= today);
-const openPlaces = (shopId: string, today: string) => and(eq(waitingListEntries.shopId, shopId), isNull(waitingListEntries.archivedAt), or(isNull(waitingListEntries.fulfillmentDate), gte(waitingListEntries.fulfillmentDate, today)));
+const isOpen = (entry: Pick<Kept, "archivedAt" | "fulfillmentDate" | "seasonEnd">, today: string) => !entry.archivedAt && (entry.fulfillmentDate ?? entry.seasonEnd ?? "") >= today;
+const openPlaces = (shopId: string, today: string) => and(eq(waitingListEntries.shopId, shopId), isNull(waitingListEntries.archivedAt), or(gte(waitingListEntries.fulfillmentDate, today), sql`${seasonEnd} >= ${today}`));
 
 async function shopClock(reader: Pick<Database, "select">, shopId: string, now = new Date()) {
   const timezone = await shopTimezone(reader, shopId);
@@ -58,7 +83,7 @@ async function shopClock(reader: Pick<Database, "select">, shopId: string, now =
  * staff's in the admin, who may also order while the shop is paused and a berry hidden from the reservation page.
  * Throws why nobody can wait for the day: closed, past, today after the cutoff, or marked sold out.
  */
-async function dayRoom(reader: Reader, shopId: string, wish: Pick<WaitingWish, "productId" | "packageId" | "quantity" | "fulfillmentDate">, forStaff: boolean) {
+async function dayRoom(reader: Reader, shopId: string, wish: Pick<WaitingWish, "productId" | "packageId" | "quantity"> & { fulfillmentDate: string }, forStaff: boolean) {
   const { current, totalVolumeMl } = await resolveSaleDay(reader, { shopId, ...wish, allowOverride: false, forStaff });
   // Without an override a day without a plan is refused, so `current` is set. Staff already got the reason for a day sold out by hand.
   if (!current || current.manualSoldOut) throw new DomainError("DATE_CLOSED", "This day is marked sold out", 409);
@@ -80,10 +105,36 @@ const sameWish = (entry: Entry, wish: WaitingWish & { phone: string }) =>
   entry.productId === wish.productId && entry.packageId === wish.packageId && entry.quantity === wish.quantity && entry.fulfillmentDate === wish.fulfillmentDate
   && entry.name === wish.name && entry.phone === wish.phone && entry.language === wish.language;
 
+/** The harvest or sale dates of a place without a day. `startDate` is missing when only its end is known. */
+type Period = { harvestId: string | null; waitsThrough: string | null; startDate?: string };
+/** One number has one place without a day for the same time: a place from before the berry had a harvest counts for the harvest that began in its time. */
+const samePeriod = (a: Period, b: Period) => a.harvestId && b.harvestId ? a.harvestId === b.harvestId
+  : (!a.startDate || !b.waitsThrough || a.startDate <= b.waitsThrough) && (!b.startDate || !a.waitsThrough || b.startDate <= a.waitsThrough);
+
+/** The number's open places, for the limit and for the one place per berry and day, or per berry and harvest. */
+const openPlacesOf = (tx: Transaction, shopId: string, today: string, phone: string) => tx.select({ ...placeColumns, harvestStart: harvestSeasons.startDate }).from(waitingListEntries)
+  .leftJoin(harvestSeasons, and(eq(harvestSeasons.id, waitingListEntries.harvestId), eq(harvestSeasons.shopId, waitingListEntries.shopId)))
+  .where(and(openPlaces(shopId, today), eq(waitingListEntries.phone, phone)));
+
+/** The litres wanted and the harvest of a wish without a day. Refused when the harvest is another than the page showed, or any size fits a day now. */
+async function newDaysRoom(tx: Transaction, wish: WaitingWish) {
+  const catalog = await getPublicCatalog(tx);
+  if (catalog && !catalog.shop.active) throw new DomainError("SHOP_PAUSED", "The web shop is paused", 409);
+  const berry = catalog && reserveProducts(catalog, wish.language).find(({ id }) => id === wish.productId);
+  const size = berry?.packages.find(({ id }) => id === wish.packageId);
+  if (!catalog || !berry || !size) throw new DomainError("NOT_AVAILABLE", "Product is unavailable", 404);
+  if (!canTakeSeveral(size) && wish.quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports a selectable quantity", 422);
+  const window = catalog.newDayWindows[berry.id];
+  if (!window || window.key !== wish.waitWindow) throw new DomainError("DATE_CLOSED", "This harvest is no longer the one that was shown", 409);
+  if (canOrderProduct(berry)) throw new DomainError("DAY_HAS_ROOM", "There are free days now", 409);
+  const { harvestId, startDate, endDate } = window;
+  return { wantedMl: size.volumeMl * wish.quantity, period: { harvestId, waitsThrough: harvestId ? null : endDate, startDate } };
+}
+
 type Saving = { shopId: string; actor: string; createdBy: string | null; source: Entry["source"]; idempotencyKey: string; forStaff: boolean };
 
 /**
- * Saves a wish for a full day. The same number, berry and day again changes the first place and keeps its turn and its
+ * Saves a wish for a full day, or without a day for one harvest (#1209). The same number, berry and day again changes the first place and keeps its turn and its
  * question. Returns null when the number already waits for `MAX_OPEN_PLACES` days and nothing was saved.
  */
 async function savePlace(database: Database, wish: WaitingWish, saving: Saving): Promise<Entry | null> {
@@ -99,14 +150,21 @@ async function savePlace(database: Database, wish: WaitingWish, saving: Saving):
       if (!sameWish(prior, wanted) && saving.forStaff) throw new DomainError("IDEMPOTENCY_CONFLICT", "Idempotency key already used with different data", 409);
       return prior;
     }
-    const { freeMl, wantedMl } = await dayRoom(tx, shopId, wanted, saving.forStaff);
-    if (freeMl >= wantedMl) throw new DomainError("DAY_HAS_ROOM", "This day has enough litres. Reserve it now.", 409);
+    let wantedMl: number;
+    let period: Period = { harvestId: null, waitsThrough: null };
+    if (wanted.fulfillmentDate === null) ({ wantedMl, period } = await newDaysRoom(tx, wanted));
+    else {
+      const room = await dayRoom(tx, shopId, { ...wanted, fulfillmentDate: wanted.fulfillmentDate }, saving.forStaff);
+      if (room.freeMl >= room.wantedMl) throw new DomainError("DAY_HAS_ROOM", "This day has enough litres. Reserve it now.", 409);
+      wantedMl = room.wantedMl;
+    }
     const { today } = await shopClock(tx, shopId);
     const now = new Date().toISOString();
     const details = { productId: wanted.productId, fulfillmentDate: wanted.fulfillmentDate, volumeMl: wantedMl, source: saving.source };
-    const same = await tx.query.waitingListEntries.findFirst({
-      where: and(openPlaces(shopId, today), eq(waitingListEntries.phone, wanted.phone), eq(waitingListEntries.productId, wanted.productId), eq(waitingListEntries.fulfillmentDate, wanted.fulfillmentDate)),
-    });
+    // The transaction holds the write lock from its start (BEGIN IMMEDIATE), so two sends at the same moment are read one after the other.
+    const open = await openPlacesOf(tx, shopId, today, wanted.phone);
+    const same = open.find((entry) => entry.productId === wanted.productId && entry.fulfillmentDate === wanted.fulfillmentDate
+      && (entry.fulfillmentDate !== null || samePeriod(period, { ...entry, startDate: entry.harvestStart ?? undefined })));
     if (same) {
       const [updated] = await tx.update(waitingListEntries)
         .set({ packageId: wanted.packageId, quantity: wanted.quantity, name: wanted.name, language: wanted.language, version: same.version + 1, updatedAt: now })
@@ -115,12 +173,11 @@ async function savePlace(database: Database, wish: WaitingWish, saving: Saving):
       await audit(tx, shopId, saving.actor, "updated", same.id, details, now);
       return updated;
     }
-    const [{ open }] = await tx.select({ open: count() }).from(waitingListEntries).where(and(openPlaces(shopId, today), eq(waitingListEntries.phone, wanted.phone)));
-    if (open >= MAX_OPEN_PLACES) return null;
+    if (open.length >= MAX_OPEN_PLACES) return null;
     const id = randomUUID();
     const [created] = await tx.insert(waitingListEntries).values({
       id, shopId, productId: wanted.productId, packageId: wanted.packageId, quantity: wanted.quantity, fulfillmentDate: wanted.fulfillmentDate,
-      name: wanted.name, phone: wanted.phone, language: wanted.language, source: saving.source, createdBy: saving.createdBy,
+      harvestId: period.harvestId, waitsThrough: period.waitsThrough, name: wanted.name, phone: wanted.phone, language: wanted.language, source: saving.source, createdBy: saving.createdBy,
       idempotencyKey: saving.idempotencyKey, createdAt: now, updatedAt: now,
     }).onConflictDoNothing().returning();
     // Another request saved the same key or place at the same moment.
@@ -181,33 +238,89 @@ async function closedWhy(reader: Reader, shopId: string, productId: string, day:
   return soldOut ? "SOLD_OUT_BY_HAND" : "CLOSED";
 }
 
-type Line = Map<string, { place: number; fits: boolean; passedOver: Array<{ id: string; name: string; wantedMl: number }>; room: Room }>;
+/** `suggestedDate`: the day found for a place without a day. */
+type InLine = { place: number; fits: boolean; passedOver: Array<{ id: string; name: string; wantedMl: number }>; room: Room; suggestedDate: string | null };
+/** `leftMl`: what stays on a berry's day after everybody in line, by `lineKey`. */
+type Lines = { of: Map<string, InLine>; leftMl: Map<string, number> };
+type Waiting = Kept & { volumeMl: number; /** The size is on sale. */ sold: boolean };
+const lineKey = (productId: string, date: string) => `${productId}|${date}`;
+
+/** Every day from today on that takes orders and has litres, first day first, by the rules a customer's order meets. */
+async function openDays(reader: Reader, shopId: string, productIds: string[]) {
+  const { timezone, today } = await shopClock(reader, shopId);
+  const [shop] = await reader.select({ enabled: shops.sameDayCutoffEnabled, time: shops.sameDayCutoffTime }).from(shops).where(eq(shops.id, shopId));
+  const cutoffPassed = !!shop?.enabled && localTimeInTimezone(timezone) >= shop.time;
+  const rows = await reader.select({ day: availability, product: products }).from(availability)
+    .innerJoin(products, and(eq(products.id, availability.productId), eq(products.shopId, availability.shopId)))
+    .where(and(eq(availability.shopId, shopId), inArray(availability.productId, productIds), gte(availability.businessDate, today), eq(availability.acceptsOrders, true), eq(availability.manualSoldOut, false), gt(availability.capacityMl, availability.reservedMl)));
+  if (!rows.length) return [];
+  const harvests = await reader.select().from(harvestSeasons).where(and(eq(harvestSeasons.shopId, shopId), inArray(harvestSeasons.productId, productIds)));
+  const parents = new Map((await reader.select().from(seasons).where(eq(seasons.shopId, shopId))).map((season) => [season.id, season]));
+  return rows
+    .filter(({ day, product }) => (day.businessDate !== today || !cutoffPassed || day.cutoffOverride === "OPEN") && customerSaleRow(product, [day], harvests, parents, day.businessDate, env().SHARED_SEASONS_ENFORCED))
+    .map(({ day }) => ({ productId: day.productId, date: day.businessDate, harvestId: day.seasonId, freeMl: day.capacityMl - day.reservedMl }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+type OpenDay = Awaited<ReturnType<typeof openDays>>[number];
+/** A place waits in one harvest, or up to the date it was made with. */
+const inItsSeason = (entry: Kept, day: OpenDay) => entry.productId === day.productId && (entry.harvestId ? entry.harvestId === day.harvestId : day.date <= (entry.seasonEnd ?? ""));
 
 /**
  * Walks each line with the litres free now. Somebody who was asked keeps their litres. A person who wants more than is
- * left is passed over, and those after them who fit are told so. Places for "any new day" wait for #1209 and never fit.
+ * left is passed over, and those after them who fit are told so. Then those without a day get the first day of their
+ * harvest that still has enough after the people who want exactly that day (#1209). `open` must have everybody who waits
+ * for a berry when somebody waits for it without a day.
  */
-async function walkLines(reader: Reader, shopId: string, open: Array<Entry & { volumeMl: number }>): Promise<Line> {
-  const groups = new Map<string, typeof open>();
-  for (const entry of open) groups.set(`${entry.productId}|${entry.fulfillmentDate}`, [...groups.get(`${entry.productId}|${entry.fulfillmentDate}`) ?? [], entry]);
-  const result: Line = new Map();
-  for (const group of groups.values()) {
+async function walkLines(reader: Reader, shopId: string, open: Waiting[]): Promise<Lines> {
+  const lines: Lines = { of: new Map(), leftMl: new Map() };
+  const groups = new Map<string, Waiting[]>();
+  for (const entry of open) {
+    if (!entry.fulfillmentDate) continue;
+    const key = lineKey(entry.productId, entry.fulfillmentDate);
+    groups.set(key, [...groups.get(key) ?? [], entry]);
+  }
+  for (const [key, group] of groups) {
     const line = [...group].sort(lineOrder);
     const room = await roomOf(reader, shopId, line);
     let left = room.freeMl;
-    const passed: Array<{ id: string; name: string; wantedMl: number }> = [];
+    const passed: InLine["passedOver"] = [];
     line.forEach((entry, index) => {
       const wantedMl = entry.volumeMl * entry.quantity;
       const fits = room.open && wantedMl <= left;
-      result.set(entry.id, { place: index + 1, fits, passedOver: fits ? [...passed] : [], room });
+      lines.of.set(entry.id, { place: index + 1, fits, passedOver: fits ? [...passed] : [], room, suggestedDate: null });
       if (fits || turn(entry) === 0) left = Math.max(0, left - wantedMl);
       else if (room.open) passed.push({ id: entry.id, name: entry.name, wantedMl });
     });
+    lines.leftMl.set(key, left);
   }
-  return result;
+
+  const anyDay = open.filter((entry) => !entry.fulfillmentDate).sort(lineOrder);
+  if (!anyDay.length) return lines;
+  const placeIn = new Map<string, number>();
+  for (const entry of anyDay) {
+    const season = `${entry.productId}|${entry.harvestId}`;
+    placeIn.set(season, (placeIn.get(season) ?? 0) + 1);
+    lines.of.set(entry.id, { place: placeIn.get(season)!, fits: false, passedOver: [], room: { open: false, freeMl: 0, closedBecause: entry.sold ? null : "NOT_SOLD" }, suggestedDate: null });
+  }
+  for (const day of await openDays(reader, shopId, [...new Set(anyDay.map(({ productId }) => productId))])) {
+    const key = lineKey(day.productId, day.date);
+    let left = lines.leftMl.get(key) ?? day.freeMl;
+    const passed: InLine["passedOver"] = [];
+    for (const entry of anyDay) {
+      const mine = lines.of.get(entry.id)!;
+      if (mine.fits || !entry.sold || !inItsSeason(entry, day)) continue;
+      const wantedMl = entry.volumeMl * entry.quantity;
+      if (wantedMl <= left) {
+        left -= wantedMl;
+        lines.of.set(entry.id, { ...mine, fits: true, passedOver: [...passed], room: { open: true, freeMl: day.freeMl, closedBecause: null }, suggestedDate: day.date });
+      } else if (turn(entry) !== 0) passed.push({ id: entry.id, name: entry.name, wantedMl });
+    }
+    lines.leftMl.set(key, left);
+  }
+  return lines;
 }
 
-function viewOf(entry: Entry, fits: boolean, today: string): WaitingListView {
+function viewOf(entry: Kept, fits: boolean, today: string): WaitingListView {
   if (!isOpen(entry, today)) return "archive";
   // Offered another day, and the day they wanted has room again: staff can now offer that one.
   if ((entry.askedAt || entry.noAnswerAt) && !(entry.askedOtherDay && fits)) return "contacted";
@@ -220,15 +333,15 @@ export type WaitingPlace = Awaited<ReturnType<typeof readPlaces>>[number];
 async function readPlaces(database: Database, context: AdminActionContext, onlyIds?: string[]) {
   const shopId = context.shop.id;
   const { timezone, today } = await shopClock(database, shopId);
-  const rows = await database.select({ entry: waitingListEntries, product: { nameFi: products.nameFi, nameEn: products.nameEn }, pack: { labelFi: packages.labelFi, labelEn: packages.labelEn, volumeMl: packages.volumeMl, priceCents: packages.priceCents } })
+  const rows = await database.select({ entry: placeColumns, product: { nameFi: products.nameFi, nameEn: products.nameEn }, pack: { labelFi: packages.labelFi, labelEn: packages.labelEn, volumeMl: packages.volumeMl, priceCents: packages.priceCents, active: packages.active } })
     .from(waitingListEntries)
     .innerJoin(products, and(eq(products.id, waitingListEntries.productId), eq(products.shopId, waitingListEntries.shopId)))
     .innerJoin(packages, and(eq(packages.id, waitingListEntries.packageId), eq(packages.shopId, waitingListEntries.shopId)))
     .where(eq(waitingListEntries.shopId, shopId));
   const kept = rows.filter(({ entry }) => { const end = deletedOn(entry, timezone, today); return !end || end > today; });
-  const lines = await walkLines(database, shopId, kept.filter(({ entry }) => isOpen(entry, today)).map(({ entry, pack }) => ({ ...entry, volumeMl: pack.volumeMl })));
+  const lines = await walkLines(database, shopId, kept.filter(({ entry }) => isOpen(entry, today)).map(({ entry, pack }) => ({ ...entry, volumeMl: pack.volumeMl, sold: pack.active })));
   return kept.filter(({ entry }) => !onlyIds || onlyIds.includes(entry.id)).map(({ entry, product, pack }) => {
-    const line = lines.get(entry.id);
+    const line = lines.of.get(entry.id);
     const fits = line?.fits ?? false;
     return {
       id: entry.id,
@@ -243,6 +356,8 @@ async function readPlaces(database: Database, context: AdminActionContext, onlyI
       /** At today's price. */
       priceCents: pack.priceCents * entry.quantity,
       fulfillmentDate: entry.fulfillmentDate,
+      /** For any new day: the first day that has enough litres after everybody before. Null while there is none. */
+      suggestedDate: line?.suggestedDate ?? null,
       name: entry.name,
       phone: entry.phone,
       language: entry.language,
@@ -278,6 +393,9 @@ async function withSavedCustomers<T extends { phone: string }>(database: Databas
   return rows.map((row) => ({ ...row, savedCustomerId: holders.get(row.phone) ?? null }));
 }
 
+/** The day a place is about now: the one wanted, or the one found for "any new day". */
+const dayOf = (row: Pick<WaitingPlace, "fulfillmentDate" | "suggestedDate">) => row.fulfillmentDate ?? row.suggestedDate;
+
 const digitsOf = (text: string) => text.replace(/\D/g, "");
 function matches(row: WaitingPlace, q: string) {
   if (!q) return true;
@@ -290,8 +408,8 @@ export async function listWaitingList(database: Database, context: AdminActionCo
   assertAdminActionContext(context);
   const all = await readPlaces(database, context);
   const shown = all
-    .filter((row) => (!filters.view || row.view === filters.view) && (!filters.productId || row.productId === filters.productId) && (!filters.date || row.fulfillmentDate === filters.date) && matches(row, query.q))
-    .sort((a, b) => (a.fulfillmentDate ?? "9999").localeCompare(b.fulfillmentDate ?? "9999") || a.productId.localeCompare(b.productId) || (a.place ?? 0) - (b.place ?? 0) || b.createdAt.localeCompare(a.createdAt));
+    .filter((row) => (!filters.view || row.view === filters.view) && (!filters.productId || row.productId === filters.productId) && (!filters.date || dayOf(row) === filters.date) && matches(row, query.q))
+    .sort((a, b) => (dayOf(a) ?? "9999").localeCompare(dayOf(b) ?? "9999") || a.productId.localeCompare(b.productId) || Number(!a.fulfillmentDate) - Number(!b.fulfillmentDate) || (a.place ?? 0) - (b.place ?? 0) || b.createdAt.localeCompare(a.createdAt));
   const page = Math.min(query.page, Math.max(1, Math.ceil(shown.length / query.pageSize)));
   const effective = { ...query, page, offset: (page - 1) * query.pageSize };
   const items = await withSavedCustomers(database, context, shown.slice(effective.offset, effective.offset + query.pageSize), filters.canReadCustomers);
@@ -307,6 +425,13 @@ export async function getWaitingPlace(database: Database, context: AdminActionCo
   return (await withSavedCustomers(database, context, [row], canReadCustomers))[0];
 }
 
+/** Open places with the litres of their size. */
+const readWaiting = async (reader: Reader, where: ReturnType<typeof and>): Promise<Array<Waiting & { productNameEn: string }>> =>
+  (await reader.select({ entry: placeColumns, volumeMl: packages.volumeMl, sold: packages.active, productNameEn: products.nameEn }).from(waitingListEntries)
+    .innerJoin(packages, and(eq(packages.id, waitingListEntries.packageId), eq(packages.shopId, waitingListEntries.shopId)))
+    .innerJoin(products, and(eq(products.id, waitingListEntries.productId), eq(products.shopId, waitingListEntries.shopId)))
+    .where(where)).map(({ entry, ...rest }) => ({ ...entry, ...rest }));
+
 /** Days ahead that "Offer another day" may name. */
 export const OTHER_DAYS_AHEAD = 14;
 
@@ -317,11 +442,22 @@ export const OTHER_DAYS_AHEAD = 14;
 export async function otherWaitingDays(database: Database, context: AdminActionContext, id: string) {
   assertAdminActionContext(context);
   const shopId = context.shop.id;
-  const entry = await database.query.waitingListEntries.findFirst({ where: and(eq(waitingListEntries.id, id), eq(waitingListEntries.shopId, shopId)) });
+  const [entry] = await database.select(placeColumns).from(waitingListEntries).where(and(eq(waitingListEntries.id, id), eq(waitingListEntries.shopId, shopId)));
   const { timezone, today } = await shopClock(database, shopId);
   const end = entry && deletedOn(entry, timezone, today);
   if (!entry || (end && end <= today)) throw notFound();
   if (!isOpen(entry, today)) return { days: [] };
+  if (!entry.fulfillmentDate) {
+    // Every day of the harvest is theirs, so only what the line leaves can be offered instead of the day already found.
+    const waiting = await readWaiting(database, and(openPlaces(shopId, today), eq(waitingListEntries.productId, entry.productId)));
+    const lines = await walkLines(database, shopId, waiting);
+    const wantedMl = waiting.filter((item) => item.id === id).reduce((_, item) => item.volumeMl * item.quantity, Infinity);
+    const until = addCalendarDays(today, OTHER_DAYS_AHEAD);
+    return { days: (await openDays(database, shopId, [entry.productId]))
+      .map((day) => ({ ...day, freeMl: lines.leftMl.get(lineKey(day.productId, day.date)) ?? day.freeMl }))
+      .filter((day) => day.date < until && inItsSeason(entry, day) && day.date !== lines.of.get(id)?.suggestedDate && day.freeMl >= wantedMl)
+      .map(({ date, freeMl }) => ({ date, freeMl })) };
+  }
   const days: Array<{ date: string; freeMl: number }> = [];
   for (let offset = 0; offset < OTHER_DAYS_AHEAD; offset += 1) {
     const date = addCalendarDays(today, offset);
@@ -342,24 +478,36 @@ export async function otherWaitingDays(database: Database, context: AdminActionC
  * `only` limits it to some days of some berries, for the alert after litres came free.
  */
 export async function waitingToContact(reader: Reader, shopId: string, only?: FreedDays[]) {
-  const onlyThere = only && or(...only.map(({ productId, dates }) => and(eq(waitingListEntries.productId, productId), inArray(waitingListEntries.fulfillmentDate, dates))));
+  if (only && !only.some(({ dates }) => dates.length)) return [];
+  const onlyThere = only && or(...only.map(({ productId, dates }) => and(eq(availability.productId, productId), inArray(availability.businessDate, dates))));
   // The shop's day is read only when somebody could be contacted, so a plan or an order without anybody waiting costs one query.
-  const candidates = await reader.selectDistinct({ productId: waitingListEntries.productId, day: waitingListEntries.fulfillmentDate }).from(waitingListEntries)
-    .innerJoin(availability, and(eq(availability.shopId, waitingListEntries.shopId), eq(availability.productId, waitingListEntries.productId), eq(availability.businessDate, waitingListEntries.fulfillmentDate),
+  const candidates = await reader.selectDistinct({ productId: waitingListEntries.productId, wanted: waitingListEntries.fulfillmentDate, day: availability.businessDate }).from(waitingListEntries)
+    .innerJoin(availability, and(eq(availability.shopId, waitingListEntries.shopId), eq(availability.productId, waitingListEntries.productId),
+      // Without a day, every day of the berry can be the one.
+      or(isNull(waitingListEntries.fulfillmentDate), eq(availability.businessDate, waitingListEntries.fulfillmentDate)),
       eq(availability.acceptsOrders, true), eq(availability.manualSoldOut, false), gt(availability.capacityMl, availability.reservedMl)))
     .where(and(eq(waitingListEntries.shopId, shopId), isNull(waitingListEntries.archivedAt), onlyThere, or(and(isNull(waitingListEntries.askedAt), isNull(waitingListEntries.noAnswerAt)), eq(waitingListEntries.askedOtherDay, true))));
   if (!candidates.length) return [];
   const { today } = await shopClock(reader, shopId);
-  const days = candidates.filter(({ day }) => day! >= today);
+  const days = candidates.filter(({ day }) => day >= today);
   if (!days.length) return [];
-  const rows = await reader.select({ entry: waitingListEntries, volumeMl: packages.volumeMl, productNameEn: products.nameEn }).from(waitingListEntries)
-    .innerJoin(packages, and(eq(packages.id, waitingListEntries.packageId), eq(packages.shopId, waitingListEntries.shopId)))
-    .innerJoin(products, and(eq(products.id, waitingListEntries.productId), eq(products.shopId, waitingListEntries.shopId)))
-    .where(and(openPlaces(shopId, today), or(...days.map(({ productId, day }) => and(eq(waitingListEntries.productId, productId), eq(waitingListEntries.fulfillmentDate, day!))))));
-  const lines = await walkLines(reader, shopId, rows.map(({ entry, volumeMl }) => ({ ...entry, volumeMl })));
-  return rows.filter(({ entry }) => viewOf(entry, lines.get(entry.id)?.fits ?? false, today) === "to_contact")
-    .sort((a, b) => a.entry.fulfillmentDate!.localeCompare(b.entry.fulfillmentDate!) || (lines.get(a.entry.id)?.place ?? 0) - (lines.get(b.entry.id)?.place ?? 0))
-    .map(({ entry, volumeMl, productNameEn }) => ({ id: entry.id, name: entry.name, productId: entry.productId, productNameEn, wantedMl: volumeMl * entry.quantity, fulfillmentDate: entry.fulfillmentDate! }));
+  // Who waits without a day comes after everybody with one, so then the whole berry is read.
+  const whole = [...new Set(days.filter(({ wanted }) => wanted === null).map(({ productId }) => productId))];
+  const rows = await readWaiting(reader, and(openPlaces(shopId, today), or(
+    whole.length ? inArray(waitingListEntries.productId, whole) : undefined,
+    ...days.filter(({ productId, wanted }) => wanted !== null && !whole.includes(productId)).map(({ productId, day }) => and(eq(waitingListEntries.productId, productId), eq(waitingListEntries.fulfillmentDate, day))),
+  )));
+  const { of } = await walkLines(reader, shopId, rows);
+  return rows.flatMap((entry) => {
+    const line = of.get(entry.id);
+    const day = entry.fulfillmentDate ?? line?.suggestedDate;
+    if (!day || viewOf(entry, line?.fits ?? false, today) !== "to_contact") return [];
+    if (only && !only.some(({ productId, dates }) => productId === entry.productId && dates.includes(day))) return [];
+    return [{ entry, day, place: line?.place ?? 0 }];
+  })
+    .sort((a, b) => a.day.localeCompare(b.day) || Number(!a.entry.fulfillmentDate) - Number(!b.entry.fulfillmentDate) || a.place - b.place)
+    /** `fulfillmentDate`: the day they can have now, which for "any new day" is the one found. */
+    .map(({ entry, day }) => ({ id: entry.id, name: entry.name, productId: entry.productId, productNameEn: entry.productNameEn, wantedMl: entry.volumeMl * entry.quantity, fulfillmentDate: day }));
 }
 
 /** The menu's number: the people under To contact. */
@@ -391,34 +539,63 @@ export async function noteFreedLitres(tx: Transaction, shopId: string, freed: Fr
   }
 }
 
+/** Deletes the places without a day of harvests that ended, inside the same transaction, as the shop's form promised (#1209). */
+export async function forgetPlacesIn(tx: Transaction, shopId: string, harvestIds: string[], startedBy: "SEASON_COMPLETED" | "HARVEST_DELETED") {
+  const deleted = await tx.delete(waitingListEntries).where(and(eq(waitingListEntries.shopId, shopId), inArray(waitingListEntries.harvestId, harvestIds))).returning({ id: waitingListEntries.id });
+  if (deleted.length) await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor: "system", action: "data.cleaned_up", entityType: "data_cleanup", entityId: randomUUID(), detailsJson: JSON.stringify({ startedBy, waitingPlaces: deleted.length }), createdAt: new Date().toISOString() });
+}
+
+/**
+ * After staff completed or activated harvests, inside the same transaction (#1209). Activating can put planned days on
+ * sale, so the bell rings as for freed litres.
+ */
+export async function noteHarvestStatus(tx: Transaction, shopId: string, harvestIds: string[], status: string) {
+  if (!harvestIds.length) return;
+  if (status === "COMPLETED") await forgetPlacesIn(tx, shopId, harvestIds, "SEASON_COMPLETED");
+  else if (status === "ACTIVE") {
+    const { today } = await shopClock(tx, shopId);
+    const days = await tx.select({ productId: availability.productId, date: availability.businessDate }).from(availability)
+      .where(and(eq(availability.shopId, shopId), inArray(availability.seasonId, harvestIds), gte(availability.businessDate, today), gt(availability.capacityMl, availability.reservedMl)));
+    await noteFreedLitres(tx, shopId, [...new Set(days.map(({ productId }) => productId))].map((productId) => ({ productId, dates: days.filter((day) => day.productId === productId).map(({ date }) => date) })));
+  }
+}
+
 /**
  * The people who wait for each berry and day in the range, for Availability and the toast after litres came free:
- * how many wait, the litres they want, and how many could get them now.
+ * how many wait, the litres they want, and how many could get them now. Somebody without a day counts on the day found for
+ * them. `anyDay` counts everybody without a day, for each berry, also those no day fits yet (#1209).
  */
 export async function waitingDays(database: Database, context: AdminActionContext, range: { from: string; to: string; productId?: string }) {
   assertAdminActionContext(context);
   const shopId = context.shop.id;
   const { today } = await shopClock(database, shopId);
-  const rows = await database.select({ entry: waitingListEntries, volumeMl: packages.volumeMl }).from(waitingListEntries)
-    .innerJoin(packages, and(eq(packages.id, waitingListEntries.packageId), eq(packages.shopId, waitingListEntries.shopId)))
-    .where(and(openPlaces(shopId, today), gte(waitingListEntries.fulfillmentDate, range.from), lte(waitingListEntries.fulfillmentDate, range.to), range.productId ? eq(waitingListEntries.productId, range.productId) : undefined));
-  const lines = await walkLines(database, shopId, rows.map(({ entry, volumeMl }) => ({ ...entry, volumeMl })));
+  const open = await readWaiting(database, and(openPlaces(shopId, today), range.productId ? eq(waitingListEntries.productId, range.productId) : undefined));
+  const anyDay = new Map<string, number>();
+  for (const { productId, fulfillmentDate } of open) if (!fulfillmentDate) anyDay.set(productId, (anyDay.get(productId) ?? 0) + 1);
+  const inRange = (date: string | null) => !!date && date >= range.from && date <= range.to;
+  const rows = open.filter(({ productId, fulfillmentDate }) => anyDay.has(productId) || inRange(fulfillmentDate));
+  const { of } = await walkLines(database, shopId, rows);
   const days = new Map<string, { productId: string; date: string; people: number; wantedMl: number; toContact: number; freeMl: number }>();
-  for (const { entry, volumeMl } of rows) {
-    const key = `${entry.productId}|${entry.fulfillmentDate}`;
-    const line = lines.get(entry.id);
-    const day = days.get(key) ?? { productId: entry.productId, date: entry.fulfillmentDate!, people: 0, wantedMl: 0, toContact: 0, freeMl: line?.room.freeMl ?? 0 };
+  for (const entry of rows) {
+    const line = of.get(entry.id);
+    const date = entry.fulfillmentDate ?? line?.suggestedDate ?? null;
+    if (!date || !inRange(date)) continue;
+    const key = lineKey(entry.productId, date);
+    const day = days.get(key) ?? { productId: entry.productId, date, people: 0, wantedMl: 0, toContact: 0, freeMl: line?.room.freeMl ?? 0 };
     day.people += 1;
-    day.wantedMl += volumeMl * entry.quantity;
+    day.wantedMl += entry.volumeMl * entry.quantity;
     if (viewOf(entry, line?.fits ?? false, today) === "to_contact") day.toContact += 1;
     days.set(key, day);
   }
-  return { days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date) || a.productId.localeCompare(b.productId)) };
+  return {
+    days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date) || a.productId.localeCompare(b.productId)),
+    anyDay: [...anyDay].map(([productId, people]) => ({ productId, people })),
+  };
 }
 
 /** The place, after a check that it is the one the person read. */
 async function current(tx: Transaction, shopId: string, id: string, expectedVersion: number) {
-  const entry = await tx.query.waitingListEntries.findFirst({ where: and(eq(waitingListEntries.id, id), eq(waitingListEntries.shopId, shopId)) });
+  const [entry] = await tx.select(placeColumns).from(waitingListEntries).where(and(eq(waitingListEntries.id, id), eq(waitingListEntries.shopId, shopId)));
   const { timezone, today } = await shopClock(tx, shopId);
   const end = entry && deletedOn(entry, timezone, today);
   // Past its deletion day it is never shown, also before the cleanup has run.
@@ -447,7 +624,8 @@ export async function changeWaitingPlace(database: Database, context: AdminActio
       case "ASKED":
         if (!open) throw notNow("This place is in the Archive. Put it back first.");
         if (!change.via) throw new DomainError("VALIDATION_ERROR", "Say how the person was asked", 422, { via: "REQUIRED" });
-        values = { askedAt: now, askedVia: change.via, askedOtherDay: change.otherDay === true, noAnswerAt: null };
+        // Without a day no day is another one, and an offer of "another" would come back to To contact at once.
+        values = { askedAt: now, askedVia: change.via, askedOtherDay: change.otherDay === true && before.fulfillmentDate !== null, noAnswerAt: null };
         details = { via: change.via, otherDay: change.otherDay === true };
         break;
       case "NO_ANSWER":
@@ -466,9 +644,10 @@ export async function changeWaitingPlace(database: Database, context: AdminActio
         if (!before.archivedAt) throw notNow("This place is not archived.");
         if (before.orderId) throw notNow("This place ended with an order.");
         if (before.fulfillmentDate && before.fulfillmentDate < today) throw new DomainError("DATE_CLOSED", "The day has passed", 409);
-        const others = await tx.select({ phone: waitingListEntries.phone, productId: waitingListEntries.productId, fulfillmentDate: waitingListEntries.fulfillmentDate })
-          .from(waitingListEntries).where(and(openPlaces(shopId, today), eq(waitingListEntries.phone, before.phone)));
-        if (before.fulfillmentDate && others.some((other) => other.productId === before.productId && other.fulfillmentDate === before.fulfillmentDate)) {
+        const others = await openPlacesOf(tx, shopId, today, before.phone);
+        const [own] = before.harvestId ? await tx.select({ startDate: harvestSeasons.startDate }).from(harvestSeasons).where(and(eq(harvestSeasons.id, before.harvestId), eq(harvestSeasons.shopId, shopId))) : [];
+        if (others.some((other) => other.productId === before.productId && other.fulfillmentDate === before.fulfillmentDate
+          && (before.fulfillmentDate !== null || samePeriod({ ...before, startDate: own?.startDate }, { ...other, startDate: other.harvestStart ?? undefined })))) {
           throw new DomainError("WAITING_PLACE_TAKEN", "This number already waits for this berry and day", 409);
         }
         if (others.length >= MAX_OPEN_PLACES) throw new DomainError("TOO_MANY_PLACES", `This number already waits for ${MAX_OPEN_PLACES} days. Archive one first.`, 409);
@@ -540,9 +719,9 @@ export async function customersWaiting(reader: Pick<Database, "select">, shopId:
   return new Set([...byProfile, ...byClaim].map(({ id }) => id));
 }
 
-/** Places whose 7 days in the Archive are over, for the cleanup. */
+/** Places whose 7 days in the Archive are over, or whose harvest has ended when they have no day, for the cleanup. */
 export async function expiredWaitingPlaces(reader: Pick<Database, "select">, shopId: string, today: string) {
   const timezone = await shopTimezone(reader, shopId);
-  const rows = await reader.select({ id: waitingListEntries.id, archivedAt: waitingListEntries.archivedAt, fulfillmentDate: waitingListEntries.fulfillmentDate }).from(waitingListEntries).where(eq(waitingListEntries.shopId, shopId));
+  const rows = await reader.select({ id: waitingListEntries.id, archivedAt: waitingListEntries.archivedAt, fulfillmentDate: waitingListEntries.fulfillmentDate, seasonEnd }).from(waitingListEntries).where(eq(waitingListEntries.shopId, shopId));
   return rows.filter((row) => { const end = deletedOn(row, timezone, today); return !!end && end <= today; }).map(({ id }) => id);
 }

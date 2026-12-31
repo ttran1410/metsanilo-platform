@@ -208,6 +208,31 @@ export function storefrontSaleWindow(windows: AssignmentWindow[], parents: Reado
   return last ? { startDate: last.startDate, endDate: last.endDate, ended: true } : null;
 }
 
+/** What a request for "any new day" waits in: one harvest, or the berry's own sale dates. `key` says to the shop's form which one it was. */
+export type NewDayWindow = { key: string; startDate: string; endDate: string; harvestId: string | null };
+
+/**
+ * The harvest that goes on or comes next, which a customer can wait in without a day (#1209). A berry has its own sale dates
+ * only without an unarchived harvest while shared seasons are not enforced. Null when it has ended, is paused, or when it
+ * is not certain which harvest is meant: a request belongs to one and never moves.
+ */
+export function newDayWindow(product: { availableFrom: string; availableThrough: string }, harvests: AssignmentWindow[], parents: ReadonlyMap<string, ParentSeason>, today: string, enforced: boolean): NewDayWindow | null {
+  const kept = harvests.filter((harvest) => !harvest.archivedAt);
+  if (!enforced && product.availableThrough < today) return null;
+  if (!enforced && !kept.length) return { key: `dates:${product.availableFrom}:${product.availableThrough}`, startDate: product.availableFrom, endDate: product.availableThrough, harvestId: null };
+  const statusOf = (harvest: AssignmentWindow) => {
+    const parent = harvest.sharedSeasonId ? parents.get(harvest.sharedSeasonId) : undefined;
+    // Before the cutover a harvest without a season sells too.
+    return parent || enforced ? effectiveAssignmentStatus(harvest, parent) : harvest.status;
+  };
+  const ahead = kept.filter((harvest) => harvest.endDate >= today && ["ACTIVE", "UPCOMING", "PAUSED"].includes(statusOf(harvest))).sort((a, b) => a.startDate.localeCompare(b.startDate));
+  // The harvest the pages name, else the first one.
+  const named = enforced ? storefrontSaleWindow(harvests, parents, today) : null;
+  const next = named && !named.ended ? ahead.find(({ startDate, endDate }) => startDate === named.startDate && endDate === named.endDate) : ahead[0];
+  if (!next || statusOf(next) === "PAUSED" || ahead.some((other) => other !== next && other.startDate <= next.endDate && other.endDate >= next.startDate)) return null;
+  return { key: `harvest:${next.id}`, startDate: next.startDate, endDate: next.endDate, harvestId: next.id };
+}
+
 /** Staff edits on an existing daily row of a window follow the planning rule (#482): completed or archived windows are read-only. */
 export async function requirePlanningAssignment(database: AvailabilityDatabase, input: { shopId: string; productId: string; assignmentId: string; businessDate: string }) {
   const assignment = await database.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, input.assignmentId), eq(harvestSeasons.productId, input.productId), eq(harvestSeasons.shopId, input.shopId)) });

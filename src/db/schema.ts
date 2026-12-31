@@ -228,6 +228,10 @@ export const waitingListEntries = sqliteTable(
     quantity: integer("quantity").notNull(),
     /** Empty only for "tell me when it starts" (#1209). */
     fulfillmentDate: text("fulfillment_date"),
+    /** The one harvest a place without a day waits in. It never moves to another; `forgetPlacesIn` deletes it with the harvest (#1209). */
+    harvestId: text("harvest_id").references(() => harvestSeasons.id),
+    /** Without a day and without a harvest: the last sale date of the berry when the customer asked. It never changes. */
+    waitsThrough: text("waits_through"),
     name: text("name").notNull(),
     phone: text("phone").notNull(),
     language: text("language", { enum: ["fi", "en"] }).notNull(),
@@ -252,7 +256,7 @@ export const waitingListEntries = sqliteTable(
   },
   (table) => [
     uniqueIndex("waiting_list_entries_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
-    // SQLite treats empty dates as different, so this does not stop two open places for "any new day" (#1209).
+    // SQLite treats empty dates as different, so this does not stop two open places without a day: `savePlace` does (#1209).
     uniqueIndex("waiting_list_entries_open_place_unique").on(table.shopId, table.phone, table.productId, table.fulfillmentDate).where(sql`${table.archivedAt} is null`),
     index("waiting_list_entries_shop_phone_idx").on(table.shopId, table.phone),
     index("waiting_list_entries_shop_product_date_idx").on(table.shopId, table.productId, table.fulfillmentDate),

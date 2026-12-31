@@ -56,7 +56,8 @@ const STEPS = {
 } satisfies Record<string, Step>;
 
 export type CleanedKind = keyof typeof STEPS;
-export type CleanupStart = "DASHBOARD" | "WAITING_LIST" | "SCRIPT";
+/** The last two are written by `forgetPlacesIn`, in the transaction that ends the harvest (#1209). */
+export type CleanupStart = "DASHBOARD" | "WAITING_LIST" | "SCRIPT" | "SEASON_COMPLETED" | "HARVEST_DELETED";
 const KINDS = Object.keys(STEPS) as CleanedKind[];
 
 /** Deletes what is too old in one transaction with its audit entry, so a run that stops can be started again (#1194). A trial run only counts. */
@@ -87,5 +88,5 @@ let running: ReturnType<typeof cleanUpOldData> | undefined;
  * The cleanup started by opening a page, because nothing runs on a schedule (ADR-0006, ADR-0025). One run for pages that
  * load together: on a local file a second one fails on the lock, and the driver then loses later writes without an error.
  */
-export const cleanUpOnce = (database: Database, startedBy: Exclude<CleanupStart, "SCRIPT">) =>
+export const cleanUpOnce = (database: Database, startedBy: "DASHBOARD" | "WAITING_LIST") =>
   running ??= cleanUpOldData(database, startedBy).finally(() => { running = undefined; });
