@@ -2,8 +2,10 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRight, ArrowRightLeft, Ban, Check, CircleCheck, Clock, Copy, HandCoins, Mail, MapPin, MessageSquare, Phone, RotateCcw, Undo2 } from "lucide-react";
+import type { ShownConversation } from "@/domain/inbox/conversation-orders";
 import { getLifecycleSteps, type OrderStatus } from "@/domain/order-transitions";
 import { formatPhone } from "@/domain/phone-number";
+import { conversationHref } from "../../inbox/url-state";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminIconButton, AdminProductName, initials } from "../../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import type { OrderFailure } from "../actions/order-page-requests";
@@ -152,7 +154,13 @@ export function PaymentCard({ detail, facts, phone, mainDialog, onOpen }: { deta
   );
 }
 
-export function CustomerCard({ detail: { order, customerHistory, savedUnder }, canReadCustomers, phone, onChange }: { detail: OrderDetail; canReadCustomers: boolean; phone: boolean; onChange?: () => void }) {
+/** Where to read what the customer wrote, on the order and the customer (#1204). */
+export const ConversationRows = ({ conversations = [] }: { conversations?: ShownConversation[] }) => conversations.map(({ id, lastMessageAt }) => <div key={id} className="ui-order-line">
+  <p><strong>Website chat</strong><br /><span className="ui-order-quiet">Last message {orderMoment(lastMessageAt)}</span></p>
+  <AdminButtonLink size="small" href={conversationHref(id)}>Open conversation</AdminButtonLink>
+</div>);
+
+export function CustomerCard({ detail: { order, customerHistory, savedUnder, conversations }, canReadCustomers, phone, onChange }: { detail: OrderDetail; canReadCustomers: boolean; phone: boolean; onChange?: () => void }) {
   const facebook = facebookLink(order.facebookProfile);
   const iconLink = "ui-button ui-button-second ui-button-medium ui-button-icon";
   const profile = canReadCustomers && order.customerId ? `/admin/customers/${order.customerId}` : null;
@@ -179,6 +187,7 @@ export function CustomerCard({ detail: { order, customerHistory, savedUnder }, c
         <div><dt>Orders before</dt><dd>{customerHistory.ordersBefore}</dd></div>
         {customerHistory.usually && <div><dt>Usually</dt><dd>{customerHistory.usually === "PICKUP" ? "Pickup" : "Delivery"}</dd></div>}
       </dl>}
+      <ConversationRows conversations={conversations} />
       {/* On a phone it is under More. */}
       {!phone && onChange && <AdminButton kind="quiet" size="small" className="ui-order-change-customer" icon={<ArrowRightLeft aria-hidden="true" />} onClick={onChange}>Change customer</AdminButton>}
     </section>

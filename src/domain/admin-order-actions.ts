@@ -21,6 +21,7 @@ import { getOrderTriageReasons, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSE
 import { DEFAULT_ADMIN_ORDERS_SORT, type AdminOrdersSort } from "@/lib/admin-orders-query";
 import { orderScopeFilter } from "./season-reporting";
 import { loadAdminOrderSourceSortOrder, sortAdminOrders } from "./admin-order-sort";
+import { conversationsOfOrder } from "./inbox/conversation-orders";
 import { customerLinks, getOrMakeOrderLink, turnOffOrderLink, type LinkAccess } from "./order-links";
 import { shopCountry } from "./shop-location";
 import { shopToday } from "./shop-time";
@@ -166,10 +167,11 @@ async function customersInActivity(database: Database, { order, audit }: Manager
  * `paymentMethods` are the enabled ones, also for staff who cannot open Settings (#926). `customerHistory` needs
  * `customers.read`, and is left out when the order has no profile. `handoverUnpaid` warns somebody without payment
  * access who can send out or hand over an unpaid order now; it says no amount, and is left out in every other case (#924).
+ * `conversations` are the linked ones, only with `inbox.read` (#1204).
  */
 export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
-  const [detail, canReadPayments, canReadCustomers, canTransition, methods, links] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.transition"), listPaymentMethods(database), linkAccess(database, context).then((access) => customerLinks(database, [orderId], access))]);
+  const [detail, canReadPayments, canReadCustomers, canTransition, canReadInbox, methods, links] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.transition"), hasUserPermission(database, context.actor, "inbox.read"), listPaymentMethods(database), linkAccess(database, context).then((access) => customerLinks(database, [orderId], access))]);
   const { order, identityReview } = detail;
   return {
     ...visibleOrderDetail(detail, canReadPayments),
@@ -179,6 +181,7 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
     savedUnder: canReadCustomers ? await savedUnder(database, order) : undefined,
     customerNames: canReadCustomers ? await customersInActivity(database, detail) : undefined,
     customerLink: links.get(orderId)!,
+    conversations: canReadInbox ? await conversationsOfOrder(database, context.shop.id, orderId) : undefined,
     whoOrders: identityReview && canTransition && order.status === "NEW" ? await getWaitingQuestion(database, order, canReadCustomers) : undefined,
   };
 }

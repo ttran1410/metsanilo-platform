@@ -15,6 +15,7 @@ import { shopCountry } from "../shop-location";
 import { shopToday } from "../shop-time";
 import { matchesText } from "../text-search";
 import { cameAfter, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed } from "./conversations";
+import { linkedOrders, orderSummary } from "./conversation-orders";
 import { ANSWER_NOT_SEEN_MINUTES, type InboxView } from "./inbox-values";
 import { todaysWatcher } from "./watch";
 
@@ -207,9 +208,7 @@ export async function getConversation(database: Database, context: AdminActionCo
   const asking = rights.canReadCustomers && (!row.item.customerLink.checked || !contact.customerId);
   const asked = asking && contact.phone && contact.displayName
     ? await askWhoOrdered(database, { shopId, name: contact.displayName, mobile: contact.phone, email: null, facebookProfile: null, canReadCustomers: true }) : null;
-  const openOrders = rights.canReadOrders && customer?.id ? await database.select({
-    id: orders.id, publicReference: orders.publicReference, status: orders.status, fulfillmentDate: orders.fulfillmentDate, fulfillmentMethod: orders.fulfillmentMethod, productName: orders.productNameEn, volumeMl: orders.volumeMl,
-  }).from(orders).where(and(eq(orders.shopId, shopId), eq(orders.customerId, customer.id), notInArray(orders.status, [...CLOSED_ORDER_STATUSES]))).orderBy(asc(orders.fulfillmentDate), asc(orders.id)) : undefined;
+  const openOrders = rights.canReadOrders && customer?.id ? await database.select(orderSummary).from(orders).where(and(eq(orders.shopId, shopId), eq(orders.customerId, customer.id), notInArray(orders.status, [...CLOSED_ORDER_STATUSES]))).orderBy(asc(orders.fulfillmentDate), asc(orders.id)) : undefined;
   const [shop, location] = await Promise.all([database.query.shops.findFirst({ where: eq(shops.id, shopId) }), findDefaultLocation(database, shopId, "PICKUP")]);
   return {
     ...row.item,
@@ -224,6 +223,7 @@ export async function getConversation(database: Database, context: AdminActionCo
       suggestedCustomers: contact.linkStatus === "SUGGESTED" ? asked?.holders.length ?? 0 : 0,
     }),
     ...(openOrders && { openOrders }),
+    ...(rights.canReadOrders && { linkedOrders: await linkedOrders(database, shopId, id) }),
   };
 }
 

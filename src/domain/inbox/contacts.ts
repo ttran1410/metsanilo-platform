@@ -22,7 +22,7 @@ export type WritingAnswer = WaitingAnswer | { answer: "NOT_THEM" } | { answer: "
 const contactChanged = () => new DomainError("STALE_VERSION", "Somebody else changed this contact. Reload and try again.", 409);
 
 /** Saves the change only if nobody else did meanwhile. */
-async function writeContact(tx: Transaction, before: ContactRow, values: Partial<ContactRow>, now: string) {
+export async function writeContact(tx: Transaction, before: ContactRow, values: Partial<ContactRow>, now: string) {
   const [updated] = await tx.update(channelContacts).set({ ...values, version: before.version + 1, updatedAt: now })
     .where(and(eq(channelContacts.id, before.id), eq(channelContacts.shopId, before.shopId), eq(channelContacts.version, before.version))).returning();
   if (!updated) throw contactChanged();

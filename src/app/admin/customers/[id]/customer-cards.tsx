@@ -8,7 +8,7 @@ import { isCapacityReleasingStatus, type OrderStatus } from "@/domain/order-tran
 import { secondNamesText } from "@/domain/customer-search";
 import { formatPhone } from "@/domain/phone-number";
 import { AskForReviewDialog, askLabel } from "../../orders/detail/customer-link";
-import { Entry, copyToClipboard } from "../../orders/detail/order-cards";
+import { ConversationRows, Entry, copyToClipboard } from "../../orders/detail/order-cards";
 import { facebookLink } from "../../orders/list/order-presentation";
 import { orderDay, orderLitres, orderMoment, orderMoney, OrderStatusBadge, type ProductLabel } from "../../orders/list/order-presentation";
 import { ReviewStars, ReviewStatus } from "../../reviews/review-preview";
@@ -22,7 +22,7 @@ import "../../reviews/reviews.css";
 
 export const Fact = ({ label, children }: { label: string; children: ReactNode }) => <div><dt>{label}</dt><dd>{children}</dd></div>;
 
-export function ContactCard({ profile: { customer, metrics, anonymized, audit }, phone }: { profile: CustomerProfile; phone: boolean }) {
+export function ContactCard({ profile: { customer, metrics, anonymized, audit, conversations }, phone }: { profile: CustomerProfile; phone: boolean }) {
   if (anonymized) {
     const erasedAt = audit.find(({ action }) => action === "customer.anonymized")?.createdAt;
     return <section className="ui-order-card ui-order-box"><h2>Contact</h2><p>Name, phone, email and address were erased{erasedAt && ` on ${orderMoment(erasedAt, { dated: true })}`}.</p></section>;
@@ -46,6 +46,7 @@ export function ContactCard({ profile: { customer, metrics, anonymized, audit },
         {customer.mobile && <a href={whatsAppLink(customer.mobile)} target="_blank" rel="noreferrer">WhatsApp</a>}
         {customer.email && <a href={`mailto:${customer.email}`}><Mail aria-hidden="true" />Write an email</a>}
       </p>}
+      <ConversationRows conversations={conversations} />
     </section>
   );
 }

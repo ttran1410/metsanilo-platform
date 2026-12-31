@@ -122,6 +122,8 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "conversation.reopened": "Opened the conversation again",
   "conversation.customer_linked": "Said who is writing",
   "conversation.customer_unlinked": "Said it is somebody else",
+  "conversation.order_linked": "Linked an order to the conversation",
+  "conversation.order_unlinked": "Took an order off the conversation",
   "conversation.deleted": "Deleted a conversation for good",
   "contact.blocked": "Blocked messages from this visitor",
   "contact.unblocked": "Allowed messages from this visitor again",

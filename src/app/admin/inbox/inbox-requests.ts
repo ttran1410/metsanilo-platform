@@ -1,3 +1,4 @@
+import type { ordersToLink } from "@/domain/inbox/conversation-orders";
 import type { inboxUpdates, listMessages } from "@/domain/inbox/views";
 import type { Watcher } from "@/domain/inbox/watch";
 import { AdminRequestError, adminRequest } from "../shared/admin-response";
@@ -31,6 +32,12 @@ export const saveNote = (id: string, note: { kind: "NOTE" | "CALL"; body: string
 /** Takes the contact's version, not the conversation's. */
 export const blockVisitor = (contact: { id: string; version: number }, blocked: boolean) => send<{ version: number }>(`${base}/contacts/${encodeURIComponent(contact.id)}/block`, blocked ? "POST" : "DELETE", { expectedVersion: contact.version });
 export const deleteConversation = (target: { id: string; version: number }, reason: string) => send<null>(conversationPath(target.id), "DELETE", { reason, expectedVersion: target.version });
+
+/** Orders with the visitor's number. The number itself never goes into an address. */
+export type OrderToLink = Awaited<ReturnType<typeof ordersToLink>>[number];
+export const loadOrdersToLink = (id: string) => adminRequest<OrderToLink[]>(`${conversationPath(id)}/orders`, { cache: "no-store" });
+export const linkOrder = (id: string, order: { orderId: string } | { publicReference: string }) => send<{ id: string; publicReference: string }>(`${conversationPath(id)}/orders`, "POST", order);
+export const unlinkOrder = (id: string, orderId: string) => send<null>(`${conversationPath(id)}/orders`, "DELETE", { orderId });
 
 export const watchToday = (shown: string | null) => send<Watcher>(`${base}/watch`, "PUT", { shown });
 export const stopWatching = () => send<null>(`${base}/watch`, "DELETE");
