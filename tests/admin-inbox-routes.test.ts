@@ -20,7 +20,14 @@ import { receiveCustomerMessage, sendReply, snoozeConversation } from "@/domain/
 import { inboxUpdates, type DetailRights } from "@/domain/inbox/views";
 import { resetEnvForTests } from "@/lib/env";
 import { addCalendarMonths } from "@/lib/format";
+import { askWhoOrdered } from "@/domain/order-customer-identity-review";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser, setTestPermission } from "./auth-fixture";
+
+// The question reads every customer of the shop, so it is counted: a refresh must not ask it for nothing.
+vi.mock("@/domain/order-customer-identity-review", async (original) => {
+  const actual = await original<typeof import("@/domain/order-customer-identity-review")>();
+  return { ...actual, askWhoOrdered: vi.fn(actual.askWhoOrdered) };
+});
 
 // Made-up people and numbers.
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-inbox-routes-test-"));
@@ -232,7 +239,10 @@ describe("who is writing", () => {
     expect(await answer("admin", id, { expectedVersion: 1, answer: { answer: "CUSTOMER", customerId: "liisa", version: 1 } })).toMatchObject({ status: 409, body: { code: "CUSTOMER_QUESTION_OPEN", detail: { question: { customer: { version: 2 } } } } });
     expect(await answer("admin", id, { expectedVersion: 1, answer: { answer: "CUSTOMER", customerId: "liisa", version: 2 } })).toMatchObject({ status: 200, body: { data: { customerId: "liisa", contact: { version: 2 } } } });
     expect(await contactOf(id)).toMatchObject({ customerId: "liisa", linkStatus: "LINKED", linkedBy: "admin" });
+    vi.mocked(askWhoOrdered).mockClear();
     expect((await detail("admin", id)).body.data).toMatchObject({ customerLink: { checked: true }, question: null });
+    await call(UPDATES, "GET", `/updates?conversationId=${id}`, "admin");
+    expect(askWhoOrdered).not.toHaveBeenCalled();
     const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "conversation.customer_linked"));
     expect(JSON.parse(entry.detailsJson!)).toEqual({ contactId: (await contactOf(id)).id, customerId: "liisa", answer: "CUSTOMER" });
   });
@@ -267,6 +277,17 @@ describe("who is writing", () => {
     expect((await inboxAudit()).map(({ action }) => action)).toEqual(["conversation.customer_unlinked", "conversation.customer_linked"]);
   });
 
+  it("asks again after Not them, so staff can say who it is", async () => {
+    const { conversationId: id } = await pekkaWithLiisasNumber();
+    expect((await answer("staff", id, { expectedVersion: 1, answer: { answer: "NOT_THEM" } })).status).toBe(200);
+    expect((await detail("staff", id)).body.data).toMatchObject({ customer: null, customerLink: { status: "UNLINKED", checked: true }, question: { kind: "OWNER", customer: { id: "liisa" } } });
+    expect((await answer("staff", id, { expectedVersion: 2, answer: { answer: "NEW_OWNER", customerId: "liisa", version: 1 } })).status).toBe(200);
+    const owner = await database.query.customers.findFirst({ where: eq(customers.mobile, "+358405550111") });
+    expect(owner).toMatchObject({ name: "Pekka Niemi" });
+    expect(await contactOf(id)).toMatchObject({ customerId: owner!.id, linkStatus: "LINKED", linkedBy: "staff" });
+    expect((await detail("staff", id)).body.data.question).toBeNull();
+  });
+
   it("refuses to link a visitor who left no number", async () => {
     const { conversationId: id } = await write("anon", "Hei");
     expect(await answer("admin", id, { expectedVersion: 1, answer: { answer: "NEW_CUSTOMER", customerIds: [] } })).toMatchObject({ status: 422, body: { fieldErrors: { answer: "NO_NUMBER" } } });
@@ -284,6 +305,13 @@ describe("blocking", () => {
     expect((await list("manager", "?view=closed")).body.data.items).toMatchObject([{ id, blocked: true }]);
     expect((await detail("manager", id)).body.data.reply).toEqual({ allowed: false, reason: "BLOCKED" });
     expect(await call(CHANGE, "PATCH", `/conversations/${id}`, "manager", { action: "reopen", expectedVersion: (await conversation(id)).version }, id)).toMatchObject({ status: 409, body: { code: "CONTACT_BLOCKED" } });
+    // Later would open it as waiting when the time comes, and nobody could answer.
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    expect(await call(CHANGE, "PATCH", `/conversations/${id}`, "manager", { action: "snooze", until: later, expectedVersion: (await conversation(id)).version }, id)).toMatchObject({ status: 409, body: { code: "CONTACT_BLOCKED" } });
+    // A call can be written down, and the conversation stays closed.
+    expect((await call(NOTE, "POST", `/conversations/${id}/notes`, "manager", { kind: "CALL", body: "Soitin", idempotencyKey: key() }, id)).status).toBe(201);
+    expect(await conversation(id)).toMatchObject({ status: "CLOSED", waitingSince: null, snoozedUntil: null });
+    expect((await list("manager")).body.data.summary).toMatchObject({ needs_reply: 1, closed: 1 });
     await expect(write("kaisa", "Haloo?")).rejects.toMatchObject({ code: "CONTACT_BLOCKED" });
 
     expect((await call(UNBLOCK, "DELETE", `/contacts/${contact.id}/block`, "manager", { expectedVersion: 2 }, contact.id)).status).toBe(200);

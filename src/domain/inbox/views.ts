@@ -170,8 +170,10 @@ export async function getConversation(database: Database, context: AdminActionCo
     : contact.blockedAt ? { allowed: false as const, reason: "BLOCKED" as const }
       : account.status !== "CONNECTED" || (account.provider === "FAKE" && isProduction()) ? { allowed: false as const, reason: "PAUSED" as const }
         : { allowed: true as const, until: null };
-  // Who is writing: the question of the order forms (#1176), only for a reader of customers and only until somebody answered.
-  const asked = rights.canReadCustomers && contact.phone && contact.displayName
+  // Who is writing: the question of the order forms (#1176), for a reader of customers, until somebody checked a link.
+  // After "somebody else" it is asked again, so staff can say who it is. It reads every customer, so only when it is shown.
+  const asking = rights.canReadCustomers && (!row.item.customerLink.checked || !contact.customerId);
+  const asked = asking && contact.phone && contact.displayName
     ? await askWhoOrdered(database, { shopId, name: contact.displayName, mobile: contact.phone, email: null, facebookProfile: null, canReadCustomers: true }) : null;
   const openOrders = rights.canReadOrders && customer?.id ? await database.select({
     id: orders.id, publicReference: orders.publicReference, status: orders.status, fulfillmentDate: orders.fulfillmentDate, fulfillmentMethod: orders.fulfillmentMethod, volumeMl: orders.volumeMl,
@@ -183,7 +185,7 @@ export async function getConversation(database: Database, context: AdminActionCo
     reply,
     ...(rights.canReadCustomers && {
       customer: customer?.id ? { id: customer.id, name: customer.name, phone: customer.mobile, language: customer.language, note: customer.notes } : null,
-      question: row.item.customerLink.checked ? null : asked?.question ?? null,
+      question: asked?.question ?? null,
       suggestedCustomers: contact.linkStatus === "SUGGESTED" ? asked?.holders.length ?? 0 : 0,
     }),
     ...(openOrders && { openOrders }),

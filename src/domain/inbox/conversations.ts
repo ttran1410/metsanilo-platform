@@ -226,14 +226,15 @@ export async function writeNote(database: Database, context: AdminActionContext,
   const body = readBody(input.body, input.kind === "NOTE");
   const idempotencyKey = readKey(input.idempotencyKey);
   return database.transaction(async (tx) => {
-    const { conversation, account } = await loadConversation(tx, shopId, id);
+    const { conversation, contact, account } = await loadConversation(tx, shopId, id);
     const prior = await repeated(tx, shopId, id, idempotencyKey, (message) => message.type === input.kind && message.body === body && message.actor === me);
     if (prior) return { message: shownMessage(prior), conversation: shownConversation(conversation) };
     const now = new Date().toISOString();
     const [message] = await tx.insert(messages).values({
       id: randomUUID(), shopId, conversationId: id, channelAccountId: account.id, direction: "INTERNAL", type: input.kind, body, idempotencyKey, actor: me, status: "SENT", sentAt: now, createdAt: now,
     }).returning();
-    if (input.kind === "NOTE") {
+    // A call to a blocked visitor is kept, but the conversation stays closed: nobody could answer it.
+    if (input.kind === "NOTE" || contact.blockedAt) {
       // Only the preview moves, so a note never makes a colleague's change fail.
       const [updated] = await tx.update(conversations).set({ lastMessageAt: now, lastMessageId: message.id, updatedAt: now }).where(and(eq(conversations.id, id), eq(conversations.shopId, shopId))).returning();
       return { message: shownMessage(message), conversation: shownConversation(updated) };
@@ -272,6 +273,8 @@ export async function snoozeConversation(database: Database, context: AdminActio
   if (Number.isNaN(until.getTime()) || until <= now) throw new DomainError("VALIDATION_ERROR", "Choose a time later than now", 422, { until: "IN_THE_PAST" });
   return database.transaction(async (tx) => {
     const before = await current(tx, context.shop.id, id, input.expectedVersion);
+    // When the time came it would open as waiting, and nobody could answer.
+    if ((await loadConversation(tx, context.shop.id, id)).contact.blockedAt) throw new DomainError("CONTACT_BLOCKED", "Unblock the visitor first", 409);
     return shownConversation(await write(tx, before, {
       status: "SNOOZED", snoozedUntil: until.toISOString(), waitingSince: null, closedAt: null, closedBy: null, assignedUserId: before.assignedUserId ?? context.actor.id,
     }, now.toISOString()));

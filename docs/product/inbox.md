@@ -64,12 +64,13 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 
 - The question and the answers are those of website orders (#1177): `askWhoOrdered` with the typed name and number, and `CUSTOMER`, `SHARED`, `NEW_OWNER` or `NEW_CUSTOMER`, each about the customer's version. The question is asked again in the transaction; an answer to an older one gets `CUSTOMER_QUESTION_OPEN` with the new question. `NEW_CUSTOMER` is refused while somebody else has the number.
 - `NOT_THEM` unlinks: no customer, `UNLINKED`, `linked_by` the person. `UNDO` by the same person right after brings back the earlier link exactly as it was, also a link nobody had checked; the earlier link is kept in the audit entry, so the browser sends nothing. Anything that changed the contact since ends the undo (`NOTHING_TO_UNDO`).
-- A visitor who left no number cannot be linked yet (`NO_NUMBER`): the order rules need a number to look up.
+- The question is shown while nobody has checked the link, and whenever the conversation has no customer, also after "somebody else", so staff can then say who it is (`NEW_OWNER`, `SHARED`). `checked` tells the screen whether to ask by itself or only offer it. A checked link is not asked again, because the question reads every customer of the shop.
+- A visitor who left no number cannot be linked here (`NO_NUMBER`): the order rules need a number to look up. Linking them comes with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204), where staff make an order from the conversation or choose a customer.
 - The contact has its own `version`; these changes and blocking take it as `expectedVersion`. Audit: `conversation.customer_linked`, `conversation.customer_unlinked`.
 
 ## Blocking and deleting
 
-- Blocking closes the conversation, so the visitor leaves Needs reply and the menu count. It is found under Closed, cannot be opened again while blocked, and a reply is refused with `CONTACT_BLOCKED`. Unblocking leaves it closed until the visitor writes.
+- Blocking closes the conversation, so the visitor leaves Needs reply and the menu count. It is found under Closed, and opening it again, setting it for later and replying are refused with `CONTACT_BLOCKED`. A call can still be written down, and the conversation stays closed. Unblocking leaves it closed until the visitor writes.
 - Deleting (`deleteConversation`) takes a reason of 2 to 500 characters, kept in the audit entry `conversation.deleted`. It removes the messages, marks, order links and the contact, **so a block ends too**, as when the visitor clears the browser. Places in line lose the link; the customer and orders stay. It is refused with `CUSTOMER_RETENTION_HOLD_ACTIVE` while the linked customer has a hold.
 
 ## The list (`listConversations`, `views.ts`)
