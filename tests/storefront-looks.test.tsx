@@ -32,9 +32,9 @@ describe("which look and theme a shop page gets", () => {
     expect(newStorefrontLooks()).not.toContain("classic");
   });
 
-  it("has Sato to try, and not to publish until its other pages are done (#1143)", () => {
+  it("can publish Sato, now that it has every page (#1143)", () => {
     expect(newStorefrontLooks()).toEqual(["sato"]);
-    expect(isFinishedLook("sato")).toBe(false);
+    expect(isFinishedLook("sato")).toBe(true);
     expect(isFinishedLook("classic")).toBe(true);
   });
 });

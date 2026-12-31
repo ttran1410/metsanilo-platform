@@ -1,10 +1,9 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
-import type { StorefrontThemeKey } from "@/domain/storefront-looks";
-import { formatStorefrontDate, type Locale } from "@/lib/format";
+import { formatStorefrontDate } from "@/lib/format";
+import type { LegalParts } from "../look";
 
-/** The frame of the privacy notice and the Cookies page. `updated` is a business date (`YYYY-MM-DD`). */
-export function LegalPage({ locale, theme, title, updated, switchHref, other, children }: { locale: Locale; theme: StorefrontThemeKey; title: string; updated: string; switchHref: string; /** The other one of the two pages. */ other: { href: string; label: string }; children: ReactNode }) {
+/** The frame of the privacy notice and the Cookies page. */
+const Page: LegalParts["Page"] = ({ locale, theme, title, updated, switchHref, other, children }) => {
   const fi = locale === "fi";
   const button = "btn btn-secondary rounded-full font-bold px-6 py-2.5";
   return (
@@ -27,10 +26,13 @@ export function LegalPage({ locale, theme, title, updated, switchHref, other, ch
       </article>
     </main>
   );
-}
+};
 
-export function LegalSection({ heading, children }: { heading: string; children: ReactNode }) {
-  return <section className="space-y-2"><h2 className="text-xl md:text-2xl font-serif font-bold text-[var(--forest)]">{heading}</h2>{children}</section>;
-}
+const Section: LegalParts["Section"] = ({ id, heading, children }) => <section className="space-y-2" id={id}><h2 className="text-xl md:text-2xl font-serif font-bold text-[var(--forest)]">{heading}</h2>{children}</section>;
 
-export const legalLink = "font-bold underline underline-offset-4 wrap-anywhere text-[var(--forest)]";
+export const legal: LegalParts = {
+  Page, Section,
+  linkClass: "font-bold underline underline-offset-4 wrap-anywhere text-[var(--forest)]",
+  noteClass: "border-l-4 border-[var(--store-fill)] bg-[var(--store-primary-soft)] p-4",
+  quietClass: "text-[var(--store-muted)]",
+};

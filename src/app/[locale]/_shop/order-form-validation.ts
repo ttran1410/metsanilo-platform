@@ -43,7 +43,7 @@ const messages = {
 
 const postcodeError = (locale: Locale, country: PhoneCountry) => customerValidationCopy[locale][hasFiveDigitPostcodes(country) ? "invalidPostalCode" : "checkPostalCode"];
 
-function validEmail(value: string) {
+export function validEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 

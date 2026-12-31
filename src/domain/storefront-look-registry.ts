@@ -25,8 +25,6 @@ export const STOREFRONT_LOOKS = {
   sato: {
     name: "Sato",
     about: "Today's design, with larger text and a reservation in steps.",
-    // Until #1143 (the other pages) is done.
-    unfinished: true,
     themes: [{ key: "forest-harvest", name: "Forest harvest" }],
   },
 } as const satisfies Record<string, LookDefinition>;

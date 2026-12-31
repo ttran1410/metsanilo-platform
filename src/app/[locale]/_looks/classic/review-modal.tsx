@@ -18,7 +18,7 @@ export function ReviewModal({
   onSuccess?: () => void;
 }) {
   const [form, setForm] = useState(initialReviewForm);
-  const { rating, displayName, isAnonymous, crmConsent, contact, reviewText, consent, errorMsg, submittedSuccess } = form;
+  const { rating, displayName, isAnonymous, contact, reviewText, consent, errorMsg, submittedSuccess } = form;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const pending = React.useRef(false);
 
@@ -69,7 +69,6 @@ export function ReviewModal({
       step5: "5. Julkaisulupa (GDPR)",
       consentText: "Annan luvan julkaista arvosteluni Metsänilon verkkosivustolla.",
       anonymous: "Julkaise arvostelu anonyymisti",
-      crmConsent: "Saan käyttää yhteystietojani asiakasrekisterissä.",
       placeholderName: "Maija V. / Pori",
       placeholderContact: "040 123 4567 tai R-9102",
       placeholderReview: "Kerro marjojen laadusta, noudosta tai toimituksesta...",
@@ -92,7 +91,6 @@ export function ReviewModal({
       step5: "5. Publication Consent (GDPR)",
       consentText: "I agree to have my review published on Metsänilo website.",
       anonymous: "Publish this review anonymously",
-      crmConsent: "I consent to my contact details being used in the customer register.",
       placeholderName: "Maija V. / Pori",
       placeholderContact: "040 123 4567 or R-9102",
       placeholderReview: "Tell us about the quality of berries, pickup, or delivery...",
@@ -135,7 +133,6 @@ export function ReviewModal({
         body: JSON.stringify({
           displayName: displayName.trim(),
           isAnonymous,
-          crmConsent,
           rating,
           reviewText: reviewText.trim(),
           contact: contact.trim() || undefined,
@@ -283,7 +280,7 @@ export function ReviewModal({
                 />
               </div>
 
-              {/* Consent Checkboxes */}
+              {/* Permission to publish */}
               <div className="space-y-2.5 pt-1">
                 <label className="flex items-start gap-2.5 text-xs text-[var(--store-ink)] cursor-pointer leading-snug">
                   <input
@@ -293,15 +290,6 @@ export function ReviewModal({
                     className="w-4 h-4 mt-0.5 rounded accent-[var(--forest)] flex-shrink-0 cursor-pointer"
                   />
                   <span className="font-semibold">{copy.consentText}</span>
-                </label>
-                <label className="flex items-start gap-2.5 text-xs text-[var(--store-ink)] cursor-pointer leading-snug">
-                  <input
-                    type="checkbox"
-                    checked={crmConsent}
-                    onChange={(e) => updateForm({ crmConsent: e.target.checked })}
-                    className="w-4 h-4 mt-0.5 rounded accent-[var(--forest)] flex-shrink-0 cursor-pointer"
-                  />
-                  <span>{copy.crmConsent}</span>
                 </label>
               </div>
 

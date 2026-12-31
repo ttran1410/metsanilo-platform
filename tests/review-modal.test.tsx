@@ -17,7 +17,6 @@ describe("closing the review dialog", () => {
     rating: 3,
     displayName: "Maija",
     isAnonymous: true,
-    crmConsent: true,
     contact: "R-1234",
     reviewText: "Fresh berries and easy pickup.",
   };
@@ -28,7 +27,6 @@ describe("closing the review dialog", () => {
       rating: 5,
       displayName: "",
       isAnonymous: false,
-      crmConsent: false,
       contact: "",
       reviewText: "",
       consent: true,

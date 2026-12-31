@@ -238,12 +238,12 @@ describe("publishing", () => {
 
 describe("history", () => {
   it("offers the way back only to a theme that is not live", async () => {
-    state = { ...state, publishedTheme: "forest-harvest", draft: { id: "draft", lookKey: "classic", themeKey: "midnight-spruce" }, versions: [version(3, "forest-harvest", "PUBLISHED"), version(2, "arctic-mist"), version(0, "forest-harvest")] };
+    state = { ...state, publishedTheme: "forest-harvest", draft: { id: "draft", lookKey: "classic", themeKey: "midnight-spruce" }, beforeRedesign: version(3, "forest-harvest", "PUBLISHED"), versions: [version(3, "forest-harvest", "PUBLISHED"), version(2, "arctic-mist"), version(0, "forest-harvest")] };
     await open("history");
     const rows = [...document.querySelectorAll(".ui-theme-history > li")];
-    expect(rows.map((row) => row.querySelector("button")?.getAttribute("aria-label") ?? null)).toEqual([null, "Go back to Arctic mist", null]);
-    expect(rows[1].textContent).toContain("Published by Maija Mäkinen.");
-    expect(rows[2].textContent).toContain("The first look of the shop, until");
+    expect(rows.map((row) => row.querySelector("button")?.getAttribute("aria-label") ?? null)).toEqual(["Go back to Arctic mist", null, null]);
+    expect(rows[0].textContent).toContain("Published by Maija Mäkinen.");
+    expect(rows[1].textContent).toContain("The first look of the shop, until");
 
     await press("Go back to Arctic mist");
     expect(text("[role=dialog]")).toContain("Midnight spruce, which is not published, is discarded.");
@@ -253,7 +253,7 @@ describe("history", () => {
 
   it("explains itself before the first publish", async () => {
     await open("history");
-    expect(text("main")).toContain("Forest harvest is the first theme");
+    expect(text(".ui-theme-history")).toBe("The shop before the redesignIt is always here.Live");
   });
 });
 

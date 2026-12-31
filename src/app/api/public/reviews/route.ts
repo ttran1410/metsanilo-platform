@@ -8,7 +8,6 @@ export const runtime = "nodejs";
 const input = z.object({
   displayName: z.string().max(80).optional(),
   isAnonymous: z.boolean().default(false),
-  crmConsent: z.boolean().default(false),
   rating: z.number().int().min(1).max(5),
   reviewText: z.string().min(10).max(2000),
   contact: z.string().max(254).optional(),
@@ -36,10 +35,9 @@ export async function POST(request: Request) {
     if (!(await getReviewsVisibility(db()))) throw new DomainError("NOT_FOUND", "Reviews are not available", 404);
     const parsed = input.safeParse(await request.json());
     if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid review", 422);
-    const result = await createPublicReview(db(), {
+    const { id, status } = await createPublicReview(db(), {
       displayName: parsed.data.displayName,
       isAnonymous: parsed.data.isAnonymous,
-      crmConsent: parsed.data.crmConsent,
       rating: parsed.data.rating,
       originalText: parsed.data.reviewText,
       publicationAcknowledgement: parsed.data.publicationAcknowledgement,
@@ -47,7 +45,8 @@ export async function POST(request: Request) {
       productId: parsed.data.productId,
       locale: parsed.data.locale,
     });
-    return success(result, request, 201);
+    // Never whether a phone number or an order was found: anyone could ask that about somebody else (#1143).
+    return success({ id, status }, request, 201);
   } catch (error) {
     return failure(error, request);
   }
