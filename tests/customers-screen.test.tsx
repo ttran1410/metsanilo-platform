@@ -951,6 +951,15 @@ it("says in the list which second name the search found (#1175)", async () => {
   expect(text("tbody")).not.toContain("Also orders");
 });
 
+it("on a phone moves the focus to the name when a link opens the preview, so no label covers it (#1346)", async () => {
+  phone = true;
+  await openList("?open=aino");
+  expect(document.activeElement?.closest(".ui-list-preview")).not.toBeNull();
+  // The browser shows the label of a button that gets the focus before anybody tapped.
+  expect(document.activeElement?.closest(".ui-tooltip-anchor")).toBeNull();
+  expect(document.activeElement?.textContent).toBe("Aino Laine");
+});
+
 it("on a phone opens the profile from the list, and compares duplicates in the preview", async () => {
   phone = true;
   makeDuplicates();
