@@ -3,7 +3,9 @@ import type { Database } from "@/db/client";
 import { channelAccounts, channelContacts, conversations, messages, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { DomainError } from "../errors";
+import { normalizeMobile } from "../order-input";
 import { withBusyRetry } from "../payment-retry";
+import { shopCountry } from "../shop-location";
 import { conversationEnded, receiveCustomerMessage, visitorHash, visitorKeyWorks, type CustomerMessage } from "./conversations";
 
 /**
@@ -86,6 +88,8 @@ export async function startVisitorConversation(database: Database, input: FirstM
   if (!await wasSaved(database, input.visitorKey, input)) {
     await assertStaffChat(database);
     if (await findOpen(database, cookieKey)) throw new DomainError("CONVERSATION_OPEN", "There is a conversation on this device already", 409);
+    // A wrong number is refused before it counts, so three typing mistakes do not stop the customer for an hour.
+    normalizeMobile(input.phone, await shopCountry(database, env().SHOP_ID));
     await count();
     await withBusyRetry(() => receiveCustomerMessage(database, { ...input, conversation: "NEW" }));
   }

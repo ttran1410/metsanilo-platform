@@ -46,6 +46,8 @@ const seen = (key: string | undefined, messageId: string, sent: Sent = {}) => ca
 const end = (key?: string, sent: Sent = {}) => call(endRoute, "DELETE", undefined, { ...sent, key });
 const rows = () => database.select().from(messages);
 const answer = async (body = "Kyllä voi.") => {
+  // Staff answer later than the message, or the two have the same time and no order.
+  vi.setSystemTime(Date.now() + 1_000);
   const [last] = await database.select().from(messages).where(eq(messages.direction, "IN")).orderBy(messages.createdAt).limit(1);
   return (await sendReply(database, anna, last.conversationId, { body, idempotencyKey: `reply-${++number}`, lastSeenMessageId: last.id, sendAnyway: true })).message;
 };
@@ -61,7 +63,7 @@ beforeAll(async () => {
   closeDatabase = connection.close;
   await migrate(database, { migrationsFolder: "./drizzle" });
   await database.insert(shops).values([shop(SHOP), shop("shop-other")]);
-  await database.insert(users).values({ id: "anna", shopId: SHOP, email: "anna@example.test", displayName: "Anna Secretname", role: "STAFF", active: true, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" });
+  await database.insert(users).values({ id: "anna", shopId: SHOP, email: "anna@example.test", displayName: "Anna Secretname", role: "STAFF", active: true, createdAt: "2026-01-01T00:00:00.000Z" });
 });
 beforeEach(async () => {
   vi.setSystemTime(new Date("2027-07-10T09:00:00.000Z"));
@@ -187,7 +189,7 @@ describe("the key (#1205)", () => {
     await start(message);
     vi.setSystemTime(new Date("2027-08-09T08:59:59.000Z"));
     expect(await write(message.visitorKey)).toMatchObject({ status: 201, cookie: expect.stringContaining("Max-Age=2592000") });
-    vi.setSystemTime(new Date("2027-09-08T08:59:58.000Z"));
+    vi.setSystemTime(new Date("2027-09-08T08:59:57.000Z"));
     await answer();
     expect((await read(message.visitorKey)).status).toBe(200);
     vi.setSystemTime(new Date("2027-09-08T08:59:59.000Z"));
@@ -283,18 +285,20 @@ describe("what is refused (#1205)", () => {
   it("the 4th new conversation in an hour from one connection; a wrong form or the same message again does not count", async () => {
     const address = "203.0.113.9";
     const message = first();
-    for (let index = 0; index < 5; index++) expect((await start(first({ name: "" }), { address })).status).toBe(422);
+    for (let index = 0; index < 5; index++) for (const wrong of [{ name: "" }, { phone: "12" }]) expect((await start(first(wrong), { address })).status).toBe(422);
     for (let index = 0; index < 5; index++) expect((await start(message, { address })).status).toBe(201);
     expect([(await start(first(), { address })).status, (await start(first(), { address })).status]).toEqual([201, 201]);
     expect(await start(first(), { address })).toMatchObject({ status: 429, cookie: null, body: { code: "TOO_MANY_REQUESTS" } });
     expect((await start(first(), { address: "203.0.113.10" })).status).toBe(201);
   });
 
-  it("the 21st message in 10 minutes from one connection", async () => {
+  it("the 21st message in 10 minutes from one connection; the same one again does not count", async () => {
     const address = "203.0.113.9";
     const { visitorKey } = first();
     await start({ ...first(), visitorKey });
-    for (let index = 0; index < 20; index++) expect((await write(visitorKey, next(), { address })).status).toBe(201);
+    const same = next();
+    for (let index = 0; index < 5; index++) expect((await write(visitorKey, same, { address })).status).toBe(201);
+    for (let index = 1; index < 20; index++) expect((await write(visitorKey, next(), { address })).status).toBe(201);
     expect(await write(visitorKey, next(), { address })).toMatchObject({ status: 429, body: { code: "TOO_MANY_REQUESTS" } });
     expect(await database.$count(messages)).toBe(21);
   });

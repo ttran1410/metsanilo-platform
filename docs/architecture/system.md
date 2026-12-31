@@ -87,7 +87,8 @@ The public API (`src/app/api/public/chat`, #1199) wraps it, and the window of th
 | `POST /api/public/chat/questions` | `{ locale, question }` (at most 500 letters) or `{ locale, topic, productId? }`. Answers with `askChat`, which counts the question for the shop's day and topic in `chat_daily_counts`. A typed question it did not understand is kept in `chat_unknown_questions` after `cleanQuestion` takes out numbers, addresses and words that look like names, unless nothing is left |
 | `POST /api/public/chat/feedback` | `{ locale, topic, helped }` for a topic that has an answer. Only counted |
 
-- Both POSTs check `assertSameOrigin`, take at most 4 KB, and allow one visitor 30 a minute each (`chat_question`, `chat_feedback`) with `limitRequests`.
+- Writing to staff (#1205) has five more routes, through `visitorRoute`: `POST /conversations`, `GET` and `DELETE /conversation`, `POST /conversation/messages` and `/conversation/seen`. The visitor's key comes from the cookie `metsanilo-chat`, never from the address, and no route takes a conversation's ID. They need `shops.chat_staff_enabled` to write; reading and ending work without it. What they do: [inbox](../product/inbox.md#the-customers-side-1205).
+- Both POSTs above check `assertSameOrigin`, take at most 4 KB, and allow one visitor 30 a minute each (`chat_question`, `chat_feedback`) with `limitRequests`.
 - Every answer, errors too, has `Cache-Control: no-store`. The question is never in a URL, a log or an error.
 - `shops.chat_enabled` (off until staff turn it on in Settings, Website chat) gates all three with `409 CHAT_OFF`. A paused shop still answers, with what to do and the shop's contact.
 - A preview of a look sends `preview=1` to `/start` and `preview: true` to `/questions` (#1200). Only a session with `theme.manage` may: the chat then answers also while it is off, and counts and keeps nothing. Without the permission the request is refused. A preview sends no feedback.
@@ -95,7 +96,7 @@ The public API (`src/app/api/public/chat`, #1199) wraps it, and the window of th
 
 ## Inbox
 
-`src/domain/inbox` (#1201) holds the conversations: one function per event in `conversations.ts`, each in one transaction; what staff read in `views.ts`; who is writing and blocking, saved on the contact, in `contacts.ts`; who watches the chat today in `watch.ts`; and storage, erasing and joining in `retention.ts`, which `CUSTOMER_RECORDS` and `cleanUpOldData` call. `waiting-link.ts` is the only file that knows both the inbox and the waiting list; `src/domain/waiting-list.ts` never imports the inbox. Only the website chat exists. The staff API under `src/app/api/admin/inbox` (#1202) calls it, and the screen in `src/app/admin/inbox` (#1203) asks its `/updates` route every few seconds. What it does: [inbox](../product/inbox.md).
+`src/domain/inbox` (#1201) holds the conversations: one function per event in `conversations.ts`, each in one transaction; what staff read in `views.ts`; who is writing and blocking, saved on the contact, in `contacts.ts`; who watches the chat today in `watch.ts`; the customer's side in `visitor.ts` (#1205); and storage, erasing and joining in `retention.ts`, which `CUSTOMER_RECORDS` and `cleanUpOldData` call. `waiting-link.ts` is the only file that knows both the inbox and the waiting list; `src/domain/waiting-list.ts` never imports the inbox. Only the website chat exists. The staff API under `src/app/api/admin/inbox` (#1202) calls it, and the screen in `src/app/admin/inbox` (#1203) asks its `/updates` route every few seconds. What it does: [inbox](../product/inbox.md).
 
 ## Shared season storage
 
@@ -128,7 +129,7 @@ See [season operations](../product/availability.md#shared-season-api) and [order
 
 ## Request limits
 
-`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The routes that use it are `POST /api/public/waiting-list` (#1195), `POST /api/public/picker-applications` (#1186, 5 per 15 minutes), the website chat's `POST /api/public/chat/questions` and `/feedback` (#1199, 30 a minute each), `POST /api/public/reviews` (#1217, 10 per hour), and the [picker's own page](#private-links) and its two routes (#1190); orders are in the [backlog](../roadmap/backlog.md). All that write, but the reviews, also refuse another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
+`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The routes that use it are `POST /api/public/waiting-list` (#1195), `POST /api/public/picker-applications` (#1186, 5 per 15 minutes), the website chat's `POST /api/public/chat/questions` and `/feedback` (#1199, 30 a minute each), `/conversations` (3 an hour) and `/conversation/messages` (20 in 10 minutes, #1205), `POST /api/public/reviews` (#1217, 10 per hour), and the [picker's own page](#private-links) and its two routes (#1190); orders are in the [backlog](../roadmap/backlog.md). All that write, but the reviews, also refuse another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
 
 ```ts
 await limitRequests(db(), { kind: "waiting_list", max: 5, windowMinutes: 60 }, visitorAddress(request));

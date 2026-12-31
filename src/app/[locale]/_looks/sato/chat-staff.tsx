@@ -80,7 +80,7 @@ export function StaffForm({ setup, country, asked }: { setup: ChatSetup; country
     <Field name="sato-chat-name" label={t.name} error={error("name")}>
       <input {...described("name")} value={typed.name} readOnly={sending} onChange={(event) => typeFirst({ name: event.target.value })} autoComplete="name" maxLength={120} required />
     </Field>
-    <p className="sato-fine">{t.weSave}{asked.length > 0 && ` ${t.alsoAsked}`} <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"} prefetch={false} target="_blank">{t.privacy}</Link></p>
+    <p className="sato-fine">{t.weSave}{asked.length > 0 && ` ${t.alsoAsked}`} <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"} className="sato-text-link" prefetch={false} target="_blank">{t.privacy}</Link></p>
     <div className="sato-chat-steps">
       <button type="submit" className="sato-button" aria-disabled={sending || undefined}>{sending ? t.sending : t.send}</button>
       <button type="button" className="sato-button sato-quiet" onClick={() => showView("assistant")}>{t.back}</button>
@@ -98,7 +98,8 @@ export function StaffMessages({ setup }: { setup: ChatSetup }) {
   const endButton = useRef<HTMLButtonElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const newest = messages.at(-1)?.id;
-  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [newest]);
+  // A line or a question under the messages makes their box smaller: the newest stays in view.
+  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [newest, problem, canWrite, ending]);
   useEffect(() => { if (focus) { log.current?.focus({ preventScroll: true }); tookViewFocus(); } }, [focus]);
 
   const send = (event: FormEvent) => { event.preventDefault(); void sendNext(); field.current?.focus(); };

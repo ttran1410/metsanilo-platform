@@ -71,7 +71,7 @@ These questions are unanswered and block or shape future work. Each one lists wh
 
 **Q9. Which hosting region and subprocessors are acceptable?**
 - Context: hosting is on Vercel and Turso. The region and subprocessor list are not recorded in tracked docs.
-- Code today: no analytics service and no cookie banner. The shop counts page openings itself, as daily totals ([ADR-0027](../decisions/0027-count-visits-as-daily-totals.md)). The [Cookies page](../product/overview.md#storefront-srcapplocale-locales-fi-and-en) says that nothing is stored for customers.
+- Code today: no analytics service and no cookie banner. The shop counts page openings itself, as daily totals ([ADR-0027](../decisions/0027-count-visits-as-daily-totals.md)). The [Cookies page](../product/overview.md#storefront-srcapplocale-locales-fi-and-en) says that nothing is stored for customers who look around and reserve, and one cookie for those who write to staff in the chat (#1205).
 - Owner: shop owner (privacy).
 
 ## Identity and operations

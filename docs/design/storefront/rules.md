@@ -122,7 +122,7 @@ A day is offered only when at least the smallest package on sale fits. "Next pic
 
 ## Cookies and privacy
 
-- Cookies is a page of its own (`cookies`). It says that the shop stores no cookies on the customer's device. There is no cookie banner, because nothing needs a consent.
+- Cookies is a page of its own (`cookies`). It says that the shop stores no cookies when a customer looks around and reserves, and one, `metsanilo-chat`, when they write to staff in the chat (#1205). There is no cookie banner: the chat cannot show the answer without it.
 - While visits are [counted](../../product/overview.md#visit-counts-1252), Cookies has a part about it and the privacy notice has a paragraph under "When you open a page". While the counting is off, neither mentions it.
 - Both pages exist in every look and cannot be turned off in Settings.
 
@@ -153,7 +153,8 @@ Built for every new look ([#1200](https://github.com/ttran1410/metsanilo-platfor
 - The window's code loads with the first press (`import()` in the look's `chat.tsx`), never with the page. The conversation and its calls are `_shop/use-chat.ts`, the words `_shop/chat-words.ts`, and where it may open and whether it is open `_shop/chat-place.tsx`. The look draws the button and the window.
 - On a phone the window fills the screen (a modal `<dialog>`); on a computer it is a panel at the top right, below the header (also when the bar for trying a look pushes the header down), and the page still works. Opening moves the focus to its heading; an open panel drawn again on the next page leaves the focus where it is; Escape, Close and Back on Android close it and give the focus back to the button. A link in an answer closes it, also on a computer, and the heading of the page it leads to takes the focus, also when the link changes only the query or leads to the same page.
 - New answers are read aloud (`role="log"`), and the conversation scrolls to the question an answer belongs to. With large text the whole window scrolls as one; otherwise only the conversation scrolls and the field stays at the bottom. A list of days shows at most 7, from the first free one; "Reserve berries" leads to the rest. Enter sends. A failure keeps what was typed and says why in one line above the field.
-- The conversation stays while the customer moves between pages and languages, and is gone after a reload: nothing is stored in the browser. Old answers keep their language.
+- The conversation stays while the customer moves between pages and languages, and is gone after a reload: what they ask the assistant is not stored in the browser. Old answers keep their language.
+- **Write to staff** (#1205) shows only while messages to staff are on, or in a try-out, where it sends nothing. The form asks for a message, a phone number and a name. After it is sent the window has two parts, Assistant and Messages, and the button says "1 new" when staff have answered. `_shop/use-conversation.ts` owns the messages, the key and how often it asks; the look draws them (Sato: `chat-staff.tsx`). The words that say what is saved are the owner's: change them only with the owner's yes.
 
 ## Later, with their own plans
 

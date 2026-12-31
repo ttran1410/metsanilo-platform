@@ -34,8 +34,8 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
   useAnswers({ open, known: setup.wrote });
   const hasConversation = staff.status === "open";
   const country = chat.entries.findLast((entry) => entry.kind === "start")?.start.writeToStaff?.country;
-  /** Writing to staff is offered where they answer: in the conversation, or in the form while messages to staff are on. */
-  const write = hasConversation ? () => showView("messages") : country ? () => showView("form") : undefined;
+  /** Writing to staff is offered while it works: in the conversation, or in the form when there is none. */
+  const write = (hasConversation ? staff.conversation.canWrite : country) ? () => showView(hasConversation ? "messages" : "form") : undefined;
   const view = staff.view === "messages" && hasConversation ? "messages" : staff.view === "form" && country ? "form" : "assistant";
   const { focus: viewFocus } = staff;
 

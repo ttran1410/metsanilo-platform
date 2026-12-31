@@ -36,7 +36,7 @@ const set = (patch: Partial<Memory>) => { memory = { ...memory, ...patch }; list
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 export const useConversation = () => useSyncExternalStore(subscribe, () => memory, () => EMPTY);
 
-export function forgetConversationForTests() { memory = EMPTY; attempt = null; asking = null; changes = 0; }
+export function forgetConversationForTests() { memory = EMPTY; attempt = null; nextAttempt = null; asking = null; changes = 0; }
 
 const URL = "/api/public/chat/conversation";
 const random = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -55,8 +55,8 @@ let asking: Promise<void> | null = null;
 /** The key opens nothing any more. What the customer was writing becomes the first message of a new conversation. */
 function ended() {
   const { view, draft, typed } = memory;
-  const wasThere = view === "messages";
-  set({ status: "none", conversation: NOTHING, sentTo: null, ...wasThere && { view: "form", problem: "ended", typed: { ...typed, message: draft || typed.message }, draft: "" } });
+  nextAttempt = null;
+  set({ status: "none", conversation: NOTHING, sentTo: null, typed: { ...typed, message: draft || typed.message }, draft: "", ...view === "messages" && { view: "form", focus: true, problem: "ended" } });
 }
 
 /** Asks for the messages, once at a time. A failure says nothing: the next round asks again. */
@@ -95,7 +95,7 @@ export async function sendFirst(trail: Array<{ question: string; topic: string |
   // Written in another tab meanwhile: the customer sees that conversation, with these words ready to send.
   if (reply.code === "CONVERSATION_OPEN") {
     attempt = null;
-    set({ sending: false, view: "messages", focus: true, draft: typed.message, typed: { ...typed, message: "" } });
+    set({ sending: false, status: "open", view: "messages", focus: true, draft: typed.message, typed: { ...typed, message: "" } });
     return loadConversation();
   }
   if (reply.code === "IDEMPOTENCY_CONFLICT") attempt = null;
@@ -122,6 +122,7 @@ export async function sendNext() {
   }
   set({ sending: false });
   if (reply.code === "CONVERSATION_ENDED") return ended();
+  if (reply.code === "IDEMPOTENCY_CONFLICT") nextAttempt = null;
   const problem = refusal(reply);
   set({ problem, ...problem === "closed" && { conversation: { ...memory.conversation, canWrite: false } } });
 }
