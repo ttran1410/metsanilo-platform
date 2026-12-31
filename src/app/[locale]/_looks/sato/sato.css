@@ -378,6 +378,41 @@
 .sato-picker [role="alert"]:not(:empty) { margin-top: 1.25rem; }
 .sato-picker [role="alert"] .sato-note { margin-bottom: 0; }
 .sato-picker-actions { display: grid; gap: .75rem; margin-top: 1.5rem; }
+/* The picker's own page (#1190): one card for each trip, as in the approved picture. */
+.sato-picker-trips { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; margin-top: .75rem; }
+.sato .sato-picker-trip h3 { margin-bottom: .75rem; font-size: 1.75rem; line-height: 1.15; }
+.sato .sato-picker-trip h4 { margin: 1.25rem 0 .5rem; font-family: var(--sato-heading); font-size: 1.5rem; font-weight: 500; letter-spacing: -.035em; }
+.sato-picker-trip [data-answer]:focus { outline: 0; }
+.sato-picker-facts > div { padding-block: .625rem; }
+.sato-picker-facts > div + div { border-top: 1px solid var(--sato-line); }
+.sato-picker-facts dt { color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato-picker-facts dd { display: grid; margin: 0; }
+.sato-picker-facts dd strong { font-size: 1.25rem; }
+.sato-picker-facts del { color: var(--sato-quiet); }
+.sato .sato-picker-trip .sato-picker-levels { grid-template-columns: minmax(0, 1fr); margin-block: 0; }
+.sato .sato-picker-trip .sato-picker-levels .sato-card { display: flex; align-items: center; gap: .875rem; box-shadow: none; }
+.sato-picker-trip .sato-card svg { flex: none; }
+.sato-picker-trip .sato-card > div { min-width: 0; }
+.sato-picker-price { margin-block: .125rem; }
+.sato-picker-price strong { color: var(--sato-brand); font-family: var(--sato-heading); font-size: 1.5rem; }
+.sato-picker-price small { display: block; color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato-picker-trip > p { margin-top: .75rem; }
+.sato-picker-trip > .sato-picker-strong { margin-top: 1rem; }
+.sato-picker-trip .sato-note { margin: 1rem 0 0; }
+.sato-picker-trip [role="alert"] .sato-note { margin-bottom: 0; }
+.sato-picker-trip .sato-picker-actions { margin-top: 1rem; }
+.sato .sato-picker-trip .sato-button { width: 100%; }
+.sato .sato-picker-trip .sato-button[aria-disabled] { opacity: .7; cursor: default; }
+.sato-picker-box { margin-top: 2rem; padding: 1rem; border-radius: var(--sato-radius); background: var(--sato-muted); }
+.sato .sato-picker-box h2 { margin-bottom: .25rem; font-family: var(--sato-text); font-size: 1.1875rem; font-weight: 700; letter-spacing: 0; }
+.sato-picker-trip { container-type: inline-size; overflow-wrap: anywhere; }
+.sato:has(.sato-picker-own) .sato-footer > div > div { min-width: 0; overflow-wrap: anywhere; }
+@container (width < 18rem) {
+  .sato .sato-picker-trip .sato-picker-levels .sato-card { display: block; padding: .5rem; }
+}
+@media (max-width: 30rem) {
+  .sato-picker-own .sato-picker-trip { padding: .625rem; }
+}
 
 @media (max-width: 21.875rem) {
   .sato-header .sato-width { padding-inline: .75rem; }

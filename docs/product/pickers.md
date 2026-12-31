@@ -3,6 +3,10 @@ status: current
 area: pickers
 code:
   - src/domain/pickers.ts
+  - src/domain/picker-links.ts
+  - src/app/api/public/picker
+  - src/app/[locale]/picker
+  - src/app/[locale]/_shop/picker-own-page.tsx
   - src/domain/picker-values.ts
   - src/domain/picker-prices.ts
   - src/domain/picker-price-values.ts
@@ -25,7 +29,7 @@ last_verified: 2026-12-31
 
 # Pickers
 
-People who want to pick berries with the shop (#1182). Somebody signs up on the page "Become a picker" in the shop (#1186), and an admin or manager sees everybody who wants to pick, answers them, and adds a person who called (#1185). This is the first step of the [picker team plan](../design/pickers/plan.md). Trips are built (#1189). The private link and purchases come in later issues.
+People who want to pick berries with the shop (#1182). Somebody signs up on the page "Become a picker" in the shop (#1186), and an admin or manager sees everybody who wants to pick, answers them, and adds a person who called (#1185). The team answers trips (#1189) through a private link (#1190). Purchases come later (#1191).
 
 ## Who sees it
 
@@ -103,14 +107,14 @@ The privacy notice has a part "Pickers" (Poimijat) in Finnish and English. It sh
 | Who | Old when | Counted from |
 |---|---|---|
 | Never in the team (New, Called, Not now) | More than 12 months | The latest of the day they were added, their last status change ("our last answer") and their last sign-up in the shop (`pendingAt`). A note or a changed detail does not count |
-| Was in the team, now Not now or New | More than 24 months, or 12 months after a later sign-up | The last day they left the team, or their last sign-up, whichever keeps them longer |
+| Former team member | More than 24 months, or 12 months after a later sign-up if that keeps them longer | The later of leaving the team and the date of the last trip they answered, including no, phone answers and cancelled trips |
 | In the team | Never | |
 
 Days are the shop's days, counted like customers (`addCalendarMonths`): kept on the last day, old the next. Who was ever in the team, and when they left, comes from the `from` and `to` of `picker.status_changed`, which nothing deletes. Nothing is deleted by itself.
 
 - To readers with `pickers.manage`, the list shows a yellow note in All, To decide and Not now: "**2 applications are older than 12 months.** The privacy notice says that they are deleted." When some of them were in the team it says "3 pickers are past the time in the privacy notice." It is a warning that can wait ([rules](../design/admin-redesign/rules.md#messages)): it can be closed and comes back the next day. The picture has no close button.
-- See and delete lists the names with the day they were added, last answered, signed up again or left the team (`reason`: `ADDED`, `ANSWERED`, `SIGNED_UP_AGAIN`, `LEFT_TEAM`). Delete for good sends the pickers shown with their versions. The server decides again in one transaction and deletes only those still old. If any of them changed meanwhile, for example joined the team, it deletes nothing and answers `STALE_VERSION`.
-- Until purchases exist, nobody has anything that must be kept, so old pickers are deleted, with their answers to trips. #1190 and #1191 change this: see [technical design](../design/pickers/technical.md#deleting-old-pickers).
+- See and delete lists each name with the date and reason that determine when to delete it, including `LAST_TRIP` when a trip was later than departure. Delete for good sends the pickers shown with their versions. The server decides again in one transaction and deletes only those still old. If any of them changed meanwhile, for example joined the team, it deletes nothing and answers `STALE_VERSION`.
+- Deletion removes the link and all trip answers. Purchases will change this in #1191: see [technical design](../design/pickers/technical.md#deleting-old-pickers).
 
 ## Screen (`/admin/pickers`)
 
@@ -132,7 +136,7 @@ It works like [Customers](customers.md): the same list, preview, note and dialog
 | `GET /api/admin/pickers/{id}` | `pickers.read` | One picker |
 | `PATCH /api/admin/pickers/{id}` | `pickers.manage` | `action`: `update` (every detail), `note`, `status`, or `answers` with `choice` `use` or `keep`. Each needs `expectedVersion` and takes `expectedUpdatedAt` |
 | `DELETE /api/admin/pickers/{id}?expectedVersion=N` | `pickers.manage` | Deletes for good |
-| `GET /api/admin/pickers/old` | `pickers.manage` | `items`: the old pickers with `id`, `name`, `version`, `reason` (`ADDED`, `ANSWERED`, `SIGNED_UP_AGAIN`, `LEFT_TEAM`) and `since`, the shop's day the time counts from |
+| `GET /api/admin/pickers/old` | `pickers.manage` | `items`: the old pickers with `id`, `name`, `version`, `reason` (`ADDED`, `ANSWERED`, `SIGNED_UP_AGAIN`, `LEFT_TEAM`, `LAST_TRIP`) and `since`, the shop's day the time counts from |
 | `POST /api/public/picker-applications` | None; same origin, 16 KB, 5 in 15 minutes | The shop's form. Answers `201 { received: true }`, `NOT_AVAILABLE` (404) while the page is off, or `VALIDATION_ERROR` (422) |
 | `DELETE /api/admin/pickers/old` | `pickers.manage` | Body `pickers: [{ id, expectedVersion }]`, 1 to 500. Answers `deleted`, the number deleted |
 
@@ -157,7 +161,7 @@ What the shop usually pays a picker for one litre of each berry, by the two qual
 - Each price is empty or more than 0 and at most 10000 cents (100 €). Needs cleaning may be empty, which means the shop buys only clean ones; it is never above Clean and never filled in without Clean. The page and the server check the same rules (`pickerPriceProblems`), and the table has the same check.
 - The page shows a price as `2,50` and takes `2,50`, `2.50` or `2,5`. Emptying both keeps the row and counts up its version.
 - The list has every berry that is not archived, hidden ones too, in the products' order. An archived berry keeps its row, so its price is back when it is restored. Deleting a berry deletes its row with it.
-- What the two levels mean, in Finnish and English, are four columns of `shops` (`pickerCleanFi`, …), 1 to 200 letters. They start with the texts the owner approved with the plan. Pickers will read them next to the price.
+- What the two levels mean, in Finnish and English, are four columns of `shops` (`pickerCleanFi`, …), 1 to 200 letters. They start with the texts the owner approved with the plan. Pickers read them next to the price.
 - The section has no search, so it has no "no match" state. Without berries it says to add one in Products, with a link for readers with `catalog.product.read`.
 - Each berry and the texts are separate records of the one Save button. When only one berry was changed by somebody else meanwhile, the rest is saved and the message names that berry, the person and the time.
 
@@ -169,6 +173,20 @@ What the shop usually pays a picker for one litre of each berry, by the two qual
 | `PUT /api/admin/picker-prices/levels` | `pickers.manage` | The changed texts, and `expected` with the texts that were loaded. A text somebody else changed answers `STALE_VERSION` naming only that text |
 
 `picker_price.changed` (entity `picker_price`, the berry's ID, its English name, and `before` and `after` cents of the prices that changed) and `picker_levels.changed` (entity `picker_levels`, `before` and `after` of the texts that changed) are in the audit log's area Pickers, and price changes also in the Money view. Neither holds any picker's data.
+
+## The picker's own page (#1190)
+
+In Pickers, open a team member and choose **Send the private link**. Edit the message in their language (Finnish by default), leaving `[linkki]` where the address belongs. Copy the message or open SMS or WhatsApp. Staff send it themselves. The shop stores no message. **Make a new link** invalidates the old one immediately after confirmation. Leaving the team clears the link, even if the person rejoins. There is no calendar expiry.
+
+Anyone with the link can see the first name, trips from today onwards, places left, prices, quality descriptions and that person's answers. They can answer until the start time in the shop's timezone. Staff can still record a phone answer that day. A lower price or changed day, time or meeting place keeps the place and shows the old and new details. Only people holding a place see a cancelled trip. Neither pausing reservations nor hiding sign-up hides the private page.
+
+| Route | Access and result |
+|---|---|
+| `POST /api/admin/pickers/{id}/link` | `pickers.manage`. `{}` gets or creates the link, `{"renew":true}` replaces it. Returns `path`, `locale`, `shopName`. `PICKER_NOT_IN_TEAM` (409) outside the team. `picker.link_created` records the actor and whether this replaced a link, never the address. |
+| `GET /api/public/picker/{token}` | Same data as `/{locale}/picker/{token}`. Together 120 opens per connection in 15 minutes. All unusable links give `NOT_FOUND` (404) in the API and the same anonymous help page in the shop. |
+| `PUT /api/public/picker/{token}/trips/{id}` | Same origin, 1 KiB, 30 tries per connection in 15 minutes. Send `answer` (`COMING` or `NOT_COMING`) and `tripVersion`. Returns the updated page. `answerTrip` records source `PICKER`. On a conflict (409), including `STALE_VERSION` or `TRIP_STARTED`, reload before answering again. |
+
+Both public limits return `TOO_MANY_REQUESTS` (429). The owner accepted the privacy text on 31 December 2026.
 
 ## Trips (#1189)
 

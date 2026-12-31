@@ -28,8 +28,15 @@ export type Look = {
   /** Without a `shop` when it is not configured. */
   InfoPage: ComponentType<Themed & InfoData & { kind: "how-it-works" | "about" }>;
   legal: LegalParts;
-  /** Become a picker (#1186): the page and its form are shared, so a look gives only its frame and class names, as for `legal`. */
-  picker: { Page: ComponentType<Themed & PickerData & { children: ReactNode }>; parts: PickerParts };
+  /**
+   * Become a picker (#1186) and the picker's own page (#1190): the pages are shared, so a look gives only their frames and
+   * class names, as for `legal`. `otherLanguage` is the own page's address in the other language, with the same link.
+   */
+  picker: {
+    Page: ComponentType<Themed & PickerData & { children: ReactNode }>;
+    OwnPage: ComponentType<Themed & { locale: Locale; shop: ShopInfo; today: string; otherLanguage: string; children: ReactNode }>;
+    parts: PickerParts;
+  };
   /** Without a `locale` for an address outside the Finnish and English shop, and without a `shop` when it could not be read. */
   NotFoundPage: ComponentType<Themed & { locale?: Locale; shop?: ShopInfo; today?: string }>;
   NoShopPage: ComponentType<Themed & { locale: Locale }>;
