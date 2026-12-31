@@ -748,6 +748,19 @@ describe("saving next to other people", () => {
     expect(writes()[0].body).toMatchObject({ startDate: "2027-06-10", notes: "Theirs", expectedVersion: 9 });
   });
 
+  it("unticks a berry whose state somebody else changed before the season starts, and keeps the other ticks (#1301)", async () => {
+    await openSeason([upcoming("blue"), upcoming("rasp"), upcoming("straw"), paused("cloud")], { season: { status: "UPCOMING" } });
+    await press("Start season");
+    await tick("straw");
+    await tick("cloud");
+    const ticks = () => ["blue", "rasp", "straw", "cloud"].map((name) => field(name).checked);
+    expect(ticks()).toEqual([true, true, false, true]);
+    await meets({ assignments: [paused("blue", { version: 7 }), upcoming("rasp"), upcoming("straw"), paused("cloud", { version: 3 })] });
+    expect(ticks()).toEqual([false, true, false, true]);
+    await submit();
+    expect(writes()[0].body).toMatchObject({ harvests: [{ assignmentId: "a-rasp", expectedVersion: 2 }, { assignmentId: "a-cloud", expectedVersion: 3 }] });
+  });
+
   it("keeps the reason of a pause, and closes a form that no longer applies (#1287)", async () => {
     await openSeason([berry("blue")]);
     await pick("blue", "Pause harvest");

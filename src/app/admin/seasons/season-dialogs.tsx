@@ -235,6 +235,12 @@ export function startCopy({ status }: SharedSeason) {
 export function StartSeasonDialog({ season, harvests, enforced, canPlanCapacity, today, onSave, onClose, onLoadLatest }: { season: SharedSeason; harvests: SeasonAssignment[]; enforced: boolean; canPlanCapacity: boolean; today: string; onSave: (starts: HarvestStart[], notReady: string[]) => Promise<void>; onClose: () => void; onLoadLatest: () => Promise<void> }) {
   const running = harvests.filter((harvest) => !harvest.archivedAt && harvest.status !== "COMPLETED" && harvest.sale.state !== "ENDED");
   const [chosen, setChosen] = useState<string[]>(() => season.status === "UPCOMING" ? running.filter((harvest) => harvest.status === "UPCOMING").map(({ id }) => id) : []);
+  const [base, setBase] = useState(harvests);
+  if (harvests !== base) {
+    setBase(harvests);
+    // A tick was about the state staff saw: a berry somebody else paused since must not start with it (#1301).
+    setChosen(chosen.filter((id) => harvests.find((harvest) => harvest.id === id)?.status === base.find((harvest) => harvest.id === id)?.status));
+  }
   const starts = running.filter((harvest) => harvest.status !== "ACTIVE" && chosen.includes(harvest.id));
   const sells = (harvest: SeasonAssignment) => harvest.status === "ACTIVE" || chosen.includes(harvest.id);
   const notReady = running.filter((harvest) => sells(harvest) && gapsAfterSeasonStart(harvest.sale).length > 0);
