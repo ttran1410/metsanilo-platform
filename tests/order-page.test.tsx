@@ -61,6 +61,8 @@ beforeEach(() => {
   document.body.innerHTML = '<h1 id="ui-header-heading"></h1><div id="ui-header-actions"></div><div id="page"></div>';
   root = createRoot(document.getElementById("page")!);
   writes = [];
+  // happy-dom has no popovers.
+  Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
   onWrite = saved;
   onSearch = () => Response.json({ data: { items: [], total: 0 } });
   waitingReads = [];
@@ -68,6 +70,8 @@ beforeEach(() => {
   push.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const path = String(input);
+    // The page of an order is off here. Ready messages with its link are in order-link-card.test.tsx (#1220).
+    if (path.endsWith("/link")) return Response.json({ code: "ORDER_PAGE_OFF", message: "Off" }, { status: 409 });
     if (init?.method && init.method !== "GET") {
       writes.push({ path: path.replace("/api/admin/orders/order-1", ""), method: init.method, body: init.body ? JSON.parse(String(init.body)) : {} });
       return onWrite();

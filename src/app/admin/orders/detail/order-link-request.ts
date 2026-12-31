@@ -18,7 +18,7 @@ export function useLinkForMessage(orderId: string) {
   const [address, setAddress] = useState<string | null>();
   useEffect(() => {
     let current = true;
-    getLink(orderId, false, AbortSignal.timeout(PATIENCE)).then(({ link }) => link.state === "OPEN" ? link.path : null, () => null).then((found) => { if (current) setAddress(found); });
+    getLink(orderId, false, AbortSignal.timeout(PATIENCE)).then(({ link }) => link.state === "OPEN" ? link.path : null).catch(() => null).then((found) => { if (current) setAddress(found); });
     return () => { current = false; };
   }, [orderId]);
   return address;

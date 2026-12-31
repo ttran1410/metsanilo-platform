@@ -286,7 +286,7 @@
 .sato-order-steps li::before { position: absolute; top: .25em; left: 0; display: grid; width: 1.375rem; height: 1.375rem; place-items: center; border: 2px solid var(--sato-edge); border-radius: 50%; background: var(--sato-page); content: ""; }
 .sato-order-steps li:not(:last-child)::after { position: absolute; top: calc(.25em + 1.375rem); bottom: -.25em; left: calc(.6875rem - 1px); width: 2px; background: var(--sato-edge); content: ""; }
 .sato-order-steps [data-done] { color: var(--sato-ink); font-weight: 700; }
-.sato-order-steps [data-done]::before { border-color: var(--sato-brand); background: var(--sato-brand); color: var(--sato-page); content: "✓" / ""; font-size: .875rem; line-height: 1; }
+.sato-order-steps [data-done]::before { border-color: var(--sato-brand); background: var(--sato-brand); color: var(--sato-page); content: "✓" / ""; font-size: 1.0625rem; line-height: 1; }
 .sato-order-steps [data-done] > span + span { color: var(--sato-quiet); font-size: var(--sato-small); font-weight: 400; }
 .sato-own-page .sato-button { width: 100%; margin-top: .75rem; }
 .sato-own-page .sato-fine:empty { margin: 0; }
