@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as EXPORT } from "@/app/api/admin/berry-purchases/export/route";
+import { DELETE as DELETE_OLD, GET as OLD } from "@/app/api/admin/berry-purchases/old/route";
 import { GET as FORM } from "@/app/api/admin/berry-purchases/form/route";
 import { GET as GET_ONE, PATCH } from "@/app/api/admin/berry-purchases/[id]/route";
 import { GET as LIST, POST as BUY } from "@/app/api/admin/berry-purchases/route";
@@ -18,7 +20,7 @@ import { deleteOldPickers, deletePicker, listOldPickers } from "@/domain/pickers
 import { deleteProduct } from "@/domain/products";
 import { readPickerPage } from "@/domain/picker-links";
 import { resetEnvForTests } from "@/lib/env";
-import { provisionAuthenticatedTestUser } from "./auth-fixture";
+import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
 
 /** Litres and payments (#1191). Every person, phone and price here is made up. */
 
@@ -73,6 +75,12 @@ const base = "http://localhost/api/admin";
 const request = (path: string, who: Who | "", method = "GET", body?: unknown) => new Request(`${base}${path}`, { method, headers: { cookie: who && cookies[who], "content-type": "application/json" }, ...(body !== undefined && { body: JSON.stringify(body) }) });
 const params = <T extends object>(values: T) => ({ params: Promise.resolve(values) });
 
+/** Another day, also years away, with new sign-ins, because the old ones have run out. */
+async function travel(to: string) {
+  vi.setSystemTime(new Date(to));
+  for (const who of ["admin", "payer"] as const) cookies[who] = (await authenticatedTestRequest(database, `${who}@example.test`, "Disposable-test-password-349!")).headers.get("cookie")!;
+}
+
 let ids = 0;
 async function plan(values: Partial<typeof pickingTrips.$inferInsert> = {}) {
   const id = `trip-${++ids}`;
@@ -121,6 +129,9 @@ describe("who may do what", () => {
       record: (who) => record(trip, { pickerId: "juha" }, who), list: (who) => list("", who), buy: (who) => buy({}, who), pay: (who) => pay(id, {}, who), cancel: (who) => cancel(id, {}, who),
       one: async (who) => answer(await GET_ONE(request(`/berry-purchases/${id}`, who), params({ id }))),
       form: async (who) => answer(await FORM(request("/berry-purchases/form", who))),
+      download: async (who) => EXPORT(request("/berry-purchases/export", who, "POST", { year: 2027, which: "to_pay" })),
+      old: async (who) => OLD(request("/berry-purchases/old", who)),
+      "delete old": async (who) => DELETE_OLD(request("/berry-purchases/old", who, "DELETE", { count: 1 })),
     };
     for (const [name, call] of Object.entries(calls)) {
       expect((await call("")).status, `${name}, signed out`).toBe(401);
@@ -373,28 +384,168 @@ describe("what purchases hold in place", () => {
     expect((await changeTrip(trip, { action: "prices", cleanCents: 300, needsCleaningCents: 200, expectedVersion: 2 })).status).toBe(200);
   });
 
-  it("never deletes a picker with a purchase, one by one or among the old ones, also when it was cancelled", async () => {
+  const seen = (id: string) => ({ id, expectedVersion: 1 });
+  const moved = (pickerId: string, from: string, to: string, createdAt: string) => database.insert(auditEntries).values({ id: `move-${++ids}`, shopId: "shop-main", actor: "admin", action: "picker.status_changed", entityType: "picker", entityId: pickerId, detailsJson: JSON.stringify({ from, to }), createdAt });
+  const oldOnes = async (now?: Date) => (await listOldPickers(database, context, now && { now })).items.map(({ id, reason, since }) => [id, reason, since]);
+
+  it("deletes the details of a picker who is paid, and keeps the purchases with the name and the litres of the trip", async () => {
+    const trip = await plan({ businessDate: TODAY });
+    await answered(trip, "left");
+    const { body } = await record(trip, { pickerId: "left" });
+    // Even the database refuses while the picker is on an unpaid purchase, whatever the code forgets.
+    await expect(database.delete(pickers).where(eq(pickers.id, "left"))).rejects.toThrow();
+    await expect(deletePicker(database, context, "left", { expectedVersion: 1 })).rejects.toMatchObject({ code: "PICKER_HAS_UNPAID", status: 409 });
+    expect(await database.select().from(pickingTripAnswers)).toHaveLength(1);
+    await pay(body.data.id);
+    await record(trip, { pickerId: "mari", cleanMl: 1_000, needsCleaningMl: 0 });
+
+    await deletePicker(database, context, "left", { expectedVersion: 1 });
+    expect(await database.select().from(pickers).where(eq(pickers.id, "left"))).toEqual([]);
+    const kept = await rows();
+    expect(kept.map(({ sellerName, pickerId, tripId, totalCents, paidMethod }) => [sellerName, pickerId, tripId, totalCents, paidMethod])).toEqual([["Liisa Laine", null, trip, 4100, "MOBILEPAY"], ["Mari Salo", "mari", trip, 250, null]]);
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "picker.deleted"));
+    expect(JSON.parse(entry.detailsJson)).toMatchObject({ purchasesKept: 1 });
+
+    // The trip still shows the litres, without the name, and only its places can change.
+    const { body: detail } = await answer(await GET_TRIP(request(`/picking-trips/${trip}`, "writer"), params({ id: trip })));
+    expect(detail.data.deletedSellers).toEqual([{ cleanMl: 10_000, needsCleaningMl: 8_000 }]);
+    expect(JSON.stringify(detail)).not.toContain("Liisa");
+    await cancel((await rows())[1].id);
+    expect(await changeTrip(trip, { action: "cancel" })).toMatchObject({ status: 409, body: { code: "TRIP_HAS_PURCHASES" } });
+  });
+
+  it("deletes a picker whose only record was cancelled before it was paid", async () => {
+    const trip = await plan();
+    await answered(trip, "left");
+    await cancel((await record(trip, { pickerId: "left" })).body.data.id);
+    await deletePicker(database, context, "left", { expectedVersion: 1 });
+    expect((await rows())[0]).toMatchObject({ pickerId: null, sellerName: "Liisa Laine", cancelReason: "Wrong litres" });
+  });
+
+  it("deletes nobody of the old ones when an unpaid purchase came between the note and the button", async () => {
     // Added in 2024 and never in the team: old by the privacy notice.
     await database.update(pickers).set({ createdAt: "2024-01-01T10:00:00.000Z" });
-    const seen = (id: string) => ({ id, expectedVersion: 1 });
-    expect((await listOldPickers(database, context)).items.map(({ id }) => id).toSorted()).toEqual(["left", "stranger"]);
+    expect((await oldOnes()).map(([id]) => id).toSorted()).toEqual(["left", "stranger"]);
     const trip = await plan();
     await answered(trip, "left");
     const { body } = await record(trip, { pickerId: "left" });
-    await cancel(body.data.id);
-    await expect(deletePicker(database, context, "left", { expectedVersion: 1 })).rejects.toMatchObject({ code: "PICKER_HAS_PURCHASES", status: 409 });
-    expect((await listOldPickers(database, context)).items.map(({ id }) => id)).toEqual(["stranger"]);
-    // The dialog was open with both when the litres were saved: nothing is deleted.
+    // Not in the note while the shop owes them: To pay shows them.
+    expect((await oldOnes()).map(([id]) => id)).toEqual(["stranger"]);
     await expect(deleteOldPickers(database, context, { pickers: [seen("left"), seen("stranger")] })).rejects.toMatchObject({ code: "STALE_VERSION" });
-    expect(await database.select().from(pickingTripAnswers)).toHaveLength(1);
-    expect(await deleteOldPickers(database, context, { pickers: [seen("stranger")] })).toEqual({ deleted: 1 });
-    // The database refuses too, whatever the code forgets.
-    await expect(database.delete(pickers).where(eq(pickers.id, "left"))).rejects.toThrow();
+    expect(await database.select().from(pickers)).toHaveLength(5);
+    await pay(body.data.id);
+    expect(await deleteOldPickers(database, context, { pickers: [seen("left"), seen("stranger")] })).toEqual({ deleted: 2 });
+    expect((await rows())[0]).toMatchObject({ pickerId: null, sellerName: "Liisa Laine" });
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "picker.old_deleted"));
+    expect(JSON.parse(entry.detailsJson)).toMatchObject({ count: 2, purchasesKept: 1 });
+  });
+
+  it("starts a seller's 24 months at leaving the team or the last trip, which no purchase is later than", async () => {
+    await moved("juha", "CALLED", "TEAM", "2027-01-10T10:00:00.000Z");
+    await moved("mari", "CALLED", "TEAM", "2027-01-10T10:00:00.000Z");
+    // Mari says yes to a trip, both leave the day before it, and Mari still sells what she picked on it.
+    const trip = await plan({ businessDate: "2027-08-09" });
+    await answered(trip, "mari");
+    await pay((await buy({ pickerId: "juha" })).body.data.id);
+    for (const id of ["juha", "mari"]) { await database.update(pickers).set({ status: "DECLINED" }).where(eq(pickers.id, id)); await moved(id, "TEAM", "DECLINED", "2027-08-08T12:00:00.000Z"); }
+    await travel("2027-08-20T10:00:00Z");
+    // Out of the team there is no other way to sell.
+    expect(await buy({ pickerId: "juha", businessDate: "2027-08-20" })).toMatchObject({ body: { code: "PICKER_NOT_IN_TEAM" } });
+    expect(await record(trip, { pickerId: "juha" })).toMatchObject({ body: { code: "PICKER_NOT_IN_TEAM" } });
+    await pay((await record(trip, { pickerId: "mari" })).body.data.id, { paidOn: "2027-08-20" });
+
+    const sellers = async (day: string) => (await oldOnes(new Date(`${day}T10:00:00Z`))).filter(([id]) => id === "mari" || id === "juha");
+    expect(await sellers("2029-08-08")).toEqual([]);
+    expect(await sellers("2029-08-09")).toEqual([["juha", "LEFT_TEAM", "2027-08-08"]]);
+    const both = await sellers("2029-08-10");
+    expect(both).toEqual([["juha", "LEFT_TEAM", "2027-08-08"], ["mari", "LAST_TRIP", "2027-08-09"]]);
+    for (const { pickerId, businessDate } of await rows()) expect(businessDate <= both.find(([id]) => id === pickerId)![2]).toBe(true);
   });
 
   it("keeps a berry that was bought", async () => {
     await buy({ productId: "rasp", priceVersion: 1, needsCleaningMl: 0 });
     await expect(deleteProduct(database, "rasp", "admin")).rejects.toMatchObject({ code: "PRODUCT_IN_USE", detail: { berryPurchases: 1 } });
+  });
+});
+
+describe("the list for the accountant", () => {
+  const download = (values: object = {}, who: Who | "" = "admin") => EXPORT(request("/berry-purchases/export", who, "POST", { year: 2027, which: "paid", ...values }));
+  /** Without the byte order mark, which is checked on its own. */
+  const linesOf = async (response: Response) => { expect(response.status).toBe(200); return (await response.text()).split("\r\n"); };
+  const foreign = (values: object = {}) => database.insert(berryPurchases).values({ id: `foreign-${++ids}`, shopId: "shop-other", recordYear: 2020, recordNumber: ids, pickerId: "other", sellerName: "Other Shop", productId: "elsewhere", businessDate: TODAY, cleanMl: 1000, needsCleaningMl: 0, cleanPriceCents: 100, totalCents: 100, recordedBy: "x", paidAt: at, paidOn: "2020-08-01", paidMethod: "CASH", idempotencyKey: `foreign-${ids}`, createdAt: at, updatedAt: at, ...values });
+
+  it("has every purchase of the year in a file that Finnish Excel opens, by the day of the berries", async () => {
+    await database.update(products).set({ nameFi: "Mustikka" }).where(eq(products.id, "blue"));
+    await database.update(pickers).set({ name: '=Mari "M" Salo; Åke' }).where(eq(pickers.id, "mari"));
+    vi.setSystemTime(new Date("2026-12-31T10:00:00Z"));
+    await buy({ businessDate: "2026-12-31" });
+    vi.setSystemTime(new Date(`${TODAY}T10:00:00Z`));
+    await buy({ pickerId: "juha", productId: "rasp", priceVersion: 1, cleanMl: 1_250, needsCleaningMl: 0 });
+    const paid = await buy({ businessDate: "2027-08-02", paidMethod: "BANK_TRANSFER" });
+    // 22:30 in London is already the next day in the shop.
+    await travel("2027-08-09T22:30:00Z");
+    await cancel(paid.body.data.id, { reason: "Secret reason" });
+    await foreign();
+
+    const response = await download({ which: "all" });
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="metsanilo-poimijaostot-2027.csv"');
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect([...new Uint8Array(await response.clone().arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(await linesOf(response)).toEqual([
+      '"Numero";"Marjojen päivä";"Myyjä";"Marja";"Puhdistetut (l)";"Puhdistetut (€/l)";"Puhdistamattomat (l)";"Puhdistamattomat (€/l)";"Summa (€)";"Tila";"Maksupäivä";"Maksutapa";"Peruttu"',
+      `"2027-002";"2027-08-02";"'=Mari ""M"" Salo; Åke";"Mustikka";10;2,60;8;2,10;42,80;"Peruttu";"2027-08-08";"Tilisiirto";"2027-08-10"`,
+      '"2027-001";"2027-08-08";"Juha Lehto";"Raspberry";1,25;4,00;0;;5,00;"Maksamatta";"";"";""',
+      "",
+    ]);
+    expect((await list()).body.data.years).toEqual([2027, 2026]);
+  });
+
+  it("lists what was chosen, and writes each download in the log without a name", async () => {
+    const names = async (which: string) => (await linesOf(await download({ which }))).slice(1, -1).map((line) => line.split(";")[0]);
+    await buy();
+    await buy({ paidMethod: "CASH" });
+    await cancel((await buy({ paidMethod: "MOBILEPAY" })).body.data.id);
+    expect([await names("paid"), await names("to_pay"), await names("cancelled"), await names("all")]).toEqual([['"2027-002"'], ['"2027-001"'], ['"2027-003"'], ['"2027-001"', '"2027-002"', '"2027-003"']]);
+    const entries = await database.select().from(auditEntries).where(eq(auditEntries.action, "berry_purchase.list_downloaded"));
+    expect(entries.map(({ actor, detailsJson }) => [actor, JSON.parse(detailsJson)])).toEqual([["admin", { year: 2027, which: "PAID", count: 1 }], ["admin", { year: 2027, which: "TO_PAY", count: 1 }], ["admin", { year: 2027, which: "CANCELLED", count: 1 }], ["admin", { year: 2027, which: "ALL", count: 3 }]]);
+    // Nothing to download is no download.
+    expect(await answer(await download({ year: 2026 }))).toMatchObject({ status: 404, body: { code: "NO_PURCHASES", message: "There are no paid purchases in 2026." } });
+    for (const values of [{ year: "2027" }, { which: "everything" }]) expect((await download(values)).status).toBe(422);
+    expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "berry_purchase.list_downloaded"))).toHaveLength(4);
+  });
+
+  it("deletes purchases after six full years from the last year something happened, and never an unpaid one", async () => {
+    const old = async () => (await answer(await OLD(request("/berry-purchases/old", "payer")))).body.data;
+    const remove = async (count: unknown) => answer(await DELETE_OLD(request("/berry-purchases/old", "payer", "DELETE", { count })));
+    await travel("2027-12-30T10:00:00Z");
+    const buyIn = async (values: object = {}) => (await buy({ businessDate: "2027-12-30", ...values })).body.data.id as string;
+    await buyIn({ paidMethod: "CASH" });
+    await cancel(await buyIn());
+    const paidLater = await buyIn(), cancelledLater = await buyIn({ paidMethod: "CASH" }), unpaid = await buyIn();
+    await foreign();
+    // Still 2027 in London, and already 2028 in the shop.
+    await travel("2027-12-31T22:30:00Z");
+    await cancel(cancelledLater);
+    await travel("2028-01-02T10:00:00Z");
+    await pay(paidLater, { paidOn: "2028-01-01" });
+
+    await travel("2033-12-31T21:59:00Z");
+    expect(await old()).toEqual({ count: 0, years: [] });
+    await travel("2033-12-31T22:00:00Z");
+    expect(await old()).toEqual({ count: 2, years: [{ year: 2027, count: 2, totalCents: 4280 }] });
+    expect(await remove(1)).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    expect((await remove(0)).status).toBe(422);
+    expect(await rows()).toHaveLength(6);
+    expect(await remove(2)).toMatchObject({ status: 200, body: { data: { deleted: 2 } } });
+    expect(await old()).toEqual({ count: 0, years: [] });
+    await travel("2035-01-01T10:00:00Z");
+    expect(await old()).toEqual({ count: 2, years: [{ year: 2028, count: 2, totalCents: 4280 }] });
+    await remove(2);
+    expect((await rows()).filter(({ shopId }) => shopId === "shop-main").map(({ id }) => id)).toEqual([unpaid]);
+    expect((await rows())).toHaveLength(2);
+    const entries = await database.select().from(auditEntries).where(eq(auditEntries.action, "berry_purchase.old_deleted"));
+    expect(entries.map(({ actor, detailsJson }) => [actor, JSON.parse(detailsJson)])).toEqual([["payer", { count: 2, years: [2027] }], ["payer", { count: 2, years: [2028] }]]);
   });
 });
 

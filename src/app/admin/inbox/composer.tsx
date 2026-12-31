@@ -21,6 +21,7 @@ export type Attempts = Map<string, { body: string; key: string }>;
 const WHY_NOT = {
   NO_PERMISSION: { title: "You can read, but not answer.", text: "Ask an admin for the right to answer." },
   BLOCKED: { title: "This person is blocked.", text: "Nobody can answer them here." },
+  ENDED: { title: "The customer ended the chat on their device.", text: "Nothing you write here reaches them any more." },
   PAUSED: { title: "The website chat is paused.", text: "Call the customer or send a text message instead." },
 };
 const KINDS: Array<{ value: WritingKind; label: string }> = [{ value: "REPLY", label: "Reply" }, { value: "NOTE", label: "Note" }, { value: "CALL", label: "Call" }];

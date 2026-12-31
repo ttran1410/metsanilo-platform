@@ -102,7 +102,9 @@ Nothing goes back to New, except a sign-up in the shop from somebody in Not now.
 
 ### Deleting
 
-Delete for good asks first and removes the person. The screen offers it only in Not now, as in the prototype. The server allows it in any status, except for a picker the shop has bought berries from, also when every record is cancelled: `PICKER_HAS_PURCHASES`. Bookkeeping needs the record, and until part B of #1191 nothing can remove only the phone and other details.
+Delete for good asks first and removes the person. The screen offers it only in Not now, as in the prototype. The server allows it in any status, except while the shop owes the person money: `PICKER_HAS_UNPAID`, because staff need the phone to pay. Pay or cancel in To pay first.
+
+The phone, the other details, the link and the answers to trips go. **What the shop bought from the person stays**, with the name on the record and without a connection to anybody (`picker_id` empty), because bookkeeping needs it. The trip then shows "Deleted picker" with the litres, without the name, and stays locked as before.
 
 ## Old pickers (#1187)
 
@@ -118,7 +120,8 @@ Days are the shop's days, counted like customers (`addCalendarMonths`): kept on 
 
 - To readers with `pickers.manage`, the list shows a yellow note in All, To decide and Not now: "**2 applications are older than 12 months.** The privacy notice says that they are deleted." When some of them were in the team it says "3 pickers are past the time in the privacy notice." It is a warning that can wait ([rules](../design/admin-redesign/rules.md#messages)): it can be closed and comes back the next day. The picture has no close button.
 - See and delete lists each name with the date and reason that determine when to delete it, including `LAST_TRIP` when a trip was later than departure. Delete for good sends the pickers shown with their versions. The server decides again in one transaction and deletes only those still old. If any of them changed meanwhile, for example joined the team, it deletes nothing and answers `STALE_VERSION`.
-- Deletion removes the link and all trip answers. A picker with purchases is not in the note or the list and is never deleted. A purchase recorded while the dialog is open answers `STALE_VERSION`. Removing their phone and other details after the 24 months is part B of #1191 ([technical design](../design/pickers/technical.md#deleting-old-pickers)).
+- Deletion removes the link and all trip answers. What the shop bought from them stays, as in [Deleting](#deleting). Whom the shop still owes money is not in the note or the list until it is paid, however old; To pay shows them. An unpaid purchase recorded while the dialog is open answers `STALE_VERSION`, and nobody is deleted.
+- A purchase does not start the 24 months: selling needs somebody in the team or an answer to that trip, and a day that is not in the future, so its day is never later than the two that count.
 
 ## Screen (`/admin/pickers`)
 
@@ -149,7 +152,7 @@ It works like [Customers](customers.md): the same list, preview, note and dialog
 | `PICKER_PHONE_TAKEN` (409) | Another picker has the number. `detail.pickerId` names them |
 | `STALE_VERSION` (409) | Somebody saved first. `detail` names who and which fields |
 | `INVALID_TRANSITION` (409) | The status cannot follow the current one |
-| `PICKER_HAS_PURCHASES` (409) | Delete for good, but the shop has bought berries from this person |
+| `PICKER_HAS_UNPAID` (409) | Delete for good, but the shop still owes this person for berries |
 | `NO_NEW_ANSWERS` (409) | Use or keep, but somebody already chose |
 | `VALIDATION_ERROR` (422) | Wrong input, a wrong phone number (`fieldErrors.mobile`), or no confirmation of age and home |
 
@@ -233,7 +236,7 @@ Pickers, Trips (`/admin/pickers/trips`) plans a day of picking for one berry and
 
 The shop buys the berries that pass the quality check. A purchase (`berry_purchases`) is one record of what one picker sold on one day, and the shop's voucher for bookkeeping. The money moves outside the system: with MobilePay, cash or bank transfer. The admin only writes down that it moved.
 
-- **Who may.** `picking.write` records litres on a trip. `picking.pay` (high risk) opens To pay, records berries without a trip, marks as paid and cancels. Admin and Manager have both; Staff get them only from an admin. Somebody with only `picking.write` sees the litres of each person and the sum in the dialog, but no payment choice and not what the shop owes.
+- **Who may.** `picking.write` records litres on a trip. `picking.pay` (high risk) opens To pay, records berries without a trip, marks as paid, cancels, downloads the list and deletes old purchases. Admin and Manager have both; Staff get them only from an admin. Somebody with only `picking.write` sees the litres of each person and the sum in the dialog, but no payment choice and not what the shop owes.
 - **On a trip.** "Record litres" stands beside everybody who is coming, and in the ⋮ menu of the others: from the trip's day on, without a last day, for the team and for anybody who answered the trip. One record that is not cancelled for each person and trip (`PURCHASE_EXISTS`). The price is the trip's own.
 - **Without a trip.** "New purchase" in To pay: somebody in the team, a berry with a usual price, and a day from 31 days ago to today. The price is the usual one and cannot be changed there.
 - **The quality check** must be ticked. The server refuses litres without it, too. The browser never sends a price: it sends the version it saw, and another version answers `STALE_VERSION`, so nobody saves a sum they did not see. "Load the latest version" keeps what was typed and shows the new sum.
@@ -245,16 +248,21 @@ The shop buys the berries that pass the quality check. A purchase (`berry_purcha
 - **A trip with litres** changes only its places. Its berry and a berry bought without a trip cannot be deleted from Products, only archived.
 - **To pay** (`/admin/pickers/to-pay`) has the views To pay (the oldest day first), Paid and Cancelled (the newest first), a search by the name on the record and a filter by berry. The foot of the list adds up every match, on all pages. The number beside it in the menu is `purchasesToPayCount`.
 - **Saved once.** The form's idempotency key finds a record that was already saved before anything else is checked, so saving again after a lost answer is safe, also when the trip changed or somebody paid meanwhile.
+- **The list for the accountant.** "Download list" (in the ⋮ menu on a phone) asks the year and Paid, To pay, Cancelled or All. The year is the calendar year of the day of the berries, as in the picker's own total. The file `metsanilo-poimijaostot-2027.csv` has one row for each purchase, by day and number: number, day, name, berry, litres and price of each level, sum, state, day and way of payment, and the day it was cancelled. Its words are Finnish, with semicolons, decimal commas and a byte order mark, because Excel in Finnish shows the other exports in one column. It never has the phone, who worked, or why a record was cancelled. The copies outside the system are for the shop and the accountant to delete.
+- **Kept for 6 years** (`PURCHASE_KEPT_YEARS`), from the end of the latest year the purchase was recorded, paid or cancelled in: recorded in December 2027 and paid in January 2028, it is old from 1 January 2035. An unpaid one is never old. This expects the shop's financial year to be the calendar year. Nothing is deleted by itself: To pay shows a yellow note, and its dialog counts the old purchases of each year. The server counts again, and another number answers `STALE_VERSION`.
 - **Not here:** Reports, Availability and orders do not know what was bought.
 
 | Route | Permission | Does |
 |---|---|---|
 | `POST /api/admin/picking-trips/{id}/purchases` | `picking.write`; `paidMethod` also `picking.pay` | `pickerId`, `cleanMl`, `needsCleaningMl`, `qualityPassed: true`, `expectedVersion` of the trip, `idempotencyKey`, and `paidMethod` when it is paid at once. Answers `id` and `number` |
-| `GET /api/admin/berry-purchases` | `picking.pay` | `view` (`to_pay`, `paid`, `cancelled`), `q`, `berry`, `page`, `pageSize`. Also `totalCents` of every match, `summary` with the count of each view, and the `berries` to filter by |
+| `GET /api/admin/berry-purchases` | `picking.pay` | `view` (`to_pay`, `paid`, `cancelled`), `q`, `berry`, `page`, `pageSize`. Also `totalCents` of every match, `summary` with the count of each view, the `berries` to filter by, and the `years` with purchases |
 | `GET /api/admin/berry-purchases/form` | `picking.pay` | For New purchase: names of the team without phones, berries with a usual price and its version, texts of the levels, `today` and `firstDay` |
 | `POST /api/admin/berry-purchases` | `picking.pay` | As on a trip, with `productId`, `businessDate` and `priceVersion` in place of `expectedVersion` |
 | `GET /api/admin/berry-purchases/{id}` | `picking.pay` | One purchase, with who recorded, paid and cancelled it |
 | `PATCH /api/admin/berry-purchases/{id}` | `picking.pay` | `action`: `pay` with `method` and `paidOn`, or `cancel` with `reason` (2 to 500 letters), each with `expectedVersion` |
+| `POST /api/admin/berry-purchases/export` | `picking.pay` | `year` and `which` (`paid`, `to_pay`, `cancelled`, `all`). Answers the file. A POST, because the same transaction writes the audit entry |
+| `GET /api/admin/berry-purchases/old` | `picking.pay` | Old purchases: `count`, and `years` with `year`, `count` and `totalCents` without cancelled ones |
+| `DELETE /api/admin/berry-purchases/old` | `picking.pay` | Deletes them. `count` is the number the person saw. Answers `deleted` |
 
 | Code | When |
 |---|---|
@@ -262,11 +270,12 @@ The shop buys the berries that pass the quality check. A purchase (`berry_purcha
 | `PURCHASE_EXISTS` (409) | The person already has litres on this trip |
 | `PURCHASE_PAID`, `PURCHASE_CANCELLED` (409) | Somebody already did it. The message names them |
 | `PRICE_MISSING` (409) | The berry has no usual price |
+| `NO_PURCHASES` (404) | Nothing to download for this year and choice. The audit log then has no entry |
 | `PICKER_NOT_IN_TEAM`, `TRIP_CANCELLED`, `PRODUCT_ARCHIVED`, `IDEMPOTENCY_CONFLICT`, `STALE_VERSION` (409) | As for [trips](#trips-1189) |
 
-`berry_purchase.recorded`, `.paid` and `.cancelled` are in the audit log's area Pickers, in Money and in Personal data. They hold the picker's ID, the number, litres, prices, sum and way, never the name, the phone or the reason, which is on the record. Their details show only to readers with `picking.pay`.
+`berry_purchase.recorded`, `.paid` and `.cancelled` are in the audit log's area Pickers, in Money and in Personal data. They hold the picker's ID, the number, litres, prices, sum and way, never the name, the phone or the reason, which is on the record. Their details show only to readers with `picking.pay`. `.list_downloaded` (year, choice and number of rows) and `.old_deleted` (number and years) are about many purchases, so they open To pay.
 
-The owner accepted on 31 December 2026 what the record holds and that it is kept for 6 years from the end of its year; the accountant confirms both before the release. The download for the accountant, deleting after 6 years, and removing a picker's phone and other details after 24 months or when they ask are part B of #1191.
+The owner accepted on 31 December 2026 what the record holds, the 6 years, and the privacy sentences about them, the accountant and deleting the other details. Before the release the accountant confirms the record, the 6 years and the calendar year, and somebody opens one file in the accountant's Excel.
 
 ## Release
 

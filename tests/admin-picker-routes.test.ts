@@ -306,7 +306,7 @@ describe("pickers the privacy notice says are deleted by now", () => {
     expect((await database.select({ id: pickers.id }).from(pickers)).map(({ id }) => id).sort()).toEqual(["added-new", "answered-new", "left-new", "other-shop", "team"]);
     const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "picker.old_deleted"));
     expect(entry).toMatchObject({ actor: "manager", shopId: "shop-main", entityType: "picker" });
-    expect(JSON.parse(entry.detailsJson)).toEqual({ count: 3, applications: 2, formerTeam: 1, tripAnswers: 0 });
+    expect(JSON.parse(entry.detailsJson)).toEqual({ count: 3, applications: 2, formerTeam: 1, tripAnswers: 0, purchasesKept: 0 });
     expect(entry.detailsJson + entry.entityId).not.toMatch(/Test Person|added-old|left-old|\+358/);
     expect((await old()).body.data.items).toEqual([]);
   });

@@ -69,12 +69,15 @@ export const linkedOrders = (database: Database, shopId: string, conversationId:
   .innerJoin(orders, eq(orders.id, conversationOrders.orderId))
   .where(and(eq(conversationOrders.shopId, shopId), eq(conversationOrders.conversationId, conversationId))).orderBy(desc(orders.fulfillmentDate), desc(orders.id));
 
-/** Orders with the number the visitor typed that are not linked yet, the latest day first. The name on each helps to choose. */
-export async function ordersToLink(database: Database, context: AdminActionContext, conversationId: string) {
+/**
+ * Orders with the number the visitor typed that are not linked yet, the latest day first. The name on each helps to choose.
+ * None without `customers.read`: they would say that the number is known here, and whose it is.
+ */
+export async function ordersToLink(database: Database, context: AdminActionContext, conversationId: string, canReadCustomers: boolean) {
   assertAdminActionContext(context);
   const shopId = context.shop.id;
   const { contact } = await loadConversation(database, shopId, conversationId);
-  if (!contact.phone) return [];
+  if (!contact.phone || !canReadCustomers) return [];
   return database.select({ ...orderSummary, customerName: orders.customerName }).from(orders)
     .where(and(eq(orders.shopId, shopId), eq(orders.mobile, contact.phone), notExists(database.select({ id: conversationOrders.id }).from(conversationOrders)
       .where(and(eq(conversationOrders.conversationId, conversationId), eq(conversationOrders.orderId, orders.id))))))

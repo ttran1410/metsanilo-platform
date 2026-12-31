@@ -13,7 +13,8 @@ export const updatesSchema = viewSchema.extend({ conversationId: id.optional(), 
 export const messagesQuerySchema = z.object({ before: id.optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
 
 export const replySchema = z.object({ body: z.string().max(20_000), idempotencyKey: id, lastSeenMessageId: id, sendAnyway: z.boolean().optional() });
-export const noteSchema = z.object({ kind: z.enum(["NOTE", "CALL"]), body: z.string().max(20_000).nullable().optional(), idempotencyKey: id });
+export const noteSchema = z.object({ kind: z.enum(["NOTE", "CALL"]), body: z.string().max(20_000).nullable().optional(), via: z.literal("TEXT").optional(), idempotencyKey: id })
+  .refine(({ kind, via }) => !via || kind === "CALL", { path: ["via"], message: "ONLY_CALL" });
 
 export const changeSchema = z.discriminatedUnion("action", [
   expected.extend({ action: z.literal("assign"), userId: id.nullable() }),

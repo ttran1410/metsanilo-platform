@@ -30,7 +30,7 @@ export function ConversationOrders({ detail, canCreate, onLink, onUnlink }: { de
         {onUnlink && <AdminIconButton kind="quiet" size="small" label={`Unlink ${order.publicReference}`} icon={<Unlink aria-hidden="true" />} onClick={() => onUnlink(order)} />}
       </li>)}
       {others.map((order) => <li key={order.id}><Link href={`/admin/orders/${encodeURIComponent(order.id)}`}><OrderWords order={order} /></Link></li>)}
-    </ul> : <p>{customer ? "No open orders" : "No orders"}</p>}
+    </ul> : <p>{customer ? "No open orders" : "No linked orders"}</p>}
     {(canCreate || onLink) && <div className="ui-inbox-steps">
       {canCreate && <AdminButtonLink icon={<Plus aria-hidden="true" />} href={`/admin/manual-orders?conversation=${encodeURIComponent(detail.id)}`}>New order</AdminButtonLink>}
       {onLink && <AdminButton icon={<Link2 aria-hidden="true" />} onClick={onLink}>Link an order</AdminButton>}

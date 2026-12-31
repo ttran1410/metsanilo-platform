@@ -47,8 +47,8 @@ export function countAnswers(people: TripPerson[]) {
 /** From its day on, also long after it: a forgotten record still has to be paid (#1191). */
 export const takesLitres = (trip: { status: string; businessDate: string }, today: string) => trip.status !== "CANCELLED" && trip.businessDate <= today;
 /** Litres hold everything but the places in place, or the record and the trip would disagree (#1191). */
-export const hasLitres = (trip: TripDetail) => trip.people.some(({ litres }) => litres);
-export const boughtMl = (people: TripPerson[]) => people.reduce((sum, { litres }) => sum + (litres ? litres.cleanMl + litres.needsCleaningMl : 0), 0);
+export const hasLitres = (trip: TripDetail) => trip.deletedSellers.length > 0 || trip.people.some(({ litres }) => litres);
+export const boughtMl = (trip: TripDetail) => [...trip.people.flatMap(({ litres }) => litres ?? []), ...trip.deletedSellers].reduce((sum, { cleanMl, needsCleaningMl }) => sum + cleanMl + needsCleaningMl, 0);
 
 /** The text for the group chat, in Finnish and then English. No names, so it is safe to share. */
 export function groupTexts(trip: TripDetail) {

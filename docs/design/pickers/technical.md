@@ -18,7 +18,7 @@ last_verified: 2026-12-31
 
 # Picker team: technical design
 
-The list, sign-up, retention, prices, trips and private links (#1185–1190) are built and described in [pickers](../../product/pickers.md). Purchases are built in part A of #1191, and part B adds the download, the 6 years and removing details. What people see and why is in [plan.md](plan.md).
+The list, sign-up, retention, prices, trips and private links (#1185–1190) are built and described in [pickers](../../product/pickers.md). Purchases, the download, the 6 years and removing details are built in #1191. What people see and why is in [plan.md](plan.md).
 
 ## New tables
 
@@ -57,7 +57,7 @@ The short texts about each level are four columns of `shops`, in Finnish and Eng
 | `/api/admin/picker-prices` | Built in #1188: read the usual prices, save one berry with `expectedVersion`, and read and save the texts of the levels under `/levels` |
 | `/api/admin/picking-trips` | Built in #1189: list, create, change, change prices, cancel, write an answer for somebody who called |
 | `/api/admin/picking-trips/[id]/purchases` | Built in #1191: record litres on a trip, with `picking.write` |
-| `/api/admin/berry-purchases` | Built in #1191: list, record without a trip, mark as paid, cancel with a reason. Part B adds the export |
+| `/api/admin/berry-purchases` | Built in #1191: list, record without a trip, mark as paid, cancel with a reason, `/export` for the accountant, `/old` for purchases past the 6 years |
 
 ## Deleting old pickers
 
@@ -68,8 +68,8 @@ The short texts about each level are four columns of `shops`, in Finnish and Eng
 | #1186 the form | A new application from a known number restarts the 12 months, as a status change does (`pending_at`, or a `picker.status_changed` back to New). The 12 months then count from the later of the application, the new answers and our last answer | Add the free message, the language, and that the form asks the age and home. Say that sending is refused while the page is off. The part stays when the page is off |
 | #1189 trips | Nothing changes: deleting a picker deletes their answers | Added in #1189 and accepted by the owner: the trips a picker said yes or no to, with the day, time, place and price they accepted (what), and that staff with the right to trips see the name and the answers but not the phone (who sees) |
 | #1190 trips and the link | The 24 months count from the later of leaving the team and the last trip they answered | Add the private link: who can open it, and that a new link stops the old one |
-| #1191 part A | A picker with purchases is never deleted, by hand or among the old ones: `deletePicker` refuses, and `findOldPickers` leaves them out | Added and accepted by the owner on 31 December 2026: the litres, prices and payments, the account number that is asked for but not stored, who sees them, and that the name stays on the purchase for bookkeeping. It names no number of years |
-| #1191 part B | Still to build: 24 months after the last trip or purchase, or when the person asks, everything but the name on the purchases is deleted. A purchase is deleted 6 years after the end of its year | Add the 6 years. The owner has not accepted that sentence yet |
+| #1191 part A | A picker with purchases was never deleted. Part B replaced this | Added and accepted by the owner on 31 December 2026: the litres, prices and payments, the account number that is asked for but not stored, who sees them, and that the name stays on the purchase for bookkeeping. It names no number of years |
+| #1191 part B | After the same 24 months, or when the person asks, everything but the name on the purchases is deleted, unless the shop owes them money. The day of a purchase is never later than leaving the team and the last trip they answered, so it needs no rule. `findOldPurchases`: a purchase is deleted 6 years after the end of the latest year it was recorded, paid or cancelled in | Added and accepted by the owner on 31 December 2026: the 6 years, the accountant who gets the list, and deleting the other details once everything is paid or cancelled |
 
 ## Safety
 
@@ -89,4 +89,4 @@ The short texts about each level are four columns of `shops`, in Finnish and Eng
 - `src/lib/private-link.ts` makes the secret. The link has no fixed last day. Leaving the team or replacing it stops it ([private links](../../architecture/system.md#private-links)).
 - The form has a hidden trap field and a request limit. The private page and GET share 120 opens per 15 minutes per connection; answers have a separate limit of 30.
 - The audit log records who accepted, recorded, paid and cancelled, without the picker's name or phone.
-- A picker with purchases cannot be deleted. The name stays on the purchase as long as bookkeeping keeps it; part B removes the rest.
+- A picker the shop owes money cannot be deleted. The refusal, emptying `picker_id` and the delete are one transaction, and the foreign key refuses an unpaid purchase that slips past. The name stays on the purchase as long as bookkeeping keeps it.

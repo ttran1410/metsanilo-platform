@@ -25,7 +25,7 @@ function detailOf(item: TripListItem, people = team, more: Partial<TripDetail> =
   return {
     id: item.id, productId: item.productId, businessDate: item.businessDate, startTime: item.startTime, endTime: item.endTime, meetingPlace: item.meetingPlace, places: item.places,
     cleanCents: 250, needsCleaningCents: 200, status: item.status, cancelledAt: null, version: 1, createdAt: "2027-07-28T10:00:00.000Z", updatedAt: "2027-07-28T10:00:00.000Z",
-    berry: item.berry, berryFi: item.berry === "Blueberry" ? "Mustikka" : "Vadelma", color: item.color, usual: { cleanCents: 250, needsCleaningCents: 200 }, levels: { clean: "Ripe and whole, almost no leaves.", needsCleaning: "Good berries, with some leaves or unripe ones." }, today: TODAY, people, ...more,
+    berry: item.berry, berryFi: item.berry === "Blueberry" ? "Mustikka" : "Vadelma", color: item.color, usual: { cleanCents: 250, needsCleaningCents: 200 }, levels: { clean: "Ripe and whole, almost no leaves.", needsCleaning: "Good berries, with some leaves or unripe ones." }, today: TODAY, people, deletedSellers: [], ...more,
   } as TripDetail;
 }
 const usualPrices = [

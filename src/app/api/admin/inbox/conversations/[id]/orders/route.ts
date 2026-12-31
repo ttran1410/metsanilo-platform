@@ -1,19 +1,22 @@
 import { linkOrder, ordersToLink, unlinkOrder } from "@/domain/inbox/conversation-orders";
 import { assertAdminPermission, executeAdminRoute, parseJson, type AdminExecutionContext } from "../../../../module";
-import { linkOrderSchema, parseWith, unlinkOrderSchema } from "../../../schema";
+import { inboxContext, linkOrderSchema, parseWith, unlinkOrderSchema } from "../../../schema";
 
 export const runtime = "nodejs";
 
 type Params = { params: Promise<{ id: string }> };
 const mayReadOrders = (_input: unknown, { context }: { context: AdminExecutionContext }) => assertAdminPermission(context, "orders.read");
 
-/** Orders with the visitor's number, to choose from. */
+/** Orders with the visitor's number, to choose from. None without `customers.read`. */
 export async function GET(request: Request, { params }: Params) {
   return executeAdminRoute(request, {
     permission: "inbox.reply",
     parse: async () => (await params).id,
     authorize: mayReadOrders,
-    run: async (id, { database, context: { actor, shop } }) => ordersToLink(database, { actor, shop: { id: shop.shopId } }, id),
+    run: async (id, { database, context }) => {
+      const { context: inbox, rights } = await inboxContext(database, context);
+      return ordersToLink(database, inbox, id, rights.canReadCustomers);
+    },
   });
 }
 

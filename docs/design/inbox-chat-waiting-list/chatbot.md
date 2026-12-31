@@ -18,7 +18,7 @@ last_verified: 2026-12-31
 
 # Website chatbot
 
-Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205), the customer's side). Both switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
+Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Both switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -219,7 +219,7 @@ If a day is full, the bot’s answer has the button “Tell me if Friday frees u
 | The phone number is new, or belongs to a customer | A new number makes a new customer. A saved number joins that customer, marked “nobody has checked it”. Staff say who is writing, see [side-effects.md](side-effects.md#two-people-one-phone-number). The chat never changes what is saved about the customer. |
 | The customer asks about a reservation | Staff give order details only by calling or texting the number on the order, never in the chat. Anyone could type someone else’s number. |
 | Staff answer | The chat button shows “1 new”. The mark changes from “Not seen yet” to “Seen” when the customer reads it. |
-| Not seen after 10 minutes, or the page is closed | The inbox offers Call and Text message. After 10 minutes the conversation also comes back to Needs reply, marked “Answer not seen”. Staff write down how they answered. |
+| Not seen after 10 minutes, or the page is closed | After 10 minutes the conversation comes back to Needs reply, marked “Answer not seen”, at once if the customer ended the chat on their device. The inbox then offers Call, “I called” and “Sent as text”, so staff write down how they answered. |
 | The customer writes again within 30 days on the same device | The same conversation opens again. |
 | The customer writes later from Messenger | It is a separate conversation. Both are linked to the same customer once staff confirm who it is. |
 

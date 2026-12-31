@@ -1,3 +1,4 @@
+import type { WritingAnswer } from "@/domain/inbox/contacts";
 import type { ordersToLink } from "@/domain/inbox/conversation-orders";
 import type { inboxUpdates, listMessages } from "@/domain/inbox/views";
 import type { Watcher } from "@/domain/inbox/watch";
@@ -27,7 +28,9 @@ export type Reply = { body: string; idempotencyKey: string; lastSeenMessageId: s
 type Written = { message: Omit<Message, "sender" | "attachments"> };
 export const sendReply = (id: string, reply: Reply) => send<Written>(`${conversationPath(id)}/messages`, "POST", reply);
 /** Only for staff: the customer never receives it. */
-export const saveNote = (id: string, note: { kind: "NOTE" | "CALL"; body: string | null; idempotencyKey: string }) => send<Written>(`${conversationPath(id)}/notes`, "POST", note);
+export const saveNote = (id: string, note: { kind: "NOTE" | "CALL"; body: string | null; /** Sent as a text message, which counts as a call. */ via?: "TEXT"; idempotencyKey: string }) => send<Written>(`${conversationPath(id)}/notes`, "POST", note);
+/** Who is behind the typed name and number. `expectedVersion` is the contact's. */
+export const answerWho = (id: string, input: { expectedVersion: number; answer: WritingAnswer }) => send<{ contact: { version: number } }>(`${conversationPath(id)}/customer`, "PUT", input);
 
 /** Takes the contact's version, not the conversation's. */
 export const blockVisitor = (contact: { id: string; version: number }, blocked: boolean) => send<{ version: number }>(`${base}/contacts/${encodeURIComponent(contact.id)}/block`, blocked ? "POST" : "DELETE", { expectedVersion: contact.version });
@@ -55,6 +58,9 @@ export function inboxFailure(error: unknown, title: string): InboxFailure {
     STALE_VERSION: "Somebody changed this conversation meanwhile, or the customer wrote again. Nothing was changed now, so look at it again.",
     NOT_FOUND: "This conversation was deleted.",
     CONTACT_BLOCKED: "This person is blocked.",
+    CHANNEL_NOT_AVAILABLE: "The customer cannot be answered here now.",
+    CUSTOMER_QUESTION_OPEN: "A saved customer changed meanwhile. Nothing was saved, so answer the question as it is now.",
+    NOTHING_TO_UNDO: "Something changed since, so it stays as it is now.",
     NOTHING_TO_MARK: "The customer has an answer already.",
     FORBIDDEN: "You no longer have the right to do this. Ask an admin.",
     UNAUTHORIZED: "You are signed out. Sign in again.",

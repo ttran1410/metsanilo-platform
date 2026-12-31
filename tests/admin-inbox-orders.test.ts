@@ -25,7 +25,7 @@ const directory = mkdtempSync(join(tmpdir(), "metsanilo-inbox-orders-test-"));
 const password = "Disposable-test-password-349!";
 const DAY = "2099-08-13";
 /** Each lacks one right. */
-const without = { noReply: "inbox.reply", noOrders: "orders.read", noInbox: "inbox.read" } as const;
+const without = { noReply: "inbox.reply", noOrders: "orders.read", noInbox: "inbox.read", noCustomers: "customers.read" } as const;
 type Person = "admin" | keyof typeof without;
 const cookies = {} as Record<Person, string>;
 let database: Database;
@@ -52,7 +52,7 @@ beforeEach(async () => {
     await database.insert(packages).values({ id: `five-${shopId}`, shopId, productId: `blue-${shopId}`, labelFi: "5 litraa", labelEn: "5 litres", volumeMl: 5000, priceCents: 4500, active: true, isDefault: true });
   }
   await database.insert(availability).values({ id: "day", shopId: "shop-main", productId: "blue-shop-main", businessDate: DAY, capacityMl: 100_000, cutoffOverride: "OPEN", updatedAt: "2026-01-01T00:00:00.000Z" });
-  for (const id of ["admin", "noReply", "noOrders", "noInbox"] as const) {
+  for (const id of ["admin", "noReply", "noOrders", "noInbox", "noCustomers"] as const) {
     cookies[id] = (await provisionAuthenticatedTestUser(database, { id, shopId: "shop-main", role: id === "admin" ? "ADMIN" : "STAFF", email: `${id.toLowerCase()}@example.test`, password })).headers.get("cookie")!;
     if (id === "admin") continue;
     await setTestPermission(database, { userId: id, permission: without[id], granted: false });
@@ -179,6 +179,23 @@ describe("linking an order that exists", () => {
     for (let press = 0; press < 2; press++) expect((await call(UNLINK, "DELETE", id, "admin", { orderId: one.id })).status).toBe(200);
     expect(await links()).toEqual([]);
     expect(await inboxAudit()).toEqual(["conversation.order_linked", "conversation.order_unlinked"].map((action) => ({ action, actor: "admin", entityId: id, details: { orderId: one.id } })));
+  });
+
+  it("shows nothing found through the saved customer or the number without customers.read, only what staff linked", async () => {
+    const id = await write("Aino Esimerkki", "040 555 0101");
+    const [linked, open] = [await order(), await order()];
+    await call(LINK, "POST", id, "admin", { orderId: linked.id });
+    expect((await shown(id)).openOrders.map((one: { id: string }) => one.id).toSorted()).toEqual([linked.id, open.id].toSorted());
+    const seen = await shown(id, "noCustomers");
+    expect(seen).not.toHaveProperty("openOrders");
+    expect(seen.linkedOrders).toMatchObject([{ id: linked.id }]);
+    expect(await call(TO_LINK, "GET", id, "noCustomers")).toMatchObject({ status: 200, body: { data: [] } });
+    // The answer is the same whether or not the order fits the visitor.
+    const stranger = await order({ customerName: "Pekka Esimerkki", mobile: "040 555 0103" });
+    for (const { id: orderId, publicReference } of [open, stranger]) {
+      const { status, body } = await call(LINK, "POST", id, "noCustomers", { publicReference });
+      expect({ status, data: body.data }).toEqual({ status: 200, data: { id: orderId, publicReference } });
+    }
   });
 
   it("refuses bad input, an unknown number, and anything of another shop", async () => {

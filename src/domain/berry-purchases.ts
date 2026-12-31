@@ -1,17 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/db/client";
 import { auditEntries, berryPurchases, pickerPrices, pickers, pickingTripAnswers, pickingTrips, products, shops, users } from "@/db/schema";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
-import { subtractCalendarDays, type Locale } from "@/lib/format";
+import { csvTextCell } from "@/lib/csv-text-cell";
+import { dateKeyInTimezone, subtractCalendarDays, type Locale } from "@/lib/format";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
-import { CANCEL_REASON_MAX, PURCHASE_DAYS_BACK, purchaseCents, purchaseNumber, purchaseProblems, type PickerPaymentMethod, type PurchaseLitres, type PurchasePrices, type PurchaseView } from "./berry-purchase-values";
+import { CANCEL_REASON_MAX, PURCHASE_DAYS_BACK, PURCHASE_KEPT_YEARS, purchaseCents, purchaseNumber, purchaseProblems, type PickerPaymentMethod, type PurchaseListChoice, type PurchaseLitres, type PurchasePrices, type PurchaseView } from "./berry-purchase-values";
 import { DomainError } from "./errors";
 import { PAYMENT_METHOD_NAMES } from "./payment-method-names";
 import { withBusyRetry } from "./payment-retry";
-import { shopToday } from "./shop-time";
+import { shopTimezone, shopToday } from "./shop-time";
 import { matchesText } from "./text-search";
 
 /**
@@ -203,6 +204,7 @@ const VIEW_ORDER: Record<PurchaseView, SQL[]> = {
   paid: [desc(berryPurchases.paidOn), desc(berryPurchases.recordYear), desc(berryPurchases.recordNumber)],
   cancelled: [desc(berryPurchases.cancelledAt), desc(berryPurchases.recordNumber)],
 };
+const yearOfBerries = sql<number>`cast(substr(${berryPurchases.businessDate}, 1, 4) as integer)`.mapWith(Number);
 const [recorder, payer, canceller] = [alias(users, "recorder"), alias(users, "payer"), alias(users, "canceller")];
 
 function selectPurchases(database: Reader) {
@@ -236,7 +238,8 @@ export async function listBerryPurchases(database: Database, context: AdminActio
   const [summary] = await database.select({ toPay: countOf(VIEW_WHERE.to_pay), paid: countOf(VIEW_WHERE.paid), cancelled: countOf(VIEW_WHERE.cancelled) }).from(berryPurchases).where(ofShop);
   const berries = await database.selectDistinct({ id: products.id, name: products.nameEn }).from(berryPurchases)
     .innerJoin(products, and(eq(products.id, berryPurchases.productId), eq(products.shopId, berryPurchases.shopId))).where(ofShop).orderBy(asc(products.nameEn));
-  return { ...paged(rows.map(shown), total, effective), /** Of every purchase that matches, not only this page. */ totalCents, summary, berries };
+  const years = await database.selectDistinct({ year: yearOfBerries }).from(berryPurchases).where(ofShop).orderBy(desc(yearOfBerries));
+  return { ...paged(rows.map(shown), total, effective), /** Of every purchase that matches, not only this page. */ totalCents, summary, berries, /** With purchases, by the day of the berries, the newest first. */ years: years.map(({ year }) => year) };
 }
 
 export async function getBerryPurchase(database: Database, context: AdminActionContext, id: string) {
@@ -267,25 +270,111 @@ export async function countPurchasesToPay(database: Reader, shopId: string) {
   return row.value;
 }
 
+/* The accountant's list */
+
+const LIST_METHODS: Record<PickerPaymentMethod, string> = { MOBILEPAY: "MobilePay", CASH: "Käteinen", BANK_TRANSFER: "Tilisiirto" };
+const LIST_WORDS: Record<PurchaseListChoice, string> = { paid: "paid ", to_pay: "unpaid ", cancelled: "cancelled ", all: "" };
+const LIST_HEADERS = ["Numero", "Marjojen päivä", "Myyjä", "Marja", "Puhdistetut (l)", "Puhdistetut (€/l)", "Puhdistamattomat (l)", "Puhdistamattomat (€/l)", "Summa (€)", "Tila", "Maksupäivä", "Maksutapa", "Peruttu"];
+
+/**
+ * One row for each purchase of a calendar year, by the day of the berries. In Finnish, with semicolons, decimal commas and
+ * a byte order mark, because Excel in Finnish puts anything else in one column. Never a phone, who worked, or why a record
+ * was cancelled. The audit entry is in the same transaction, so nobody gets a list that the log does not know.
+ */
+export async function exportBerryPurchases(database: Database, context: AdminActionContext, { year, which }: { year: number; which: PurchaseListChoice }) {
+  assertAdminActionContext(context);
+  const shopId = context.shop.id;
+  return withBusyRetry(() => database.transaction(async (tx) => {
+    const rows = await tx.select({ row: berryPurchases, berry: products.nameFi }).from(berryPurchases)
+      .innerJoin(products, and(eq(products.id, berryPurchases.productId), eq(products.shopId, berryPurchases.shopId)))
+      .where(and(eq(berryPurchases.shopId, shopId), eq(yearOfBerries, year), which === "all" ? undefined : VIEW_WHERE[which]))
+      .orderBy(asc(berryPurchases.businessDate), asc(berryPurchases.recordYear), asc(berryPurchases.recordNumber));
+    if (!rows.length) throw new DomainError("NO_PURCHASES", `There are no ${LIST_WORDS[which]}purchases in ${year}.`, 404);
+    const timezone = await shopTimezone(tx, shopId);
+    const euros = (cents: number | null) => cents === null ? "" : (cents / 100).toFixed(2).replace(".", ",");
+    const litres = (ml: number) => String(ml / 1000).replace(".", ",");
+    const lines = rows.map(({ row, berry }) => [
+      csvTextCell(purchaseNumber(row)), csvTextCell(row.businessDate), csvTextCell(row.sellerName), csvTextCell(berry),
+      litres(row.cleanMl), euros(row.cleanPriceCents), litres(row.needsCleaningMl), euros(row.needsCleaningPriceCents), euros(row.totalCents),
+      csvTextCell(row.cancelledAt ? "Peruttu" : row.paidAt ? "Maksettu" : "Maksamatta"), csvTextCell(row.paidOn ?? ""), csvTextCell(row.paidMethod ? LIST_METHODS[row.paidMethod] : ""),
+      csvTextCell(row.cancelledAt ? dateKeyInTimezone(timezone, row.cancelledAt) : ""),
+    ]);
+    await tx.insert(auditEntries).values(audit(context, "berry_purchase.list_downloaded", randomUUID(), { year, which: which.toUpperCase(), count: rows.length }, new Date().toISOString()));
+    return { fileName: `metsanilo-poimijaostot-${year}.csv`, csv: `\uFEFF${[LIST_HEADERS.map(csvTextCell), ...lines].map((cells) => cells.join(";")).join("\r\n")}\r\n` };
+  }));
+}
+
+/* Old purchases */
+
+/** What the privacy notice says must be deleted by now, by the shop's date. An unpaid purchase is never old. */
+async function findOldPurchases(database: Database | Tx, shopId: string, now: Date) {
+  const timezone = await shopTimezone(database, shopId);
+  const lastYear = Number(dateKeyInTimezone(timezone, now).slice(0, 4)) - PURCHASE_KEPT_YEARS - 1;
+  const rows = await database.select({ id: berryPurchases.id, recordYear: berryPurchases.recordYear, paidOn: berryPurchases.paidOn, cancelledAt: berryPurchases.cancelledAt, totalCents: berryPurchases.totalCents }).from(berryPurchases)
+    .where(and(eq(berryPurchases.shopId, shopId), lte(berryPurchases.recordYear, lastYear), or(isNotNull(berryPurchases.paidAt), isNotNull(berryPurchases.cancelledAt))));
+  return rows.map(({ recordYear, paidOn, cancelledAt, ...row }) => ({
+    ...row, cancelled: cancelledAt !== null,
+    /** The six years count from the end of this one. */
+    year: Math.max(recordYear, ...[paidOn, cancelledAt && dateKeyInTimezone(timezone, cancelledAt)].map((day) => day ? Number(day.slice(0, 4)) : 0)),
+  })).filter(({ year }) => year <= lastYear);
+}
+
+/** How many old purchases there are of each year, with the money of those that were not cancelled. */
+export async function listOldPurchases(database: Database, context: AdminActionContext, { now = new Date() } = {}) {
+  assertAdminActionContext(context);
+  const old = await findOldPurchases(database, context.shop.id, now);
+  const years = [...new Set(old.map(({ year }) => year))].sort((a, b) => a - b).map((year) => {
+    const ofYear = old.filter((row) => row.year === year);
+    return { year, count: ofYear.length, totalCents: ofYear.reduce((sum, { cancelled, totalCents }) => sum + (cancelled ? 0 : totalCents), 0) };
+  });
+  return { count: old.length, years };
+}
+
+/** Deletes them for good, after deciding again. Another number than the person saw deletes nothing. One audit entry says how many. */
+export async function deleteOldPurchases(database: Database, context: AdminActionContext, { count: seen }: { count: number }, { now = new Date() } = {}) {
+  assertAdminActionContext(context);
+  const shopId = context.shop.id;
+  return withBusyRetry(() => database.transaction(async (tx) => {
+    const old = await findOldPurchases(tx, shopId, now);
+    if (old.length !== seen) throw new DomainError("STALE_VERSION", "Somebody changed one of these purchases. Look at the list again.", 409);
+    await tx.delete(berryPurchases).where(and(eq(berryPurchases.shopId, shopId), inArray(berryPurchases.id, old.map(({ id }) => id))));
+    await tx.insert(auditEntries).values(audit(context, "berry_purchase.old_deleted", randomUUID(), { count: old.length, years: [...new Set(old.map(({ year }) => year))].sort() }, now.toISOString()));
+    return { deleted: old.length };
+  }));
+}
+
 /* For the other parts that must know about purchases */
 
-/** The litres of each picker on a trip. Never the sum or whether it is paid: `picking.read` does not give that. */
+/**
+ * The litres of each purchase on a trip. No picker ID when that picker was deleted. Never the sum or whether it is paid:
+ * `picking.read` does not give that.
+ */
 export async function litresOnTrip(database: Reader, shopId: string, tripId: string) {
-  const rows = await database.select({ pickerId: berryPurchases.pickerId, cleanMl: berryPurchases.cleanMl, needsCleaningMl: berryPurchases.needsCleaningMl }).from(berryPurchases)
-    .where(and(eq(berryPurchases.shopId, shopId), eq(berryPurchases.tripId, tripId), open));
-  return new Map(rows.flatMap(({ pickerId, ...litres }) => pickerId ? [[pickerId, litres] as const] : []));
+  return database.select({ pickerId: berryPurchases.pickerId, cleanMl: berryPurchases.cleanMl, needsCleaningMl: berryPurchases.needsCleaningMl }).from(berryPurchases)
+    .where(and(eq(berryPurchases.shopId, shopId), eq(berryPurchases.tripId, tripId), open)).orderBy(asc(berryPurchases.recordYear), asc(berryPurchases.recordNumber));
 }
 
 /** Refuses a change that would make the trip disagree with what was bought on it. */
 export async function assertNoLitresOnTrip(database: Reader, shopId: string, tripId: string) {
-  if ((await litresOnTrip(database, shopId, tripId)).size) throw new DomainError("TRIP_HAS_PURCHASES", "Litres are recorded on this trip, so its day, time, place and prices cannot change. Cancel those records in To pay first.", 409);
+  if ((await litresOnTrip(database, shopId, tripId)).length) throw new DomainError("TRIP_HAS_PURCHASES", "Litres are recorded on this trip, so its day, time, place and prices cannot change. Cancel those records in To pay first.", 409);
 }
 
-/** Who of these pickers sold something, also when the record was cancelled: they must never be deleted. */
-export async function pickersWithPurchases(database: Pick<Database, "selectDistinct">, shopId: string, pickerIds: string[]) {
+/** Whom of these pickers the shop still owes money: staff need the phone to pay, so they cannot be deleted. */
+export async function pickersOwed(database: Pick<Database, "selectDistinct">, shopId: string, pickerIds: string[]) {
   if (!pickerIds.length) return new Set<string>();
-  const rows = await database.selectDistinct({ pickerId: berryPurchases.pickerId }).from(berryPurchases).where(and(eq(berryPurchases.shopId, shopId), inArray(berryPurchases.pickerId, pickerIds)));
+  const rows = await database.selectDistinct({ pickerId: berryPurchases.pickerId }).from(berryPurchases).where(and(eq(berryPurchases.shopId, shopId), inArray(berryPurchases.pickerId, pickerIds), VIEW_WHERE.to_pay));
   return new Set(rows.map(({ pickerId }) => pickerId!));
+}
+
+/**
+ * Before these pickers are deleted: their purchases stay for the bookkeeping, with the name, and no longer point to them.
+ * Returns how many. An unpaid one keeps pointing, so the database then refuses to delete its picker.
+ */
+export async function keepPurchasesOf(tx: Pick<Database, "update">, shopId: string, pickerIds: string[]) {
+  if (!pickerIds.length) return 0;
+  const { rowsAffected } = await tx.update(berryPurchases).set({ pickerId: null })
+    .where(and(eq(berryPurchases.shopId, shopId), inArray(berryPurchases.pickerId, pickerIds), or(isNotNull(berryPurchases.paidAt), isNotNull(berryPurchases.cancelledAt))));
+  return rowsAffected;
 }
 
 /** One purchase on the picker's own page: never who recorded or paid it, and never why it was cancelled. */

@@ -7,7 +7,7 @@ import { paged } from "@/lib/admin-list-query";
 import { env } from "@/lib/env";
 import { addCalendarMonths, dateKeyInTimezone, type Locale } from "@/lib/format";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
-import { pickersWithPurchases } from "./berry-purchases";
+import { keepPurchasesOf, pickersOwed } from "./berry-purchases";
 import { DomainError } from "./errors";
 import { normalizeMobile } from "./order-input";
 import { settingsConflict } from "./settings-conflict";
@@ -276,7 +276,9 @@ export type OldPicker = Pick<Picker, "id" | "name" | "version"> & {
 /**
  * Who the privacy notice says must be deleted by now, by the shop's date. Nobody in the team is old. The team history
  * comes from the `picker.status_changed` entries, which nothing deletes. The 24 months count from the later of leaving the
- * team and the day of the last trip they answered (#1190). Until purchases exist (#1191), nobody has any that must be kept.
+ * team and the day of the last trip they answered (#1190). A purchase needs somebody in the team or an answer
+ * to that trip, so its day is never later than both and needs no rule of its own (#1191). Whom the shop still owes money
+ * is left out until it is paid: To pay shows them.
  */
 async function findOldPickers(database: Pick<Database, "select" | "selectDistinct">, shopId: string, now: Date): Promise<OldPicker[]> {
   const rows = await database.select({ id: pickers.id, name: pickers.name, version: pickers.version, createdAt: pickers.createdAt, pendingAt: pickers.pendingAt }).from(pickers)
@@ -288,14 +290,13 @@ async function findOldPickers(database: Pick<Database, "select" | "selectDistinc
     to: sql<string | null>`json_extract(${auditEntries.detailsJson}, '$.to')`,
     createdAt: auditEntries.createdAt,
   }).from(auditEntries).where(and(eq(auditEntries.shopId, shopId), eq(auditEntries.entityType, "picker"), eq(auditEntries.action, "picker.status_changed"), inArray(auditEntries.entityId, rows.map(({ id }) => id))));
-  // They cannot be deleted while their purchases are kept (#1191), so nobody is reminded of them.
-  const sellers = await pickersWithPurchases(database, shopId, rows.map(({ id }) => id));
+  const owed = await pickersOwed(database, shopId, rows.map(({ id }) => id));
   const lastTrips = await lastAnsweredTripDays(database, shopId, rows.map(({ id }) => id));
   const timezone = await shopTimezone(database, shopId);
   const today = dateKeyInTimezone(timezone, now);
   const latest = (times: string[]) => times.sort().at(-1);
   const day = (time: string) => dateKeyInTimezone(timezone, time);
-  return rows.filter(({ id }) => !sellers.has(id)).flatMap(({ createdAt, pendingAt, ...picker }): OldPicker[] => {
+  return rows.filter(({ id }) => !owed.has(id)).flatMap(({ createdAt, pendingAt, ...picker }): OldPicker[] => {
     const own = moves.filter(({ pickerId }) => pickerId === picker.id);
     const leftTeam = latest(own.filter(({ from }) => from === "TEAM").map((move) => move.createdAt));
     const wasInTeam = own.some(({ to }) => to === "TEAM");
@@ -323,7 +324,8 @@ export async function listOldPickers(database: Database, context: AdminActionCon
 
 /**
  * Deletes the old pickers the person saw, after deciding again what is too old. When one of them changed meanwhile, for
- * example joined the team or sold berries, nothing is deleted. One audit entry says how many, without who (#1187).
+ * example joined the team or has an unpaid purchase, nothing is deleted.
+ * What the shop bought from them stays, with the name (#1191). One audit entry says how many, without who (#1187).
  */
 export async function deleteOldPickers(database: Database, context: AdminActionContext, input: { pickers: Array<{ id: string; expectedVersion: number }> }, { now = new Date() } = {}) {
   assertAdminActionContext(context);
@@ -331,31 +333,33 @@ export async function deleteOldPickers(database: Database, context: AdminActionC
   return database.transaction(async (tx) => {
     const seen = new Map(input.pickers.map(({ id, expectedVersion }) => [id, expectedVersion]));
     const rows = await tx.select({ id: pickers.id, version: pickers.version }).from(pickers).where(and(eq(pickers.shopId, shopId), inArray(pickers.id, [...seen.keys()])));
-    const sellers = await pickersWithPurchases(tx, shopId, rows.map(({ id }) => id));
-    if (rows.some(({ id, version }) => seen.get(id) !== version || sellers.has(id))) throw new DomainError("STALE_VERSION", "Somebody changed one of these pickers. Look at the list again.", 409);
+    const owed = await pickersOwed(tx, shopId, rows.map(({ id }) => id));
+    if (rows.some(({ id, version }) => seen.get(id) !== version || owed.has(id))) throw new DomainError("STALE_VERSION", "Somebody changed one of these pickers. Look at the list again.", 409);
     const old = (await findOldPickers(tx, shopId, now)).filter(({ id }) => seen.has(id));
     if (!old.length) return { deleted: 0 };
     // Their answers to trips go with them, also through the foreign key (#1189).
     const answers = await deleteTripAnswersOf(tx, shopId, old.map(({ id }) => id));
+    const purchasesKept = await keepPurchasesOf(tx, shopId, old.map(({ id }) => id));
     await tx.delete(pickers).where(and(eq(pickers.shopId, shopId), inArray(pickers.id, old.map(({ id }) => id))));
     const formerTeam = old.filter(({ reason }) => reason === "LEFT_TEAM" || reason === "LAST_TRIP").length;
     const entryId = randomUUID();
-    await tx.insert(auditEntries).values({ id: entryId, shopId, actor: context.actor.id, action: "picker.old_deleted", entityType: "picker", entityId: entryId, detailsJson: JSON.stringify({ count: old.length, applications: old.length - formerTeam, formerTeam, tripAnswers: answers }), createdAt: now.toISOString() });
+    await tx.insert(auditEntries).values({ id: entryId, shopId, actor: context.actor.id, action: "picker.old_deleted", entityType: "picker", entityId: entryId, detailsJson: JSON.stringify({ count: old.length, applications: old.length - formerTeam, formerTeam, tripAnswers: answers, purchasesKept }), createdAt: now.toISOString() });
     return { deleted: old.length };
   });
 }
 
-/** Deletes the person for good, in any status. Somebody who sold berries is refused, also when the record was cancelled (#1191). */
+/** Deletes the person for good, in any status, except while the shop owes them money. What it bought from them stays, with the name (#1191). */
 export async function deletePicker(database: Database, context: AdminActionContext, id: string, input: Expected) {
   assertAdminActionContext(context);
   return database.transaction(async (tx) => {
     const before = await current(tx, context, id, input);
-    if ((await pickersWithPurchases(tx, context.shop.id, [id])).size) throw new DomainError("PICKER_HAS_PURCHASES", "The shop has bought berries from this person, so they cannot be deleted.", 409);
+    if ((await pickersOwed(tx, context.shop.id, [id])).size) throw new DomainError("PICKER_HAS_UNPAID", "The shop still owes this person for berries. Pay it or cancel the record in To pay first.", 409);
     // Their answers to trips go with them, and their places become free (#1189).
     const answers = await deleteTripAnswersOf(tx, context.shop.id, [id]);
+    const purchasesKept = await keepPurchasesOf(tx, context.shop.id, [id]);
     const deleted = await tx.delete(pickers).where(and(eq(pickers.id, id), eq(pickers.shopId, context.shop.id), eq(pickers.version, before.version))).returning({ id: pickers.id });
     if (!deleted.length) throw new DomainError("STALE_VERSION", "This picker changed. Reload and try again.", 409);
-    await tx.insert(auditEntries).values(auditEntry(context, "picker.deleted", id, { status: before.status, tripAnswers: answers }, new Date().toISOString()));
+    await tx.insert(auditEntries).values(auditEntry(context, "picker.deleted", id, { status: before.status, tripAnswers: answers, purchasesKept }, new Date().toISOString()));
     return { deleted: true, id };
   });
 }

@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ArrowDown, Phone, StickyNote } from "lucide-react";
+import { ArrowDown, MessageSquare, Phone, StickyNote } from "lucide-react";
 import { orderMoment } from "../orders/list/order-presentation";
 import { AdminButton } from "../ui/admin-controls";
 import { Composer, type Attempts } from "./composer";
 import { shownName, type Me } from "./inbox-presentation";
 import { loadEarlier, markConversation, type Message, type OpenConversation } from "./inbox-requests";
+import { NotSeenNote } from "./not-seen-note";
 
 const isBefore = (one: Message, other: Message) => one.createdAt < other.createdAt || (one.createdAt === other.createdAt && one.id < other.id);
 
@@ -29,10 +30,18 @@ function MessageBubble({ message, me }: { message: Message; me: Me }) {
   const who = direction === "IN" ? null : message.sender === me.name ? "You" : message.sender ?? "Staff";
   const facts = [orderMoment(message.createdAt), who, kind === "note" ? "only staff see it" : direction === "OUT" ? STATUS[message.status] : null].filter(Boolean).join(", ");
   return <li className="ui-inbox-message" data-kind={kind} data-failed={message.status === "FAILED" || undefined}>
-    {kind === "note" && <strong>{type === "CALL" ? <Phone aria-hidden="true" /> : <StickyNote aria-hidden="true" />}{type === "CALL" ? "Phone call" : "Note"}</strong>}
+    {kind === "note" && <strong>{message.via ? <MessageSquare aria-hidden="true" /> : type === "CALL" ? <Phone aria-hidden="true" /> : <StickyNote aria-hidden="true" />}{message.via ? "Sent as text" : type === "CALL" ? "Phone call" : "Note"}</strong>}
     {direction === "IN" && <span className="sr-only">Customer: </span>}
     {(message.body || kind !== "note") && <p>{message.body ?? "A message without text"}</p>}
     <small>{facts}</small>
+  </li>;
+}
+
+/** What the customer asked the bot before they wrote to staff, in their own words, with the topic each question reached. */
+function AskedBot({ asked }: { asked: NonNullable<Message["asked"]> }) {
+  return <li className="ui-inbox-asked">
+    <strong>First the customer asked the bot</strong>
+    <ul>{asked.map(({ question, topic }, index) => <li key={index}><span>{question}</span> <small>{topic}</small></li>)}</ul>
   </li>;
 }
 
@@ -66,6 +75,12 @@ export function Conversation({ open, me, visible, attempts, failure, onReload }:
   if (visible && away && detail.unread > 0) { setAway(false); setDivider(firstNew(page.items, detail.unread)); }
 
   const list = shown.list;
+  function add(message: Message) {
+    setShown((current) => current.list.some(({ id }) => id === message.id) ? current : { ...current, list: [...current.list, message] });
+    onReload();
+  }
+  /** Nothing written here reaches the customer now, and nobody has called or texted. */
+  const unreached = (detail.reply.allowed || detail.reply.reason !== "NO_PERMISSION") && !detail.blocked && (detail.answerNotSeen || (!detail.reply.allowed && detail.reply.reason === "ENDED" && detail.waitingSince !== null));
   const last = list.at(-1);
   // Only what is really on the screen counts as seen. The answer to the next refresh takes "1 new" off the row.
   const newest = page.items[0]?.id;
@@ -131,6 +146,7 @@ export function Conversation({ open, me, visible, attempts, failure, onReload }:
         {hasEarlier && <div className="ui-inbox-earlier"><AdminButton size="small" aria-busy={earlier === "loading" || undefined} onClick={() => void showEarlier()}>{earlier === "loading" ? "Loading…" : "Show earlier messages"}</AdminButton>{earlier === "failed" && <p role="alert">Earlier messages did not load. Try again.</p>}</div>}
         <ul>{list.map((message) => [
           message.id === divider && <li key="new" className="ui-inbox-new-line" data-new-line=""><span>New</span></li>,
+          message.asked && <AskedBot key={`${message.id}-asked`} asked={message.asked} />,
           <MessageBubble key={message.id} message={message} me={me} />,
         ])}</ul>
       </div>
@@ -138,9 +154,11 @@ export function Conversation({ open, me, visible, attempts, failure, onReload }:
     </div>
     <p className="sr-only" role="status">{shown.said}</p>
     {failure && <div className="ui-inbox-failure">{failure}</div>}
-    <Composer detail={detail} messages={list} me={me} attempts={attempts} onReload={onReload} onSent={(message) => {
-      setShown((current) => current.list.some(({ id }) => id === message.id) ? current : { ...current, list: [...current.list, message] });
-      onReload();
-    }} />
+    {unreached && <NotSeenNote detail={detail} sender={me.name} onReload={onReload} onSaved={(message) => {
+      add(message);
+      // The note goes away with its buttons. Somebody who writes already stays in the box.
+      if (!document.activeElement?.closest(".ui-inbox-composer")) log.current?.focus({ preventScroll: true });
+    }} />}
+    <Composer detail={detail} messages={list} me={me} attempts={attempts} onReload={onReload} onSent={add} />
   </>;
 }

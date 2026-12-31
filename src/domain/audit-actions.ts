@@ -105,6 +105,8 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "berry_purchase.recorded": "Recorded litres",
   "berry_purchase.paid": "Marked a purchase as paid",
   "berry_purchase.cancelled": "Cancelled a purchase",
+  "berry_purchase.list_downloaded": "Downloaded the list of purchases",
+  "berry_purchase.old_deleted": "Deleted old purchases",
 
   "waiting_list.created": "Joined the waiting list",
   "waiting_list.updated": "Changed the place in line",
@@ -246,7 +248,7 @@ export const AUDIT_VIEW_ACTIONS: Readonly<Record<Exclude<AuditView, "all">, read
   ],
   personal: [
     ...Object.keys(AUDIT_ACTION_TITLES).filter((action) => action.startsWith("customer.") || action.startsWith("picker.") || action.startsWith("waiting_list.") || action.startsWith("conversation.") || action.startsWith("contact.") || action.startsWith("message.")),
-    "picking_trip.answer_recorded", "berry_purchase.recorded", "berry_purchase.paid", "berry_purchase.cancelled",
+    "picking_trip.answer_recorded", "berry_purchase.recorded", "berry_purchase.paid", "berry_purchase.cancelled", "berry_purchase.list_downloaded", "berry_purchase.old_deleted",
     "order.customer_identity_resolved", "order.customer_changed", "order.link_created", "order.link_turned_off", "order.permanently_deleted", "order.deleted", "orders.export",
     "review.identity_linked", "review.publication_identity_changed", "review.deleted", "user.profile_updated",
     // Places in line and messages will be personal data (#1195, #1201).

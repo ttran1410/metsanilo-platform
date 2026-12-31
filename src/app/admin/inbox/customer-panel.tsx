@@ -5,16 +5,19 @@ import { ArrowLeft, TriangleAlert, X } from "lucide-react";
 import { formatPhone } from "@/domain/phone-number";
 import { AdminButton, AdminButtonLink, AdminIconButton } from "../ui/admin-controls";
 import { shownName, type Me } from "./inbox-presentation";
-import type { ConversationDetail } from "./inbox-requests";
+import type { ConversationDetail, InboxFailure } from "./inbox-requests";
+import { WhoIsWriting } from "./who-is-writing";
 
 /** Who writes, their orders and who has the conversation. Beside the conversation on a wide screen, over it on a tablet, and the whole page on a phone. */
-export function CustomerPanel({ detail, me, orders, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onBlock, onDelete, onClose }: {
+export function CustomerPanel({ detail, me, orders, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onReload, failure, onFailure, onBlock, onDelete, onClose }: {
   detail: ConversationDetail; me: Me; /** `ConversationOrders`, for a reader of orders. */ orders: ReactNode; canReply: boolean; phone: boolean;
   /** Opened over the conversation, so it can be closed. */
   covering: boolean;
   busy: string | null; onTake: () => void; onUnread: () => void;
   /** On a phone the header has no room for these two. */
-  onLater?: () => void; onBringBack?: () => void;
+  onLater?: () => void; onBringBack?: () => void; onReload: () => void;
+  /** What did not work, while the panel covers the conversation. */
+  failure: ReactNode; onFailure: (failure: InboxFailure | null) => void;
   /** Only for somebody who may block and delete. */
   onBlock?: () => void; onDelete?: () => void; onClose: () => void;
 }) {
@@ -26,6 +29,8 @@ export function CustomerPanel({ detail, me, orders, canReply, phone, covering, b
   }, [covering]);
   const { contact, customer, assignee } = detail;
   const { checked, status } = detail.customerLink;
+  /** The question says it with its answers. */
+  const asks = canReply && !!detail.question;
   const otherName = customer && detail.customerLink.nameFits === false;
   return <aside ref={panel} className="ui-inbox-customer" data-covering={covering || undefined} aria-label="Customer">
     <header>
@@ -34,15 +39,17 @@ export function CustomerPanel({ detail, me, orders, canReply, phone, covering, b
       {!phone && <AdminIconButton className="ui-inbox-customer-close" kind="quiet" size="small" label="Close the customer" icon={<X aria-hidden="true" />} onClick={onClose} />}
     </header>
     <div className="ui-inbox-customer-body">
+      {failure}
       <section aria-label="Contact">
         {(!customer || otherName) && <div><strong>{shownName(contact.name)}</strong><p>{contact.phone ? formatPhone(contact.phone) : "No phone number"}</p></div>}
         {customer === null && <p>{status === "SUGGESTED" ? "Several saved customers have this number, so nobody is linked." : "Not linked to a saved customer."}</p>}
         {customer && <>
-          {!checked && <p className="ui-inbox-unchecked"><TriangleAlert aria-hidden="true" />Nobody has checked that this is the customer</p>}
+          {!checked && !detail.madeHere && !asks && <p className="ui-inbox-unchecked"><TriangleAlert aria-hidden="true" />Nobody has checked that this is the customer</p>}
           <div>{otherName && <small>Saved customer</small>}<strong>{customer.name}</strong><p>{customer.phone ? formatPhone(customer.phone) : "No phone number"}</p></div>
           {customer.note && <p className="ui-customer-note-text">{customer.note}</p>}
           <AdminButtonLink href={`/admin/customers/${encodeURIComponent(customer.id)}`}>Open profile</AdminButtonLink>
         </>}
+        <WhoIsWriting key={detail.id} detail={detail} canReply={canReply} onFailure={onFailure} onReload={onReload} />
       </section>
       {orders}
       <section aria-labelledby="ui-inbox-this">
