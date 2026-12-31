@@ -22,7 +22,7 @@ From the reservation to the review. The technical part is in [technical.md](tech
 |---|---|---|---|
 | **1. Open form in the shop** | Anybody. They may give a phone number, email, Facebook username or order number. | Yes, when it finds a finished order without a review, for a contact within 3 months. Otherwise staff can connect one, or publish it without the badge. A person's name alone never counts. The rules: [open-form.md](open-form.md). | Built (#1216). |
 | **2. Added by staff** | Staff, after a talk by WhatsApp, text message or phone. | Yes, when staff choose a finished order without a review, or a saved customer who bought before the website. Otherwise no. | Works: Reviews, Add a review. |
-| **3. The order's link** | The buyer, on a phone or a computer. | Always. The link belongs to one order, and the form opens only after the handover. | Built (#1218, #1219). |
+| **3. The order's link** | The buyer, on a phone or a computer. | Always. The link belongs to one order, and the form opens only after the handover. | Built (#1218, #1219, #1220). |
 
 All three wait in Reviews, To decide. “Came through” tells staff which way it was: the shop's form, the channel staff chose, or the order's link.
 
@@ -64,6 +64,7 @@ All three wait in Reviews, To decide. “Came through” tells staff which way i
 - **After a rejection the card says so and offers Ask again** _Decided by the owner, 31 December 2026._
 
 - **The link in “Confirm the order” and after “Mark ready” comes with #1220** _Decided by the owner, 31 December 2026._
+- **The page before the handover** (#1220) _Decided by the owner, 31 December 2026._ One latest time ("klo 20.00 mennessä"), not a range, because the shop stores one. How to pay is the shop's one sentence. A part payment says what is left. The page loads again when somebody comes back to it. "I can't come" waits for #1221; until then the page asks people to tell the shop.
 
 - **One switch in Settings** _The owner's rule for new shop pages._ “Customers can follow their order” starts off. Off means: no link on the reservation's last page or in messages, and old links show the shop's phone number. Nothing is deleted, so turning it on brings every link back.
 
@@ -163,7 +164,7 @@ Judge.me also has a [general review link](https://judge.me/help/en/articles/1199
 - **2. Shared base (#1217).** The table and migration, `order-links.ts`, both admin calls, the longer review call, `customerLink` in two answers, erasing links with the customer, audit words, and a new decision record with the next free number. Nobody sees a change yet. The migration only adds a table and one switch that is off, so the live code keeps working with it.
 - **3a. The page, after the handover (#1218).** `/fi/order/[token]` and `/en/order/[token]`: thank you, review form, review sent, ended, does not work. For an open order it already shows a simple version: number, berry, day and phone number. Use the shared form of the “Kirjoita arvostelu” page, `_shop/review-form.tsx` (#1143). It must also work in the shop design that is live then, in every look, and in the old design that is kept as a way back: links that were sent must never stop working because of a design. The tick in Settings comes here.
 - **3b. The admin part (#1219).** Built: the Customer's link card, the message window, “Add their answer” and the Review column (`orders/detail/customer-link.tsx`, `customers/[id]/customer-cards.tsx`). The review link is now live, also for past orders, before the season starts.
-- **4. The page, before the handover (#1220).** All stages of the reservation, the link made with every reservation, and the block on the “sent” page. Best with #1141, which builds that page anew.
+- **4. The page, before the handover (#1220).** All stages of the reservation, the link made with every reservation, and the block on the “sent” page. Built.
 - **5. Contact before Confirm, and the ready message (#925)** The “Confirm the order” window, the rule in the server, and the text for ready berries. It does not need the link: it can be built at any time, and the link comes into the text when step 3a is live and turned on.
 - **6. “I can't come” (#1221).** A button on the page, a yellow note and a notification for staff, who cancel or keep the order with the actions that exist today. One new column: when the customer asked. The button shows until the berries are out for delivery or handed over. If staff keep the order, they call the customer first.
 - **7. Compare (#1215).** After every step the result is put beside the prototype, case by case. The plan's issue stays open until that is done.

@@ -16,16 +16,13 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { orderDay } from "../list/order-presentation";
 import type { AdminOrder } from "../types/admin-order";
-import { contactOf, overPage, ReadyMessage, waysToWrite } from "./contact-customer";
+import { contactOf, linkHint, overPage, ReadyMessage, waysToWrite } from "./contact-customer";
 import type { OrderDetail } from "./order-detail-query";
+import { getLink, turnOffLink } from "./order-link-request";
 import "../../reviews/reviews.css";
 
 /** The customer's private link on an order (#1219): write to the customer, ask for a review, or turn the link off. */
 
-const path = (orderId: string) => `/api/admin/orders/${orderId}/link`;
-/** Gives the link, or makes it. Asking for a review also opens the form and starts the months again. The page can be left for another app meanwhile. */
-const getLink = (orderId: string, askForReview: boolean) => adminRequest<CustomerLink>(path(orderId), { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ askForReview }) });
-const turnOff = (orderId: string) => adminRequest<CustomerLink>(path(orderId), { method: "DELETE" });
 type Failure = { title: string; text: string; supportId?: string };
 /** `unknown` is for no answer: the server may have done it all the same. */
 const failureOf = (error: unknown, refused: string, unknown: { title: string; text: string }): Failure =>
@@ -66,7 +63,6 @@ export function LinkMessageDialog({ order, link: given, moment, onLink, onClose 
   const [failure, setFailure] = useState<Failure | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [asked, setAsked] = useState<"NO" | "SAVING" | "YES">("NO");
-  const name = firstName(order.customerName);
   const address = link.link.state === "NONE" ? null : link.link.path;
   const made = useRef(false);
 
@@ -95,14 +91,14 @@ export function LinkMessageDialog({ order, link: given, moment, onLink, onClose 
   return <AdminDialog title={TITLES[moment]} description={`To ${order.customerName}${contact ? `, ${contact}` : ""}. In ${order.locale === "fi" ? "Finnish" : "English"}, like the order.`} onClose={onClose} onSubmit={() => undefined}>
     {failure && <AdminNote kind="blocking-error" {...failure} action={<AdminButton size="small" onClick={() => { setFailure(null); if (address) void use(); else setAttempt(attempt + 1); }}>Try again</AdminButton>} />}
     {address
-      ? <ReadyMessage order={order} ways={waysToWrite(order)} text={text} onText={setText} onUse={() => void use()} page={{ path: address, hint: `${LINK_PLACE} becomes ${name}’s own link.${moment === "REVIEW" ? ` It then works for ${ORDER_LINK_MONTHS} months.` : ""} You send the message yourself.` }} />
+      ? <ReadyMessage order={order} ways={waysToWrite(order)} text={text} onText={setText} onUse={() => void use()} page={{ path: address, hint: `${linkHint(order)}${moment === "REVIEW" ? ` It then works for ${ORDER_LINK_MONTHS} months.` : ""} You send the message yourself.` }} />
       : !failure && <p role="status">Getting the link…</p>}
     {moment === "REVIEW" && <p className="ui-field-hint" role="status">{asked === "YES" ? "Saved as asked." : ""}</p>}
   </AdminDialog>;
 }
 
 /** What the card says, and the one button that fits. */
-function cardContent({ order, customerLink: { link, review, reviewRejected, cannotAsk }, audit }: OrderDetail, turnedOff: boolean): { badge?: ReactNode; text: ReactNode; does: "WRITE" | "ASK" | "MAKE" | "COPY" | null } {
+function cardContent({ order, customerLink: { link, review, reviewRejected, cannotAsk }, audit }: OrderDetail, turnedOff: boolean, /** The link was made with their own reservation in the web shop (#1220). */ gotIt: boolean): { badge?: ReactNode; text: ReactNode; does: "WRITE" | "ASK" | "MAKE" | "COPY" | null } {
   const noLink = <AdminBadge icon={<Unlink aria-hidden="true" />}>No link</AdminBadge>;
   if (cannotAsk === "PAGE_OFF") return { badge: <AdminBadge icon={<EyeOff aria-hidden="true" />}>Off</AdminBadge>, text: WHY_NOT.PAGE_OFF, does: null };
   if (cannotAsk === "CUSTOMER_ERASED") return { badge: noLink, text: WHY_NOT.CUSTOMER_ERASED, does: null };
@@ -114,6 +110,7 @@ function cardContent({ order, customerLink: { link, review, reviewRejected, cann
   const moment = MOMENTS[order.status];
   if (moment) {
     if (link.state === "ENDED") return { badge: ended, text: `The link worked until ${lastDay(link.endedAt)}.`, does: null };
+    if (link.state === "OPEN" && moment === "NEW" && gotIt) return { text: `${firstName(order.customerName)} got it with the reservation. It shows the day, place and price.`, does: "WRITE" };
     if (link.state === "OPEN") return { text: `The page says ${moment === "READY" && order.fulfillmentMethod === "DELIVERY" ? "that the berries are packed" : PAGE_SAYS[moment]}.${worksUntil}`, does: "WRITE" };
     return turnedOff ? { badge: noLink, text: "The old one was turned off. A new link gets a new address.", does: "MAKE" } : { badge: noLink, text: "Writing to the customer makes the link.", does: "WRITE" };
   }
@@ -152,8 +149,9 @@ export function CustomerLinkCard({ detail, row, access: { canUpdate, canCreateRe
   const [open, setOpen] = useState<{ kind: "OFF" } | { kind: "MESSAGE"; moment: MessageMoment; link: CustomerLink } | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const turnedOff = link.state === "NONE" && audit.find(({ action }) => action.startsWith("order.link_"))?.action === "order.link_turned_off";
-  const { badge, text, does } = cardContent(detail, turnedOff);
+  const lastChange = audit.find(({ action }) => action.startsWith("order.link_"));
+  const turnedOff = link.state === "NONE" && lastChange?.action === "order.link_turned_off";
+  const { badge, text, does } = cardContent(detail, turnedOff, lastChange?.actor === "public");
   const address = link.state === "OPEN" ? link.path : null;
   const canAsk = canUpdate && canCreateReviews;
 
@@ -198,7 +196,7 @@ export function CustomerLinkCard({ detail, row, access: { canUpdate, canCreateRe
     {does === "ASK" && canCreateReviews && canReadCustomers && <AdminButton kind="quiet" size="small" className="ui-order-link-answer" icon={<Plus aria-hidden="true" />} onClick={onAddAnswer}>Add their answer</AdminButton>}
 
     {open?.kind === "MESSAGE" && overPage(<LinkMessageDialog order={row} link={open.link} moment={open.moment} onLink={onLink} onClose={() => { setOpen(null); onChanged(); }} />)}
-    {open?.kind === "OFF" && overPage(<AdminConfirmDialog open title={`Turn off ${firstName(order.customerName)}’s link?`} description="The address stops working at once. Do this when the message went to the wrong person. You can make a new link for the order." confirmLabel="Turn off the link" cancelLabel="Keep the link" destructive onCancel={() => setOpen(null)} onConfirm={() => change(() => turnOff(order.id), "Link turned off")} />)}
+    {open?.kind === "OFF" && overPage(<AdminConfirmDialog open title={`Turn off ${firstName(order.customerName)}’s link?`} description="The address stops working at once. Do this when the message went to the wrong person. You can make a new link for the order." confirmLabel="Turn off the link" cancelLabel="Keep the link" destructive onCancel={() => setOpen(null)} onConfirm={() => change(() => turnOffLink(order.id), "Link turned off")} />)}
   </section>;
 }
 

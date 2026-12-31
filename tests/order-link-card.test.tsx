@@ -109,6 +109,7 @@ const linkWrites = () => writes.filter(({ path }) => path === "/api/admin/orders
 describe("the card for each order", () => {
   it.each<[string, OrderDetail, string, string[]]>([
     ["new, with a link", makeDetail(linkOf(works({ endsAt: null }), notYet), { status: "NEW" }), "The page says that the reservation has arrived.", ["Write to Aino", MORE]],
+    ["just reserved in the web shop", makeDetail(linkOf(works({ endsAt: null }), notYet), { status: "NEW" }, [{ ...entry("order.link_created", null), actor: "public" }]), "Aino got it with the reservation. It shows the day, place and price.", ["Write to Aino", MORE]],
     ["confirmed, no link yet", makeDetail(linkOf(NONE, notYet), { status: "CONFIRMED" }), "No link Writing to the customer makes the link.", ["Write to Aino"]],
     ["a delivery that is packed", makeDetail(linkOf(works({ endsAt: null }), notYet), { status: "READY", fulfillmentMethod: "DELIVERY" }), "The page says that the berries are packed.", ["Write to Aino", MORE]],
     ["turned off", makeDetail(linkOf(NONE, notYet), { status: "CONFIRMED" }, [entry("order.link_turned_off"), entry("order.link_created")]), "No link The old one was turned off. A new link gets a new address.", ["Make a link"]],
@@ -169,6 +170,54 @@ describe("writing about the order", () => {
     expect(linkWrites()).toEqual(["POST false"]);
     expect(document.body.textContent).toContain("New link made");
     expect(names(card())).toEqual(["Write to Aino", MORE]);
+  });
+});
+
+describe("the ready message of a step (#1220)", () => {
+  const box = () => dialog()!.querySelector("textarea")!;
+  const choose = async (way: string) => {
+    await act(async () => [...dialog()!.querySelectorAll("label")].find((label) => shownText(label) === way)!.querySelector("input")!.click());
+    await act(async () => { await new Promise((done) => setTimeout(done)); });
+  };
+  const confirming = async () => { await open(makeDetail(linkOf(NONE, notYet), { status: "NEW", fulfillmentDate: "2026-12-22" })); await press("Confirm"); };
+
+  it("has the link when staff confirm by message, and asks for none before a phone call", async () => {
+    await confirming();
+    await choose("Phone");
+    expect(linkWrites()).toEqual([]);
+    await choose("Text message");
+    expect(linkWrites()).toEqual(["POST false"]);
+    expect(box().value).toContain("Tiedot löydät täältä: [linkki]");
+    expect(dialog()!.textContent).toContain("[linkki] becomes Aino’s own link.");
+    await press("Copy the message");
+    expect(copied[0]).toContain(`${window.location.origin}${PATH}`);
+    // One main button: the one that confirms.
+    expect([...dialog()!.querySelectorAll(".ui-button-main")].map(nameOf)).toEqual(["Confirm order"]);
+  });
+
+  it("keeps what staff wrote when they look at another way", async () => {
+    await confirming();
+    await choose("WhatsApp");
+    await type("Message", "Moi! [linkki]");
+    await choose("Phone");
+    await choose("Text message");
+    expect(box().value).toBe("Moi! [linkki]");
+  });
+
+  it.each<[string, () => Response]>([
+    ["the page is off", () => Response.json({ code: "ORDER_PAGE_OFF", message: "Off" }, { status: 409 })],
+    ["somebody may not make a link", () => Response.json({ code: "FORBIDDEN", message: "No" }, { status: 403 })],
+    ["the shop does not answer", () => { throw new TypeError("offline"); }],
+    ["the link has ended", () => Response.json({ data: linkOf(ENDED, notYet) })],
+  ])("comes without a link when %s, and the order can be confirmed", async (_case, answer) => {
+    onLink = answer;
+    await confirming();
+    await choose("Text message");
+    expect(box().value).toContain("Varauksesi on vahvistettu");
+    expect(box().value).not.toMatch(/linkki|Tiedot/);
+    expect(dialog()!.textContent).not.toContain("[linkki]");
+    await press("Confirm order");
+    expect(writes.at(-1)).toMatchObject({ path: "/api/admin/orders/order-1/status", body: { status: "CONFIRMED", contactChannel: "SMS" } });
   });
 });
 

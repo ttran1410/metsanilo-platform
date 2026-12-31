@@ -15,9 +15,9 @@ import { CUTOVER_CLOSE_REASON, requireSaleAssignment, requireUnpausedForMoreLitr
 import { resolveCustomerIdentity } from "./customer-identity";
 import type { CustomerAnswer } from "./order-customer";
 import { moveOrder, takeEditedCustomer } from "./order-customer-change";
-import { findDefaultLocation, pickupDetails } from "./pickup-details";
+import { findDefaultLocation, pickupDetails, pickupPlaceIn } from "./pickup-details";
 import { orderScopeFilter } from "./season-reporting";
-import { forgetOrderLink } from "./order-links";
+import { forgetOrderLink, readLinkPath } from "./order-links";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
 import { countryOf } from "./shop-location";
 
@@ -90,7 +90,10 @@ import { noteFreedLitres } from "./waiting-list";
 
 export { type OrderReceipt, toReceipt };
 
-export async function submitOrder(database: Database, unknownInput: unknown, busyRetry = 0) {
+/** `linkPath` is private: never log it. Missing while the page is off, and when staff turned the link off (#1220). */
+export type SentOrder = OrderReceipt & { linkPath?: string };
+
+export async function submitOrder(database: Database, unknownInput: unknown, busyRetry = 0): Promise<SentOrder> {
   const parsed = orderInputSchema.safeParse(unknownInput);
   if (!parsed.success) {
     const fieldErrors = Object.fromEntries(
@@ -123,7 +126,8 @@ export async function submitOrder(database: Database, unknownInput: unknown, bus
       marketingConsent: input.marketingConsent,
       idempotencyKey: input.idempotencyKey,
     });
-    return result.receipt;
+    const linkPath = await readLinkPath(database, result.order.id);
+    return linkPath ? { ...result.receipt, linkPath } : result.receipt;
   } catch (error) {
     if (error instanceof DomainError) throw error;
     if (
@@ -476,14 +480,6 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     if (customerId && customerId !== current.customerId) await moveOrder(tx, current, customerId, input.actor, now);
     return { ...current, ...next, version: current.version + 1 };
   });
-}
-
-/** The order's own pickup place in the other language. Its saved location holds both; without one, only the shop's own unchanged place can be translated. */
-function pickupPlaceIn(locale: "fi" | "en", order: typeof orders.$inferSelect, shop: typeof shops.$inferSelect) {
-  const saved = order.pickupLocationSnapshotJson ? JSON.parse(order.pickupLocationSnapshotJson) as Parameters<typeof pickupDetails>[1] : undefined;
-  if (!saved && shop.pickupAddress !== order.pickupAddress) return {};
-  const { name, instructions } = pickupDetails(shop, saved, locale);
-  return { pickupName: name, pickupInstructions: instructions };
 }
 
 const profileOf = (order: typeof orders.$inferSelect) => ({

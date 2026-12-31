@@ -361,7 +361,7 @@ Any saved order can move to another customer, also a finished one. The order's r
 
 ## The customer's private link (`src/domain/order-links.ts`, #1217)
 
-One link for each order, for the reservation and later the review ([ADR-0028](../decisions/0028-private-links.md)). The customer opens it as [their page](#the-customers-page-1218). Staff make and send it from [the card on the order](#the-card-on-the-order-1219); a reservation does not make one yet (#1220). Links work only with `shops.orderPageVisible`: Settings, Storefront, **Customer's order page**, off by default.
+One link for each order, for the reservation and later the review ([ADR-0028](../decisions/0028-private-links.md)). The customer opens it as [their page](#the-customers-page-1218). A reservation on the website makes it in the same transaction (`intakeOrderCore`, #1220), once, also when the request is repeated. For an order that staff typed in, or one from while the page was off, it is made when staff first write to the customer, from [the card on the order](#the-card-on-the-order-1219) or [a ready message](#contacting-the-customer-925). Links work only with `shops.orderPageVisible`: Settings, Storefront, **Customer's order page**, off by default.
 
 | Call | Does | Permission |
 |---|---|---|
@@ -387,7 +387,8 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 
 - **Last day** (`ORDER_LINK_MONTHS`, 3). The link of an open order has none. The link of a closed order works to the end of the day, by the shop's clock, 3 months after the latest of: the handover (without one, the planned day), the day the link was made, and the day staff last asked for a review.
 - **The review form** opens after the handover, when nobody has to answer who is ordering, Reviews are shown, and the order has no review. A review sent through the link closes it. When staff reject or delete that review, it stays closed until they ask again (owner, 31 December 2026). A new link, after the old one was turned off, starts with an open form.
-- **The page's data** (`readOrderLink`) has the first name, the short name, the order number, berry, size, quantity, day, method and, after the handover, the day of the handover. Never the full name, phone, email, address or note. A wrong or turned-off link, another shop's, an erased customer's and a switched-off page all answer `NOT_FOUND`.
+- `POST /api/public/orders` answers with `linkPath` beside the receipt. It is missing while the page is off, and when staff turned the link off. It is private: never log it.
+- **The page's data** (`readOrderLink`) has the first name, the short name, the order number, berry, size, quantity, day, method and, after the handover, the day of the handover. Until the order is over it also has `coming` (#1220): the pickup place in both languages, the price, what is left to pay, and the steps with their times by the shop's clock. Never the full name, phone, email, address or note. A wrong or turned-off link, another shop's, an erased customer's and a switched-off page all answer `NOT_FOUND`.
 - Erasing the customer and deleting the order delete the link.
 - Audit: `order.link_created`, `order.link_turned_off`, `order.review_asked`, with the order number and never the link's secret.
 
@@ -400,6 +401,7 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 | Page off in Settings | **Off** | None, also no menu |
 | Customer erased | **No link** | None |
 | Has a review | Stars and state; without `reviews.read` only that there is one, or why staff cannot ask | **Open the review** (`reviews.read`) |
+| New, with the link from the customer's own reservation | That they got it with the reservation | **Write to** the customer |
 | Not handed over, cancelled or not collected | What the page says now | **Write to** the customer. After the link was turned off: **Make a link**. Link ended: none |
 | Handed over, staff cannot ask (refunded, Reviews hidden, who is ordering open) | Why | **Copy the link** while the link is open, else none |
 | Handed over, staff can ask | **Not asked**, **Asked** (who and when), **Rejected**, **Ended** or **No link** | **Ask for a review**, or **Ask again** after asking or a rejection |
@@ -424,12 +426,20 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 |---|---|
 | Review form open | Thanks by first name, the berries, the day of the handover, "Verified buyer" and the [review form](reviews.md#the-shops-form) |
 | Review sent | Thanks for the review, the berries, the day and the order number |
-| Otherwise | A heading for the stage (a delivery that is ready says "packed"), the berries, the day and the order number. After the handover without a form: thanks |
+| Not handed over (#1220) | A heading for the stage (a delivery that is ready says "packed") and when, the steps with their times, berries, day, place, price, how to pay, order number, and to tell the shop when they cannot come |
+| Cancelled or not collected | That, the berries, the day and the order number, and **Reserve berries**. While the web shop is paused, without the button and the words about reserving again |
+| Handed over without a form | Thanks, the berries, the day of the handover and the order number |
 | Link ended | "This link has ended" |
 | Unknown or turned-off link, or the page is off | One identical "This link does not work" |
 
 - Every row answers HTTP 200 and has the shop's contact: call, text message and WhatsApp, or email when the shop has no phone number.
+- After the planned day the heading leaves out the day. A pickup has the latest time ("klo 20.00 mennessä"), because the shop stores only that.
+- A pickup shows the name, address, instructions and a map link. A delivery says only "To the address you gave".
+- The price of a delivery is the berries' until the fee is agreed, then the total with the fee named. Under it stand **Paid**, or what is left after a part payment, and the payment sentence of Settings (`paymentText`). After a refund, and for a free order, it says nothing about paying.
+- Until the handover the page loads again when the customer comes back to it, and only with a connection (owner, 31 December 2026).
 - Before the handover the day is the planned one. After it, the page says when the berries were collected or delivered, with the year when it is another one.
+
+**After sending a reservation** (`_shop/own-page.tsx`, #1220) the last step has **Your reservation page** right under the reservation: open it, or **Send the link to myself**, which opens the share menu of a phone and copies the link on a computer. Without `linkPath` it is not there.
 
 ## Order page
 
@@ -456,7 +466,8 @@ The order page, the orders list and the dashboard open the same window before Co
 - Every choice except Phone shows a ready message in the order's language (`src/domain/order-message.ts`): berries, day, pickup place and time or delivery, and the price, or that the delivery fee comes later. Staff can change it, copy it, or open it in the chosen app. Facebook takes no text, so there staff copy it first, and **Open Facebook** shows only when the order has a profile. The text is not stored.
 - The dashboard loads the order before it asks. When it is no longer new, or waits for the answer to who is ordering, no window opens and the list loads again.
 - Several orders get one question and no message.
-- After **Mark ready** and **Send out**, from the order page, the list or the boards, the success message offers **Write to** the customer, which opens a ready message for that step, by text message or WhatsApp, or by email or Facebook when the order has no phone number. Nothing opens by itself, and several orders at once do not offer it. After the planned day every message leaves out the day and the time. The messages of this section do not include the order's private link yet (#1220).
+- After **Mark ready** and **Send out**, from the order page, the list or the boards, the success message offers **Write to** the customer, which opens a ready message for that step, by text message or WhatsApp, or by email or Facebook when the order has no phone number. Nothing opens by itself, and several orders at once do not offer it. After the planned day every message leaves out the day and the time. The window has one main button, as in [the card](#the-card-on-the-order-1219).
+- Every ready message here has the order's [private link](#the-customers-private-link-srcdomainorder-linksts-1217), and opening it makes one if there is none (`detail/order-link-request.ts`, #1220). When there is no link (page off, link ended, no `orders.update`, no answer in 5 seconds) the message comes without it, and confirming never waits for it.
 
 ## Message from the customer
 

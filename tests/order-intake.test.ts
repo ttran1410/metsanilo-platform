@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { createDatabaseConnection, type Database } from "@/db/client";
-import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderPayments, orders, outboxJobs, packages, products, reviews, seasons, shops } from "@/db/schema";
+import { POST } from "@/app/api/public/orders/route";
+import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
+import { auditEntries, availability, customerIdentityKeys, customers, harvestSeasons, notifications, orderCustomerIdentityReviews, orderLinks, orderPayments, orders, outboxJobs, packages, products, reviews, seasons, shops } from "@/db/schema";
 import { createExternalOrder, createHistoricalOrder } from "@/domain/operations";
 import { getAdminOrders } from "@/domain/admin-order-actions";
 import { searchManagerOrders, searchManagerReviews } from "@/domain/admin-search";
@@ -135,6 +136,66 @@ beforeEach(async () => {
       updatedAt: "2026-01-01T00:00:00.000Z",
     },
   ]);
+});
+
+describe("the customer's private link (#1220)", () => {
+  const send = async (key: string, more: object = {}) => {
+    const response = await POST(new Request("http://localhost/api/public/orders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...defaultPickupInput(key), ...more }) }));
+    return { status: response.status, data: (await response.json()).data as Record<string, unknown> };
+  };
+  const KEY = "11111111-1111-4111-8111-111111111111";
+  const pageOn = (orderPageVisible = true) => database.update(shops).set({ orderPageVisible });
+  beforeEach(() => resetDatabaseForTests());
+  afterEach(() => { vi.restoreAllMocks(); resetDatabaseForTests(); });
+
+  it("comes with the reservation, once, also when it is sent again or twice at the same moment", async () => {
+    await pageOn();
+    const written = (["log", "info", "warn", "error", "debug"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+    const answers = [...await Promise.all([send(KEY), send(KEY)]), await send(KEY)];
+    expect(answers.map(({ status }) => status)).toEqual([201, 201, 201]);
+    const [link, ...others] = await database.select().from(orderLinks);
+    expect(others).toEqual([]);
+    expect(await database.select().from(orders)).toHaveLength(1);
+    expect(link).toMatchObject({ shopId: "shop-main", createdBy: "public" });
+    expect(new Set(answers.map(({ data }) => data.linkPath))).toEqual(new Set([`/fi/order/${link.token}`]));
+    // The secret stands in no log, and in the database only where the link is.
+    expect(JSON.stringify(written.flatMap(({ mock }) => mock.calls))).not.toContain(link.token);
+    expect(JSON.stringify([await database.select().from(auditEntries), await database.select().from(notifications), await database.select().from(orders)])).not.toContain(link.token);
+    expect((await database.select().from(auditEntries)).filter(({ action }) => action === "order.link_created")).toMatchObject([{ actor: "public", entityId: link.orderId }]);
+  });
+
+  it("is not made while the page is off, and not given after staff turned it off", async () => {
+    const { data } = await send(KEY);
+    expect(data.publicReference).toMatch(/^R-/);
+    expect("linkPath" in data).toBe(false);
+    expect(await database.select().from(orderLinks)).toEqual([]);
+
+    await pageOn();
+    await database.update(availability).set({ capacityMl: 50000 });
+    const other = "22222222-2222-4222-8222-222222222222";
+    expect((await send(other)).data.linkPath).toMatch(/^\/fi\/order\/[0-9a-f]{32}$/);
+    await pageOn(false);
+    expect("linkPath" in (await send(other)).data).toBe(false);
+    await pageOn();
+    await database.delete(orderLinks);
+    expect("linkPath" in (await send(other)).data).toBe(false);
+  });
+
+  it("goes with the reservation when saving fails", async () => {
+    await pageOn();
+    await database.run(sql`CREATE TRIGGER no_link BEFORE INSERT ON order_links BEGIN SELECT RAISE(ABORT, 'no'); END`);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect((await send(KEY)).status).toBe(500);
+    expect(await database.select().from(orders)).toEqual([]);
+    expect((await database.query.availability.findFirst())!.reservedMl).toBe(0);
+  });
+
+  it("is not made for an order that staff type in", async () => {
+    await pageOn();
+    await createExternalOrder(database, { ...defaultPickupInput("staff-order-1"), source: "PHONE", status: "NEW", actor: defaultActor });
+    expect(await database.select().from(orders)).toHaveLength(1);
+    expect(await database.select().from(orderLinks)).toEqual([]);
+  });
 });
 
 describe("one customer, however the number is typed (#1157)", () => {

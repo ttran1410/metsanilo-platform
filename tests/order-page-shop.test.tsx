@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 const request = vi.hoisted(() => ({ headers: new Headers() }));
 vi.mock("next/headers", () => ({ headers: async () => request.headers }));
-vi.mock("next/navigation", async (original) => ({ ...await original<object>(), usePathname: () => "/fi/order/x", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", async (original) => ({ ...await original<object>(), usePathname: () => "/fi/order/x", useRouter: () => ({ refresh: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("next/server", async (original) => ({ ...await original<object>(), after: () => { throw new Error("an order's page was counted as a visit"); } }));
 
 import OrderLinkPage, { dynamic, generateMetadata } from "@/app/[locale]/order/[token]/page";
@@ -105,6 +105,64 @@ describe.each(STOREFRONT_LOOK_KEYS)("in the look %s", (storefrontLook) => {
       if (!form) expect(page.text).toMatch(/R-EE57FDC16A/);
       if (!form) expect(page.text).toContain(locale === "fi" ? "Torstai 12.8." : "Thursday 12 August");
     }
+  });
+
+  const place = { pickupName: "Porin tori", pickupAddress: "Kauppatori 1, 28100 Pori", pickupInstructions: "Punainen auto", pickupTime: "20:00", deliveryFeeCents: 0, finalTotalCents: 9400, completedAt: null };
+  const DELIVERY = { fulfillmentMethod: "DELIVERY", pickupName: null, pickupAddress: null, pickupInstructions: null, pickupTime: null } as const;
+  it.each<[string, Values, string | null, string | null]>([
+    ["2027-08-09", { status: "CONFIRMED" }, "Nähdään torstaina 12.8.", "See you on Thursday 12 August."],
+    ["2027-08-12", { status: "PICKING" }, "Nähdään tänään.", "See you today."],
+    ["2027-08-12", { status: "READY" }, "Voit noutaa ne tänään klo 20.00 mennessä.", "You can pick them up today by 20:00."],
+    ["2027-08-11", { status: "READY" }, "Voit noutaa ne torstaina 12.8. klo 20.00 mennessä.", "You can pick them up on Thursday 12 August by 20:00."],
+    ["2027-08-13", { status: "READY" }, null, null],
+    ["2027-08-09", { status: "CONFIRMED", ...DELIVERY }, "Tuomme marjat torstaina 12.8.", "We bring the berries on Thursday 12 August."],
+    ["2027-08-12", { status: "READY", ...DELIVERY }, "Tuomme ne tänään.", "We bring them today."],
+    ["2027-08-12", { status: "OUT_FOR_DELIVERY", ...DELIVERY }, "Tuomme ne tänään.", "We bring them today."],
+    ["2027-08-13", { status: "OUT_FOR_DELIVERY", ...DELIVERY }, null, null],
+  ])("says when, on %s: %o", async (day, values, fi, en) => {
+    vi.setSystemTime(new Date(`${day}T09:00:00.000Z`));
+    await change({ ...place, ...values });
+    for (const [locale, lead] of [["fi", fi], ["en", en]] as const) {
+      const { body } = await read(locale);
+      expect(body.match(/^<h1.*?<\/h1>(?:<p[^>]*>(.*?)<\/p>)?/)![1] ?? null).toBe(lead);
+    }
+  });
+
+  it("shows the place, the price, how to pay and the steps of a pickup", async () => {
+    await change({ ...place, status: "CONFIRMED", createdAt: "2027-08-09T06:05:00.000Z", contactedAt: "2027-08-09T11:12:00.000Z" });
+    const { text, body } = await read();
+    expect(text).toContain("Varaus saatu , Valmis ma 9.8. klo 09.05 Vahvistettu , Valmis ma 9.8. klo 14.12 Valmis noudettavaksi Noudettu");
+    expect(text).toContain("Torstai 12.8. klo 20.00 mennessä Paikka Porin tori Kauppatori 1, 28100 Pori Punainen auto Avaa kartta");
+    expect(text).toMatch(/Hinta 94 € Sinun ei tarvitse maksaa mitään etukäteen\. Voit maksaa .+ Varausnumero/);
+    expect(text).toContain("Jos et pääse tulemaan, kerro meille mahdollisimman pian.");
+    expect(body).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=Kauppatori%201%2C%2028100%20Pori"');
+    expect((await read("en")).text).toContain("Reservation received , Done Mon 9 Aug, 09:05 Confirmed , Done Mon 9 Aug, 14:12 Ready for pickup Collected");
+  });
+
+  it("shows what is known of the price of a delivery, and never the address", async () => {
+    await change({ ...place, ...DELIVERY, status: "CONFIRMED", deliveryFeeCents: null, finalTotalCents: null });
+    let { text } = await read();
+    expect(text).toContain("Paikka Kotiinkuljetus Antamaasi osoitteeseen Hinta 94 € Kuljetuksen hinta sovitaan erikseen Sinun");
+    expect(text).not.toMatch(/Salakuja|Ulvila|Avaa kartta/);
+    await change({ deliveryFeeCents: 800, finalTotalCents: 10200, status: "OUT_FOR_DELIVERY" });
+    ({ text } = await read());
+    expect(text).toContain("Hinta 102 € Sisältää kuljetuksen 8 € Sinun");
+    expect(text).toMatch(/Vahvistettu , Valmis Matkalla , Valmis Toimitettu/);
+  });
+
+  it("leads back to reserving after a cancelled or missed order, but not while the shop is paused", async () => {
+    for (const status of ["CANCELLED", "NO_SHOW"] as const) {
+      await change({ ...place, status });
+      const { text, body } = await read();
+      expect(body).toContain('href="/fi/reserve"');
+      expect(text).not.toMatch(/94 €|Porin tori|Vahvistettu/);
+    }
+    await change({ status: "CANCELLED" });
+    expect((await read()).text).toContain("Voit varata uudelleen milloin vain.");
+    await database.update(shops).set({ active: false });
+    const { text, body } = await read();
+    expect(body).not.toContain('href="/fi/reserve"');
+    expect(text).not.toContain("Voit varata uudelleen");
   });
 
   it("thanks without a form when the review is sent, reviews are hidden, or the customer is unclear", async () => {

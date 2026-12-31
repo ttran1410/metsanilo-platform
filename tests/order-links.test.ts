@@ -11,7 +11,7 @@ import { GET as customerRoute } from "@/app/api/admin/customers/[id]/route";
 import { POST as staffReviewRoute } from "@/app/api/admin/reviews/route";
 import { POST as reviewRoute } from "@/app/api/public/reviews/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, customers, orderCustomerIdentityReviews, orderLinks, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
+import { auditEntries, customers, orderCustomerIdentityReviews, orderLinks, orderPayments, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
 import { searchManagerReviews } from "@/domain/admin-search";
 import { anonymizeCustomer, mergeCustomers } from "@/domain/customers";
 import { customerLinks, getOrMakeOrderLink, readOrderLink, turnOffOrderLink } from "@/domain/order-links";
@@ -364,6 +364,10 @@ describe("privacy", () => {
     expect(await page(secret)).toEqual({
       state: "OPEN", stage: "READY", review: "NOT_YET", firstName: "Aino", shortName: "Aino E.", publicReference: "R-ONE",
       productName: { fi: "Mustikka", en: "Blueberry" }, quantity: 2, volumeMl: 20000, fulfillmentDate: "2026-08-19", fulfillmentMethod: "DELIVERY", handedOverOn: null,
+      coming: {
+        pickup: null, itemsCents: 5000, deliveryFeeCents: null, totalCents: null, payment: { state: "OPEN" },
+        steps: [{ stage: "RECEIVED", done: true, at: { day: "2026-09-01", time: "12:00" } }, { stage: "CONFIRMED", done: true, at: null }, { stage: "ON_THE_WAY", done: false, at: null }, { stage: "HANDED_OVER", done: false, at: null }],
+      },
     });
   });
 
@@ -396,6 +400,46 @@ describe("privacy", () => {
     const thrown = await page(secret).then(() => null, (error: unknown) => error);
     expect(thrown).toBeInstanceOf(Error);
     expect(inspect([answer.body, thrown, logged.map(({ mock }) => mock.calls)], { depth: null, showHidden: true })).not.toContain(secret);
+  });
+});
+
+describe("the page before the handover (#1220)", () => {
+  const comingOf = async (values: Partial<typeof orders.$inferInsert>, taken: Array<["PAYMENT" | "REFUND", number]> = []) => {
+    await order("one", { deliveryFeeCents: 0, finalTotalCents: 5000, completedAt: null, ...values });
+    for (const [kind, amountCents] of taken) await database.insert(orderPayments).values({ id: `${kind}-${amountCents}`, shopId: SHOP, orderId: "one", kind, method: "CASH", amountCents, actor: "boss", recordedAt: NOW.toISOString() });
+    const read = await page((await make("one")).secret);
+    return read.state === "OPEN" ? read.coming : undefined;
+  };
+
+  it("names the pickup place in both languages, also after the shop moved", async () => {
+    const saved = JSON.stringify({ nameFi: "Porin tori", nameEn: "Pori market", address: "Kauppatori 1", instructionsFi: "Punainen auto", instructionsEn: "Red car" });
+    const coming = await comingOf({ status: "CONFIRMED", pickupName: "Porin tori", pickupAddress: "Kauppatori 1", pickupInstructions: "Punainen auto", pickupTime: "18:00", pickupLocationSnapshotJson: saved });
+    expect(coming!.pickup).toEqual({ name: { fi: "Porin tori", en: "Pori market" }, address: "Kauppatori 1", instructions: { fi: "Punainen auto", en: "Red car" }, time: "18:00" });
+  });
+
+  it("shows the saved words when nobody knows the other language", async () => {
+    const coming = await comingOf({ status: "NEW", pickupName: "Vanha tori", pickupAddress: "Vanha katu 1", pickupInstructions: "Ohje", pickupTime: "18:00" });
+    expect(coming!.pickup).toMatchObject({ name: { fi: "Vanha tori", en: "Vanha tori" }, address: "Vanha katu 1" });
+  });
+
+  it("tells the steps with the shop's own day and time", async () => {
+    // 22:30 UTC is after midnight in Pori.
+    const coming = await comingOf({ status: "READY", createdAt: "2026-08-17T22:30:00.000Z", contactedAt: "2026-08-18T07:05:00.000Z", readyAt: "2026-08-19T06:00:00.000Z" });
+    expect(coming!.steps).toEqual([
+      { stage: "RECEIVED", done: true, at: { day: "2026-08-18", time: "01:30" } }, { stage: "CONFIRMED", done: true, at: { day: "2026-08-18", time: "10:05" } },
+      { stage: "READY", done: true, at: { day: "2026-08-19", time: "09:00" } }, { stage: "HANDED_OVER", done: false, at: null },
+    ]);
+  });
+
+  it.each<[string, Array<["PAYMENT" | "REFUND", number]>, object, number?]>([
+    ["nothing paid", [], { state: "OPEN" }], ["a part paid", [["PAYMENT", 2000]], { state: "PART", leftCents: 3000 }], ["paid", [["PAYMENT", 5000]], { state: "PAID" }],
+    ["money returned", [["PAYMENT", 5000], ["REFUND", 1000]], { state: "NONE" }], ["a free order", [], { state: "NONE" }, 0],
+  ])("knows what is left to pay: %s", async (_case, taken, payment, finalTotalCents = 5000) => {
+    expect((await comingOf({ status: "CONFIRMED", finalTotalCents }, taken))!.payment).toEqual(payment);
+  });
+
+  it.each(ORDER_STATUSES.filter((status) => ["PICKED_UP", "DELIVERED", "REFUNDED", "CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW"].includes(status)))("has no price, place or steps when the order is over: %s", async (status) => {
+    expect(await comingOf({ status })).toBeNull();
   });
 });
 

@@ -40,7 +40,7 @@ Found by reading the code of `main` at `3fb5c00f` on 30 December 2026. Tick a ro
 | Reviews, "Came through" and its filter know two sources | "Came through" shows "Order link", and `GET /api/admin/reviews?source=ORDER_LINK` finds them | #1217 |
 | The public review call has no limit | 16 KB, and 10 an hour from one connection, open form and links together | #1217 |
 | Add a review (window and `POST /api/admin/reviews`) | The same window also opens from an order, already filled in | #1219 |
-| The messages in "Confirm the order" and after Mark ready and Send out | They get the link. #1219 puts it only in the card's message window | #1220 |
+| The messages in "Confirm the order" and after Mark ready and Send out | They get the link. Without a link the message comes as before | #1220 |
 | Settings, Storefront, Pages | One more tick, off at first | #1218 |
 | `orders.read` without `reviews.read` | The card shows the state, but not the stars | #1219 |
 | The audit log | New words for: link made, link turned off, review asked, and the way of contact | #1217, #925 |

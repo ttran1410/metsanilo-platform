@@ -17,6 +17,7 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import type { OrderFailure } from "../actions/order-page-requests";
 import { stepLabel } from "../list/order-presentation";
 import type { AdminOrder } from "../types/admin-order";
+import { useLinkForMessage } from "./order-link-request";
 import "./contact-customer.css";
 
 /** Staff contact the customer before they confirm, and tell them when the berries are ready or on their way (#925). */
@@ -27,10 +28,12 @@ export const contactOf = ({ mobile, email, facebookProfile }: AdminOrder) => mob
 
 const OPEN: Partial<Record<MessageWay, string>> = { SMS: "Open text message", WHATSAPP: "Open WhatsApp", EMAIL: "Open email", FACEBOOK: "Open Facebook" };
 /** The ready message, which can be changed, and the ways to send it. Nothing is sent or kept by the system. */
-export function ReadyMessage({ order, ways, text, onText, page, onUse }: {
+export function ReadyMessage({ order, ways, text, onText, page, secondary = !page, onUse }: {
   order: AdminOrder; ways: MessageWay[]; text: string; onText: (text: string) => void;
-  /** The address of the customer's page, which takes the place of `LINK_PLACE`. The window then has no other main button (#1219). */
+  /** The address of the customer's page, which takes the place of `LINK_PLACE` (#1219). */
   page?: { path: string; hint: string };
+  /** The window has its own main button. */
+  secondary?: boolean;
   /** Staff opened or copied the message. Nobody can know if it was sent. */
   onUse?: () => void;
 }) {
@@ -39,7 +42,7 @@ export function ReadyMessage({ order, ways, text, onText, page, onUse }: {
   const missing = page && !text.includes(LINK_PLACE);
   const message = page ? withPrivateLink(text, page.path) : text;
   // A computer often cannot send a text message, and Facebook takes no text.
-  const mainWay = page && phone ? ways.find((way) => way !== "FACEBOOK" && messageLink(order, way, message)) : null;
+  const mainWay = !secondary && phone ? ways.find((way) => way !== "FACEBOOK" && messageLink(order, way, message)) : null;
   return <>
     <AdminField label="Message" hint={page?.hint} error={missing ? `The message has no link now. Write ${LINK_PLACE} where it should be.` : undefined}>{(control) => <textarea {...control} rows={5} lang={order.locale} value={text} onChange={(event) => onText(event.target.value)} />}</AdminField>
     <div className="ui-contact-ways">
@@ -47,9 +50,23 @@ export function ReadyMessage({ order, ways, text, onText, page, onUse }: {
         const link = messageLink(order, way, message);
         return link && <a key={way} className={`ui-button ui-button-${way === mainWay ? "main" : "second"} ui-button-medium`} href={link} onClick={onUse} {...(link.startsWith("http") && { target: "_blank", rel: "noreferrer" })}><MessageSquare aria-hidden="true" />{OPEN[way]}</a>;
       })}
-      <AdminButton kind={page && !mainWay ? "main" : "second"} icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(message).then(() => { setCopied(text); onUse?.(); }, () => showAdminToast("The message was not copied. Try again."))}>{copied && copied === text ? "Copied" : "Copy the message"}</AdminButton>
+      <AdminButton kind={!secondary && !mainWay ? "main" : "second"} icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(message).then(() => { setCopied(text); onUse?.(); }, () => showAdminToast("The message was not copied. Try again."))}>{copied && copied === text ? "Copied" : "Copy the message"}</AdminButton>
     </div>
   </>;
+}
+
+export const linkHint = ({ customerName }: AdminOrder) => `${LINK_PLACE} becomes ${firstName(customerName)}’s own link.`;
+
+/** The ready message of a step, with the order's link when there is one (#1220). */
+function StepMessage({ order, moment, ways, typed, onType, secondary }: {
+  order: AdminOrder; moment: MessageMoment; ways: MessageWay[];
+  /** Null until somebody changes the message: it then follows the order, which loads again when somebody else changed it. */
+  typed: string | null; onType: (text: string) => void; secondary?: boolean;
+}) {
+  const address = useLinkForMessage(order.id);
+  if (address === undefined) return <p role="status">Getting the link…</p>;
+  return <ReadyMessage order={order} ways={ways} secondary={secondary} text={typed ?? orderMessage(order, moment, shopToday(), { withLink: address !== null })} onText={onType}
+    page={address ? { path: address, hint: linkHint(order) } : undefined} />;
 }
 
 /** The one window before Confirm, for one order or several. Without an answer nothing is confirmed. */
@@ -66,7 +83,6 @@ export function ConfirmOrdersDialog({ orders, saving = false, failure, onConfirm
   const one = orders.length === 1;
   const [channel, setChannel] = useState<ContactChannel | null>(null);
   const [checked, setChecked] = useState(false);
-  /** Until somebody changes the message it follows the order, which loads again when somebody else changed it. */
   const [typed, setTyped] = useState<string | null>(null);
   const who = one ? firstName(order.customerName) : "the customers";
   function submit() {
@@ -82,7 +98,7 @@ export function ConfirmOrdersDialog({ orders, saving = false, failure, onConfirm
         <span className="ui-field-label">How did you contact {who}?</span>
         <AdminRadioCards label={`How did you contact ${who}?`} value={channel} options={CONTACT_CHANNELS.map((value) => ({ value, label: CHANNELS[value] }))} error={checked && !channel ? `Choose how you contacted ${who}.` : undefined} onChange={setChannel} />
       </div>
-      {one && channel && channel !== "PHONE" && <ReadyMessage order={order} ways={[channel]} text={typed ?? orderMessage(order, "CONFIRMED", shopToday())} onText={setTyped} />}
+      {one && channel && channel !== "PHONE" && <StepMessage order={order} moment="CONFIRMED" ways={[channel]} typed={typed} onType={setTyped} secondary />}
       {!one && <p className="ui-field-hint">Confirm an order by itself to get a ready message for its customer.</p>}
     </AdminDialog>
   );
@@ -114,8 +130,8 @@ export function CustomerMessageRegion() {
 }
 
 function WriteDialog({ order, moment, onClose }: { order: AdminOrder; moment: MessageMoment; onClose: () => void }) {
-  const [text, setText] = useState(() => orderMessage(order, moment, shopToday()));
+  const [typed, setTyped] = useState<string | null>(null);
   return <AdminDialog title={`Write to ${firstName(order.customerName)}`} description={contactOf(order)} onClose={onClose} onSubmit={() => {}}>
-    <ReadyMessage order={order} ways={waysToWrite(order)} text={text} onText={setText} />
+    <StepMessage order={order} moment={moment} ways={waysToWrite(order)} typed={typed} onType={setTyped} />
   </AdminDialog>;
 }

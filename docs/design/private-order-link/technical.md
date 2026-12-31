@@ -17,7 +17,7 @@ last_verified: 2026-12-31
 
 # Private order link: technical design
 
-The code examples show the shape. Names may change while building; the rules may not. Built in #1217: the table, the shared part (`src/lib/private-link.ts`, [ADR-0028](../../decisions/0028-private-links.md)), `order-links.ts`, both admin calls, the longer review call, `customerLink` and erasing. Built in #1218: the customer's page and the tick in Settings. Built in #1219: the staff card, the message window, Add their answer and the Review column, with no new table or call. What it does now: [orders](../../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217).
+The code examples show the shape. Names may change while building; the rules may not. Built in #1217: the table, the shared part (`src/lib/private-link.ts`, [ADR-0028](../../decisions/0028-private-links.md)), `order-links.ts`, both admin calls, the longer review call, `customerLink` and erasing. Built in #1218: the customer's page and the tick in Settings. Built in #1219: the staff card, the message window, Add their answer and the Review column, with no new table or call. Built in #1220: the link with a website reservation, the page before the handover, the block after sending, and the link in the messages of Confirm, Mark ready and Send out. What it does now: [orders](../../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217).
 
 ## One new table, one row per order
 **src/db/schema.ts**
@@ -96,12 +96,13 @@ export type OrderLinkPage =
       productName: Localized; quantity: number; volumeMl: number;
       fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY";
       handedOverOn: string | null;
-      // Built up to here. The page before the handover (#1220) adds the rest.
-      pickup: { name: string; address: string; instructions: string; time: string } | null;
-      itemsCents: number; deliveryFeeCents: number | null; totalCents: number | null; paid: boolean;
-      /** Names of the payment methods in use, in the page's language. */
-      payWith: string[];
-      times: { stage: string; at: string }[] };
+      /** Null when the order is over (#1220). */
+      coming: null | {
+        pickup: { name: Localized; address: string; instructions: Localized; time: string } | null;
+        itemsCents: number; deliveryFeeCents: number | null; totalCents: number | null;
+        payment: { state: "OPEN" | "PAID" | "NONE" } | { state: "PART"; leftCents: number };
+        steps: { stage: Stage; done: boolean; at: { day: string; time: string } | null }[];
+      } };
 
 export function createOrderLink(tx, input: { orderId; publicReference; actor; now }): Promise<PrivateLinkToken>;
 export function customerLinks(db, orderIds: string[], access, now?): Promise<Map<string, CustomerLink>>;
@@ -121,7 +122,7 @@ export function takeReviewRight(tx, token: PrivateLinkToken | null, now): Promis
 | `DELETE /api/admin/orders/{id}/link` | Turns the link off. Safe to repeat. | `orders.update` |
 | `GET /api/admin/orders/{id}` | Adds `customerLink` | `orders.read` |
 | `GET /api/admin/customers/{id}` | Adds `customerLink` to each order | `customers.read`; the field also needs `orders.read` |
-| `POST /api/public/orders` | Not built (#1220): makes the link with the order and adds `linkPath` to the answer | None |
+| `POST /api/public/orders` | Makes the link with the order while the page is on, and adds `linkPath` to the answer (#1220) | None |
 | `POST /api/public/reviews` | Takes an optional `linkToken` | None; the token |
 | `POST /api/admin/orders/{id}/status` | To confirm, staff must send `contactChannel`: PHONE, SMS, WHATSAPP or FACEBOOK | orders.transition, as today |
 | `POST /api/admin/reviews` | Changed in #1216: `orderId` is the ID or number of a handed over order without a review, and `customerId` a saved customer. “Add their answer” sends `orderId` | `reviews.create`; with `orderId` or `customerId` also `orders.read` and `customers.read` |

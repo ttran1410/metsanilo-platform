@@ -276,6 +276,20 @@
 .sato-order dd { font-weight: 700; overflow-wrap: break-word; }
 .sato-order-number { overflow-wrap: anywhere; user-select: all; }
 .sato-order .sato-contact { margin-top: 1.75rem; }
+.sato-order .sato-lead + .sato-contact { margin-top: 1rem; }
+.sato-order .sato-receipt + .sato-lead { margin-top: 1.75rem; }
+.sato-order dd small { display: block; font-size: var(--sato-small); font-weight: 400; white-space: pre-line; }
+.sato-order dd a { display: inline-flex; min-height: 3rem; align-items: center; color: var(--sato-brand); font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
+.sato .sato-order-again { margin-top: 1.5rem; }
+.sato-order-steps { margin-top: 1.25rem; }
+.sato-order-steps li { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: 0 0 1rem 2.25rem; color: var(--sato-quiet); }
+.sato-order-steps li::before { position: absolute; top: .25em; left: 0; display: grid; width: 1.375rem; height: 1.375rem; place-items: center; border: 2px solid var(--sato-edge); border-radius: 50%; background: var(--sato-page); content: ""; }
+.sato-order-steps li:not(:last-child)::after { position: absolute; top: calc(.25em + 1.375rem); bottom: -.25em; left: calc(.6875rem - 1px); width: 2px; background: var(--sato-edge); content: ""; }
+.sato-order-steps [data-done] { color: var(--sato-ink); font-weight: 700; }
+.sato-order-steps [data-done]::before { border-color: var(--sato-brand); background: var(--sato-brand); color: var(--sato-page); content: "✓" / ""; font-size: .875rem; line-height: 1; }
+.sato-order-steps [data-done] > span + span { color: var(--sato-quiet); font-size: var(--sato-small); font-weight: 400; }
+.sato-own-page .sato-button { width: 100%; margin-top: .75rem; }
+.sato-own-page .sato-fine:empty { margin: 0; }
 
 /* How to reserve, reviews, about us */
 .sato-card { padding: 1.25rem; border: 1px solid var(--sato-line); border-radius: 1.25rem; background: var(--sato-surface); box-shadow: 0 6px 18px rgb(23 32 27 / 5%); }

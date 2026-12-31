@@ -134,5 +134,12 @@ describe("a sent reservation (#918)", () => {
     expect(document.activeElement).toBe(heading);
     expect(scrolledTo).toEqual([heading]);
     expect(container.textContent).toContain("R-TEST01");
+    expect(container.querySelector("#own-page")).toBeNull();
+  });
+
+  it("leads to the reservation's own page (#1220)", async () => {
+    const receipt = { publicReference: "R-TEST01", productName: "Mustikka", packageLabel: "5 L", volumeMl: 5000, fulfillmentDate: "2099-08-10", linkPath: "/en/order/0123456789abcdef0123456789abcdef" };
+    await sendOrder("en", async () => new Response(JSON.stringify({ data: receipt }), { status: 201 }));
+    expect(container.querySelector("[aria-labelledby=own-page] a")!.getAttribute("href")).toBe(receipt.linkPath);
   });
 });

@@ -161,7 +161,7 @@ export function StorefrontPages({ form, canReadMedia, canManageTheme }: { form: 
       {form.state.saved.shop?.[0]?.pickersVisible && !at.row.pickersVisible && <div className="ui-settings-wide"><AdminNote kind="information" id="settings-pickers-off" text="Nobody can sign up in the shop while “Become a picker” is off. Your team keeps its own pages, trips and money." /></div>}
       {form.state.saved.shop?.[0]?.waitingListVisible && !at.row.waitingListVisible && <div className="ui-settings-wide"><AdminNote kind="information" id="settings-waiting-list-off" text="While “Waiting list” is off, full days in the shop offer no waiting list, and nobody can join from the shop. Everybody already on the list stays under Orders, Waiting list, and staff can still add people who call or write. The Classic look never shows it." /></div>}
     </Block>
-    <Block title="Customer’s order page" help="An order can have a private link for its customer. The page is in no menu.">
+    <Block title="Customer’s order page" help="Every reservation in the web shop then gets a private link. Other orders get one when you write to the customer. The page is in no menu.">
       <div className="ui-settings-checks"><Check {...at} field="orderPageVisible">Customers can follow their order</Check></div>
       {form.state.saved.shop?.[0]?.orderPageVisible && !at.row.orderPageVisible && <div className="ui-settings-wide"><AdminNote kind="information" id="settings-order-page-off" text="While this is off, the links that customers have say “This link does not work” and show the shop’s phone number. Nothing is deleted: turn it on again, and every link works again." /></div>}
     </Block>

@@ -1,4 +1,4 @@
-import type { OrderReceipt } from "@/domain/orders";
+import type { SentOrder } from "@/domain/orders";
 import type { Locale } from "@/lib/format";
 import type { PublicProduct } from "./catalog";
 import { copy } from "@/lib/i18n";
@@ -35,7 +35,7 @@ export async function loadProductsNow(locale: Locale): Promise<PublicProduct[] |
 }
 
 /** Without a `code` the shop did not answer, so it is not known whether the reservation arrived. */
-type Answer = { receipt: OrderReceipt } | { receipt?: undefined; code?: string; fieldErrors?: Record<string, string> };
+type Answer = { receipt: SentOrder } | { receipt?: undefined; code?: string; fieldErrors?: Record<string, string> };
 
 /** Sends a reservation. The same `idempotencyKey` never makes two. */
 export async function sendReservation(payload: { idempotencyKey: string } & Record<string, unknown>): Promise<Answer> {
