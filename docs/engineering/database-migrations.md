@@ -13,7 +13,7 @@ code:
   - scripts/harvest-link-check.ts
   - scripts/verify-local.mjs
   - tests/migration-hashes.test.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Database migrations
@@ -101,6 +101,13 @@ Notes that a release operator must know about specific migrations:
 - **0058 out of season (#1066).** Adds `products.off_season_display`, `SHOW` or `HIDE`, with the default `SHOW`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads it: a rollback shows hidden products again.
 - **0059 last seen (#958).** Adds the nullable `users.last_seen_at`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. Everybody starts without a value and gets one at their next visit.
 - **0060 the shop's place (#1157).** Adds `shops.country` with the default `FI` and `shops.usual_city` with the default `Pori`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them: after a rollback numbers without a code are read as Finnish again, and saved numbers stay right because they have their code.
+- **0061 second names (#1175).** Adds the table `customer_second_names`; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. After a rollback that release neither shows nor searches second names, and joining two profiles there deletes the removed profile's second names with it, without keeping its name. Its erase, on screen or by the retention script, leaves the erased customer's second names in the table. After rolling forward, count them:
+
+  ```sql
+  SELECT count(*) FROM customer_second_names WHERE customer_id IN (SELECT id FROM customers WHERE mobile LIKE 'ANONYMIZED-%');
+  ```
+
+  When there are any, send the anonymize request again for those customers (`POST /api/admin/customers/{id}`): it changes nothing else on an erased profile, and deletes these names.
 
 ## If a migration fails in production
 

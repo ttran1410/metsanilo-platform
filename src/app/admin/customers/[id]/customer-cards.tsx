@@ -3,14 +3,16 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Copy, Mail } from "lucide-react";
+import { secondNamesText } from "@/domain/customer-search";
 import { Entry, copyToClipboard } from "../../orders/detail/order-cards";
 import { facebookLink } from "../../orders/list/order-presentation";
 import { orderDay, orderLitres, orderMoment, orderMoney, OrderStatusBadge, type ProductLabel } from "../../orders/list/order-presentation";
 import { ReviewStars, ReviewStatus } from "../../reviews/review-preview";
 import { bilingualName, formatRange } from "../../seasons/season-model";
 import { AdminButton, AdminIconButton, AdminProductName } from "../../ui/admin-controls";
-import { addressText, berryOf, ContactButtons, countOrders, languageText, LevelBadge, methodText, orderValue, OrderLine, sentence, whatsAppLink, type CustomerPermissions } from "../customer-presentation";
+import { addressText, berryOf, ContactButtons, countOrders, languageText, LevelBadge, methodText, orderedBy, orderValue, OrderLine, sentence, whatsAppLink, type CustomerPermissions } from "../customer-presentation";
 import type { CustomerProfile, OrderItem, SeasonTimelineGroup } from "../types/customer-profile";
+import type { CustomerRow } from "../types/customer-row";
 import { describeCustomerActivity } from "./customer-activity";
 import "../../reviews/reviews.css";
 
@@ -23,11 +25,13 @@ export function ContactCard({ profile: { customer, metrics, anonymized, audit },
   }
   const facebook = facebookLink(customer.facebookProfile ?? null);
   const address = addressText(customer);
+  const secondNames = secondNamesText(customer);
   return (
     <section className="ui-order-card ui-order-box">
       <div className="ui-order-line"><h2>Contact</h2>{!phone && <ContactButtons customer={customer} />}</div>
       <dl className="ui-order-money ui-customer-facts">
         {!phone && <Fact label="Phone">{customer.mobile ? <>{customer.mobile}<AdminIconButton kind="quiet" size="small" label="Copy the phone number" icon={<Copy aria-hidden="true" />} onClick={() => copyToClipboard(customer.mobile!)} /></> : "None"}</Fact>}
+        {!phone && secondNames && <Fact label="Also orders">{secondNames}</Fact>}
         <Fact label="Email">{customer.email ? <a href={`mailto:${customer.email}`}>{customer.email}</a> : "None"}</Fact>
         {customer.facebookProfile && <Fact label="Facebook">{facebook ? <a href={facebook} target="_blank" rel="noreferrer">{customer.facebookProfile}</a> : customer.facebookProfile}</Fact>}
         <Fact label="Address">{address || (metrics.primaryAddress ? <>{metrics.primaryAddress}<small>From an order</small></> : "None")}</Fact>
@@ -49,6 +53,7 @@ export function BuyingCard({ profile: { customer, metrics, levelRule, anonymized
       <dl className="ui-order-money ui-customer-facts">
         {phone && metrics.level && <Fact label="Level"><LevelBadge level={metrics.level} rule={levelRule} /></Fact>}
         {phone && !anonymized && <Fact label="Phone">{customer.mobile || "None"}</Fact>}
+        {phone && secondNamesText(customer) && <Fact label="Also orders">{secondNamesText(customer)}</Fact>}
         <Fact label="Orders">{metrics.totalOrders}</Fact>
         <Fact label={phone ? "In total" : "Litres"}>{orderLitres(metrics.lifetimeLitres)}</Fact>
         <Fact label="Spent">{orderMoney(metrics.totalSpendCents)}</Fact>
@@ -64,16 +69,16 @@ type Tab = "orders" | "reviews" | "activity";
 
 export function HistoryCard({ profile, products, permissions: { canReadOrders }, phone }: { profile: CustomerProfile; products: ProductLabel[]; permissions: CustomerPermissions; phone: boolean }) {
   const [tab, setTab] = useState<Tab>("orders");
-  const { orders, reviews, audit, timelineBySeason } = profile;
+  const { orders, reviews, audit, timelineBySeason, customer } = profile;
   const tabs: Array<{ id: Tab; label: string; count?: number }> = [{ id: "orders", label: "Orders", count: orders.length }, ...(reviews ? [{ id: "reviews" as const, label: "Reviews", count: reviews.length }] : []), { id: "activity", label: "Activity" }];
   return (
     <section className="ui-order-card" aria-label="Orders, reviews and activity">
       <div className="ui-list-views" role="group" aria-label="Show">{tabs.map(({ id, label, count }) => <button key={id} type="button" aria-current={tab === id || undefined} onClick={() => setTab(id)}>{label}{count !== undefined && <> <span>{count}</span></>}</button>)}</div>
       {tab === "orders" && (orders.length === 0 ? <p className="ui-customer-empty">No orders yet.</p>
-        : phone ? timelineBySeason.map((group) => <SeasonLines key={group.sharedSeasonId ?? ""} group={group} products={products} canReadOrders={canReadOrders} />)
+        : phone ? timelineBySeason.map((group) => <SeasonLines key={group.sharedSeasonId ?? ""} group={group} customer={customer} products={products} canReadOrders={canReadOrders} />)
           : <table className="ui-customer-orders">
             <thead><tr><th scope="col">Order</th><th scope="col">Day</th><th scope="col">Berries</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead>
-            {timelineBySeason.map((group) => <SeasonRows key={group.sharedSeasonId ?? ""} group={group} products={products} canReadOrders={canReadOrders} />)}
+            {timelineBySeason.map((group) => <SeasonRows key={group.sharedSeasonId ?? ""} group={group} customer={customer} products={products} canReadOrders={canReadOrders} />)}
           </table>)}
       {tab === "reviews" && reviews && (reviews.length === 0 ? <p className="ui-customer-empty">No reviews yet.</p> : <ul className="ui-order-entries ui-order-box">{reviews.map((review) => (
         <li key={review.id} className="ui-customer-review">
@@ -91,7 +96,7 @@ export function HistoryCard({ profile, products, permissions: { canReadOrders },
   );
 }
 
-type SeasonProps = { group: SeasonTimelineGroup; products: ProductLabel[]; canReadOrders: boolean };
+type SeasonProps = { group: SeasonTimelineGroup; customer: CustomerRow; products: ProductLabel[]; canReadOrders: boolean };
 const STEP = 20;
 
 /** A long season opens in steps. Its totals already cover every order. */
@@ -113,13 +118,13 @@ function SeasonTitle({ group }: { group: SeasonTimelineGroup }) {
 
 const Reference = ({ order, canReadOrders }: { order: OrderItem; canReadOrders: boolean }) => canReadOrders ? <Link href={`/admin/orders/${order.id}`}>{order.publicReference}</Link> : <strong>{order.publicReference}</strong>;
 
-function SeasonRows({ group, products, canReadOrders }: SeasonProps) {
+function SeasonRows({ group, customer, products, canReadOrders }: SeasonProps) {
   const { shown, more } = useSteps(group);
   return (
     <tbody>
       <tr className="ui-customer-season"><th colSpan={5} scope="rowgroup"><div><SeasonTitle group={group} /></div></th></tr>
       {shown.map((order) => <tr key={order.id}>
-        <td><Reference order={order} canReadOrders={canReadOrders} /></td>
+        <td><Reference order={order} canReadOrders={canReadOrders} />{orderedBy(order, customer) && <small className="ui-customer-by">{orderedBy(order, customer)}</small>}</td>
         <td>{sentence(orderDay(order.fulfillmentDate))}</td>
         <td><AdminProductName color={berryOf(order, products)} amount={orderLitres(order.volumeMl)}>{order.productNameEn}</AdminProductName></td>
         <td><OrderStatusBadge status={order.status} /></td>
@@ -130,12 +135,12 @@ function SeasonRows({ group, products, canReadOrders }: SeasonProps) {
   );
 }
 
-function SeasonLines({ group, products, canReadOrders }: SeasonProps) {
+function SeasonLines({ group, customer, products, canReadOrders }: SeasonProps) {
   const { shown, more } = useSteps(group);
   return (
     <div className="ui-customer-season-phone">
       <h3><SeasonTitle group={group} /></h3>
-      <ul>{shown.map((order) => <li key={order.id}>{canReadOrders ? <Link href={`/admin/orders/${order.id}`} aria-label={`${order.publicReference}, ${orderDay(order.fulfillmentDate)}, ${order.productNameEn} ${orderLitres(order.volumeMl)}, ${orderValue(order)}`}><OrderLine order={order} products={products} /></Link> : <OrderLine order={order} products={products} />}</li>)}</ul>
+      <ul>{shown.map((order) => <li key={order.id}>{canReadOrders ? <Link href={`/admin/orders/${order.id}`} aria-label={`${order.publicReference}, ${orderDay(order.fulfillmentDate)}, ${order.productNameEn} ${orderLitres(order.volumeMl)}, ${orderValue(order)}${orderedBy(order, customer) && `, ${orderedBy(order, customer)}`}`}><OrderLine order={order} products={products} by={orderedBy(order, customer)} /></Link> : <OrderLine order={order} products={products} by={orderedBy(order, customer)} />}</li>)}</ul>
       {more}
     </div>
   );

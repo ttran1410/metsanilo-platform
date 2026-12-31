@@ -225,7 +225,7 @@ describe("possible duplicates", () => {
   it("forgets the decision when one of the two is merged or erased", async () => {
     await dataOf(await keepBoth("anna", "a-old"));
     await dataOf(await keepBoth("fb-one", "fb-two"));
-    await dataOf(await patchCustomer(request("customers/anna", "PATCH", { action: "merge", duplicateId: "a-mail", reason: "Same person", primaryVersion: 1, duplicateVersion: 1 }), byId("anna")));
+    await dataOf(await patchCustomer(request("customers/anna", "PATCH", { action: "merge", duplicateId: "a-mail", reason: "Same person", keepOtherName: false, primaryVersion: 1, duplicateVersion: 1 }), byId("anna")));
     await dataOf(await eraseCustomer(request("customers/fb-one", "POST"), byId("fb-one")));
     expect(await database.select().from(customerDistinctPairs)).toEqual([]);
   });

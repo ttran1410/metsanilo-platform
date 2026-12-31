@@ -91,7 +91,7 @@ export function PersonalDataCard({ profile, permissions: { canErase, canRetain, 
       {dialog === "erase" && <AdminConfirmDialog open title={`Erase ${customer.name}’s personal data?`} description="This cannot be undone." confirmLabel="Erase personal data" cancelLabel="Keep the data" destructive onCancel={() => show(null)} onConfirm={() => run(() => eraseCustomer(customer.id), "Personal data erased", "Not erased.")}>
         {note}
         <div className="ui-customer-erase">
-          <div><h3>Erased</h3><ul><li>Name, phone, email</li><li>Address and note</li>{erasableReviewCount > 0 && <li>Name on {erasableReviewCount === 1 ? "1 review" : `${erasableReviewCount} reviews`}</li>}</ul></div>
+          <div><h3>Erased</h3><ul><li>Name, phone, email</li>{customer.secondNames?.length ? <li>{customer.secondNames.length === 1 ? "The name" : `The ${customer.secondNames.length} names`} under “Also orders”</li> : null}<li>Address and note</li>{erasableReviewCount > 0 && <li>Name on {erasableReviewCount === 1 ? "1 review" : `${erasableReviewCount} reviews`}</li>}</ul></div>
           <div><h3>Stays</h3><ul><li>{orders.length === 1 ? "1 order and its total" : `${countOrders(orders.length)} and their totals`}</li>{erasableReviewCount > 0 && <li>Review text and stars</li>}<li>Details written on old orders</li></ul></div>
         </div>
         {erasableReviewCount > 0 && <AdminNote kind="blocking-warning" text={erasableReviewCount === 1 ? "Read the review first. It may mention a name." : "Read the reviews first. They may mention a name."} />}

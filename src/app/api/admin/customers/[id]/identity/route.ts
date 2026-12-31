@@ -17,6 +17,7 @@ const identityResolutionSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("MERGE"),
     duplicateId: customerIdSchema,
+    keepOtherName: z.boolean().optional(),
     confirmProfilePrecedence: z.boolean().optional(),
     primaryVersion: z.number().int().positive().optional(),
     duplicateVersion: z.number().int().positive().optional(),
