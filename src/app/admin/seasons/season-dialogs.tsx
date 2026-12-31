@@ -69,7 +69,7 @@ function wrongDays({ startDate, endDate }: DateRange, names = DAY_NAMES, limits:
 }
 
 /** A first and a last day in one calendar. */
-function DaysField({ label, names = DAY_NAMES, values, errors, onChange, ...calendar }: { label: string; names?: DayNames; values: DateRange; limits: CalendarLimits; opensOn?: string; firstFocus?: boolean; errors: Errors; onChange: (days: DateRange) => void; onSeasonDays?: () => void }) {
+export function DaysField({ label, names = DAY_NAMES, values, errors, onChange, ...calendar }: { label: string; names?: DayNames; values: DateRange; limits: CalendarLimits; opensOn?: string; firstFocus?: boolean; errors: Errors; onChange: (days: DateRange) => void; onSeasonDays?: () => void }) {
   const id = useId();
   const error = errors[names[0]] ?? errors[names[1]];
   return <div className="ui-field">

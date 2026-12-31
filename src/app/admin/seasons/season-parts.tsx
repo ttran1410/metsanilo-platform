@@ -5,7 +5,7 @@ import { shortRange } from "../availability/day-model";
 import { AdminBadge } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import type { ActionMenuItem } from "../ui/admin-row-action-menu";
-import { hasEnded, SALE_GAP_REASONS, type SeasonAssignment, type SharedSeason } from "./season-model";
+import { hasEnded, SALE_GAP_REASONS, type DateRange, type SeasonAssignment, type SharedSeason } from "./season-model";
 
 /** What a season and a harvest look like, the same on the season page and on a product's page. */
 
@@ -76,3 +76,18 @@ export function harvestMenu(harvest: Omit<SeasonAssignment, "product">, { editab
   ];
 }
 export const startHarvestLabel = ({ status }: Pick<SeasonAssignment, "status">) => status === "PAUSED" ? "Resume harvest" : "Start harvest";
+
+const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
+
+/** It has days with litres, and days without them between its first and last day (#1248). */
+export const sellsOnSomeDays = ({ startDate, endDate, salePeriods }: DateRange & Pick<SeasonAssignment, "salePeriods">) =>
+  salePeriods.length > 0 && !(salePeriods.length === 1 && salePeriods[0].startDate <= startDate && salePeriods[0].endDate >= endDate);
+
+/** Its selling periods filled in its bar, the days between them striped by the bar itself. Periods lie inside the harvest. */
+export function SalePeriodMarks({ harvest: { startDate, endDate, salePeriods } }: { harvest: DateRange & Pick<SeasonAssignment, "salePeriods"> }) {
+  const percent = (days: number) => `${(days * 100) / (dayNumber(endDate) - dayNumber(startDate) + 1)}%`;
+  return salePeriods.map(({ startDate: from, endDate: to }) => <b key={from} className="ui-season-period" aria-hidden="true" style={{ left: percent(dayNumber(from) - dayNumber(startDate)), width: percent(dayNumber(to) - dayNumber(from) + 1) }} />);
+}
+
+/** What the filled and the striped parts of a bar mean. */
+export const SalePeriodsKey = () => <p className="ui-season-key"><span><i data-kind="period" aria-hidden="true" />Selling period: days with litres</span><span><i data-kind="closed" aria-hidden="true" />No litres: closed</span></p>;

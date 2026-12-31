@@ -13,9 +13,13 @@ export type CalendarLimits = {
   taken?: Array<DateRange & { by: string }>;
   /** The first and the last day with an order. They and the days between them stay in what is chosen. */
   kept?: { first: string; last: string; of: "harvest" | "season" } | null;
+  /** Today, when days before it can no longer get litres (#1248). */
+  past?: string;
+  /** The harvest that new days to sell on join: they keep its first day and cannot jump over another harvest from its last (#1248). */
+  joins?: DateRange;
 };
 
-export type DayProblem = { kind: "outside" | "taken" | "kept" | "beyond"; text: string };
+export type DayProblem = { kind: "outside" | "taken" | "kept" | "beyond" | "past"; text: string };
 
 /** 1 Jun – 30 Sep 2027, or both years when they differ. */
 export const rangeWithYear = (range: DateRange) => range.startDate.slice(0, 4) === range.endDate.slice(0, 4) ? `${shortRange(range.startDate, range.endDate)} ${range.endDate.slice(0, 4)}` : formatDateRange(range, "en");
@@ -26,14 +30,17 @@ const dayBeside = (date: string, beside: string) => date.slice(0, 4) === beside.
 export const overlaps = (one: DateRange, other: DateRange) => one.startDate <= other.endDate && other.startDate <= one.endDate;
 
 /** Why `day` cannot be chosen now, or null. `value` without a last day still waits for one. */
-export function dayProblem(day: string, value: DateRange, { season, taken = [], kept }: CalendarLimits): DayProblem | null {
+export function dayProblem(day: string, value: DateRange, { season, taken = [], kept, past, joins }: CalendarLimits): DayProblem | null {
   if (season && day < season.startDate) return { kind: "outside", text: `${dayBeside(day, season.startDate)} is before the season. ${season.name} starts on ${dayBeside(season.startDate, day)}.` };
   if (season && day > season.endDate) return { kind: "outside", text: `${dayBeside(day, season.endDate)} is after the season. ${season.name} ends on ${dayBeside(season.endDate, day)}.` };
+  if (past && day < past) return { kind: "past", text: `${dayAndMonth(day)} has passed.` };
+  if (joins && day < joins.startDate) return { kind: "outside", text: `${dayAndMonth(day)} is before the harvest, which keeps its first day, ${dayAndMonth(joins.startDate)}.` };
   const holder = taken.find((range) => range.startDate <= day && day <= range.endDate);
   if (holder) return { kind: "taken", text: `${dayAndMonth(day)} is taken. ${holder.by} on ${shortRange(holder.startDate, holder.endDate)}.` };
   if (kept && kept.first < day && day < kept.last) return { kind: "kept", text: `${dayAndMonth(day)} has orders before and after it, so it stays in the ${kept.of}.` };
   // The chosen days reach from here to the orders, or from the first day to here.
   const reach = kept ? { startDate: day < kept.first ? day : kept.first, endDate: day > kept.last ? day : kept.last }
+    : joins ? (day > joins.endDate ? { startDate: joins.endDate, endDate: day } : null)
     : value.startDate && !value.endDate && day > value.startDate ? { startDate: value.startDate, endDate: day } : null;
   const jumped = reach && taken.find((range) => overlaps(range, reach));
   return jumped ? { kind: "beyond", text: `A harvest cannot jump over ${shortRange(jumped.startDate, jumped.endDate)}. ${jumped.by} then.` } : null;
@@ -64,9 +71,10 @@ function longest(ranges: DateRange[]): DateRange | null {
   return ranges.reduce<DateRange | null>((best, range) => !best || days(range) > days(best) ? range : best, null);
 }
 
-/** The whole season, or its longest free part. With orders, the part they are in. Null when no day is free. */
+/** The whole season, or its longest free part. With orders, the part they are in. Null when no day is free, or for new days to sell on. */
 export function wholeSeason(limits: CalendarLimits): DateRange | null {
-  const { kept } = limits;
+  const { kept, joins } = limits;
+  if (joins) return null;
   const parts = freeParts(limits);
   return kept ? parts.find((part) => part.startDate <= kept.first && kept.last <= part.endDate) ?? null : longest(parts);
 }
@@ -97,10 +105,11 @@ export function fitDays(value: DateRange, limits: CalendarLimits): DateRange | n
 
 /** What to do next, while no refused day was pressed. */
 export function calendarHint(value: DateRange, limits: CalendarLimits) {
-  const { season, kept } = limits;
+  const { season, kept, past } = limits;
   const full = noFreeDay(limits);
   if (full) return full;
   if (kept) return kept.first === kept.last ? `${dayAndMonth(kept.first)} has orders and always stays. Choose a day before or after it.` : `Days with orders (${shortRange(kept.first, kept.last)}) always stay. Choose a day before or after them.`;
   if (value.startDate && !value.endDate) return "Now choose the last day. Press the same day again for one day.";
+  if (season && past && past > season.startDate) return `You can choose days from today, ${dayBeside(past, season.endDate)}, to ${dayBeside(season.endDate, past)}.`;
   return season ? `You can choose days from ${dayBeside(season.startDate, season.endDate)} to ${dayBeside(season.endDate, season.startDate)}.` : "Choose the first day, then the last day.";
 }

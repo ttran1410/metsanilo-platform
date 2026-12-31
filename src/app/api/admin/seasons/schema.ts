@@ -101,6 +101,19 @@ export const seasonMemberCommandSchema = z.discriminatedUnion("action", [
 /** The same commands through a season's address, which names the product but not which of its harvests (#761). */
 export const seasonMemberTargetCommandSchema = seasonMemberCommandSchema.and(z.object({ assignmentId: assignmentIdSchema }));
 
+/** Sells a harvest again on new days, all with the same litres (#1248). Also needs `availability.write`. */
+const sellAgainCommandSchema = z.strictObject({
+  action: z.literal("sell_again"),
+  assignmentId: assignmentIdSchema, expectedVersion: expectedVersionSchema, expectedUpdatedAt,
+  capacityMl: z.number().int().positive(),
+  dates: z.array(seasonDateSchema).min(1).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan),
+});
+
+/** A PATCH through a season's address: selling again, or one of the member commands. */
+export const parseSeasonMemberPatch = (value: unknown) => (value as { action?: unknown } | null)?.action === "sell_again"
+  ? parseWith(sellAgainCommandSchema, value)
+  : parseWith(seasonMemberTargetCommandSchema, value);
+
 export function parseWith<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw fromZodError(parsed.error, "Invalid season inputs");

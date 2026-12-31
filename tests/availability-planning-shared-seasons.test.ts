@@ -8,10 +8,12 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { createDatabaseConnection, type Database } from "@/db/client";
 import * as schema from "@/db/schema";
-import { auditEntries, availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, orders, packages, products, seasons, shops } from "@/db/schema";
 import { AVAILABILITY_PLAN_LIMITS, getAvailabilityWorkspace, getPublicCatalog, planAvailability, planAvailabilityBatch, previewAvailabilityPlan, updateAvailability, type AvailabilityPlanInput } from "@/domain/availability";
 import { assignProductsToSeason, listSeasonProductOptions, setSharedSeasonStatus } from "@/domain/shared-seasons";
 import { deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
+import { sellHarvestAgain } from "@/domain/sell-again";
+import { listProductHarvests } from "@/domain/shared-seasons";
 import { resetEnvForTests } from "@/lib/env";
 import { berryDay } from "@/app/admin/availability/day-model";
 import { availabilityPlanBatchCommandSchema } from "@/app/api/admin/availability/plan/schema";
@@ -427,5 +429,64 @@ describe("a harvest saved with its litres (#1247)", () => {
     const read = async (includeLitres: boolean) => (await listSeasonProductOptions(database, "summer", { includeLitres })).find(({ id }) => id === "none")!.legacyReservations;
     expect(await read(true)).toEqual([{ date: "2099-07-10", reservedMl: 4000, remainingMl: 6000 }, { date: "2099-08-31", reservedMl: 10_000, remainingMl: 0 }]);
     expect(await read(false)).toEqual([]);
+  });
+});
+
+describe("sell a harvest again: its new days and their litres (#1248)", () => {
+  // It is Saturday 10 July, 12:00 in Helsinki. Strawberry sold 1–10 July; today is full.
+  const row = (businessDate: string, values: Partial<typeof availability.$inferInsert> = {}) => ({ id: `straw:${businessDate}`, shopId: "shop-main", productId: "straw", seasonId: "straw-summer", businessDate, capacityMl: 20_000, reservedMl: 0, updatedAt: now, ...values });
+  const sell = async (dates: string[], capacityMl = 25_000) => {
+    const { version } = (await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, "straw-summer") }))!;
+    return sellHarvestAgain(database, "summer", "straw", { assignmentId: "straw-summer", expectedVersion: version, capacityMl, dates }, "staff-1");
+  };
+  const dayOf = async (businessDate: string) => database.query.availability.findFirst({ where: eq(availability.businessDate, businessDate) });
+  /** The days a customer can order strawberry on. */
+  const offered = async () => (await getPublicCatalog(database))!.rows.flatMap(({ product, availability: day }) => product.id === "straw" && day?.acceptsOrders && !day.manualSoldOut && day.capacityMl > day.reservedMl ? [day.businessDate] : []);
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2099-07-10T09:00:00Z") });
+    await database.insert(packages).values({ id: "straw-small", shopId: "shop-main", productId: "straw", labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 1000 });
+    await database.insert(orders).values({ id: "sold", shopId: "shop-main", publicReference: "sold", idempotencyKey: "sold", productId: "straw", packageId: "straw-small", seasonId: "straw-summer", productNameFi: "Mansikka", productNameEn: "Strawberry", packageLabelFi: "1 l", packageLabelEn: "1 l", quantity: 2, volumeMl: 2000, itemSubtotalCents: 2000, fulfillmentDate: "2099-07-10", fulfillmentMethod: "PICKUP", customerName: "Customer", locale: "fi", status: "CONFIRMED", createdAt: now, updatedAt: now });
+    await database.insert(availability).values([row("2099-07-09"), row("2099-07-10", { capacityMl: 2000, reservedMl: 2000 })]);
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("offers exactly the new days in the shop, not the days between", async () => {
+    expect(await offered()).toEqual([]);
+    await sell(["2099-07-15", "2099-07-16", "2099-07-17"]);
+    expect(await offered()).toEqual(["2099-07-15", "2099-07-16", "2099-07-17"]);
+  });
+
+  it("never plans below what orders hold on a full day, and saves nothing then", async () => {
+    await expect(sell(["2099-07-10", "2099-07-15"], 1000)).rejects.toMatchObject({ code: "BELOW_RESERVED" });
+    expect(await dayOf("2099-07-15")).toBeUndefined();
+    expect((await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, "straw-summer") }))!.endDate).toBe("2099-07-10");
+    // More than they hold opens the day again.
+    await sell(["2099-07-10", "2099-07-15"], 3000);
+    expect(await dayOf("2099-07-10")).toMatchObject({ capacityMl: 3000, reservedMl: 2000, acceptsOrders: true });
+  });
+
+  it("leaves a day that staff closed closed, and names it on the harvest", async () => {
+    await database.insert(availability).values(row("2099-07-20", { capacityMl: 0, acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Market day" }));
+    const [harvest] = (await listProductHarvests(database, "straw", { includeUsage: false, includeOrderMetrics: false })).filter(({ id }) => id === "straw-summer");
+    expect(harvest.closedDays).toEqual(["2099-07-20"]);
+    await sell(["2099-07-19", "2099-07-20", "2099-07-21"]);
+    expect(await dayOf("2099-07-20")).toMatchObject({ capacityMl: 25_000, acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Market day" });
+    expect(await offered()).toEqual(["2099-07-19", "2099-07-21"]);
+  });
+
+  it("plans only the weekdays it is given", async () => {
+    // Monday to Friday of the week after next; the weekend between stays without litres.
+    await sell(["2099-07-19", "2099-07-20", "2099-07-21", "2099-07-22", "2099-07-23", "2099-07-26"]);
+    const planned = (await database.select().from(availability).where(eq(availability.seasonId, "straw-summer"))).map(({ businessDate }) => businessDate).sort();
+    expect(planned).toEqual(["2099-07-09", "2099-07-10", "2099-07-19", "2099-07-20", "2099-07-21", "2099-07-22", "2099-07-23", "2099-07-26"]);
+  });
+
+  it("can plan today after the same-day cutoff, though the shop then offers it from tomorrow", async () => {
+    await database.update(shops).set({ sameDayCutoffEnabled: true, sameDayCutoffTime: "10:00" });
+    await database.update(availability).set({ reservedMl: 0, capacityMl: 0 }).where(eq(availability.businessDate, "2099-07-10"));
+    await sell(["2099-07-10", "2099-07-11"]);
+    expect(await dayOf("2099-07-10")).toMatchObject({ capacityMl: 25_000 });
+    expect(await offered()).toEqual(["2099-07-11"]);
   });
 });

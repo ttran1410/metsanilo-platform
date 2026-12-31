@@ -117,7 +117,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 10 | Staff, Manager | Finish the orders, complete the season, then archive it | same | Completed; archive refused with `409 SEASON_WINDOWS_OPEN` while a harvest is still open |
 | 11 | Manager | Complete each harvest, then archive the season | `PATCH /seasons/{id}/products/{productId}`; `PATCH /seasons/{id}` | Archived |
 
-**Variations:** with the switch on, give the litres in step 2 (or on the product page with **Plan harvest**) and skip step 3: one request saves harvest and days; switch on and off; two harvests of one product; staff finish an order during the pause; staff add litres to an order during the pause → refused, fewer litres → saved.
+**Variations:** with the switch on, give the litres in step 2 (or on the product page with **Plan harvest**) and skip step 3: one request saves harvest and days; switch on and off; two harvests of one product; staff finish an order during the pause; staff add litres to an order during the pause → refused, fewer litres → saved; **sell again** (#1248): with the switch on, after the harvest's last day passes, or all its days from today are full, the bar or the product's Harvest → **Sell again**, later days and litres → `PATCH /seasons/{id}/products/{productId}` `sell_again`: one harvest, longer; the customer can order the new days and not the days between; its first orders stay out of Review orders; the bar shows two selling periods.
 
 ## E2E-06 Unclear customer
 

@@ -471,6 +471,37 @@ describe("adding several products to a season", () => {
     expect(await send({ productId: "raspberry" }, viewerCookie)).toMatchObject({ status: 201 });
   });
 
+  it("sells a sold harvest again only for staff who plan litres too, once, and only well-formed (#1248)", async () => {
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    const summer = (await createSummer()).body.data;
+    const july = (await assign(summer.id, "blueberry", "2027-07-01", "2027-07-31", "ACTIVE")).body.data;
+    await insertOrder("sold", july.id);
+    const command = { action: "sell_again", assignmentId: july.id, expectedVersion: july.version, capacityMl: 30_000, dates: ["2027-08-10", "2027-08-12"] };
+    const send = (body: object, cookie = adminCookie) => commandMember(call(cookie, `${base}/${summer.id}/products/blueberry`, "PATCH", body), params({ id: summer.id, productId: "blueberry" })).then(json);
+    const unchanged = async () => {
+      expect(await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, july.id) })).toMatchObject({ endDate: "2027-07-31", version: july.version });
+      expect(await database.select().from(availability)).toEqual([]);
+    };
+
+    expect(await send(command, "")).toMatchObject({ status: 401, body: { code: "UNAUTHORIZED" } });
+    await setPermissions("viewer-user", { "catalog.product.write": true, "availability.write": false });
+    expect(await send(command, viewerCookie)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    await setPermissions("viewer-user", { "catalog.product.write": false, "availability.write": true });
+    expect(await send(command, viewerCookie)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    for (const wrong of [{ ...command, capacityMl: 0 }, { ...command, capacityMl: 1.5 }, { ...command, dates: [] }, { ...command, dates: ["2027-02-30"] }, { ...command, startDate: "2027-07-01" }, { ...command, assignmentId: undefined }, { ...command, expectedVersion: undefined }]) {
+      expect(await send(wrong)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    }
+    await unchanged();
+
+    const saved = await send(command);
+    expect(saved).toMatchObject({ status: 200, body: { data: { id: july.id, assignmentId: july.id, startDate: "2027-07-01", endDate: "2027-08-12", version: july.version + 1 } } });
+    // The same request again, or anyone's edit from the old version, is a conflict.
+    expect(await send(command)).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    expect((await database.select().from(availability)).map(({ businessDate, capacityMl }) => [businessDate, capacityMl])).toEqual([["2027-08-10", 30_000], ["2027-08-12", 30_000]]);
+    expect((await database.select().from(auditEntries).where(inArray(auditEntries.action, ["harvest_season.updated", "availability.planned"]))).map(({ actor, action }) => [actor, action])).toEqual([["admin-user", "harvest_season.updated"], ["admin-user", "availability.planned"]]);
+  });
+
   it("refuses an empty list, a product named twice and a single product without a list", async () => {
     const summer = (await createSummer()).body.data;
     const send = async (body: object) => json(await assignMember(call(adminCookie, `${base}/${summer.id}/products`, "POST", body), params({ id: summer.id })));
