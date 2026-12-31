@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, exists, inArray, isNull, not, notInArray, or, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, exists, inArray, isNull, ne, not, notInArray, or, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, notificationReads, notifications, orders, pickers } from "@/db/schema";
+import { auditEntries, conversations, notificationReads, notifications, orders, pickers } from "@/db/schema";
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
+import { NEW_CONVERSATION } from "./inbox/inbox-values";
 import { shopCountry } from "./shop-location";
 import { matchesText } from "./text-search";
 import { parseNotificationFilters, type NotificationFilters } from "./notification-filters";
@@ -22,9 +23,9 @@ const NOTIFICATION_READ_INSERT_BATCH_SIZE = 100;
 export const NEW_PICKER = "NEW_PICKER";
 
 /** Who may see what. `pickers`: the notifications about pickers, which `notifications.read` alone does not give. */
-export type NotificationAccess = { canReadOrders?: boolean; canReadPickers?: boolean; canReadWaitingList?: boolean };
+export type NotificationAccess = { canReadOrders?: boolean; canReadPickers?: boolean; canReadWaitingList?: boolean; canReadInbox?: boolean };
 /** The rights that hide whole kinds of notification. */
-type CategoryAccess = Pick<NotificationAccess, "canReadPickers" | "canReadWaitingList">;
+type CategoryAccess = Pick<NotificationAccess, "canReadPickers" | "canReadWaitingList" | "canReadInbox">;
 
 export function getNotificationDeepLink(
   notification: { category: string; orderId: string | null; pickerId?: string | null },
@@ -33,6 +34,7 @@ export function getNotificationDeepLink(
   pickerExists = false,
 ) {
   if (notification.category === WAITING_LIST_FREE) return "/admin/waiting-list";
+  if (notification.category === NEW_CONVERSATION) return "/admin/inbox";
   if (notification.category === NEW_PICKER) return notification.pickerId && pickerExists ? `/admin/pickers?open=${encodeURIComponent(notification.pickerId)}` : null;
   if (notification.orderId) return relatedOrderState === "AVAILABLE" ? `/admin/orders/${notification.orderId}` : null;
   if (notification.category.includes("AVAILABILITY") || notification.category.includes("CAPACITY")) return "/admin/availability";
@@ -84,7 +86,7 @@ async function notificationConditions(
   options: NotificationAccess & { excludeUnavailableOrders?: boolean } = {},
 ) {
   const shopId = env().SHOP_ID;
-  const conditions: SQL[] = [visibleTo(options)];
+  const conditions: SQL[] = [visibleTo(database, options)];
   const personalRead = database
     .select({ id: notificationReads.id })
     .from(notificationReads)
@@ -114,9 +116,12 @@ async function notificationConditions(
 }
 
 /** The shop's notifications that the person may see at all. */
-function visibleTo({ canReadPickers = false, canReadWaitingList = false }: CategoryAccess) {
-  const hidden = [...canReadPickers ? [] : [NEW_PICKER], ...canReadWaitingList ? [] : [WAITING_LIST_FREE]];
-  return hidden.length ? and(eq(notifications.shopId, env().SHOP_ID), notInArray(notifications.category, hidden))! : eq(notifications.shopId, env().SHOP_ID);
+function visibleTo(database: NotificationDatabase, { canReadPickers = false, canReadWaitingList = false, canReadInbox = false }: CategoryAccess) {
+  const shopId = env().SHOP_ID;
+  const hidden = [...canReadPickers ? [] : [NEW_PICKER], ...canReadWaitingList ? [] : [WAITING_LIST_FREE], ...canReadInbox ? [] : [NEW_CONVERSATION]];
+  // The inbox is out of the menu while it has no conversation, so its alerts are too (#1203).
+  const inboxInUse = canReadInbox ? or(ne(notifications.category, NEW_CONVERSATION), exists(database.select({ id: conversations.id }).from(conversations).where(eq(conversations.shopId, shopId)))) : undefined;
+  return and(eq(notifications.shopId, shopId), hidden.length ? notInArray(notifications.category, hidden) : undefined, inboxInUse)!;
 }
 
 export async function countUnreadNotifications(database: Database, actorId: string, canReadOrders: boolean, access: CategoryAccess = {}) {
@@ -136,7 +141,7 @@ export async function listNotifications(
   const requestedPage = Math.max(1, Number.isFinite(input.page) ? Math.floor(input.page!) : 1);
   const pageSize = Math.max(1, Math.min(100, Number.isFinite(input.pageSize) ? Math.floor(input.pageSize!) : 20));
   const canReadOrders = options.canReadOrders ?? false;
-  const access = { canReadPickers: options.canReadPickers, canReadWaitingList: options.canReadWaitingList };
+  const access = { canReadPickers: options.canReadPickers, canReadWaitingList: options.canReadWaitingList, canReadInbox: options.canReadInbox };
   const shouldExcludeUnavailable = canReadOrders && (filters.state === "UNREAD" || filters.state === "READ");
   const conditions = await notificationConditions(database, options.actorId, filters, { ...access, canReadOrders, excludeUnavailableOrders: shouldExcludeUnavailable });
   const selectPage = (targetPage: number) => database
@@ -156,8 +161,8 @@ export async function listNotifications(
     database.select({ count: count() }).from(notifications).where(and(...conditions)),
     countUnreadNotifications(database, options.actorId, canReadOrders, access),
     database.select({ count: count() }).from(notifications).where(and(...await notificationConditions(database, options.actorId, { ...filters, state: "UNREAD" }, { ...access, canReadOrders, excludeUnavailableOrders: canReadOrders }))),
-    database.selectDistinct({ category: notifications.category }).from(notifications).where(visibleTo(access)).orderBy(notifications.category),
-    database.select({ count: count() }).from(notifications).where(visibleTo(access)),
+    database.selectDistinct({ category: notifications.category }).from(notifications).where(visibleTo(database, access)).orderBy(notifications.category),
+    database.select({ count: count() }).from(notifications).where(visibleTo(database, access)),
   ]);
   const total = Number(totalRows[0]?.count ?? 0);
   const lastPage = Math.max(1, Math.ceil(total / pageSize));
@@ -181,7 +186,7 @@ export async function markNotificationReadState(database: Database, id: string, 
   return database.transaction(async (tx) => {
     // Somebody who may not see it is told it does not exist, as for any other address.
     const current = await tx.query.notifications.findFirst({
-      where: and(eq(notifications.id, id), visibleTo(access)),
+      where: and(eq(notifications.id, id), visibleTo(tx, access)),
     });
     if (!current) throw new DomainError("NOT_FOUND", "Notification not found", 404);
     const [linkedCurrent] = await withNotificationLinks(tx, [current], canReadOrders);

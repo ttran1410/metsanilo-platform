@@ -78,10 +78,10 @@ export async function hasUserPermission(
   return (await listUserPermissions(database, actor)).includes(normalized);
 }
 
-/** Which notifications somebody with `notifications.read` may also see: those about orders, pickers (#1186) and the waiting list (#1197). */
+/** Which notifications somebody with `notifications.read` may also see: those about orders, pickers (#1186), the waiting list (#1197) and the inbox (#1203). */
 export async function notificationAccess(database: Database, actor: { id: string; shopId: string; role: Role }) {
   const permissions = await listUserPermissions(database, actor);
-  return { canReadOrders: permissions.includes("orders.read"), canReadPickers: permissions.includes("pickers.read"), canReadWaitingList: permissions.includes("waiting_list.read") };
+  return { canReadOrders: permissions.includes("orders.read"), canReadPickers: permissions.includes("pickers.read"), canReadWaitingList: permissions.includes("waiting_list.read"), canReadInbox: permissions.includes("inbox.read") };
 }
 
 export async function requirePermission(database: Database, request: Request, permission: Permission) {

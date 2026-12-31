@@ -6,6 +6,7 @@ import { ArrowRight, CheckCheck, CircleAlert, CircleCheck, CircleDot, PackageChe
 import type { Dashboard } from "@/domain/dashboard";
 import type { ContactChannel } from "@/domain/order-transitions";
 import { formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
+import { codeOf, inboxFailure, isUnknown, watchToday } from "../inbox/inbox-requests";
 import { moveOrders } from "../orders/actions/move-orders";
 import { ConfirmOrdersDialog } from "../orders/detail/contact-customer";
 import type { OrderDetail } from "../orders/detail/order-detail-query";
@@ -43,6 +44,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
   const [confirming, setConfirming] = useState<Record<string, number>>({});
   const [asking, setAsking] = useState<{ item: NeedsActionItem; order: AdminOrder } | null>(null);
   const [running, setRunning] = useState(false);
+  const [watching, setWatching] = useState(false);
 
   // Refresh, polling and reloads after a change overlap: only the latest request may update the page, and older ones are aborted.
   const latestRequest = useRef<AbortController | null>(null);
@@ -113,6 +115,22 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
     refuse(item, failures[0].reason);
   }
 
+  /** Only while nobody watches: when a colleague was first, the row leaves and nothing changes. */
+  async function watch() {
+    setWatching(true);
+    setRefused(null);
+    try {
+      await watchToday(null);
+      showAdminToast("You watch the chat today");
+    } catch (error) {
+      if (codeOf(error) === "WATCH_CHANGED") showAdminToast("Somebody else was first. The Inbox says who watches today.");
+      else setRefused({ ...inboxFailure(error, "Not saved."), ...(isUnknown(error) && { text: "It is not known if it was saved. The row leaves when somebody watches." }) });
+    }
+    // The row stays busy until the list is new, so nobody presses it twice.
+    await load();
+    setWatching(false);
+  }
+
   async function runAutomation() {
     setRunning(true);
     setRefused(null);
@@ -161,7 +179,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
       </ul> : <section className="ui-dash-card" aria-label="Today's orders by stage"><PartFailed onRetry={refresh} /></section>}
 
       <div className="ui-dash-columns ui-dash-top">
-        {needsAction ? <NeedsYouNow needsAction={needsAction} waiting={data.waitingList ?? []} waitingFailed={data.waitingList === null && <PartFailed onRetry={refresh} />} products={products} capabilities={capabilities} phone={phone} confirming={confirming} onConfirm={(item) => void ask(item)} finished={finished}
+        {needsAction ? <NeedsYouNow needsAction={needsAction} waiting={data.waitingList ?? []} inbox={data.inbox ?? undefined} peopleFailed={(data.waitingList === null || data.inbox === null) && <PartFailed onRetry={refresh} />} products={products} capabilities={capabilities} phone={phone} confirming={confirming} onConfirm={(item) => void ask(item)} finished={finished} watching={watching} onWatch={() => void watch()}
           automation={capabilities.canTransitionOrders && <AdminButton size="small" saving={running} onClick={() => void runAutomation()}>Run automation</AdminButton>} />
           : <Card title="Needs you now"><PartFailed onRetry={refresh} /></Card>}
 
