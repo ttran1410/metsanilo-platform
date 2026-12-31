@@ -3,6 +3,8 @@ status: current
 area: customers
 code:
   - src/domain/customers.ts
+  - src/domain/customer-records.ts
+  - src/domain/data-cleanup.ts
   - src/domain/customer-search.ts
   - src/domain/customer-second-names.ts
   - src/domain/customer-identity.ts
@@ -162,9 +164,13 @@ Other people who order as the same customer, such as a couple with one phone num
 - `marketingConsentStatus`: `NOT_CONSENTED`, `CONSENTED`, `REVOKED`; source `ORDER_FORM`, `ADMIN`, or `MANUAL`; actor and time recorded.
 - Repeating the current decision keeps the original consent metadata.
 
+## One list for merge and anonymization (`src/domain/customer-records.ts`, #1194)
+
+`CUSTOMER_RECORDS` says for every table about a customer what an anonymization and a merge do with it: orders, reviews, second names, kept-apart pairs, identity keys and candidate lists. `anonymizeCustomer` and `mergeCustomers` run it in their transaction. A new table is added there and nowhere else. `tests/customer-records.test.ts` knows every table of the schema and fails for one that nobody has sorted, also when the table has no customer ID.
+
 ## Retention and anonymization
 
-Settings → Customer data tells staff these periods as text (#1120).
+Settings → Customer data tells staff these periods as text (#1120). Customers are only erased when somebody starts it. What is deleted by itself is under [cleanup of old data](#cleanup-of-old-data-srcdomaindata-cleanupts-1194).
 
 - Contact confirmation sets `contactConfirmationExpiresAt` to confirmation + 12 months. Renewal needs a previously verified channel (not `MIGRATION`).
 - Confirmation notes and hold reasons are stored only on the profile. Their audit entries hold the channel and expiry, or the hold's end, never the free text (#771). Entries written before that keep it.
@@ -186,5 +192,17 @@ Settings → Customer data tells staff these periods as text (#1120).
 - Anonymization (`anonymizeCustomer`): name → "Anonymized customer", mobile → `ANONYMIZED-…`, clears email, Facebook, address, preferences, notes, the confirmation note and the hold reason; revokes consent; deletes every second name and identity key; removes the customer from identity-review candidate lists. Re-running is a no-op. Order snapshots are not changed, but the profile no longer shows the address from them (`anonymized: true`).
 - The same transaction clears the name, contact and name-consent note of the customer's reviews in every status, and makes them anonymous (#818). It covers reviews linked to the customer, and reviews without a customer linked to one of their orders. Rating, text, reply, product and moderation stay. Staff must check review text that names someone. Audit `customer.anonymized` records only how many reviews were cleared. The profile's `erasableReviewCount` gives that number beforehand.
 - Staff see it as "erase personal data". After it, a toast says that it is done, and the profile says so in place of the action (#908).
+
+## Cleanup of old data (`src/domain/data-cleanup.ts`, #1194)
+
+`cleanUpOldData` deletes what is too old ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). Nothing schedules it: it runs each time the [dashboard](reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) loads its figures, and in `scripts/customer-retention.ts`.
+
+| What | Too old | Built in |
+| --- | --- | --- |
+| Request counts and the key of their day ([request limits](../architecture/system.md#request-limits)) | From the next day, by the shop's date | #1194 |
+
+- The deletion and one audit entry are one transaction, so a run that stops in the middle changes nothing and can be started again. The entry `data.cleaned_up` is by `system` and holds what started the run (`DASHBOARD` or `SCRIPT`) and the counts. A run that deletes nothing writes no entry.
+- A trial run (`dryRun`, or `--dry-run` in the script) only counts.
+- A new kind of old data is one step in `STEPS`. The type check then asks for its words in the audit log (`audit-words.ts`) and in Settings (`customer-data.tsx`).
 
 > Open question: legal retention periods for order-snapshot PII, backups, audit records, and accounting documents are not defined in code and need owner/legal confirmation.

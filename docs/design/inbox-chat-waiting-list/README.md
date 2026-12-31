@@ -11,7 +11,7 @@ last_verified: 2026-12-30
 
 # Waiting list, website chat and inbox
 
-Approved by the owner on 30 December 2026. **Not built yet.** Feature: [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192). A customer who finds a full day or has a question reaches the shop from the website, and staff see messages, places in line and orders of one person together.
+Approved by the owner on 30 December 2026. **Not built yet, except the base** ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)): request limits, the cleanup, and one list for erase and join. Feature: [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192). A customer who finds a full day or has a question reaches the shop from the website, and staff see messages, places in line and orders of one person together.
 
 | File | Holds |
 |---|---|
@@ -53,7 +53,7 @@ Told to the owner and not objected to: no AI in the first version, and no new fe
 
 | Group | Issues | Waits for |
 |---|---|---|
-| Base | [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194) | this folder |
+| Base, built | [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194) | this folder |
 | Waiting list | [#1195](https://github.com/ttran1410/metsanilo-platform/issues/1195), [#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197), [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196) | [#1141](https://github.com/ttran1410/metsanilo-platform/issues/1141) and [#917](https://github.com/ttran1410/metsanilo-platform/issues/917) for the shop part |
 | Chatbot | [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198), [#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199), [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) | [#1139](https://github.com/ttran1410/metsanilo-platform/issues/1139), [#1141](https://github.com/ttran1410/metsanilo-platform/issues/1141), [#917](https://github.com/ttran1410/metsanilo-platform/issues/917) |
 | Inbox | [#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201), [#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202), [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203), [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204), [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205), [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206) | [#1176](https://github.com/ttran1410/metsanilo-platform/issues/1176) for writing to staff |

@@ -51,8 +51,8 @@ export async function findDuplicateCustomers(database: Reader, shopId: string): 
 
 /** Decisions about a customer that was merged or erased no longer say anything about a person. */
 export async function forgetDistinctPairs(tx: Transaction, shopId: string, customerIds: string[]) {
-  await tx.delete(customerDistinctPairs).where(and(
+  return (await tx.delete(customerDistinctPairs).where(and(
     eq(customerDistinctPairs.shopId, shopId),
     or(inArray(customerDistinctPairs.customerAId, customerIds), inArray(customerDistinctPairs.customerBId, customerIds)),
-  ));
+  ))).rowsAffected;
 }

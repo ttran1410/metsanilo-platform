@@ -5,12 +5,13 @@ code:
   - src/app/admin/settings/customer-data.tsx
   - src/app/admin/audit/audit-words.ts
   - src/domain/audit-actions.ts
+  - src/domain/data-cleanup.ts
 last_verified: 2026-12-31
 ---
 
 # Request limits and cleanup: what people see
 
-**Not built yet.** The owner asked for this prototype on 31 December 2026 and approved its four proposals the same day. It belongs to [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194), which is mostly server work that nobody sees. People see it in three places: Settings, the audit log and the shop.
+**Built: Settings and the audit log** ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)). **Not built yet:** what the shop says after too many requests. The owner asked for this prototype on 31 December 2026 and approved its four proposals the same day. #1194 is mostly server work that nobody sees. People see it in three places: Settings, the audit log and the shop.
 
 | File | Holds |
 |---|---|

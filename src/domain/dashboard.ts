@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-
 import type { Database } from "@/db/client";
 import { orders } from "@/db/schema";
 import { env } from "@/lib/env";
+import { cleanUpOldData } from "./data-cleanup";
 import { loadDailyStock } from "./daily-stock";
 import { pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { orderRefundedCentsSql, orderRevenueCentsSql } from "./order-payment-summary";
@@ -20,13 +21,17 @@ type DashboardAccess = {
 const NEEDS_ACTION_LIMIT = 50;
 const DAYS_AHEAD = 7;
 
-/** The dashboard's figures. A part that fails is null, so it does not hide the others (#949). */
+/**
+ * The dashboard's figures. A part that fails is null, so it does not hide the others (#949).
+ * Opening it also deletes what is too old, because nothing runs on a schedule (ADR-0006, ADR-0025).
+ */
 export async function getDashboard(database: Database, access: DashboardAccess) {
   const businessDate = await shopToday(database, env().SHOP_ID);
   const [needsAction, today, stock] = await Promise.all([
     part("needsAction", loadNeedsAction(database, access, businessDate)),
     part("today", loadToday(database, businessDate)),
     part("stock", loadStock(database, businessDate)),
+    part("cleanup", cleanUpOldData(database, "DASHBOARD")),
   ]);
   return {
     businessDate,

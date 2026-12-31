@@ -49,11 +49,11 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | Order sources (`channels`) | [Order channels](#order-channels-order_sources) | `settings.sources.read` | `settings.sources.manage` |
 | Refunds and cutoff (`limits`) | Refund window, same-day cutoff | `settings.read` | `settings.operational` |
 | Customer levels (`levels`) | Who is a VIP or a regular, with the result before saving | `settings.read`; the result also needs `settings.operational` and `customers.read` | `settings.operational` |
-| Customer data (`data`) | How long customer data is kept, as text only (#1120) | `settings.read` | Nobody: ADR-0016, 0018 and 0019 decide it |
+| Customer data (`data`) | How long customer data is kept, as text only (#1120) | `settings.read` | Nobody: ADR-0016, 0018, 0019 and 0025 decide it |
 | Storefront (`storefront`) | Page visibility, links to Photos and Look and theme, and, to read only, what the shop [stores in browsers](overview.md#storefront-srcapplocale-locales-fi-and-en) (#1251) | `settings.read` | `settings.operational` |
 
 - A section the person may not read is not shown and not requested. One they may read but not change is read-only and names the missing permission.
-- Customer data takes its 24 and 12 months from `src/domain/customer-data-periods.ts`, which the [retention code](customers.md#retention-and-anonymization) uses too. When a decision changes what is kept, change the text in `customer-data.tsx` with it.
+- Customer data takes its 24 and 12 months from `src/domain/customer-data-periods.ts`, which the [retention code](customers.md#retention-and-anonymization) uses too. When a decision changes what is kept, change the text in `customer-data.tsx` with it. "Deleted by itself" names what the [cleanup](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) deletes (#1194).
 - The header counts the changes that are not saved, over all sections. Every record is its own request, so a save can partly succeed: the message then says how many were saved, and the rest stay on the page.
 - The page checks every field first, with the schemas of the API, and sends nothing while one is wrong. It then opens the section of the first wrong field and moves the focus there.
 - After a conflict the message names the field, the person and the time. "Load the latest version" takes the other person's value for those fields and keeps the other changes.

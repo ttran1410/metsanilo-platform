@@ -1,12 +1,13 @@
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
-import { findDuplicateCustomers, forgetDistinctPairs, type DuplicateReason } from "./customer-duplicates";
+import { findDuplicateCustomers, type DuplicateReason } from "./customer-duplicates";
+import { eraseCustomerRecords, joinCustomerRecords, reviewsOfCustomer } from "./customer-records";
 import { distinctSecondNames, forgetSecondNames, loadSecondNames, saveSecondNames, secondNamesOf } from "./customer-second-names";
 import { customerLevel, levelRuleOf, type CustomerLevelRule } from "./customer-levels";
 import { canonicalMobile, resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, inArray, isNotNull, isNull, max, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, max, notInArray, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customerIdentityKeys, customers, harvestSeasons, orderCustomerIdentityReviews, orders, reviews, seasons, shops, users } from "@/db/schema";
+import { auditEntries, customers, harvestSeasons, orders, reviews, seasons, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
 import { dateKeyInTimezone, todayInTimezone } from "@/lib/format";
 import { CONTACT_CONFIRMATION_MONTHS, customerDataEnd } from "./customer-data-periods";
@@ -100,12 +101,6 @@ export async function clearCustomerRetentionHold(database: Database, customerId:
   });
 }
 
-/** The customer's reviews. One linked only through an order has no customer of its own (#818). */
-function reviewsOfCustomer(database: Pick<Database, "select">, shopId: string, customerId: string) {
-  const customerOrderIds = database.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, shopId), eq(orders.customerId, customerId)));
-  return and(eq(reviews.shopId, shopId), or(eq(reviews.customerId, customerId), and(isNull(reviews.customerId), inArray(reviews.orderId, customerOrderIds))));
-}
-
 /** Erases the personal data on a profile and its reviews. Refused while a retention hold is active or an order is open (#819). */
 export async function anonymizeCustomer(database: Database, customerId: string, actor: string, now = new Date()) {
   const { SHOP_ID } = env();
@@ -116,10 +111,12 @@ export async function anonymizeCustomer(database: Database, customerId: string, 
       columns: { mobile: true, retentionHoldUntil: true },
     });
     if (!current) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-    // Also for an erased profile: an earlier release may have erased it without these names (#1175).
-    await forgetSecondNames(tx, SHOP_ID, customerId);
     // Retention batches may be retried; an already anonymized record is a no-op.
-    if (current.mobile?.startsWith("ANONYMIZED-")) return { anonymized: false };
+    if (current.mobile?.startsWith("ANONYMIZED-")) {
+      // An earlier release may have erased it without these names (#1175).
+      await forgetSecondNames(tx, SHOP_ID, customerId);
+      return { anonymized: false };
+    }
     // The hold lasts through the day staff chose, by the shop's date. The time saved with that day does not count (#1157).
     if (current.retentionHoldUntil && current.retentionHoldUntil > await shopToday(tx, SHOP_ID, now)) {
       throw new DomainError("CUSTOMER_RETENTION_HOLD_ACTIVE", `This customer has a retention hold until ${current.retentionHoldUntil.slice(0, 10)}. Release the hold before anonymizing.`, 409);
@@ -132,19 +129,8 @@ export async function anonymizeCustomer(database: Database, customerId: string, 
 
     const updated = await tx.update(customers).set({ name: "Anonymized customer", mobile: `ANONYMIZED-${customerId.slice(0, 8)}`, email: null, facebookProfile: null, marketingConsent: false, marketingConsentStatus: "REVOKED", marketingConsentAt: timestamp, marketingConsentSource: "ADMIN", marketingConsentUpdatedBy: actor, streetAddress: null, postalCode: null, city: null, preferredLanguage: null, preferredFulfillmentMethod: null, version: sql`${customers.version} + 1`, consentVersion: sql`${customers.consentVersion} + 1`, notes: "Personal data anonymized by authorized user.", contactConfirmationNote: null, retentionHoldReason: null, updatedAt: timestamp }).where(and(eq(customers.id, customerId), eq(customers.shopId, SHOP_ID))).run();
     if (updated.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Customer not found", 404);
-    const clearedReviews = await tx.update(reviews).set({
-      displayName: "Anonymous customer", reviewerName: null, isAnonymous: true, contact: null, publicNameConsentNote: null, updatedAt: timestamp,
-    }).where(reviewsOfCustomer(tx, SHOP_ID, customerId)).run();
-    await forgetDistinctPairs(tx, SHOP_ID, [customerId]);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor, action: "customer.anonymized", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ reason: "customer request or retention policy", marketingConsent: false, marketingConsentStatus: "REVOKED", anonymizedReviews: clearedReviews.rowsAffected }), createdAt: timestamp });
-    await tx.delete(customerIdentityKeys).where(and(eq(customerIdentityKeys.shopId, SHOP_ID), eq(customerIdentityKeys.customerId, customerId)));
-    await tx.update(orderCustomerIdentityReviews).set({
-      candidateIdsJson: sql`(select json_group_array(value) from json_each(${orderCustomerIdentityReviews.candidateIdsJson}) where value != ${customerId})`,
-    }).where(and(
-      eq(orderCustomerIdentityReviews.shopId, SHOP_ID),
-      sql`exists (select 1 from json_each(${orderCustomerIdentityReviews.candidateIdsJson}) where value = ${customerId})`,
-    ));
-
+    const erased = await eraseCustomerRecords(tx, { shopId: SHOP_ID, customerId, now: timestamp });
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor, action: "customer.anonymized", entityType: "customer", entityId: customerId, detailsJson: JSON.stringify({ reason: "customer request or retention policy", marketingConsent: false, marketingConsentStatus: "REVOKED", anonymizedReviews: erased.reviews }), createdAt: timestamp });
     return { anonymized: true };
   });
 }
@@ -716,13 +702,6 @@ export async function mergeCustomers(
       .filter(Boolean)
       .join("\n---\nMerged Note: ");
 
-    // Reassign duplicate orders to primary customer
-    await tx
-      .update(orders)
-      .set({ customerId: primaryId })
-      .where(and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, duplicateId)))
-      .run();
-
     // Update primary customer notes, matchStatus, empty contacts and retention protections
     await tx
       .update(customers)
@@ -750,34 +729,7 @@ export async function mergeCustomers(
       .where(and(eq(customers.id, primaryId), eq(customers.shopId, SHOP_ID)))
       .run();
 
-    await tx.update(orderCustomerIdentityReviews).set({
-      candidateIdsJson: sql`(select json_group_array(candidate) from (
-        select distinct case when value = ${duplicateId} then ${primaryId} else value end as candidate
-        from json_each(${orderCustomerIdentityReviews.candidateIdsJson})
-      ))`,
-    }).where(and(
-      eq(orderCustomerIdentityReviews.shopId, SHOP_ID),
-      eq(orderCustomerIdentityReviews.status, "PENDING"),
-      sql`exists (select 1 from json_each(${orderCustomerIdentityReviews.candidateIdsJson}) where value = ${duplicateId})`,
-    ));
-
-    await tx.update(reviews).set({ customerId: primaryId }).where(and(
-      eq(reviews.shopId, SHOP_ID), eq(reviews.customerId, duplicateId),
-    ));
-
-    // The duplicate's identity claims follow the surviving customer, so an order
-    // placed later with one of its identifiers resolves to the primary instead of
-    // recreating the duplicate. Deleting the duplicate would otherwise cascade the
-    // claims away. The shop-wide unique claim index guarantees none of them is
-    // already owned by the primary.
-    const reassignedIdentityKeys = await tx
-      .update(customerIdentityKeys)
-      .set({ customerId: primaryId })
-      .where(and(eq(customerIdentityKeys.shopId, SHOP_ID), eq(customerIdentityKeys.customerId, duplicateId)))
-      .returning({ id: customerIdentityKeys.id });
-
-    await forgetDistinctPairs(tx, SHOP_ID, [primaryId, duplicateId]);
-    await forgetSecondNames(tx, SHOP_ID, duplicateId);
+    const moved = await joinCustomerRecords(tx, { shopId: SHOP_ID, primaryId, duplicateId });
     await saveSecondNames(tx, primary, secondNamesBefore, secondNames, now);
 
     // Delete duplicate customer record
@@ -804,7 +756,7 @@ export async function mergeCustomers(
         filledContactFields,
         addedSecondNames: secondNames.length - secondNamesBefore.length,
         retainedProtections,
-        reassignedIdentityKeys: reassignedIdentityKeys.length,
+        reassignedIdentityKeys: moved.customer_identity_keys,
         reason: normalizedReason,
       }),
       createdAt: now,
