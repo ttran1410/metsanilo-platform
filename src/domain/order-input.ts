@@ -60,6 +60,13 @@ export function normalizePostcode(value: string | null | undefined, country: Pho
   return postcode;
 }
 
+/** The address as it is saved, null when none was given, or a refusal. */
+export function readEmail(value: string | null | undefined) {
+  const email = normalizeEmail(value);
+  if (email && !z.email().max(254).safeParse(email).success) throw new DomainError("VALIDATION_ERROR", "Invalid email", 422, { email: "INVALID_EMAIL" });
+  return email;
+}
+
 export function normalizeEmail(value: string | null | undefined) {
   const normalized = value?.trim().toLowerCase() ?? "";
   return normalized || null;

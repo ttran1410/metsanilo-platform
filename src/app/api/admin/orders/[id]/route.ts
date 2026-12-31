@@ -3,6 +3,7 @@ import { DomainError, fromZodError } from "@/domain/errors";
 import { z } from "zod";
 import { executeAdminRoute, parseJson } from "../../module";
 import { deletionReasonSchema, orderNumberSchema } from "../batch-utils";
+import { assertMayAnswer, customerAnswers } from "../customer-answers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,13 +41,16 @@ const updateSchema = z.object({
   locale: z.enum(["fi", "en"]).optional(),
   profileSaveIntent: z.enum(["SAVE", "ORDER_ONLY"]).optional(),
   expectedCustomerVersion: z.number().int().positive().optional(),
+  customerId: z.string().min(1).max(100).nullable().optional(),
+  customerAnswers,
 });
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
     permission: "orders.update",
     parse: async (incoming) => parseJson<Record<string, unknown>>(incoming),
-    run: async (body, { database, context: { actor, shop } }) => {
+    run: async (body, { database, context }) => {
+      const { actor, shop } = context;
       const { id } = await params;
       if (body?.action === "transition") {
         throw new DomainError("VALIDATION_ERROR", "Order status transitions must use POST /api/admin/orders/{id}/status", 422);
@@ -56,6 +60,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       if (!parsed.success) {
         throw fromZodError(parsed.error, "Unable to update order details. Please check input fields.");
       }
+      await assertMayAnswer(context, parsed.data.customerAnswers);
       const actionContext = { actor, shop: { id: shop.shopId } };
       return visibleChangedOrder(database, actionContext, await updateAdminOrder(database, actionContext, { ...parsed.data, orderId: id }));
     },

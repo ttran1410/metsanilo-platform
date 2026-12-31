@@ -7,12 +7,14 @@ import { type ContactChannel, FULFILLED_STATUSES, getLegalOrderTransitions, isCa
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
-import { normalizeEmail, normalizeMobile, normalizePostcode, orderInputSchema, type OrderInput } from "./order-input";
+import { normalizeMobile, normalizePostcode, readEmail, orderInputSchema, type OrderInput } from "./order-input";
 import { assertPaymentMethodEnabled, type PaymentMethod } from "./payment-methods";
 import { assertPaymentRetryKey, findRecordedPayment, withBusyRetry } from "./payment-retry";
 import { isOrderNumber, requireDeletionReason, type OrderDeletion } from "./order-deletion";
 import { CUTOVER_CLOSE_REASON, requireSaleAssignment, requireUnpausedForMoreLitres, resolveSeasonForAvailability } from "./availability-resolver";
 import { resolveCustomerIdentity } from "./customer-identity";
+import type { CustomerAnswer } from "./order-customer";
+import { moveOrder, takeEditedCustomer } from "./order-customer-change";
 import { findDefaultLocation, pickupDetails } from "./pickup-details";
 import { orderScopeFilter } from "./season-reporting";
 import { summarizeOrderPayments, withPaymentStatus } from "./order-payment-summary";
@@ -294,9 +296,27 @@ export type ManagerOrderUpdate = {
   profileSaveIntent?: "SAVE" | "ORDER_ONLY";
   /** The profile version the person saw; `SAVE` needs it. */
   expectedCustomerVersion?: number;
-  /** Whether the caller holds `customers.write`, needed for `SAVE`; fails closed. */
+  /** Whether the caller holds `customers.write`, needed for `SAVE` and for answers that change a customer; fails closed. */
   canWriteCustomers?: boolean;
+  canReadCustomers?: boolean;
+  /** Another customer (#1178), or null for somebody else than the order's customer. Left out, the order keeps its customer. */
+  customerId?: string | null;
+  /** What somebody answered about a name or contact detail that does not fit the customer. */
+  customerAnswers?: CustomerAnswer[];
 };
+
+/** The contact details an edit leaves on the order. It may not take away the last one (#805); an old order without any stays editable. */
+export function editedContacts(current: Pick<typeof orders.$inferSelect, "customerName" | "mobile" | "email" | "facebookProfile">, input: Pick<ManagerOrderUpdate, "customerName" | "mobile" | "email" | "facebookProfile">, country: ReturnType<typeof countryOf>) {
+  const contacts = {
+    customerName: input.customerName?.trim() || current.customerName,
+    mobile: input.mobile === undefined ? current.mobile : normalizeMobile(input.mobile, country),
+    email: input.email === undefined ? current.email : readEmail(input.email),
+    facebookProfile: input.facebookProfile === undefined ? current.facebookProfile : (input.facebookProfile?.trim() || null),
+  };
+  const reachable = (of: Pick<typeof current, "mobile" | "email" | "facebookProfile">) => Boolean(of.mobile || of.email || of.facebookProfile);
+  if (reachable(current) && !reachable(contacts)) throw new DomainError("VALIDATION_ERROR", "Keep a phone number, an email or a Facebook name on the order.", 422, { [current.mobile ? "mobile" : current.email ? "email" : "facebookProfile"]: "REQUIRED" });
+  return contacts;
+}
 
 export type OrderChange = { productId: string; packageId: string; quantity: number; fulfillmentDate: string };
 
@@ -388,7 +408,6 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const fulfillmentMethod = input.fulfillmentMethod ?? current.fulfillmentMethod;
     const orderSource = input.orderSource ?? current.orderSource;
     const locale = input.locale ?? current.locale;
-    const facebookProfile = input.facebookProfile === undefined ? current.facebookProfile : (input.facebookProfile?.trim() || null);
 
     if (current.status === "OUT_FOR_DELIVERY" && current.fulfillmentMethod === "DELIVERY" && fulfillmentMethod === "PICKUP") throw new DomainError("INVALID_ORDER", "This order is out for delivery, so it can't become a pickup. Finish or cancel the delivery instead.", 409);
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) throw new DomainError("VALIDATION_ERROR", "Quantity must be between 1 and 100", 422);
@@ -429,22 +448,25 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
       };
     }
     if (fulfillmentMethod === current.fulfillmentMethod && fulfillmentMethod === "PICKUP" && locale !== current.locale) location = pickupPlaceIn(locale, current, row.shop);
-    const mobile = input.mobile === undefined ? current.mobile : normalizeMobile(input.mobile, countryOf(row.shop));
-    const email = input.email === undefined ? current.email : normalizeEmail(input.email);
-    const customerName = input.customerName?.trim() || current.customerName;
-    const next = {
+    const contacts = editedContacts(current, input, countryOf(row.shop));
+    const edited = {
       productId, seasonId: targetSeasonId, reportingAssignmentId, packageId, ...sold, quantity, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents,
-      fulfillmentDate, fulfillmentMethod, orderSource, facebookProfile, customerName, mobile, email, locale,
+      fulfillmentDate, fulfillmentMethod, orderSource, ...contacts, locale,
       streetAddress: input.streetAddress === undefined ? current.streetAddress : input.streetAddress?.trim() || null,
       // One that is saved already is not checked again: it can be from before the shop moved (#1172).
       postalCode: input.postalCode === undefined || input.postalCode?.trim() === current.postalCode ? current.postalCode : normalizePostcode(input.postalCode, countryOf(row.shop)),
       city: input.city === undefined ? current.city : input.city?.trim() || null,
       ...location, updatedAt: now,
     };
+    const { customerId, answers } = await takeEditedCustomer(tx, current, { ...contacts, customerId: input.customerId, answers: input.customerAnswers }, {
+      actor: input.actor, canWriteCustomers: input.canWriteCustomers === true, canReadCustomers: input.canReadCustomers === true, profile: profileOf({ ...current, ...edited }),
+      saveProfile: input.profileSaveIntent === "SAVE" ? (id) => saveOrderToProfile(tx, { ...current, ...edited, customerId: id }, input) : undefined,
+    });
+    const next = { ...edited, customerId };
     const changed = await tx.update(orders).set({ ...next, version: sql`${orders.version} + 1` }).where(and(eq(orders.id, current.id), eq(orders.version, input.expectedVersion))).run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.updated", entityType: "order", entityId: current.id, detailsJson: JSON.stringify({ before: { productId: current.productId, packageId: current.packageId, productNameFi: current.productNameFi, productNameEn: current.productNameEn, packageLabelFi: current.packageLabelFi, packageLabelEn: current.packageLabelEn, volumeMl: current.volumeMl, quantity: current.quantity, fulfillmentDate: current.fulfillmentDate, fulfillmentMethod: current.fulfillmentMethod, itemSubtotalCents: current.itemSubtotalCents, deliveryFeeCents: current.deliveryFeeCents, locale: current.locale }, after: { productId, packageId, ...sold, quantity, fulfillmentDate, fulfillmentMethod, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, locale }, adjustmentReason: input.adjustmentReason?.trim() || null, capacityChanged, ...(removedSeasonLink ? { removedReportingAssignmentId: removedSeasonLink } : {}) }), createdAt: now });
-    if (input.profileSaveIntent === "SAVE") await saveOrderToProfile(tx, { ...current, ...next }, input);
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.updated", entityType: "order", entityId: current.id, detailsJson: JSON.stringify({ before: { productId: current.productId, packageId: current.packageId, productNameFi: current.productNameFi, productNameEn: current.productNameEn, packageLabelFi: current.packageLabelFi, packageLabelEn: current.packageLabelEn, volumeMl: current.volumeMl, quantity: current.quantity, fulfillmentDate: current.fulfillmentDate, fulfillmentMethod: current.fulfillmentMethod, itemSubtotalCents: current.itemSubtotalCents, deliveryFeeCents: current.deliveryFeeCents, locale: current.locale }, after: { productId, packageId, ...sold, quantity, fulfillmentDate, fulfillmentMethod, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, locale }, adjustmentReason: input.adjustmentReason?.trim() || null, capacityChanged, ...(answers.length > 0 && { customerAnswers: answers }), ...(removedSeasonLink ? { removedReportingAssignmentId: removedSeasonLink } : {}) }), createdAt: now });
+    if (customerId && customerId !== current.customerId) await moveOrder(tx, current, customerId, input.actor, now);
     return { ...current, ...next, version: current.version + 1 };
   });
 }
@@ -457,14 +479,18 @@ function pickupPlaceIn(locale: "fi" | "en", order: typeof orders.$inferSelect, s
   return { pickupName: name, pickupInstructions: instructions };
 }
 
+const profileOf = (order: typeof orders.$inferSelect) => ({
+  ...(order.fulfillmentMethod === "PICKUP" ? {} : { streetAddress: order.streetAddress, postalCode: order.postalCode, city: order.city }), preferredFulfillmentMethod: order.fulfillmentMethod, preferredLanguage: order.locale,
+});
+
 /** The same rules as "Save to customer profile" on a new order. The order and the profile are saved together or not at all. */
 async function saveOrderToProfile(tx: OrderTransaction, order: typeof orders.$inferSelect, input: Pick<ManagerOrderUpdate, "actor" | "expectedCustomerVersion">) {
   if (!order.customerId) throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "This order has no customer profile yet. Save the order without the profile.", 409);
-  const pickup = order.fulfillmentMethod === "PICKUP";
   const saved = await resolveCustomerIdentity(tx, {
     shopId: order.shopId, customerId: order.customerId, expectedVersion: input.expectedCustomerVersion, profileSaveIntent: "SAVE", consentSource: "ADMIN", actor: input.actor,
     name: order.customerName, mobile: order.mobile, email: order.email, facebookProfile: order.facebookProfile,
-    profile: { ...(pickup ? {} : { streetAddress: order.streetAddress, postalCode: order.postalCode, city: order.city }), preferredFulfillmentMethod: order.fulfillmentMethod, preferredLanguage: order.locale },
+    // Whose order it is was decided before this, also when a detail on it is somebody else's.
+    profile: profileOf(order), settled: true,
   });
   if (saved.kind === "CONFLICT") throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "These contact details also match another customer. Save the order without the profile.", 409);
 }

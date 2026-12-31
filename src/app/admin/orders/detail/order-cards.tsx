@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, Ban, Check, CircleCheck, Clock, Copy, HandCoins, Mail, MapPin, MessageSquare, Phone, RotateCcw, Undo2 } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, Ban, Check, CircleCheck, Clock, Copy, HandCoins, Mail, MapPin, MessageSquare, Phone, RotateCcw, Undo2 } from "lucide-react";
 import { getLifecycleSteps, type OrderStatus } from "@/domain/order-transitions";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminIconButton, AdminProductName, initials } from "../../ui/admin-controls";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
@@ -151,7 +151,7 @@ export function PaymentCard({ detail, facts, phone, mainDialog, onOpen }: { deta
   );
 }
 
-export function CustomerCard({ detail: { order, customerHistory, savedUnder }, canReadCustomers, phone }: { detail: OrderDetail; canReadCustomers: boolean; phone: boolean }) {
+export function CustomerCard({ detail: { order, customerHistory, savedUnder }, canReadCustomers, phone, onChange }: { detail: OrderDetail; canReadCustomers: boolean; phone: boolean; onChange?: () => void }) {
   const facebook = facebookLink(order.facebookProfile);
   const iconLink = "ui-button ui-button-second ui-button-medium ui-button-icon";
   const profile = canReadCustomers && order.customerId ? `/admin/customers/${order.customerId}` : null;
@@ -178,6 +178,8 @@ export function CustomerCard({ detail: { order, customerHistory, savedUnder }, c
         <div><dt>Orders before</dt><dd>{customerHistory.ordersBefore}</dd></div>
         {customerHistory.usually && <div><dt>Usually</dt><dd>{customerHistory.usually === "PICKUP" ? "Pickup" : "Delivery"}</dd></div>}
       </dl>}
+      {/* On a phone it is under More. */}
+      {!phone && onChange && <AdminButton kind="quiet" size="small" className="ui-order-change-customer" icon={<ArrowRightLeft aria-hidden="true" />} onClick={onChange}>Change customer</AdminButton>}
     </section>
   );
 }
@@ -209,7 +211,7 @@ export function NotesCard({ detail, canUpdate, saving, failure, onAdd }: { detai
           {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
           {detail.notes.length === 0 ? <p className="ui-order-quiet">No notes yet.</p> : <ul className="ui-order-entries">{detail.notes.map((note) => <Entry key={note.id} by={note} at={note.createdAt}><p>{note.body}</p></Entry>)}</ul>}
         </> : <ul className="ui-order-entries">{detail.audit.map((entry) => {
-          const { title, lines } = describeActivity(entry);
+          const { title, lines } = describeActivity(entry, detail.customerNames);
           return <Entry key={entry.id} by={entry} at={entry.createdAt}><p>{title}</p>{lines.map((line) => <p className="ui-order-quiet" key={line}>{line}</p>)}</Entry>;
         })}</ul>}
       </div>

@@ -9,6 +9,7 @@ code:
   - src/domain/customer-second-names.ts
   - src/domain/customer-identity.ts
   - src/domain/order-customer.ts
+  - src/domain/order-customer-change.ts
   - src/domain/phone-number.ts
   - src/domain/customer-link-eligibility.ts
   - src/domain/customer-duplicates.ts
@@ -25,7 +26,7 @@ last_verified: 2026-12-31
 
 # Customers
 
-A customer profile is the deduplicated record of a buyer, separate from the contact snapshot stored on each order. Profiles are matched from phone, email, and Facebook ID at order time; staff answer [who is ordering](orders.md#who-is-ordering-srcdomainorder-customerts-1176) before they save their own order, and before they confirm an [unclear website order](orders.md#customer-identity-review). Profiles carry saved defaults (address, method, language), marketing consent, contact confirmation, retention holds, and can be merged or anonymized. Every audited customer mutation commits its change and audit entry in one shop-scoped transaction.
+A customer profile is the deduplicated record of a buyer, separate from the contact snapshot stored on each order. Profiles are matched from phone, email, and Facebook ID at order time; staff answer [who is ordering](orders.md#who-is-ordering-srcdomainorder-customerts-1176) before they save their own order or [an edit of it](orders.md#the-customer-of-a-saved-order-srcdomainorder-customer-changets-1178), and before they confirm an [unclear website order](orders.md#customer-identity-review). Profiles carry saved defaults (address, method, language), marketing consent, contact confirmation, retention holds, and can be merged or anonymized. Every audited customer mutation commits its change and audit entry in one shop-scoped transaction.
 
 ## Permissions
 
@@ -75,13 +76,14 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 
 ### Suggestions in the order forms (`src/domain/customer-search.ts`, #1174)
 
-With `customers.read`, Phone, Name, Email and Facebook name in New order and Record a past order suggest saved customers while somebody types, from 2 letters or 3 digits. Each field finds a customer by any of the four.
+With `customers.read`, Phone, Name, Email and Facebook name in New order, Record a past order and Edit order suggest saved customers while somebody types, from 2 letters or 3 digits. Each field finds a customer by any of the four.
 
 - **Order.** A whole word counts 6 points, the start of a word 4 and the middle 1, and a match in the field somebody writes in gets 4 more. A second name counts as the name. Equal customers come by their latest order.
 - **List.** It shows five customers with their level, orders, phone, city and last order, and says how many more match. What matched is marked. Second names are shown as **Also orders**. An email or Facebook name is shown when it is the reason for the match.
 - **Keyboard.** The arrow keys and Enter choose, Escape closes, Tab goes on. Enter with nobody marked only closes the list and does not save the order.
 - **New order.** Choosing fills in the contact details, language, method and address. What somebody already wrote stays, except the text they searched with, a number or email that is not complete, and the start of the same name ("Anna" becomes "Anna Laine"). An address stays or changes as a whole.
 - **Past order.** Choosing fills in only empty fields and the one somebody searched from, and links the order. Choosing changes no profile.
+- **Edit order.** Choosing moves the order and fills in only the name and contact details, also over what the order had. There is no **Not this customer**. The [Change customer](orders.md#the-customer-of-a-saved-order-srcdomainorder-customer-changets-1178) dialog searches the same way.
 - **Who orders.** When the name somebody searched or wrote fits a second name, that name goes on the order; otherwise the first name does. **Who is ordering?** switches between a customer's names.
 - **Another number or email.** What was written stays, the other saved details are filled in, and staff are [asked about the difference](orders.md#who-is-ordering-srcdomainorder-customerts-1176).
 - **Not this customer** puts back what stood there before, where nobody changed it since.
@@ -135,6 +137,8 @@ Other people who order as the same customer, such as a couple with one phone num
 | Answer on a waiting website order | Yes, without opt-in | Only with `customers.write`: `SHARED` (second name) and `NEW_OWNER` (details move) |
 | Staff order creation | Yes | Only with `customers.write`: by explicit save intent with a matching profile version, or by an [answer](orders.md#who-is-ordering-srcdomainorder-customerts-1176) (second name, new number, number moved) |
 | Historical order entry | Yes | Only a second name (`customers.write`); contact stays in the order snapshot |
+| Edit order | Yes, for somebody else than the order's customer | Only with `customers.write`: the [answers](orders.md#who-is-ordering-srcdomainorder-customerts-1176), a detail the customer has none of (not on a past order), and **Save to customer profile** |
+| Change customer | No | No |
 | Customer management | Yes | With the relevant permission |
 
 - Automatic enrichment of an existing profile during staff order entry also needs `customers.write`.

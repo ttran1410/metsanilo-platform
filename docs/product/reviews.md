@@ -5,6 +5,7 @@ code:
   - src/domain/reviews.ts
   - src/domain/admin-review-actions.ts
   - src/domain/customer-link-eligibility.ts
+  - src/domain/order-customer-change.ts
   - src/app/api/public/reviews/route.ts
   - src/app/api/admin/reviews
   - src/app/admin/reviews
@@ -96,6 +97,7 @@ The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and o
 - The audit entry of a change names the changed fields (`changedFields`), of a reply also whether there is one (`replied`). A deletion keeps only the rating. None of them holds the name or the text (#742).
 - Every read/update/delete matches review ID + shop ID; another shop's review is "not found".
 - Customer merges move reviews to the surviving profile (see [customers.md](customers.md#merge-mergecustomers)).
+- Moving an order to another customer moves its linked review too, and gives the review a new `updatedAt` ([orders](orders.md#the-customer-of-a-saved-order-srcdomainorder-customer-changets-1178)).
 - Anonymizing a customer makes their reviews anonymous and erases the stored name, contact and name-consent note; rating, text and status stay (see [customers.md](customers.md#retention-and-anonymization)). Publishing a name again needs a new name from staff.
 
 ## Public display

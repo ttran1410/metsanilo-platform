@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Copy, HandCoins, Pencil, Printer, Tag, Trash2, TriangleAlert, Truck, Undo2, User, UserX } from "lucide-react";
+import { ArrowRightLeft, Ban, Copy, HandCoins, Pencil, Printer, Tag, Trash2, TriangleAlert, Truck, Undo2, User, UserX } from "lucide-react";
 import type { OrderStatus } from "@/domain/order-transitions";
 import { permissionLabel } from "@/lib/permissions";
 import { adminRequest } from "@/app/admin/shared/admin-response";
@@ -51,7 +51,8 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
 
   const { order } = detail;
   const { canUpdate, canTransition } = capabilities;
-  const facts = orderFacts(detail, capabilities, canChangeCustomers);
+  const access = { canChangeCustomers, canReadCustomers };
+  const facts = orderFacts(detail, capabilities, access);
   const { step, asksWho, can, closed } = facts;
   const question = useRef<HTMLDivElement>(null);
   // Someone else's change can take away what an open dialog is for.
@@ -93,7 +94,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
     } catch (error) {
       const refused = describeFailure(error, request);
       const latest = refused.stale ? await reload().catch(() => null) : null;
-      if (latest && opened && !orderFacts(latest, capabilities, canChangeCustomers).can[opened.kind]) {
+      if (latest && opened && !orderFacts(latest, capabilities, access).can[opened.kind]) {
         setOpened(null);
         setFailure({ ...refused, kind: request.kind, text: refused.unknown ? "The order was loaded again, and this is already done or no longer possible. Check it below." : "The newest version is shown now." });
       } else setFailure({ ...refused, kind: request.kind });
@@ -151,6 +152,8 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
     ...(closed ? [] : [{ id: "print", label: "Print slip", icon: icon(Printer), onClick: () => setPrinting(true) }]),
     { id: "copy", label: "Copy order number", icon: icon(Copy), onClick: () => copyToClipboard(order.publicReference) },
     ...(phone && canReadCustomers && order.customerId ? [{ id: "profile", label: "Open customer", icon: icon(User), onClick: () => router.push(`/admin/customers/${order.customerId}`) }] : []),
+    // The customer card has it on a computer.
+    ...(phone ? offer("customer", "Change customer", ArrowRightLeft) : []),
     ...offer("cancel", "Cancel order", Ban, true),
     ...offer("delete", "Delete for good", Trash2, true),
   ];
@@ -158,7 +161,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   const editLabel = orderEditLabel(order.status);
 
   const progress = <OrderProgress detail={detail} facts={facts} phone={phone} />;
-  const customer = <CustomerCard detail={detail} canReadCustomers={canReadCustomers} phone={phone} />;
+  const customer = <CustomerCard detail={detail} canReadCustomers={canReadCustomers} phone={phone} onChange={can.customer ? () => open("customer") : undefined} />;
   const message = <MessageCard detail={detail} />;
   const berries = <BerriesCard detail={detail} products={products} source={sources.find(({ key }) => key === order.orderSource)?.labelEn ?? order.orderSource} phone={phone} />;
   const payment = <PaymentCard detail={detail} facts={facts} phone={phone} mainDialog={mainDialog} onOpen={open} />;
