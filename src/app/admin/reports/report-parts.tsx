@@ -42,31 +42,50 @@ export function ReportTable<Row>({ caption, columns, rows, rowId, pages, plain =
 }
 
 const UNIT: Record<ReportGrouping, Intl.DateTimeFormatOptions> = { day: { day: "numeric", month: "short" }, week: { day: "numeric", month: "short" }, month: { month: "short", year: "2-digit" } };
-/** Litres in time, one part of each bar per berry. The same numbers are read out as words. */
-export function LitresChart({ entries, groupBy, berries, phone }: { entries: TimelineEntry[]; groupBy: ReportGrouping; berries: Array<Pick<ReportOptions["products"][number], "id" | "nameEn" | "color">>; phone: boolean }) {
-  const most = Math.max(1, ...entries.map(({ litres }) => litres));
-  const dense = entries.length > (phone ? 9 : 14);
-  const every = !dense || (phone && groupBy === "day") ? 1 : phone ? 2 : Math.ceil(entries.length / 12);
+type Bar = { date: string; amount: number; /** What stands on the bar. */ value: string; /** The same for a screen reader, after the day. */ words: string; /** Without parts the bar has one colour. */ parts?: Array<{ id: string; amount: number; color: string }> };
+/** Where the bars stand close, their numbers have no unit. */
+const isDense = (bars: number, phone: boolean) => bars > (phone ? 9 : 14);
+/** An amount in time. The same numbers are read out as words. */
+function BarChart({ label, bars, groupBy, phone }: { label: string; bars: Bar[]; groupBy: ReportGrouping; phone: boolean }) {
+  const most = Math.max(1, ...bars.map(({ amount }) => amount));
+  const dense = isDense(bars.length, phone);
+  const every = !dense || (phone && groupBy === "day") ? 1 : phone ? 2 : Math.ceil(bars.length / 12);
   const name = (date: string) => formatStorefrontDate(groupBy === "month" ? `${date}-01` : date, "en", phone && groupBy === "day" ? { day: "numeric" } : UNIT[groupBy]);
   const words = (date: string) => `${groupBy === "week" ? "Week from " : ""}${formatStorefrontDate(groupBy === "month" ? `${date}-01` : date, "en", groupBy === "month" ? { month: "long", year: "numeric" } : { day: "numeric", month: "long" })}`;
   return (
-    <ul className="ui-report-chart" data-dense={dense || undefined} tabIndex={dense ? 0 : undefined} aria-label="Litres handed over">
-      {entries.map(({ date, litres, byProduct }, index) => {
-        const parts = berries.flatMap((berry) => { const part = byProduct.find(({ productId }) => productId === berry.id); return part ? [{ ...berry, volumeMl: part.volumeMl }] : []; });
-        const text = `${words(date)}: ${[orderLitres(litres), ...(parts.length > 1 ? parts.map(({ nameEn, volumeMl }) => `${nameEn} ${orderLitres(volumeMl)}`) : parts.map(({ nameEn }) => nameEn))].join(", ")}`;
-        return <li key={date} title={text}>
+    <ul className="ui-report-chart" data-dense={dense || undefined} tabIndex={dense ? 0 : undefined} aria-label={label}>
+      {bars.map((bar, index) => {
+        const text = `${words(bar.date)}: ${bar.words}`;
+        return <li key={bar.date} title={text}>
           <span className="sr-only">{text}</span>
           <div aria-hidden="true">
-            <strong>{phone || dense ? formatLitres(litres, "fi") : orderLitres(litres)}</strong>
-            {litres > 0 && <span className="ui-report-bar" style={{ "--ui-share": litres / most } as CSSProperties}>{phone
-              ? <i style={{ flexGrow: 1, background: "var(--ui-report-bar)" }} />
-              : parts.map(({ id, color, volumeMl }) => <i key={id} style={{ flexGrow: volumeMl, background: color ? `var(--ui-product-${color})` : "var(--ui-line-control)" }} />)}</span>}
+            <strong>{bar.value}</strong>
+            {bar.amount > 0 && <span className="ui-report-bar" style={{ "--ui-share": bar.amount / most } as CSSProperties}>{bar.parts
+              ? bar.parts.map(({ id, color, amount }) => <i key={id} style={{ flexGrow: amount, background: color }} />)
+              : <i style={{ flexGrow: 1, background: "var(--ui-report-bar)" }} />}</span>}
           </div>
-          <span aria-hidden="true">{index % every === 0 ? name(date) : " "}</span>
+          <span aria-hidden="true">{index % every === 0 ? name(bar.date) : " "}</span>
         </li>;
       })}
     </ul>
   );
+}
+
+/** Litres in time, one part of each bar per berry. */
+export function LitresChart({ entries, groupBy, berries, phone }: { entries: TimelineEntry[]; groupBy: ReportGrouping; berries: Array<Pick<ReportOptions["products"][number], "id" | "nameEn" | "color">>; phone: boolean }) {
+  return <BarChart label="Litres handed over" groupBy={groupBy} phone={phone} bars={entries.map(({ date, litres, byProduct }) => {
+    const parts = berries.flatMap((berry) => { const part = byProduct.find(({ productId }) => productId === berry.id); return part ? [{ ...berry, volumeMl: part.volumeMl }] : []; });
+    return {
+      date, amount: litres,
+      value: phone || isDense(entries.length, phone) ? formatLitres(litres, "fi") : orderLitres(litres),
+      words: [orderLitres(litres), ...(parts.length > 1 ? parts.map(({ nameEn, volumeMl }) => `${nameEn} ${orderLitres(volumeMl)}`) : parts.map(({ nameEn }) => nameEn))].join(", "),
+      parts: phone ? undefined : parts.map(({ id, color, volumeMl }) => ({ id, amount: volumeMl, color: color ? `var(--ui-product-${color})` : "var(--ui-line-control)" })),
+    };
+  })} />;
+}
+
+export function OpeningsChart({ entries, groupBy, phone }: { entries: Array<{ date: string; openings: number }>; groupBy: ReportGrouping; phone: boolean }) {
+  return <BarChart label="Page openings" groupBy={groupBy} phone={phone} bars={entries.map(({ date, openings }) => ({ date, amount: openings, value: String(openings), words: String(openings) }))} />;
 }
 
 export const Legend = ({ berries }: { berries: Array<Pick<ReportOptions["products"][number], "id" | "nameEn" | "color">> }) => <span className="ui-report-legend" aria-hidden="true">{berries.map(({ id, nameEn, color }) => <AdminProductName key={id} color={color}>{nameEn}</AdminProductName>)}</span>;

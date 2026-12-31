@@ -1,4 +1,5 @@
 import type { getReport, getReportView, listReportProductOptions, listReportSourceOptions } from "@/domain/reports";
+import type { getVisitsReport } from "@/domain/visits-report";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { subtractCalendarDays } from "@/lib/format";
 import { shopToday } from "../shared/shop-location";
@@ -7,10 +8,12 @@ import type { ReportGrouping, ReportsUrlState } from "./url-state";
 
 type Report = Awaited<ReturnType<typeof getReport>>;
 type Sales = NonNullable<Extract<Awaited<ReturnType<typeof getReportView>>, { sales?: unknown }>["sales"]>;
+type Visits = Awaited<ReturnType<typeof getVisitsReport>>;
 /** The server sends only the report asked for, with its own comparison. */
 export type ReportData = Pick<Report, "meta"> & Partial<Omit<Report, "meta" | "sales">> & {
   sales?: Sales;
-  comparison?: { from: string; to: string; fulfilledSalesCents?: number; fulfilledLitresMl?: number; fulfilledOrders?: number; capacityUtilizationPercent?: number };
+  visits?: Visits["visits"];
+  comparison?: { from: string; to: string; fulfilledSalesCents?: number; fulfilledLitresMl?: number; fulfilledOrders?: number; capacityUtilizationPercent?: number } & Partial<NonNullable<Visits["comparison"]>>;
 };
 export type ReportOptions = {
   products: Awaited<ReturnType<typeof listReportProductOptions>>;
@@ -38,15 +41,15 @@ export function groupingOf({ groupBy, sharedSeasonId, from, to }: Pick<ReportsUr
 }
 
 const MOST_BARS = 400;
-/** The server leaves out days, weeks and months without orders. A season that is still running ends today. */
-export function fillTimeline(timeline: TimelineEntry[], { from, to, season }: Pick<ReportData["meta"], "from" | "to" | "season">, groupBy: ReportGrouping, today = shopToday()): TimelineEntry[] {
+/** The server leaves out days, weeks and months with nothing. A season that is still running ends today. */
+export function fillTimeline<Entry extends { date: string }>(timeline: Entry[], nothing: Omit<Entry, "date">, { from, to, season }: Pick<ReportData["meta"], "from" | "to" | "season">, groupBy: ReportGrouping, today = shopToday()): Entry[] {
   const end = season && to > today ? today : to;
   const weekday = (new Date(`${from}T00:00:00Z`).getUTCDay() + 6) % 7;
   const next = (key: string) => groupBy === "month" ? addCalendarDays(`${key}-01`, 31).slice(0, 7) : addCalendarDays(key, groupBy === "week" ? 7 : 1);
-  const all = new Map<string, TimelineEntry>();
+  const all = new Map<string, Entry>();
   for (let key = groupBy === "month" ? from.slice(0, 7) : groupBy === "week" ? subtractCalendarDays(from, weekday) : from; key <= end; key = next(key)) {
     if (all.size === MOST_BARS) return timeline;
-    all.set(key, { date: key, litres: 0, byProduct: [] });
+    all.set(key, { ...nothing, date: key } as Entry);
   }
   // An order can count towards a season from a day outside it.
   for (const entry of timeline) all.set(entry.date, entry);

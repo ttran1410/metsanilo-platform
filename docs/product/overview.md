@@ -66,7 +66,7 @@ While the web shop is paused, the home and reserve pages keep their menu, review
 
 #### Visit counts (#1252)
 
-While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-getput-apiadminshop-settings) (off by default), each opening of a shop page adds one to a total in `page_visit_counts`. No screen shows the totals yet (#1253). Why: [ADR-0027](../decisions/0027-count-visits-as-daily-totals.md).
+While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-getput-apiadminshop-settings) (off by default), each opening of a shop page adds one to a total in `page_visit_counts`. The [Visits report](reports-and-dashboard.md#visits-1253) shows the totals. Why: [ADR-0027](../decisions/0027-count-visits-as-daily-totals.md).
 
 | Rule | Behavior |
 | --- | --- |

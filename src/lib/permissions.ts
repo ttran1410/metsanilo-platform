@@ -153,7 +153,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "settings.sources.manage": "Change order sources",
   "settings.fulfillment.manage": "Change pickup and delivery places",
   "audit.read": "See the audit log",
-  "reports.sales.read": "See the sales report",
+  "reports.sales.read": "See the sales and visits reports",
   "reports.capacity.read": "See the capacity report",
   "reports.payments.read": "See the payments report",
   "reports.customers.read": "See the customer report",

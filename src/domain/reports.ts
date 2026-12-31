@@ -14,6 +14,7 @@ import { countsTowardsSeason } from "./season-reporting";
 import { shopTimezone } from "./shop-time";
 import { withoutFields } from "./without-fields";
 
+/** The report of visits has its own file, `visits-report.ts`. */
 export type ReportKey = "sales" | "capacity" | "payments" | "customers";
 
 export type ReportFilters = {
@@ -37,7 +38,8 @@ function keptDeliveryFee(row: { deliveryFeeCents: number | null; revenueCents: n
   return Math.min(row.deliveryFeeCents ?? 0, row.revenueCents);
 }
 
-function dateKey(date: string, groupBy: ReportFilters["groupBy"] = "day") {
+/** What a day counts under: itself, the Monday of its week, or its month. */
+export function dateKey(date: string, groupBy: ReportFilters["groupBy"] = "day") {
   if (groupBy === "month") return date.slice(0, 7);
   if (groupBy === "week") {
     const d = new Date(`${date}T12:00:00Z`);
@@ -48,12 +50,18 @@ function dateKey(date: string, groupBy: ReportFilters["groupBy"] = "day") {
   return date;
 }
 
+/** The days of a report. A season replaces them with its own. */
+export async function reportPeriod(database: Database, { from, to, sharedSeasonId }: Pick<ReportFilters, "from" | "to" | "sharedSeasonId">) {
+  if (!sharedSeasonId) return { from, to, season: null };
+  const found = await database.query.seasons.findFirst({ where: and(eq(seasons.id, sharedSeasonId), eq(seasons.shopId, env().SHOP_ID)), columns: { id: true, nameFi: true, nameEn: true, startDate: true, endDate: true } });
+  if (!found) throw new DomainError("NOT_FOUND", "Season not found", 404);
+  const { startDate, endDate, ...season } = found;
+  return { from: startDate, to: endDate, season };
+}
+
 export async function getReport(database: Database, filters: ReportFilters) {
   const shopId = env().SHOP_ID;
-  const season = filters.sharedSeasonId
-    ? await database.query.seasons.findFirst({ where: and(eq(seasons.id, filters.sharedSeasonId), eq(seasons.shopId, shopId)), columns: { id: true, nameFi: true, nameEn: true, startDate: true, endDate: true } })
-    : undefined;
-  if (filters.sharedSeasonId && !season) throw new DomainError("NOT_FOUND", "Season not found", 404);
+  const { from, to, season } = await reportPeriod(database, filters);
   const matches = [
     eq(orders.shopId, shopId),
     ...(filters.productId ? [eq(orders.productId, filters.productId)] : []),
@@ -63,7 +71,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   ];
   const orderRows = await database.select({ ...getTableColumns(orders), revenueCents: orderRevenueCentsSql }).from(orders).where(and(
     ...matches,
-    season ? countsTowardsSeason(season.id) : and(gte(orders.fulfillmentDate, filters.from), lte(orders.fulfillmentDate, filters.to)),
+    season ? countsTowardsSeason(season.id) : and(gte(orders.fulfillmentDate, from), lte(orders.fulfillmentDate, to)),
   ));
   const timezone = await shopTimezone(database, shopId);
   // Money counts on the shop day it was recorded, whatever day its order is for (ADR-0023).
@@ -72,7 +80,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
     .innerJoin(orders, eq(orders.id, orderPayments.orderId))
     .where(and(
       eq(orderPayments.shopId, shopId), ...matches,
-      season ? countsTowardsSeason(season.id) : and(gte(orderPayments.recordedAt, midnight(filters.from)), lt(orderPayments.recordedAt, midnight(addCalendarDays(filters.to, 1)))),
+      season ? countsTowardsSeason(season.id) : and(gte(orderPayments.recordedAt, midnight(from)), lt(orderPayments.recordedAt, midnight(addCalendarDays(to, 1)))),
     ));
 
   const fulfilled = orderRows.filter((row) => isFulfilled(row.status));
@@ -102,7 +110,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   const sourceMix = [...new Set(fulfilled.map((row) => row.orderSource))].map((source) => ({ source, orders: fulfilled.filter((row) => row.orderSource === source).length, litres: fulfilled.filter((row) => row.orderSource === source).reduce((sum, row) => sum + row.volumeMl, 0) }));
 
   // Date then product, so the table pages and the chart window are stable across requests.
-  const capacity = await loadDailyStock(database, { ...(season ? { sharedSeasonId: season.id } : { from: filters.from, to: filters.to }), productId: filters.productId });
+  const capacity = await loadDailyStock(database, { ...(season ? { sharedSeasonId: season.id } : { from, to }), productId: filters.productId });
 
   const customerGroups = new Map<string, { key: string; orders: number; litres: number; salesCents: number }>();
   for (const row of fulfilled) {
@@ -117,7 +125,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   const repeatCustomers = linkedCustomerRows.filter((row) => row.orders > 1).length;
 
   return {
-    meta: { from: season?.startDate ?? filters.from, to: season?.endDate ?? filters.to, season: season ? { id: season.id, nameFi: season.nameFi, nameEn: season.nameEn } : null, groupBy: filters.groupBy ?? "day", currency: "EUR", timezone },
+    meta: { from, to, season, groupBy: filters.groupBy ?? "day", currency: "EUR", timezone },
     sales: { fulfilledOrders: fulfilled.length, fulfilledLitresMl: fulfilled.reduce((sum, row) => sum + row.volumeMl, 0), fulfilledSalesCents: fulfilled.reduce((sum, row) => sum + row.revenueCents, 0), averageOrderValueCents: fulfilled.length ? Math.round(fulfilled.reduce((sum, row) => sum + row.revenueCents, 0) / fulfilled.length) : 0, deliveryFeeCents: fulfilled.reduce((sum, row) => sum + keptDeliveryFee(row), 0), timeline: [...grouped.values()].sort((a, b) => a.date.localeCompare(b.date)), productMix, methodMix, sourceMix },
     capacity: { rows: capacity, configuredMl: capacity.reduce((sum, row) => sum + row.configuredMl, 0), reservedMl: capacity.reduce((sum, row) => sum + row.reservedMl, 0), remainingMl: capacity.reduce((sum, row) => sum + row.remainingMl, 0), utilizationPercent: capacity.reduce((sum, row) => sum + row.configuredMl, 0) ? Math.round((capacity.reduce((sum, row) => sum + row.reservedMl, 0) / capacity.reduce((sum, row) => sum + row.configuredMl, 0)) * 100) : 0 },
     payments: {
@@ -211,5 +219,9 @@ export function reportCsv(report: Awaited<ReturnType<typeof getReport>>, key: Re
       rows = report.customers.groups.map((row) => [row.key, row.orders, row.litres, row.salesCents]);
       break;
   }
-  return [headers, ...rows].map((row) => row.map((cell) => typeof cell === "string" ? csvTextCell(cell) : `"${cell}"`).join(",")).join("\n");
+  return csvFile([headers, ...rows]);
+}
+
+export function csvFile(rows: (string | number)[][]) {
+  return rows.map((row) => row.map((cell) => typeof cell === "string" ? csvTextCell(cell) : `"${cell}"`).join(",")).join("\n");
 }

@@ -1,7 +1,7 @@
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { ADMIN_PAGE_SIZES } from "../shared/use-admin-list";
 
-export const REPORT_KEYS = ["sales", "capacity", "payments", "customers"] as const;
+export const REPORT_KEYS = ["sales", "capacity", "payments", "customers", "visits"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
 const GROUPINGS = ["day", "week", "month"] as const;
 export type ReportGrouping = (typeof GROUPINGS)[number];

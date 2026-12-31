@@ -36,7 +36,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | **Season** for the shop-wide period, **harvest** for one product's dates in it | "season" for both | In code and API, `seasonId` on orders and days is the **harvest** ID. The season's ID is `sharedSeasonId`. A harvest is also called harvest season or assignment (`assignmentId`) |
 | **Closed** (or frozen) for a day staff closed, **full** for a day without litres | "sold out" for both | A closed day answers `DATE_CLOSED`, a full day `SOLD_OUT` |
 | **Reserved**, **ordered**, **fulfilled** litres | "sold" | Reserved: held on a day. Ordered: all orders that were not cancelled, rejected or no-show. Fulfilled: handed over |
-| **Fulfillment date** for the handover day | "order date" | Reports use the fulfillment date, not the day the order was made |
+| **Fulfillment date** for the handover day | "order date" | Reports use the fulfillment date, not the day the order was made. The [Visits report](reports-and-dashboard.md#visits-1253) is the exception |
 | **Cancel** an order, **archive** it, **delete** it | "remove" | Cancel ends it and gives litres back. Archive only hides a closed order. Delete erases it |
 | **Pause** a harvest or season, **freeze** a day, **pause the web shop** | "close" or "stop" | Three different actions with different rights |
 | **Payment status** and **order status** | "status" | An order can be Delivered and unpaid |
@@ -110,6 +110,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Audit entry | Append-only record of actor, action, entity, details (`audit_entries`). |
 | Automation run | Operator-started job that moves today's confirmed orders to picking and creates reminders. |
 | Opening | One time a shop page is opened and counted. The totals are openings, not people ([visit counts](overview.md#visit-counts-1252)). |
+| Web shop reservation | An order that the customer made in the web shop. An order that staff add is not one, also with the source Website. |
 | Look | The layout, fonts and shapes of the shop, one folder each: `classic`, called "The shop before the redesign", and `sato`. |
 | Unfinished look | A look that staff can try but not publish. |
 | Theme | The colours of a look. Each look has its own. |

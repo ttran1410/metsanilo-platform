@@ -3,6 +3,8 @@ status: current
 area: reports
 code:
   - src/domain/reports.ts
+  - src/domain/visits-report.ts
+  - src/domain/visit-names.ts
   - src/domain/daily-stock.ts
   - src/domain/season-reporting.ts
   - src/domain/dashboard.ts
@@ -17,7 +19,7 @@ last_verified: 2026-12-31
 
 # Reports and dashboard
 
-Reports give period figures for sales, capacity, payments, and customers from existing order and availability data; each report has its own permission. The dashboard (`/admin`) is the daily operations view: today's work, money, capacity, and items needing attention, with each figure shown only to users allowed to see it.
+Reports give period figures for sales, capacity, payments, and customers from existing order and availability data, and for visits from the [visit counts](overview.md#visit-counts-1252). Visits shares the permission of Sales; each other report has its own. The dashboard (`/admin`) is the daily operations view: today's work, money, capacity, and items needing attention, with each figure shown only to users allowed to see it.
 
 ## Reports (`GET /api/admin/reports/{report}`)
 
@@ -27,8 +29,9 @@ Reports give period figures for sales, capacity, payments, and customers from ex
 | `capacity` | `reports.capacity.read` | Per date × product configured/reserved/remaining ml, manual sold-out, utilization, prior-period comparison |
 | `payments` | `reports.payments.read` | Recorded payments, refunds, net cash, number of refunds, the same by payment method, event list |
 | `customers` | `reports.customers.read` | Fulfilled linked customers, repeat customers and rate, unlinked order count |
+| `visits` | `reports.sales.read` | Page openings beside web shop reservations ([Visits](#visits-1253)) |
 
-Rules (`src/domain/reports.ts`):
+Rules (`src/domain/reports.ts`) for Sales, Capacity, Payments and Customers; Visits has [its own](#visits-1253):
 - Sales and customers: orders are selected by `orders.fulfillmentDate` in `[from, to]`, optional product, method, source, and outcome filters. Grouping by `day`, `week` (ISO Monday), or `month` uses the fulfillment date.
 - A season (`sharedSeasonId`, #488) replaces the dates. The report then covers exactly the orders that [count towards the season](#season-figures-srcdomainseason-reportingts-488), whatever their date, with no prior-period comparison. Capacity covers the days planned in the season's harvest seasons, inside each one's dates. `meta.season` names it, `meta.from`/`to` are its dates, and the CSV file name says `season`. A season the shop does not have is `NOT_FOUND`. The other filters still apply.
 - `GET /api/admin/reports/filters` returns the products (with their colour), the seasons and the order sources to choose from, to any report permission. Archived seasons are included. The sources are the shop's own, turned off ones included, then any that only old orders carry; a shop without its own list has the defaults (#739).
@@ -43,20 +46,38 @@ Rules (`src/domain/reports.ts`):
 - From today on, remaining litres are what a customer can still order, by the rule checkout uses: 0 for a day that is sold out or closed, a paused harvest or season, or an inactive product; with the season switch off also outside the product's sale dates, and with it on also for an old row or a harvest or season that is not active. The [availability page](availability.md#availability-page-adminavailability-950) counts them by the same rule (`customerSaleRow`, #1238). On a day it shows as Closed because customers cannot order it, its week counts only the reserved litres as capacity, while the report keeps the planned litres. The [same-day cutoff](availability.md#same-day-cutoff) does not lower them (#847): after it, today's litres still show although customers can no longer order them, because staff can still sell them with a date override. Before today they are the litres left unsold. A season report covers its own harvests' rows only, so commitments on old rows show in the report by dates.
 - Capacity reports show the final configured capacity per date; the plan as it looked earlier cannot be reconstructed.
 
+### Visits (#1253)
+
+Openings of shop pages ([what is counted](overview.md#visit-counts-1252)) beside the web shop reservations of the same days (`src/domain/visits-report.ts`). Nothing connects a reservation with an opening or a source.
+
+| Rule | Behavior |
+| --- | --- |
+| Shows | Page openings, reservation page openings, web shop reservations, reservations per 100 openings; openings by day, week or month; by berry (reservation page openings and reservations); by source (arrivals from outside the shop, so without `INSIDE`); by page |
+| Web shop reservation | An order whose `order.created` history entry has the actor `public`. The order source is not used, because staff can also choose Website. Cancelled and archived orders count; deleted orders do not |
+| Day | The shop day the reservation was **made**. The other reports use the pickup or delivery day, or the day money was recorded |
+| Choices | The period or a season, and the step. The other filters have no effect |
+| Season | Its start to end dates, not the season's orders. No comparison |
+| Whole period | Counting was on before its first day and was not turned on or off during it. Read from the history of Count visits in Settings (`shop.settings_updated`) |
+| Reservations per 100 openings | Reservations ÷ reservation page openings. `null`, shown as "–", when the period is not whole or the reservation page was not opened |
+| Comparison | Openings, reservation page openings and reservations against the same number of days before, only when both periods are whole |
+| Deleted berry | Its numbers show as "Deleted berry" |
+| CSV | One row for each day, week or month with an opening or a reservation; columns for pages, sources and berries; text cells use `csvTextCell` |
+| No openings | The screen says so, also when there are reservations, and Export CSV is off. With counting off it says "Visits are not counted" and links to Settings, Storefront for a person who may open it |
+
 ### Screen (`/admin/reports`, #957)
 
 The page opens with any one report permission and shows only the reports a person may read, with the first of them when the address names another.
 
 - **Address** (`src/app/admin/reports/url-state.ts`, #759): it holds the report, the season or the dates, and the filters, so a reload, a bookmark and the CSV export use the same selection. If a link has both a season and dates, the season wins. A day that does not exist counts as left out. Without a period the page shows the last seven days. Back and Forward step through the choices.
-- **Period**: the last 7 or 30 days, two days, or a season, chosen in a dialog that changes nothing until **Show report**. Berry, handover and source apply at once. A phone has one button and one dialog for all of them. Capacity has no handover or source filter, but keeps them for the other reports.
-- **Bars**: litres handed over, one bar per day up to 31 days, per week up to half a year and for a season, and per month from there. The period dialog can set another step (`groupBy` in the address). Days without orders show as 0 L, because the API leaves them out. A season that is still running ends today, and an order from outside its dates has its own bar. A phone shows one colour; every bar says its berries to a screen reader.
+- **Period**: the last 7 or 30 days, two days, or a season, chosen in a dialog that changes nothing until **Show report**. Berry, handover and source apply at once. A phone has one button and one dialog for all of them. Capacity has no handover or source filter, and Visits has only the period; both keep the hidden filters for the other reports.
+- **Bars**: litres handed over, or page openings in Visits, one bar per day up to 31 days, per week up to half a year and for a season, and per month from there. The period dialog can set another step (`groupBy` in the address). Days without orders show as 0 L, because the API leaves them out. A season that is still running ends today, and an order from outside its dates has its own bar. A phone shows one colour; every bar says its berries to a screen reader.
 - **Sales** also has a table by berry, in the products' colours and today's names, and below it orders and litres by handover and by source.
 - **Payments** also has a table by payment method, to compare with the cash drawer.
 - **Capacity**, **Payments** and **Customers** list their rows in pages of 25, 50 or 100, with the page in the address; the CSV has them all. Another report, period or filter starts at the first page.
-- Sales, litres, orders and the reserved share say how they differ from the period before, when it had any and the report is not of a season.
+- Sales, litres, orders, the reserved share, and in Visits the openings and reservations, say how they differ from the period before, when it had any and the report is not of a season.
 - **Export CSV** downloads the report as filtered, and is off when it is empty.
-- An empty report says so and leads to the season that runs now or started last, or clears the filters that hide everything. A season the shop does not have and a report that fails keep the tabs and filters.
-- Links to Orders, Availability and Customers show only to people who may open them (#604).
+- An empty report, other than [Visits](#visits-1253), says so and leads to the season that runs now or started last, or clears the filters that hide everything. A season the shop does not have and a report that fails keep the tabs and filters.
+- Links to Orders, Availability, Customers and Settings show only to people who may open them (#604).
 
 ## Season figures (`src/domain/season-reporting.ts`, #488)
 
