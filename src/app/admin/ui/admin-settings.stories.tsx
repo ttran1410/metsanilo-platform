@@ -16,6 +16,10 @@ const places: Place[] = [
 ];
 const sources: Source[] = [["WEBSITE", "Verkkosivu", "Website"], ["SMS", "SMS", "SMS"], ["WHATSAPP", "WhatsApp", "WhatsApp"], ["FACEBOOK", "Facebook-viesti", "Facebook message"], ["PHONE", "Puhelin", "Phone"], ["OTHER", "Muu", "Other"]].map(([key, labelFi, labelEn], sortOrder) => ({ id: key, key, labelFi, labelEn, active: true, sortOrder, updatedAt }));
 
+// Example prices only: every price starts empty in a real shop (#1188).
+const pickerPrices = [["blue", "Blueberry", "blue", 250, 200], ["lingon", "Lingonberry", "red", 200, 160], ["rasp", "Raspberry", "pink", 400, null]].map(([productId, nameEn, color, cleanCents, needsCleaningCents]) => ({ productId, nameFi: nameEn, nameEn, color, cleanCents, needsCleaningCents, version: 1, updatedAt }));
+const pickerLevels = { cleanFi: "Kypsiä ja ehjiä, ei juuri lehtiä.", cleanEn: "Ripe and whole, almost no leaves.", needsCleaningFi: "Hyviä marjoja, mukana lehtiä tai raakoja marjoja.", needsCleaningEn: "Good berries, with some leaves or unripe ones." };
+
 /** Answers the page's requests, because Storybook has no server. */
 function answer({ conflict = false, fails = false, waits = false } = {}) {
   return () => {
@@ -27,13 +31,13 @@ function answer({ conflict = false, fails = false, waits = false } = {}) {
       if (fails) return Response.json({ code: "INTERNAL_ERROR", message: "Failed" }, { status: 500 });
       if (init?.method && conflict) return Response.json({ code: "STALE_VERSION", message: "Changed", detail: { changedFields: ["hours", "phone"], updatedBy: "Maija Mäkinen", updatedAt } }, { status: 409 });
       if (init?.method) return Response.json({ data: { ...shop, ...JSON.parse(String(init.body)) } });
-      return Response.json({ data: pathname.endsWith("shop-settings") ? shop : pathname.endsWith("level-counts") ? { vip: 14, regular: 31, others: 167 } : pathname.endsWith("payment-methods") ? methods : pathname.endsWith("fulfillment-locations") ? places : pathname.endsWith("order-sources") ? sources : [] });
+      return Response.json({ data: pathname.endsWith("shop-settings") ? shop : pathname.endsWith("level-counts") ? { vip: 14, regular: 31, others: 167 } : pathname.endsWith("payment-methods") ? methods : pathname.endsWith("fulfillment-locations") ? places : pathname.endsWith("order-sources") ? sources : pathname.endsWith("picker-prices") ? pickerPrices : pathname.endsWith("picker-prices/levels") ? pickerLevels : [] });
     };
     return () => { window.fetch = original; };
   };
 }
 const section = (name?: string) => ({ nextjs: { appDirectory: true, navigation: { pathname: "/admin/settings", query: name ? { section: name } : {} } } });
-const everything = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true, canReadCustomers: true };
+const everything = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true, canReadCustomers: true, canReadPickers: true, canManagePickers: true, canReadProducts: true };
 
 const meta = {
   title: "Admin / Settings", component: SettingsWorkspace,
@@ -49,6 +53,7 @@ export const ShopDetails: Story = {};
 export const ShopDetailsSection: Story = { parameters: section("identity") };
 export const PickupAndDelivery: Story = { parameters: section("fulfillment") };
 export const PaymentMethods: Story = { parameters: section("payments") };
+export const PickerPrices: Story = { parameters: section("pickerPrices") };
 export const OrderSources: Story = { parameters: section("channels") };
 export const RefundsAndCutoff: Story = { parameters: section("limits") };
 export const CustomerLevels: Story = { parameters: section("levels") };
@@ -56,6 +61,6 @@ export const CustomerData: Story = { parameters: section("data") };
 export const Storefront: Story = { parameters: section("storefront") };
 /** Change the hours and save. */
 export const Conflict: Story = { beforeEach: answer({ conflict: true }) };
-export const ViewOnly: Story = { args: { permissions: { ...everything, canManageSettings: false, canManageFulfillment: false, canManageSources: false, canManageMedia: false, canManageTheme: false } } };
+export const ViewOnly: Story = { args: { permissions: { ...everything, canManageSettings: false, canManageFulfillment: false, canManageSources: false, canManageMedia: false, canManageTheme: false, canManagePickers: false } } };
 export const Loading: Story = { beforeEach: answer({ waits: true }) };
 export const DidNotLoad: Story = { beforeEach: answer({ fails: true }) };

@@ -47,6 +47,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | – Shop logo, in Shop details | The [logo](catalog-and-media.md#photos-in-the-admin-953), the same as on `/admin/media` | `media.read` | `media.write` |
 | Pickup and delivery (`fulfillment`) | [Fulfillment locations](#fulfillment-locations-fulfillment_locations) | `settings.fulfillment.read` | `settings.fulfillment.manage` |
 | Payment methods (`payments`) | [Payment methods](#payment-methods-shop_payment_methods) | `settings.read` | `settings.operational` |
+| Picker prices (`pickerPrices`) | The usual [picker price](pickers.md#picker-prices-1188) of each berry and what the two quality levels mean | `settings.read` and `pickers.read` | `pickers.manage`; `settings.operational` plays no part |
 | Order sources (`channels`) | [Order channels](#order-channels-order_sources) | `settings.sources.read` | `settings.sources.manage` |
 | Refunds and cutoff (`limits`) | Refund window, same-day cutoff | `settings.read` | `settings.operational` |
 | Customer levels (`levels`) | Who is a VIP or a regular, with the result before saving | `settings.read`; the result also needs `settings.operational` and `customers.read` | `settings.operational` |
@@ -133,7 +134,7 @@ An update of a location, payment method or order channel takes an optional `expe
 - At least one method must stay enabled. A method cannot be deleted, only turned off (#793).
 - Payments and refunds can only use an enabled method. Changes are audited.
 - There is no payment gateway; methods describe how the customer pays outside the system.
-- One sentence tells customers how they pay, made from the enabled methods by `paymentText` (`src/domain/payment-method-names.ts`, #1198): "You don’t need to pay anything in advance. You can pay in cash, by bank transfer or with MobilePay when you collect your berries or when we deliver them." `OTHER` is for staff and is never named. Settings, Payment methods shows it in both languages under "What customers read", from the boxes as they are ticked before a save. The website chat answers with it; the shop pages still say "How to pay: …" until the second part of #1198. The notes to customers are still not shown anywhere ([#927](https://github.com/ttran1410/metsanilo-platform/issues/927)).
+- One sentence tells customers how they pay, made from the enabled methods by `paymentText` (`src/domain/payment-method-names.ts`, #1198): "You don’t need to pay anything in advance. You can pay in cash, by bank transfer or with MobilePay when you collect your berries or when we deliver them." `OTHER` is for staff and is never named. Settings, Payment methods shows it in both languages under "What customers read", from the boxes as they are ticked before a save. The website chat, How it works, the confirmation and the reservation page say it in every look. The notes to customers are still not shown anywhere ([#927](https://github.com/ttran1410/metsanilo-platform/issues/927)).
 
 ## Order channels (`order_sources`)
 

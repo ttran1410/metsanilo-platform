@@ -17,19 +17,19 @@ last_verified: 2026-12-31
 
 # Picker team: technical design
 
-For the person or tool that builds it. The `pickers` table, `pickers.read`, `pickers.manage` and `/api/admin/pickers` are built (#1185) and described in [pickers](../../product/pickers.md); everything else is not built yet, and its names are proposals. What people see and why is in [plan.md](plan.md).
+For the person or tool that builds it. The `pickers` table, `pickers.read`, `pickers.manage` and `/api/admin/pickers` are built (#1185), and so are `picker_prices` and `/api/admin/picker-prices` (#1188), and described in [pickers](../../product/pickers.md); everything else is not built yet, and its names are proposals. What people see and why is in [plan.md](plan.md).
 
 ## New tables
 
 | Table | Holds |
 |---|---|
 | `pickers` | Built in #1185: name, mobile, town, times (`weekdays`, `evenings`, `weekends`), car, experience, message, note, status `NEW` `CALLED` `TEAM` `DECLINED`, version. The mobile is unique in the shop. Still to add: language and the new answers from a known number, which wait in `pending_answers_json` and `pending_at` until somebody chooses (#1186), and the link token (#1190) |
-| `picker_prices` | One row per product: usual clean price and needs-cleaning price in cents per litre. The second may be empty. Version |
+| `picker_prices` | Built in #1188 and described in [pickers](../../product/pickers.md#picker-prices-1188): one row per product, usual clean price and needs-cleaning price in cents per litre, the second may be empty, version. Only a starting value: #1189 must copy both prices into the trip, so a later change never touches a trip |
 | `picking_trips` | Product, day, start and end time, meeting place, places, its own copy of the two prices, status `PLANNED` `CANCELLED`, version |
 | `picking_trip_answers` | One row per trip and picker: `COMING`, `NOT_COMING` or `ASKED_AGAIN`, with the time, the day, place and prices the person said yes to, and who wrote it: the picker, or the staff member who took the call |
 | `berry_purchases` | Picker, trip (empty when there was none), product, day, millilitres and price for each level, total in cents as it was that day, paid time, way and person, who checked and recorded it, cancelled time, person and reason, idempotency key. One purchase that is not cancelled for each trip and picker |
 
-The short texts about each level live with the shop settings, in Finnish and English. Two levels are two columns, which is the simplest. A third level would need a migration.
+The short texts about each level are four columns of `shops`, in Finnish and English (#1188). They are read and saved through `/api/admin/picker-prices/levels` with the pickers' permissions, not through the shop settings, so `settings.operational` does not decide what pickers read. Two levels are two columns, which is the simplest. A third level would need a migration.
 
 ## The page setting
 
@@ -51,7 +51,7 @@ The short texts about each level live with the shop settings, in Finnish and Eng
 | `GET /api/public/picker/[token]` | The picker's own page: first name, trips, places left, own purchases |
 | `PUT /api/public/picker/[token]/trips/[id]` | Coming or not coming |
 | `/api/admin/pickers` | List, open, add, change details and note, use or keep new answers, change status, new link, delete one or all that are too old |
-| `/api/admin/picker-prices` | Read and save the usual prices, with `expectedVersion` |
+| `/api/admin/picker-prices` | Built in #1188: read the usual prices, save one berry with `expectedVersion`, and read and save the texts of the levels under `/levels` |
 | `/api/admin/picking-trips` | List, create, change, change prices, cancel, write an answer for somebody who called |
 | `/api/admin/berry-purchases` | Record, mark as paid, cancel with a reason, export |
 
@@ -74,7 +74,7 @@ Built in #1187 and described in [pickers](../../product/pickers.md#old-pickers-1
 - A purchase without `qualityPassed: true` is refused on the server, not only in the dialog.
 - A trip that has started takes no more answers from the private page.
 - `notifications.read` opens every notification today, whatever it is about. The list, the count, opening one and marking it as read must leave out `NEW_PICKER` for anybody without `pickers.read`. The text has no personal data, because notifications are never deleted.
-- `getProductUsage` counts trips and purchases, so `deleteProduct` refuses. The usual price of a berry is deleted with it.
+- `getProductUsage` counts trips and purchases, so `deleteProduct` refuses. The usual price of a berry is deleted with it (built in #1188).
 - The phone goes through `readPhone` and the shared `PhoneField`, in the shop and in the admin.
 - The list for Excel uses `csvTextCell` and has a header row. Each download is in the audit log.
 - Lowering a price and asking people again happen in one transaction. An answer given to an old price is refused, and the page shows the new one.

@@ -25,7 +25,7 @@ export type ChatAnswer = {
   /** null: not understood, or only a person answers it. */
   topic: TopicKey | null;
   blocks: ChatBlock[];
-  /** Three at most. */
+  /** Three at most, except the berries to choose from. */
   next: ChatButton[];
   /** The answer offers to write to staff and to call, beside the next steps. */
   staff: boolean;
@@ -100,8 +100,10 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
 
   const topic = (key: MatchKey, productId?: string): ChatButton => ({ kind: "topic", topic: key, productId, label: TOPICS.find((item) => item.key === key)!.question[locale] });
   const reserve = (productId?: string): ChatButton | null => !open.length ? null : { kind: "link", page: "reserve", productId: open.some((product) => product.id === productId) ? productId : undefined, label: SAY.reserve[locale] };
-  const out = (key: TopicKey | null, blocks: (ChatBlock | null | false | undefined)[], next: (ChatButton | null | false | undefined)[] = [], { staff = false, askHelped = true } = {}): ChatAnswer =>
-    ({ topic: key, blocks: blocks.filter((block): block is ChatBlock => !!block), next: next.filter((button): button is ChatButton => !!button).slice(0, 3), staff: staff || (callUs && blocks.includes(nothingOpen[0])), askHelped });
+  // A text that asks the customer to call or write always comes with the way to do it.
+  const asksToCall = (block: ChatBlock | null | false | undefined) => !!block && ((facts.paused && !facts.seasonOver && block === shut) || (callUs && block === nothingOpen[0]));
+  const out = (key: TopicKey | null, blocks: (ChatBlock | null | false | undefined)[], next: (ChatButton | null | false | undefined)[] = [], { staff = false, askHelped = true, most = 3 } = {}): ChatAnswer =>
+    ({ topic: key, blocks: blocks.filter((block): block is ChatBlock => !!block), next: next.filter((button): button is ChatButton => !!button).slice(0, most), staff: staff || blocks.some(asksToCall), askHelped });
 
   switch (match.kind) {
     case "hello": return out(null, [say(SAY.hello)], [topic("now"), topic("price"), topic("pickup")], { askHelped: false });
@@ -118,7 +120,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
   if (berry && !berry.reservable && !shut) return out("berry", [byAsk(berry)], [topic("now")], { staff: true, askHelped: false });
   if (match.kind === "berry") {
     if (!berry) return out(null, [say(SAY.none)], [topic("now")], { staff: true, askHelped: false });
-    if (shut) return out("berry", [shut, facts.paused && !facts.seasonOver && prices([berry])], [topic("season")], { staff: facts.paused });
+    if (shut) return out("berry", [shut, facts.paused && !facts.seasonOver && prices([berry])], [topic("season")]);
     const now = state(berry);
     if (now === "upcoming") return out("berry", [soon(berry), prices([berry])], [topic("now")]);
     if (now !== "available") return out("berry", [noDays(berry), prices([berry])], [topic("now")]);
@@ -129,7 +131,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
   switch (match.key) {
     case "now":
       return shut
-        ? out("now", [shut], [topic("season"), topic("origin")], { staff: facts.paused })
+        ? out("now", [shut], [topic("season"), topic("origin")])
         : out("now", [...(nothingOpen.length ? nothingOpen : [say(SAY.now)]), { kind: "berries", items: products.map((product) => {
           const main = packageSizes(product).main;
           return { productId: product.id, name: product.name, imageUrl: (product.media.find((image) => image.isPrimary) ?? product.media[0])?.url ?? null, priceCents: main?.priceCents ?? 0, volumeMl: main?.volumeMl ?? 0, state: state(product), from: product.availableFrom };
@@ -139,7 +141,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
         ? out("price", [say(SAY.over)], [topic("season")])
         : out("price", [prices(berry ? [berry] : products.filter((product) => product.reservable)), say(SAY.inAdvance)], [topic("days", berry?.id), topic("delivery"), topic("pay")]);
     case "days": {
-      if (shut) return out("days", [shut], [topic("season")], { staff: facts.paused });
+      if (shut) return out("days", [shut], [topic("season")]);
       if (berry && state(berry) === "upcoming") return out("days", [soon(berry)], [topic("now")]);
       if (berry && state(berry) !== "available") return out("days", [noDays(berry)], [topic("now")]);
       const date = match.date;
@@ -150,7 +152,7 @@ export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
         if (free.length) return out("days", [text(fi ? `Kyllä, ${longDay(date, locale)} on vielä vapaata:` : `Yes, there are free litres on ${longDay(date, locale)}:`), ...free.map((product) => daysOf(product, date))], [reserve(berry?.id), topic("pickup"), topic("price", berry?.id)]);
         return out("days", [text(fi ? `${capital(longDay(date, locale))} ei ole vapaata. Nämä päivät ovat vapaana:` : `Nothing is free on ${longDay(date, locale)}. These days are free:`), ...list.map((product) => daysOf(product))], [reserve(berry?.id), topic("pickup")]);
       }
-      if (!berry) return out("days", [say(SAY.whichBerry)], open.map((product) => ({ ...topic("days", product.id), label: product.name })), { askHelped: false });
+      if (!berry) return out("days", [say(SAY.whichBerry)], open.map((product) => ({ ...topic("days", product.id), label: product.name })), { askHelped: false, most: Infinity });
       return out("days", [daysOf(berry)], [reserve(berry.id), topic("pickup"), topic("price", berry.id)]);
     }
     case "pickup":

@@ -42,6 +42,11 @@ export const shops = sqliteTable("shops", {
   aboutUsVisible: integer("about_us_visible", { mode: "boolean" }).notNull().default(true),
   /** Whether customers may join the waiting list (#1195). Off until Settings has its tick (#1196); staff use the list either way. */
   waitingListVisible: integer("waiting_list_visible", { mode: "boolean" }).notNull().default(false),
+  /** What the two quality levels mean; pickers read them next to the price (#1188). See `src/domain/picker-prices.ts`. */
+  pickerCleanFi: text("picker_clean_fi").notNull().default("Kypsiä ja ehjiä, ei juuri lehtiä."),
+  pickerCleanEn: text("picker_clean_en").notNull().default("Ripe and whole, almost no leaves."),
+  pickerNeedsCleaningFi: text("picker_needs_cleaning_fi").notNull().default("Hyviä marjoja, mukana lehtiä tai raakoja marjoja."),
+  pickerNeedsCleaningEn: text("picker_needs_cleaning_en").notNull().default("Good berries, with some leaves or unripe ones."),
   ratingAvg: real("rating_avg").notNull().default(5.0),
   reviewCount: integer("review_count").notNull().default(0),
   starDistributionJson: text("star_distribution_json").notNull().default('{"5":0,"4":0,"3":0,"2":0,"1":0}'),
@@ -235,6 +240,27 @@ export const waitingListEntries = sqliteTable(
     index("waiting_list_entries_shop_phone_idx").on(table.shopId, table.phone),
     index("waiting_list_entries_shop_product_date_idx").on(table.shopId, table.productId, table.fulfillmentDate),
     check("waiting_list_entries_positive_quantity", sql`${table.quantity} > 0`),
+  ],
+);
+
+/** What the shop usually pays a picker for one litre of a berry, by quality level (#1188). A trip copies these; changing them never touches a trip or a purchase. */
+export const pickerPrices = sqliteTable(
+  "picker_prices",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    productId: text("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+    /** Cents for one litre; empty until written. */
+    cleanCents: integer("clean_cents"),
+    /** Empty: the shop buys only clean berries of this kind. */
+    needsCleaningCents: integer("needs_cleaning_cents"),
+    version: integer("version").notNull().default(1),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("picker_prices_shop_product_unique").on(table.shopId, table.productId),
+    check("picker_prices_valid", sql`(${table.cleanCents} IS NULL OR ${table.cleanCents} BETWEEN 1 AND 10000) AND (${table.needsCleaningCents} IS NULL OR (${table.cleanCents} IS NOT NULL AND ${table.needsCleaningCents} BETWEEN 1 AND ${table.cleanCents}))`),
   ],
 );
 

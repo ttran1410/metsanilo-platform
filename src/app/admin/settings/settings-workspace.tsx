@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, CircleAlert, Clock, HandCoins, Info, MessageCircle, Monitor, Shield, Star, Store, Truck } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, CircleEuro, Clock, HandCoins, Info, MessageCircle, Monitor, Shield, Star, Store, Truck } from "lucide-react";
 import { permissionLabel, type Permission } from "@/lib/permissions";
 import { AdminConfirmDialog } from "../presentation";
 import { AdminRequestError, supportIdOf } from "../shared/admin-response";
@@ -20,12 +20,13 @@ import { changesOf, countChanges, PARTS, rowKey, settingsProblem, takeIn, wrongF
 import { deleteRecord, loadPart, problemOf, recordsToSave, saveRecord, type RecordChanges, type SaveProblem } from "./settings-requests";
 import { CustomerData } from "./customer-data";
 import { CustomerLevels } from "./customer-levels";
+import { PickerPrices } from "./picker-prices";
 import { Limits, OrderSources, PaymentMethods, Places, ShopDetails, StorefrontPages, TakingOrdersSwitch, type SettingsForm } from "./settings-sections";
 import { ShopLocation, type TimeZones } from "./shop-location";
 import { parseSettingsSection, settingsUrl, type SettingsSection } from "./url-state";
 import "./settings.css";
 
-export type SettingsPermissions = { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canReadMedia: boolean; canManageMedia: boolean; canManageTheme: boolean; canReadCustomers: boolean };
+export type SettingsPermissions = { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canReadMedia: boolean; canManageMedia: boolean; canManageTheme: boolean; canReadCustomers: boolean; canReadPickers: boolean; canManagePickers: boolean; canReadProducts: boolean };
 type Conflict = Pick<RecordChanges, "part" | "key"> & { fields: string[] };
 type Banner = { title: string; text: string; conflicts?: Conflict[]; supportId?: string };
 
@@ -33,21 +34,24 @@ const SECTIONS: Array<{ id: SettingsSection; label: string; about: string; Icon:
   { id: "identity", label: "Shop details", about: "Name, contact, hours", Icon: Store, part: "shop", permission: "settings.operational" },
   { id: "fulfillment", label: "Pickup and delivery", about: "Places and directions", Icon: Truck, part: "places", permission: "settings.fulfillment.manage" },
   { id: "payments", label: "Payment methods", about: "MobilePay, cash, card", Icon: HandCoins, part: "methods", permission: "settings.operational" },
+  { id: "pickerPrices", label: "Picker prices", about: "Usual prices and the two levels", Icon: CircleEuro, part: "prices", permission: "pickers.manage" },
   { id: "channels", label: "Order sources", about: "Phone, WhatsApp and more", Icon: MessageCircle, part: "sources", permission: "settings.sources.manage" },
   { id: "limits", label: "Refunds and cutoff", about: "Time limits", Icon: Clock, part: "shop", permission: "settings.operational" },
   { id: "levels", label: "Customer levels", about: "Who is a VIP or regular", Icon: Star, part: "shop", permission: "settings.operational" },
   { id: "data", label: "Customer data", about: "How long it is kept", Icon: Shield },
   { id: "storefront", label: "Storefront", about: "Pages, photos, theme", Icon: Monitor, part: "shop", permission: "settings.operational" },
 ];
+/** The parts that the pickers' permissions open, not those of settings. */
+const pickers = (part: SettingsPart) => part === "prices" || part === "pickerLevels";
 const FORM = "settings-form";
 const SAVE = "settings-save";
 
 export function SettingsWorkspace({ permissions, timeZones, towns }: { permissions: SettingsPermissions; timeZones: TimeZones; towns: string[] }) {
-  const { canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers } = permissions;
+  const { canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers, canReadPickers, canManagePickers, canReadProducts } = permissions;
   const router = useRouter();
   const phone = usePhone();
-  const reads = (part: SettingsPart) => part === "places" ? canReadFulfillment : part === "sources" ? canReadSources : true;
-  const canEdit = (part: SettingsPart) => part === "places" ? canReadFulfillment && canManageFulfillment : part === "sources" ? canReadSources && canManageSources : canManageSettings;
+  const reads = useCallback((part: SettingsPart) => part === "places" ? canReadFulfillment : part === "sources" ? canReadSources : pickers(part) ? canReadPickers : true, [canReadFulfillment, canReadSources, canReadPickers]);
+  const canEdit = (part: SettingsPart) => part === "places" ? canReadFulfillment && canManageFulfillment : part === "sources" ? canReadSources && canManageSources : pickers(part) ? canReadPickers && canManagePickers : canManageSettings;
   const sections = SECTIONS.filter(({ part }) => !part || reads(part));
   const asked = parseSettingsSection(new URLSearchParams(useSearchParams()));
   const section = sections.find(({ id }) => id === asked) ?? (phone ? null : sections[0]);
@@ -95,8 +99,8 @@ export function SettingsWorkspace({ permissions, timeZones, towns }: { permissio
     setFailed((old) => ({ ...old, [part]: false }));
   }, () => setFailed((old) => ({ ...old, [part]: true }))), []);
   useEffect(() => {
-    for (const part of PARTS) if (part === "places" ? canReadFulfillment : part === "sources" ? canReadSources : true) void load(part);
-  }, [canReadFulfillment, canReadSources, load]);
+    for (const part of PARTS) if (reads(part)) void load(part);
+  }, [reads, load]);
 
   function show(next: SettingsSection | null) {
     opened.current = next;
@@ -267,6 +271,8 @@ export function SettingsWorkspace({ permissions, timeZones, towns }: { permissio
       case "identity": return <ShopDetails form={settingsForm} location={<ShopLocation key="location" form={settingsForm} timeZones={timeZones} towns={towns} />} />;
       case "fulfillment": return <Places form={settingsForm} onAdd={() => setAdding("places")} onDelete={(place: Place) => askDelete("places", place.id, place.nameEn)} />;
       case "payments": return <PaymentMethods form={settingsForm} />;
+      // Two parts: the prices, and what the levels mean.
+      case "pickerPrices": return partContent("pickerLevels", () => <PickerPrices form={settingsForm} canReadProducts={canReadProducts} />);
       case "channels": return <OrderSources form={settingsForm} onAdd={() => setAdding("sources")} onDelete={(source: Source) => askDelete("sources", source.id, source.labelEn)} />;
       case "limits": return <Limits form={settingsForm} />;
       case "levels": return <CustomerLevels form={settingsForm} canReadCustomers={canReadCustomers} />;

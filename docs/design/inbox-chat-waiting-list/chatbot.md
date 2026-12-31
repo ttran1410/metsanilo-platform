@@ -13,7 +13,7 @@ last_verified: 2026-12-31
 
 # Website chatbot
 
-Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, first part of [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)) and the payment text. No route or chat window uses them yet. Start with [README.md](README.md).
+Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)) and the one payment text. No route or chat window uses the answers yet.
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -138,7 +138,7 @@ Decided on 30 December 2026: cash, bank transfer or MobilePay, at pickup or deli
 - **English:** You don’t need to pay anything in advance. You can pay in cash, by bank transfer or with MobilePay when you collect your berries or when we deliver them.
 - **Finnish:** Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä, tilisiirrolla tai MobilePaylla, kun noudat marjat tai kun tuomme ne sinulle.
 
-You change this in one place: Settings, Payment methods. That page already exists, so no new setting is needed. The text is made from the methods in use there by one function, `paymentText`. The bot and Settings use it. How it works, the confirmation and the reservation page follow in the second part of #1198.
+You change this in one place: Settings, Payment methods. That page already exists, so no new setting is needed. The text is made from the methods in use there by one function, `paymentText`. The bot, How it works, the confirmation, the reservation page and Settings all use it.
 
 Card and Other are in use by default. Turn Card off if you do not take it, or customers will read that they can pay by card. Other is for staff only and is never shown to customers. The last method in use cannot be turned off.
 
@@ -250,7 +250,7 @@ type TopicKey = "now" | "price" | "days" | "berry" | "pickup" | "season" | "cont
 type ChatAnswer = {
   topic: TopicKey | null;       // null: not understood, or only a person answers it
   blocks: ChatBlock[];
-  next: ChatButton[];           // three at most
+  next: ChatButton[];           // three at most; every free berry for “Which berry would you like?”
   staff: boolean;               // offers to write to staff and to call, beside the next steps
   askHelped: boolean;
 };

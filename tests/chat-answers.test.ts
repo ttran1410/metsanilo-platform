@@ -8,10 +8,11 @@ import { loadReserve } from "@/app/[locale]/_shop/load";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { availability, harvestSeasons, packages, products, seasons, shopPaymentMethods, shops } from "@/db/schema";
 import { answerQuestion, type ChatAnswer } from "@/domain/chat";
+import { buildAnswer } from "@/domain/chat/answer";
 import { berryWords, matchQuestion, type Match } from "@/domain/chat/match";
 import { paymentText } from "@/domain/payment-method-names";
 import { setPaymentMethod } from "@/domain/payment-methods";
-import { shopDays } from "@/domain/storefront-offer";
+import { shopDays, type HomeProduct } from "@/domain/storefront-offer";
 import { resetEnvForTests } from "@/lib/env";
 
 /**
@@ -73,6 +74,16 @@ describe("a typed question finds its topic", () => {
     for (const question of ["Mustikat olivat homeessa, haluan rahat takaisin", "Paljonko mustikka maksaa, olen allerginen", "Wrong berries in my order"]) {
       expect(matchQuestion(question, BERRIES, TUESDAY).kind).toBe("careful");
     }
+  });
+});
+
+describe("choosing a berry", () => {
+  it("offers every berry with a free day, not only three", () => {
+    const berry = (id: string, name: string): HomeProduct => ({ id, name, description: "", media: [], reservable: true, availableFrom: "2027-07-01", availableThrough: "2027-08-31",
+      packages: [{ id: `${id}-10`, label: "10 l", volumeMl: 10_000, priceCents: 4000 }], dates: [{ date: "2027-08-05", remainingMl: 20_000, acceptsOrders: true, soldOut: false }] });
+    const products = [berry("a", "Bilberry"), berry("b", "Lingonberry"), berry("c", "Cranberry"), berry("d", "Cloudberry")];
+    const answer = buildAnswer({ kind: "topic", key: "days", found: [] }, { locale: "en", today: TUESDAY, paused: false, seasonOver: false, products, pickup: { name: "", address: "", instructions: "", time: "" }, contact: { phone: "", email: "", hours: "" }, paymentMethods: ["CASH"] });
+    expect([texts(answer), answer.next.map((button) => button.label)]).toEqual([["Which berry would you like?"], ["Bilberry", "Lingonberry", "Cranberry", "Cloudberry"]]);
   });
 });
 
@@ -185,6 +196,11 @@ describe("the answer comes from the shop's data", () => {
       expect(texts(answer)[0]).toBe("Verkkovaraukset ovat tauolla. Jo tehdyt varaukset eivät muutu. Soita tai laita viesti, niin autamme.");
       expect(answer.blocks.some((block) => block.kind === "days")).toBe(false);
       expect(answer.next.some((button) => button.kind === "link")).toBe(false);
+    }
+    // Every answer that says "Call or text us" also offers the way to staff.
+    for (const question of ["Do you have strawberries?", "How do I order?", "Can I take many buckets?", "Which berries are there now?", "bilberry"]) {
+      const answer = await ask("en", question);
+      expect([texts(answer).includes("Online reservations are paused. Reservations already made do not change. Call or text us and we will help."), answer.staff], question).toEqual([true, true]);
     }
   });
 

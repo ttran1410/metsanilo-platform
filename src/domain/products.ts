@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, gt, gte, inArray, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, products, reviews, waitingListEntries } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, pickerPrices, products, reviews, waitingListEntries } from "@/db/schema";
 import { addCalendarDays, isSupportedCalendarDate } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
 import { DomainError } from "./errors";
@@ -371,6 +371,8 @@ export async function deleteProduct(database: Database, id: string, actor: strin
     const productAttachments = and(eq(mediaAttachments.productId, id), eq(mediaAttachments.shopId, shopId));
     const brokenMedia = await tx.delete(mediaAttachments).where(productAttachments).run();
     await tx.delete(packages).where(and(eq(packages.productId, id), eq(packages.shopId, shopId)));
+    // The usual picker price goes with the berry; it does not stop the delete (#1188).
+    await tx.delete(pickerPrices).where(and(eq(pickerPrices.productId, id), eq(pickerPrices.shopId, shopId)));
     const result = await tx.delete(products).where(and(eq(products.id, id), eq(products.shopId, shopId))).run();
     if (result.rowsAffected !== 1) throw new DomainError("NOT_FOUND", "Product not found", 404);
     const details = brokenMedia.rowsAffected ? { brokenMediaAttachmentsRemoved: brokenMedia.rowsAffected } : {};

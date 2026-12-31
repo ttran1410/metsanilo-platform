@@ -78,11 +78,12 @@ it("has a list of contents in the privacy notice, and each line leads to its par
   expect(html).not.toMatch(/rekisteriimme/);
 });
 
-it("names the ways to pay that are on in Settings, after a colon", async () => {
+it("tells how to pay in the one sentence made from the methods in Settings, once (#1198)", async () => {
   const html = await draw(HowItWorksPage(params()));
-  expect(html).toContain("Maksutapa: käteinen tai MobilePay.");
-  expect(html).toContain("Kun saat marjat: käteinen tai MobilePay.");
-  expect(await draw(HowItWorksPage(params("en")))).toContain("When you get the berries: cash or MobilePay.");
+  const english = await draw(HowItWorksPage(params("en")));
+  expect(html.split("Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä tai MobilePaylla, kun noudat marjat tai kun tuomme ne sinulle.")).toHaveLength(2);
+  expect(english.split("You don’t need to pay anything in advance. You can pay in cash or with MobilePay when you collect your berries or when we deliver them.")).toHaveLength(2);
+  expect(html).not.toMatch(/Ei ennakkomaksua|Maksat vasta/);
   expect(html).toContain("Kerro varausnumero, nimesi ja puhelinnumerosi.");
 });
 

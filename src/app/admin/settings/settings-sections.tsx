@@ -41,8 +41,8 @@ function InUse<Part extends SettingsPart>({ children, ...at }: FieldProps<Part> 
 }
 
 /** What it is on the left, its fields on the right. */
-export function Block({ title, help, aside, children }: { title: string; help?: string; aside?: ReactNode; children: ReactNode }) {
-  return <section aria-label={title}><header><h2>{title}</h2>{help && <p>{help}</p>}{aside}</header><div className="ui-settings-fields">{children}</div></section>;
+export function Block({ title, mark, help, aside, wide = false, children }: { title: string; /** Before the title, such as a berry's colour. */ mark?: ReactNode; help?: string; aside?: ReactNode; /** One field on each line. */ wide?: boolean; children: ReactNode }) {
+  return <section aria-label={title}><header><h2>{mark}{title}</h2>{help && <p>{help}</p>}{aside}</header><div className={wide ? "ui-settings-fields ui-settings-stack" : "ui-settings-fields"}>{children}</div></section>;
 }
 
 const PAUSE_HELP = "Turn off to pause orders from the web shop. Staff can still enter orders.";
@@ -94,7 +94,7 @@ export function PaymentMethods({ form }: { form: SettingsForm }) {
   // As the boxes are ticked now, so staff see what customers will read before they save.
   const inUse = methods.filter(({ enabled }) => enabled).map(({ method }) => method);
   return <>
-    <Block title="What customers read" help="Made from the ways in use below.">
+    <Block title="What customers read" help="Made from the ways in use below. The chatbot, How it works, the confirmation and the reservation page all say the same.">
       <p className="ui-settings-reads" lang="fi">{paymentText(inUse, "fi")}</p><p className="ui-settings-reads" lang="en">{paymentText(inUse, "en")}</p>
     </Block>
     {methods.map((row) => {
