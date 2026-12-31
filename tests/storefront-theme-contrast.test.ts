@@ -3,8 +3,10 @@ import { Window } from "happy-dom";
 import { afterAll, describe, expect, it } from "vitest";
 import { STOREFRONT_THEME_KEYS } from "@/domain/storefront-themes";
 
+// happy-dom drops the rule after an at-rule it does not know, so the lines for Tailwind go.
+const classic = (file: string) => readFileSync(`src/app/[locale]/_looks/classic/${file}`, "utf8").replace('@reference "tailwindcss";', "");
 const window = new Window();
-window.document.head.innerHTML = `<style>${readFileSync("src/app/globals.css", "utf8").replace('@import "tailwindcss";', "")}</style>`;
+window.document.head.innerHTML = `<style>${readFileSync("src/app/globals.css", "utf8").replace('@import "tailwindcss";', "")}${classic("themes.css")}${classic("classic.css")}</style>`;
 afterAll(() => window.happyDOM.close());
 
 type Rgb = number[];
@@ -97,7 +99,7 @@ describe.each(STOREFRONT_THEME_KEYS)("text in %s", (theme) => {
 
   // happy-dom does not compute ::placeholder, so this reads its colour from the variable the rule uses.
   it("keeps example text in fields readable", () => {
-    expect(readFileSync("src/app/globals.css", "utf8")).toContain(".storefront :is(input, textarea)::placeholder { color: var(--store-placeholder); }");
+    expect(classic("classic.css")).toContain(".storefront :is(input, textarea)::placeholder { color: var(--store-placeholder); }");
     const ratio = drawnContrast(theme, `<div class="reserve-product-card"><span style="color: var(--store-placeholder)" data-text></span></div>`);
     expect(ratio).toBeGreaterThanOrEqual(4.5);
   });

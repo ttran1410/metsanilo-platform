@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { HighlightReviews, type FeaturedReviewItem } from "@/app/[locale]/reviews/highlight-reviews";
+import { HighlightReviews, type FeaturedReviewItem } from "@/app/[locale]/_looks/classic/highlight-reviews";
 
 const guest: FeaturedReviewItem = { id: "guest", displayName: "Guest", rating: 4, displayText: "Fresh berries", verifiedBuyer: false };
 const buyer: FeaturedReviewItem = { ...guest, id: "buyer", displayName: "Buyer", verifiedBuyer: true };

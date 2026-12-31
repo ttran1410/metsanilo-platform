@@ -9,7 +9,10 @@ code:
   - src/app/api/admin/reviews
   - src/app/admin/reviews
   - src/app/[locale]/reviews
-last_verified: 2026-12-30
+  - src/app/[locale]/_looks/classic/reviews-hub.tsx
+  - src/app/[locale]/_looks/classic/review-modal.tsx
+  - src/app/[locale]/_looks/classic/highlight-reviews.tsx
+last_verified: 2026-12-31
 ---
 
 # Reviews

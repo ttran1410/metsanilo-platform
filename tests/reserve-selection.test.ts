@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { PublicProduct } from "@/app/[locale]/order-form";
-import { resolveReserveSelection } from "@/app/[locale]/reserve/reserve-selection";
+import type { PublicProduct } from "@/app/[locale]/_shop/catalog";
+import { resolveReserveSelection } from "@/app/[locale]/_shop/reserve-selection";
 
 const product = (id: string, packages: Array<[string, number]>, remainingMl: number): PublicProduct => ({
   id,

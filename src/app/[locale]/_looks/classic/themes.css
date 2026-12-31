@@ -1,0 +1,51 @@
+/* Sends this file through Tailwind's build step, which adds what older browsers need, such as -webkit-backdrop-filter. */
+@reference "tailwindcss";
+
+/* The colours of the look "classic". The admin shows them too, in Storefront. */
+.storefront {
+  --store-canvas: var(--cream);
+  --store-surface: var(--paper);
+  --store-surface-muted: var(--oat);
+  --store-ink: var(--ink);
+  --store-muted: var(--muted);
+  --store-line: var(--line);
+  --store-focus: var(--moss);
+  --store-header: color-mix(in srgb, var(--store-canvas) 92%, transparent);
+  --store-primary-soft: color-mix(in srgb, var(--forest) 10%, var(--store-surface));
+  --store-primary-soft-strong: color-mix(in srgb, var(--forest) 16%, var(--store-surface));
+  --store-accent-soft: color-mix(in srgb, var(--berry) 10%, var(--store-surface));
+  --store-control-border: color-mix(in srgb, var(--store-ink) 32%, var(--store-surface));
+  --store-shadow: color-mix(in srgb, var(--store-ink) 10%, transparent);
+  /* Behind white text. A theme whose own colours are too light for that sets darker ones. */
+  --store-fill: var(--forest);
+  --store-fill-hover: var(--moss);
+  --store-accent-fill: var(--berry);
+  /* Text in its own colour. A theme on which it is hard to read sets another one. No color-mix(): the contrast test cannot compute it. */
+  --store-action: #b45309;
+  --store-hero-label: #d9b6c8;
+  --store-hero-chip: #d6e6da;
+  --store-hero-highlight: #f5b638;
+  --store-summary-label: #aebdb3;
+  --store-footer-note: rgb(255 255 255 / 49%);
+  --store-placeholder: var(--store-muted);
+  /* What cannot be ordered: only its picture is faded, because people still read the text. */
+  --store-unavailable-opacity: 1;
+  --store-unavailable-picture-opacity: .62;
+  --store-unavailable-surface: var(--store-surface-muted);
+  --store-on-primary: #ffffff;
+  --store-on-primary-muted: rgb(255 255 255 / 72%);
+  --store-footer: #0c1f19;
+  --store-footer-ink: #ffffff;
+  --store-footer-muted: rgb(255 255 255 / 68%);
+  --store-footer-line: rgb(255 255 255 / 16%);
+  --store-footer-hover: rgb(255 255 255 / 10%);
+  overflow: hidden;
+  background: var(--store-canvas);
+  color: var(--store-ink);
+}
+
+.storefront[data-theme="forest-harvest"] { --store-canvas: #f7f7f2; --store-surface: #ffffff; --store-surface-muted: #eef2ec; --store-ink: #17201b; --store-muted: rgb(23 32 27 / 68%); --store-line: #d8d5cd; --store-footer: #10281d; --forest: #14532d; --moss: #1e6b34; --berry: #343a75; --cream: #f7f7f2; --paper: #ffffff; --oat: #eef2ec; --ink: #17201b; --muted: rgb(23 32 27 / 68%); --line: #d8d5cd; }
+.storefront[data-theme="nordic-ink"] { --store-canvas: #ffffff; --store-surface: #ffffff; --store-surface-muted: #f1f1ef; --store-ink: #111111; --store-muted: rgb(17 17 17 / 68%); --store-line: rgb(17 17 17 / 14%); --store-footer: #111111; --forest: #111111; --moss: #2d5948; --berry: #111111; --cream: #ffffff; --paper: #ffffff; --oat: #f1f1ef; --ink: #111111; --muted: rgb(17 17 17 / 68%); --line: rgb(17 17 17 / 14%); }
+.storefront[data-theme="berry-season"] { --store-canvas: #fff8f4; --store-surface: #fffdfb; --store-surface-muted: #f3e6e3; --store-ink: #2b171e; --store-muted: #6a4f56; --store-line: #e4d2d0; --store-footer: #321a25; --forest: #3f1e2c; --moss: #6b3f4c; --berry: #8b3f5c; --cream: #fff8f4; --paper: #fffdfb; --oat: #f3e6e3; --ink: #2b171e; --muted: #6a4f56; --line: #e4d2d0; }
+.storefront[data-theme="arctic-mist"] { --store-hero-label: #e2c6d4; --store-hero-chip: #e6f0e9; --store-hero-highlight: #f8c55f; --store-summary-label: #c3d0c8; --store-footer-note: rgb(255 255 255 / 54.4%); --store-canvas: #f3f7f8; --store-surface: #ffffff; --store-surface-muted: #e6eff1; --store-ink: #172a30; --store-muted: rgb(23 42 48 / 68%); --store-line: #cbdde1; --store-footer: #16343d; --forest: #24596a; --moss: #33697a; --berry: #506770; --cream: #f3f7f8; --paper: #ffffff; --oat: #e6eff1; --ink: #172a30; --muted: rgb(23 42 48 / 68%); --line: #cbdde1; --focus: #24596a; }
+.storefront[data-theme="midnight-spruce"] { --store-canvas: #101715; --store-surface: #18221e; --store-surface-muted: #223029; --store-ink: #f2f5f1; --store-muted: rgb(242 245 241 / 68%); --store-line: #405148; --store-footer: #0a100d; --store-fill: #1f4a39; --store-fill-hover: #2b6350; --store-accent-fill: #7a5417; --store-badge: #294036; --store-badge-unavailable: #3a2d18; --forest: #a6c6b2; --moss: #c0d9c8; --berry: #d7aa63; --cream: #101715; --paper: #18221e; --oat: #223029; --ink: #f2f5f1; --muted: rgb(242 245 241 / 68%); --line: #405148; --focus: #d7aa63; --focus-inverse: #101715; --success: #8fd1a5; --error: #ff9b9b; --error-surface: #3a2024; --error-surface-text: #ffd8dc; --primary-soft: #294036; --form-control-background: #18221e; --form-control-border: #617269; --form-control-hover-border: #a6c6b2; --form-control-focus-border: #d7aa63; --form-control-error-border: var(--error); --store-action: #d97706; --store-placeholder: rgb(242 245 241 / 50%); --store-unavailable-opacity: .8; --store-unavailable-picture-opacity: 1; --store-unavailable-surface: var(--store-surface); }

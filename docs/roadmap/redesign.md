@@ -6,8 +6,8 @@ code:
   - src/app/admin/ui/primitives.tsx
   - src/app/admin/navigation.tsx
   - src/domain/storefront-themes.ts
-  - src/app/[locale]/page.tsx
-last_verified: 2026-12-30
+  - src/app/[locale]/_looks
+last_verified: 2026-12-31
 ---
 
 # Target redesign: storefront and shared structure
@@ -22,7 +22,7 @@ Condensed from the proposed `DESIGN.md` (draft 1.0, 2026-08-30). Items already s
 
 - Finnish-first, mobile-first seasonal commerce. Storefront and admin share behaviour, semantics and accessibility, but not one visual theme.
 - Priority order: comprehension → task completion and accessibility → useful density → domain trust → brand restraint → delight.
-- Main structural problem to fix: storefront, Admin shell, module styles and two duplicate Admin token sets live in one `globals.css`. A token-only recolour would keep that coupling.
+- Main structural problem to fix: form styles, general admin rules and two duplicate Admin token sets live in one `globals.css`. The storefront's styles moved out of it (#1139). A token-only recolour would keep that coupling.
 
 ## 1. Token architecture
 

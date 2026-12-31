@@ -23,6 +23,7 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 | Rule | Try | Expected | Case |
 |---|---|---|---|
 | Language | `/`, `/fi`, `/en`, `/de` | Redirect to `/fi`; two languages; 404 | SF-01 to SF-04 |
+| Page not found | An unknown address under `/fi` and `/en`, after publishing another theme | The page is in that language and in the published theme | — |
 | Product shown | Active, inactive, no active package, hidden from reserve | Only active products with an active package | SF-09 |
 | Product only on the front page | A package with litres | "Ask us" in place of "Available"; its links lead to the phone and email at the bottom, none to the reservation page | SF-20 |
 | Date shown | Open, full, frozen, paused harvest, today after cutoff | Only days that fit the chosen litres | SF-07, SF-11 |
@@ -344,7 +345,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Channel key | Used twice; delete `WEBSITE` | `409 CONFLICT` | ST-05 |
 | Default location | Delete it | Refused | ST-04 |
 | Theme | Draft, publish, restore | The storefront changes only on publish and restore | ST-06 |
-| Theme, first publish | Publish once, then Undo or go back in History | The look from before is live again | ST-06 |
+| Theme, first publish | Publish once, then Undo or go back in History | The theme from before is live again | ST-06 |
 | Theme, two people | Choose a theme in two sessions, publish in the first | 409; nothing is published and the page shows the other choice | ST-06 |
 
 ## 12. Dashboard, notifications, reports and audit

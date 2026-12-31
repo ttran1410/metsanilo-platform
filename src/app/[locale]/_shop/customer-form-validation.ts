@@ -27,10 +27,6 @@ export const customerValidationCopy = {
   },
 } satisfies Record<Locale, Record<string, string>>;
 
-export function CustomerFieldError({ field, error }: { field: string; error?: string }) {
-  return error ? <small className="field-error-message" id={`${field}-error`} role="alert">{error}</small> : null;
-}
-
 export function focusFirstCustomerFieldError<Field extends string>(form: HTMLFormElement, errors: Partial<Record<Field, string>>) {
   const firstField = Object.keys(errors).find((field) => errors[field as Field]);
   if (!firstField) return;

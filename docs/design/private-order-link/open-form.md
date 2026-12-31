@@ -6,6 +6,7 @@ code:
   - src/app/api/public/reviews
   - src/app/admin/reviews
   - src/app/[locale]/reviews
+  - src/app/[locale]/_looks/classic/review-modal.tsx
 last_verified: 2026-12-30
 ---
 

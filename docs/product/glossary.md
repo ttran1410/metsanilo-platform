@@ -9,6 +9,7 @@ code:
   - src/domain/errors.ts
   - src/app/api/response.ts
   - src/lib/permissions.ts
+  - src/domain/storefront-looks.ts
 last_verified: 2026-12-31
 ---
 
@@ -97,6 +98,8 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Permission override | Per-user grant or revocation stored in `user_permissions`. |
 | Audit entry | Append-only record of actor, action, entity, details (`audit_entries`). |
 | Automation run | Operator-started job that moves today's confirmed orders to picking and creates reminders. |
+| Look | The layout, fonts and shapes of the shop, one folder each. The only one is `classic`. |
+| Theme | The colours of a look. |
 | Theme version | Draft or published storefront theme (`storefront_theme_versions`). |
 
 ## Statuses

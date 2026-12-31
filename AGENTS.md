@@ -33,6 +33,7 @@ Every doc's frontmatter lists the `code:` paths it describes; `grep -rl "src/dom
 | Path | Owns |
 |---|---|
 | `src/app/[locale]`, `src/app/fi`, `src/app/en` | Storefront pages (explicit `fi`/`en` routing) |
+| `src/app/[locale]/_looks/<look>`, `_shop` | How the shop looks: one private folder per look; the data and logic that all looks share ([rules](docs/design/storefront/rules.md#building-a-look)) |
 | `src/app/admin/<area>` | Admin pages, one folder per area; shared UI in `src/app/admin/ui` |
 | `src/app/api/{public,admin,auth,health}` | Route handlers: parse, authorize, call domain, serialize |
 | `src/domain` | Business rules, transactions, read models |

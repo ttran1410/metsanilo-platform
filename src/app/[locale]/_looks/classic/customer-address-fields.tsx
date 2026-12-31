@@ -3,7 +3,7 @@
 import type { PhoneCountry } from "@/domain/phone-number";
 import { hasFiveDigitPostcodes, POSTCODE_MAX_LENGTH } from "@/domain/postcode";
 import type { Locale } from "@/lib/format";
-import { CustomerFieldError } from "./[locale]/customer-form-validation";
+import { CustomerFieldError } from "./field-error";
 
 export type CustomerAddressFieldsProps = {
   fulfillmentMethod?: "PICKUP" | "DELIVERY" | string;

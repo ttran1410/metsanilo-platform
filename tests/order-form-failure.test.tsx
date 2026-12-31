@@ -2,7 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OrderForm, type PublicProduct } from "@/app/[locale]/order-form";
+import { OrderForm } from "@/app/[locale]/_looks/classic/order-form";
+import type { PublicProduct } from "@/app/[locale]/_shop/catalog";
 import type { Locale } from "@/lib/format";
 
 const berry: PublicProduct = {
@@ -75,6 +76,15 @@ describe("a refused reservation (#729)", () => {
 
   it("shows a lost connection too", async () => {
     expect(await refusedOrder("en", async () => { throw new TypeError("Failed to fetch"); })).toBe("The reservation request could not be sent.");
+  });
+
+  it("sends the same key again after a lost connection, so one reservation is never made twice", async () => {
+    await refusedOrder("en", async () => { throw new TypeError("Failed to fetch"); });
+    await act(async () => {
+      container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init!.body)).idempotencyKey)).toEqual(["key-1234567890123456", "key-1234567890123456"]);
   });
 
   it("sends the number with the shop's code, so a move of the shop cannot change it (#1172)", async () => {

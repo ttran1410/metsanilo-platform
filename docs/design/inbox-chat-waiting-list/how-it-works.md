@@ -2,10 +2,11 @@
 status: future
 area: design
 code:
-  - src/app/[locale]/order-form.tsx
+  - src/app/[locale]/_looks/classic/order-form.tsx
+  - src/app/[locale]/_shop/use-reservation.ts
   - src/app/admin/orders
   - src/domain/orders.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # How the three parts work together

@@ -1,7 +1,5 @@
-import type { PublicProduct } from "../order-form";
-
-const canOrderVolume = (product: PublicProduct, volumeMl: number) =>
-  product.dates.some((date) => date.acceptsOrders && !date.soldOut && date.remainingMl >= volumeMl);
+import type { Locale } from "@/lib/format";
+import { canOrderProduct, canOrderVolume, type PublicProduct } from "./catalog";
 
 /**
  * Resolves `?product=&package=` deep links against the reservable catalog.
@@ -13,7 +11,7 @@ export function resolveReserveSelection(
   query: { product?: string; package?: string; notice?: string },
 ): { initialProductId?: string; initialPackageId?: string; notice?: string } {
   const requestedProduct = query.product ? products.find((item) => item.id === query.product) : undefined;
-  const productAvailable = requestedProduct?.packages.some((pkg) => canOrderVolume(requestedProduct, pkg.volumeMl)) ?? false;
+  const productAvailable = requestedProduct !== undefined && canOrderProduct(requestedProduct);
   const selectedProduct = productAvailable ? requestedProduct : undefined;
   const requestedPackage = selectedProduct && query.package
     ? selectedProduct.packages.find((item) => item.id === query.package)
@@ -31,3 +29,12 @@ export function resolveReserveSelection(
     : query.notice;
   return { initialProductId, initialPackageId, notice };
 }
+
+const noticeText: Record<string, Record<Locale, string>> = {
+  "sold-out": { fi: "Tämä tuote tai pakkaus on loppuunmyyty. Valitse toinen vaihtoehto.", en: "This product or package is sold out. Please choose another option." },
+  "invalid-selection": { fi: "Valintaa ei löytynyt. Valitse tuote alla.", en: "We couldn't find that selection. Please choose a product below." },
+  "invalid-package": { fi: "Pyydettyä pakkausta ei löytynyt tälle tuotteelle. Tarkista alla valittu pakkaus ennen varaamista.", en: "We couldn't find the requested package for this product. Please check the package selected below before reserving." },
+};
+
+/** `notice` can come from the address, so an unknown one says nothing. */
+export const reserveNoticeText = (notice: string | undefined, locale: Locale) => notice && Object.hasOwn(noticeText, notice) ? noticeText[notice][locale] : "";
