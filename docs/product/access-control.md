@@ -36,7 +36,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 
 | Role | Default permissions |
 | --- | --- |
-| `ADMIN` | All 59 permissions; overrides are ignored and cannot be set or reset |
+| `ADMIN` | All 67 permissions; overrides are ignored and cannot be set or reset |
 | `MANAGER` | All except `orders.delete` and `audit.export` |
 | `STAFF` | `dashboard.read`, `notifications.read`, `reports.capacity.read`, `orders.read/create/update/transition`, `orders.payment.read/write`, `waiting_list.read/write`, `catalog.product.read`, `availability.read`, `availability.sold_out`, `customers.read/write`, `inbox.read/reply`, `reviews.read/create`, `media.read/write` |
 | `CONTENT_CREATOR` | `media.read/write`, `reviews.read/create/moderate`, `catalog.product.read`, `catalog.product.copy`, `theme.manage` |
@@ -46,7 +46,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - One shop only (`SHOP_ID`); multi-shop is in the [backlog](../roadmap/backlog.md). Berry pickers are not users and never sign in ([pickers](pickers.md)).
 - Admin and Manager can create, approve, and mark paid the records they created themselves. This is an accepted pilot choice: there is no separation of duties.
 
-## Permission catalogue (`PERMISSIONS`, 61 entries)
+## Permission catalogue (`PERMISSIONS`, 67 entries)
 
 | Group | Permissions |
 | --- | --- |
@@ -54,14 +54,14 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 | Availability | `availability.read`, `.write`, `.sold_out`, `.cutoff.override`, `delivery.override` |
 | Customers | `customers.read`, `.write`, `.identity.resolve`, `.anonymize`, `.retention.manage`, `.consent.write` |
 | Inbox | `inbox.read`, `.reply`, `.manage` (block visitors, delete conversations) ([inbox](inbox.md)) |
-| Pickers | `pickers.read`, `pickers.manage` (including obtaining or replacing a team member's private link), `picking.read` (see trips), `picking.write` (write an answer by phone) ([pickers](pickers.md)) |
+| Pickers | `pickers.read`, `pickers.manage` (including obtaining or replacing a team member's private link), `picking.read` (see trips), `picking.write` (write an answer by phone, record litres), `picking.pay` (see what the shop owes, pay, cancel a record) ([pickers](pickers.md#litres-and-payments-1191)) |
 | Products and photos | `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.read`, `media.write` |
 | Reviews and storefront | `reviews.read`, `.create`, `.moderate`, `.feature`, `.visibility`, `theme.manage` |
 | Dashboard and reports | `dashboard.read`, `notifications.read`, `reports.sales.read`, `.capacity.read`, `.payments.read`, `.customers.read` |
 | Settings, users, audit | `shop_users.read`, `.manage`, `.password_reset`, `shop_permissions.read`, `.assign`, `settings.read`, `.operational`, `.sources.read`, `.sources.manage`, `.fulfillment.read`, `.fulfillment.manage`, `audit.read`, `audit.export` |
 
 - Every entry in `PERMISSIONS` is checked by some code. Names nothing checks yet live in `COMING_SOON_PERMISSIONS` (20 placeholders, such as `invoices.read`) and are not shown in the editor.
-- `HIGH_RISK_PERMISSIONS` marks 15 permissions for warning in the UI.
+- `HIGH_RISK_PERMISSIONS` marks 16 permissions for warning in the UI.
 - `PERMISSION_LABELS` and `PERMISSION_GROUP` are typed over every permission, so any permission the server accepts can be shown and granted.
 - Legacy alias `catalog.product.delete_unreferenced` → `catalog.product.delete`.
 
@@ -156,7 +156,7 @@ The screen (#959) is a list beside one event. The address holds the view (Everyt
 - An event opened by a link shows even when the page, view or period leaves it out. "Copy support ID" copies the event's own ID, and the search finds it.
 - Field names, amounts, litres, dates and statuses are written in words (`audit-words.ts`). "Everything stored" shows the entry as it was saved.
 - A cleanup of old data (`data.cleaned_up`, #1194) is by System, such as "37 request counts". The event says what started it, and its record, "Storage times", opens Settings, Customer data.
-- When details are hidden from the reader, the row says "Hidden" and the event names the missing permission: `customers.read` for a customer, `orders.read` for an order, `pickers.read` for a picker, `waiting_list.read` for a place in line, `inbox.read` for a conversation. The area Pickers holds the picker entries, the changes to picker prices and levels (#1188) and the trips (`picking_trip.*`, #1189, details for `pickers.read`), the area Orders the places in line, the area Customers the conversations (`message.sent`, `conversation.*`, `contact.blocked`, `.unblocked`, with IDs only; `conversation.deleted` also keeps the reason), and Personal data shows all of them too.
+- When details are hidden from the reader, the row says "Hidden" and the event names the missing permission: `customers.read` for a customer, `orders.read` for an order, `pickers.read` for a picker, `waiting_list.read` for a place in line, `inbox.read` for a conversation, `picking.pay` for a purchase. The area Pickers holds the picker entries, the changes to picker prices and levels (#1188) and the trips (`picking_trip.*`, #1189, details for `pickers.read`) and the purchases (`berry_purchase.*`, #1191), the area Orders the places in line, the area Customers the conversations (`message.sent`, `conversation.*`, `contact.blocked`, `.unblocked`, with IDs only; `conversation.deleted` also keeps the reason), and Personal data shows all of them too.
 - When nothing is found, the page offers a longer period: 30 days, then all time.
 - Export downloads a CSV of everything that matches, and only people with `audit.export` see it. The file also has a severity; the list does not (#963). The JSON export is in the API only.
 

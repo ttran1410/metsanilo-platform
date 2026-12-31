@@ -76,6 +76,7 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
   const theme = await can("theme.manage");
   const pickers = await can("pickers.read");
   const trips = await can("picking.read");
+  const pays = await can("picking.pay");
   return [
     { id: "dashboard", label: "Dashboard", group: "Daily work", enabled: await can("dashboard.read") },
     { id: "notifications", label: "Notifications", enabled: await can("notifications.read") },
@@ -94,10 +95,11 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
       ...(await can("customers.identity.resolve") ? [{ id: "duplicates", label: "Possible duplicates", href: "/admin/customers?view=duplicates" }] : []),
       ...(await can("customers.retention.manage") ? [{ id: "data-ends", label: "Data ends soon", href: "/admin/customers?view=ending" }] : []),
     ] },
-    // Somebody who may see only the trips opens them from Pickers (#1189).
-    { id: "pickers", label: "Pickers", group: "Daily work", ...(!pickers && trips && { href: "/admin/pickers/trips" }), enabled: pickers || trips, shortcuts: [
+    // Somebody who may see only the trips, or only what is owed, opens that from Pickers (#1189, #1191).
+    { id: "pickers", label: "Pickers", group: "Daily work", ...(!pickers && (trips || pays) && { href: trips ? "/admin/pickers/trips" : "/admin/pickers/to-pay" }), enabled: pickers || trips || pays, shortcuts: [
       ...(pickers ? [{ id: "to-decide", label: "To decide", href: "/admin/pickers?view=decide" }] : []),
       ...(trips ? [{ id: "trips", label: "Trips", href: "/admin/pickers/trips" }] : []),
+      ...(pays ? [{ id: "to-pay", label: "To pay", href: "/admin/pickers/to-pay" }] : []),
     ] },
     { id: "products", label: "Products", group: "Catalog", enabled: await can("catalog.product.read"), shortcuts: [{ id: "needs-work", label: "Needs work", href: "/admin/products?view=needs_work" }] },
     { id: "seasons", label: "Seasons", group: "Catalog", enabled: await can("catalog.product.read") },

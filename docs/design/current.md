@@ -234,6 +234,8 @@ In `src/app/admin/pickers/`. It is built from the parts of Customers and imports
 
 Trips (`trips/`, #1189) uses the layout, panel, figures and form dialogs of [Seasons](#seasons-954) and imports `seasons.css`; `trips.css` holds only the list of pickers on a trip. Stories are under Admin / Trips.
 
+To pay (`to-pay/`, #1191) is an `AdminList` with a sum in its foot (`sum`). `purchase-dialogs.tsx` holds Record litres, New purchase, Mark as paid and Cancel this record. They use `FormDialog` of Seasons, with `destructive` for a red button, and `AdminDialogSum`, the large sum that the payment dialogs of orders have too.
+
 ### Inbox (#1203)
 
 In `src/app/admin/inbox/`, styled by `inbox.css`. [inbox.md](../product/inbox.md#the-screen-admininbox-1203) says how it behaves. `InboxWorkspace` is an `AdminList` with `rowsOnly`, 330 px wide, beside the conversation and the customer. `use-inbox.ts` does all the asking. The customer's messages are white and at the left, staff's are green and at the right, and notes are yellow and say "only staff see it". On a phone the open conversation covers the page and its tabs, so it shows "No connection" itself (`useLostConnection`).

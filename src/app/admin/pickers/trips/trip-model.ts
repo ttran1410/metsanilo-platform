@@ -9,7 +9,7 @@ export type TripListItem = Awaited<ReturnType<typeof listPickingTrips>>["items"]
 export type TripList = { items: TripListItem[]; today: string };
 export type TripDetail = Awaited<ReturnType<typeof getPickingTrip>>;
 export type TripPerson = TripDetail["people"][number];
-export type TripAccess = { canManage: boolean; canAnswer: boolean };
+export type TripAccess = { canManage: boolean; /** Write answers and record litres. */ canAnswer: boolean; /** Mark litres as paid at once. */ canPay: boolean };
 
 export const TRIPS_PATH = "/admin/pickers/trips";
 export const tripUrl = (id: string) => id ? `${TRIPS_PATH}?open=${encodeURIComponent(id)}` : TRIPS_PATH;
@@ -43,6 +43,12 @@ export function countAnswers(people: TripPerson[]) {
   const of = (answer: TripAnswer) => people.filter((person) => person.answer === answer).length;
   return { coming: of("COMING"), askedAgain: of("ASKED_AGAIN"), notComing: of("NOT_COMING") };
 }
+
+/** From its day on, also long after it: a forgotten record still has to be paid (#1191). */
+export const takesLitres = (trip: { status: string; businessDate: string }, today: string) => trip.status !== "CANCELLED" && trip.businessDate <= today;
+/** Litres hold everything but the places in place, or the record and the trip would disagree (#1191). */
+export const hasLitres = (trip: TripDetail) => trip.people.some(({ litres }) => litres);
+export const boughtMl = (people: TripPerson[]) => people.reduce((sum, { litres }) => sum + (litres ? litres.cleanMl + litres.needsCleaningMl : 0), 0);
 
 /** The text for the group chat, in Finnish and then English. No names, so it is safe to share. */
 export function groupTexts(trip: TripDetail) {

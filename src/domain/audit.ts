@@ -16,8 +16,8 @@ export type { AuditCategory, AuditDateRange } from "./audit-query";
 /** How much a change matters, for the exported file. */
 export type AuditSeverity = "HIGH" | "MEDIUM" | "STANDARD";
 
-/** Whose data the reader may see: `customers.read`, `orders.read` (#1051), `pickers.read` and `waiting_list.read`. */
-export type AuditAccess = { customers: boolean; orders: boolean; pickers: boolean; waitingList: boolean; inbox: boolean };
+/** Whose data the reader may see: `customers.read`, `orders.read` (#1051), `pickers.read`, `waiting_list.read`, `inbox.read` and `picking.pay`. */
+export type AuditAccess = { customers: boolean; orders: boolean; pickers: boolean; waitingList: boolean; inbox: boolean; purchases: boolean };
 
 const DETAIL_PERMISSIONS: Readonly<Record<string, { access: keyof AuditAccess; permission: Permission }>> = {
   customer: { access: "customers", permission: "customers.read" },
@@ -25,6 +25,8 @@ const DETAIL_PERMISSIONS: Readonly<Record<string, { access: keyof AuditAccess; p
   picker: { access: "pickers", permission: "pickers.read" },
   // An answer names a picker by ID (#1189).
   picking_trip: { access: "pickers", permission: "pickers.read" },
+  // What the shop owes and paid (#1191).
+  berry_purchase: { access: "purchases", permission: "picking.pay" },
   waiting_list_entry: { access: "waitingList", permission: "waiting_list.read" },
   conversation: { access: "inbox", permission: "inbox.read" },
 };
@@ -155,7 +157,7 @@ async function loadTargets(database: Database, shopId: string, access: AuditAcce
 /** What a record without a name of its own is called. */
 const ENTITY_NAMES: Readonly<Record<string, string>> = {
   order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review", picker: "Picker", waiting_list_entry: "Place in line", conversation: "Conversation",
-  picker_price: "Picker price", picker_levels: "Picker levels", picking_trip: "Picking trip",
+  picker_price: "Picker price", picker_levels: "Picker levels", picking_trip: "Picking trip", berry_purchase: "Purchase",
   shop: "Shop", storefront_theme: "Storefront theme", notification: "Notifications", automation_run: "Daily run", shop_payment_method: "Payment method",
   data_cleanup: "Storage times",
 };
@@ -167,6 +169,7 @@ function auditTarget(row: AuditRow, targets: Map<string, AuditTarget>, details: 
   // A cleanup has no record of its own. The times it followed are in Settings (#1194).
   if (type === "data_cleanup") return { label: ENTITY_NAMES[type], href: "/admin/settings?section=data" };
   if (type === "picking_trip") return { label: ENTITY_NAMES[type], href: `/admin/pickers/trips?open=${encodeURIComponent(row.entityId)}` };
+  if (type === "berry_purchase") return { label: ENTITY_NAMES[type], href: `/admin/pickers/to-pay?open=${encodeURIComponent(row.entityId)}` };
   if (type === "picker_levels") return { label: ENTITY_NAMES[type], href: "/admin/settings?section=pickerPrices" };
   if (type === "picker_price") return { label: typeof details.nameEn === "string" && details.nameEn ? details.nameEn : ENTITY_NAMES[type], href: "/admin/settings?section=pickerPrices" };
   if (type === "shop_payment_method") {
@@ -234,6 +237,7 @@ export const AUDIT_ACTION_SEVERITY: Readonly<Record<string, Exclude<AuditSeverit
   "sold_out.cleared": "MEDIUM",
   "customer.merged": "MEDIUM",
   "review.rejected": "MEDIUM",
+  "berry_purchase.cancelled": "MEDIUM",
   // Legacy aliases.
   "order.price_override": "MEDIUM",
   "order.refund": "MEDIUM",
@@ -248,7 +252,7 @@ const AUDIT_CATEGORY_ENTITY_TYPES: Readonly<Record<Exclude<AuditCategory, "SYSTE
   ORDERS: ["order", "waiting_list_entry"],
   USERS: ["user", "permission", "role"],
   CUSTOMERS: ["customer", "conversation"],
-  PICKERS: ["picker", "picker_price", "picker_levels", "picking_trip"],
+  PICKERS: ["picker", "picker_price", "picker_levels", "picking_trip", "berry_purchase"],
   AVAILABILITY: ["product", "availability", "package", "season", "harvest_season"],
 };
 

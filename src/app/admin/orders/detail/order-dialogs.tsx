@@ -5,6 +5,7 @@ import { HandCoins, Info } from "lucide-react";
 import type { OrderStatus } from "@/domain/order-transitions";
 import { permissionLabel } from "@/lib/permissions";
 import { AdminConfirmDialog, AdminDialog } from "../../presentation";
+import { AdminDialogSum } from "../../ui/primitives";
 import { AdminButton, AdminField, AdminSegmented, AdminSelect } from "../../ui/admin-controls";
 import { AdminNote } from "../../ui/admin-messages";
 import type { OrderFailure, OrderRequest } from "../actions/order-page-requests";
@@ -50,7 +51,6 @@ export function OrderDialogs({ kind, ...props }: DialogProps & { kind: Exclude<O
 
 const Failure = ({ failure }: { failure: OrderFailure | null }) => failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />;
 const Fact = ({ children }: { children: ReactNode }) => <div className="ui-note ui-note-new"><Info aria-hidden="true" /><p>{children}</p></div>;
-const Sum = ({ label, children }: { label: string; children: ReactNode }) => <p className="ui-order-sum"><span>{label}</span><strong>{children}</strong></p>;
 
 function EuroField({ label, value, onChange, error, hint, readOnly }: { label: string; value: string; onChange: (value: string) => void; error?: string; hint?: string; readOnly?: boolean }) {
   return <AdminField label={`${label} €`} error={error} hint={hint}>{(control) => <input {...control} inputMode="decimal" autoComplete="off" value={value} readOnly={readOnly} onChange={(event) => onChange(event.target.value)} />}</AdminField>;
@@ -90,7 +90,7 @@ function PaymentDialog({ detail, facts, retryKey, saving, failure, onSend, onClo
   return (
     <AdminDialog title="Take payment" description={person(detail)} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving} disabled={!methods.method}>{failure?.unknown ? "Try again" : cents ? `Record ${orderMoney(cents)}` : "Record payment"}</AdminButton>}>
       <Failure failure={failure} />
-      <Sum label="Left to pay">{orderMoney(owedCents)}</Sum>
+      <AdminDialogSum label="Left to pay">{orderMoney(owedCents)}</AdminDialogSum>
       <EuroField label="Amount" value={amount} onChange={setAmount} error={checked ? error : undefined} />
       <MethodField label="Paid with" {...methods} />
       <AdminField label="Reference" optional>{(control) => <input {...control} maxLength={200} value={reference} onChange={(event) => setReference(event.target.value)} />}</AdminField>
@@ -152,7 +152,7 @@ function HandoverDialog({ detail, facts, capabilities, retryKey, saving, failure
     </> : <AdminButton type="submit" kind="main" saving={saving}>{failure?.unknown ? "Try again" : unpaid ? later : `${words} now`}</AdminButton>}>
       <Failure failure={failure} />
       {early && <AdminNote kind="blocking-warning" title={`This order is for ${orderDay(order.fulfillmentDate)}.`} text="Check that you have the right order." />}
-      {owedCents > 0 && unpaid && <Sum label="To collect">{orderMoney(owedCents)}</Sum>}
+      {owedCents > 0 && unpaid && <AdminDialogSum label="To collect">{orderMoney(owedCents)}</AdminDialogSum>}
       {takesPayment ? <MethodField label="Paid with" {...methods} /> : unpaid && <AdminNote kind="blocking-warning" title="The order is not paid." text="It stays unpaid after the handover." />}
     </AdminDialog>
   );
@@ -207,7 +207,7 @@ function PriceDialog({ detail, capabilities, saving, failure, onSend, onClose }:
       <EuroField label="Berries" value={price} onChange={setPrice} readOnly={!capabilities.canChangeItemPrice} hint={capabilities.canChangeItemPrice ? undefined : ITEM_PRICE_LOCKED_REASON} error={checked && priceCents === null ? AMOUNT_ERROR : undefined} />
       {delivery && <EuroField label="Delivery fee" value={fee} onChange={setFee} readOnly={!feeOpen} hint={!feeOpen ? DELIVERY_FEE_LOCKED_REASON : mustKeepDeliveryFee(order) ? undefined : "Leave it empty when it is not agreed yet."} error={checked ? feeError : undefined} />}
       <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <input {...control} maxLength={500} value={reason} placeholder="For example: discount for a regular customer" onChange={(event) => setReason(event.target.value)} />}</AdminField>
-      <Sum label="New total">{priceCents === null || feeCents === null ? "Not known yet" : orderMoney(priceCents + feeCents)}</Sum>
+      <AdminDialogSum label="New total">{priceCents === null || feeCents === null ? "Not known yet" : orderMoney(priceCents + feeCents)}</AdminDialogSum>
       {paidCents > 0 && <Fact>The customer has already paid {orderMoney(paidCents)}.</Fact>}
     </AdminDialog>
   );
