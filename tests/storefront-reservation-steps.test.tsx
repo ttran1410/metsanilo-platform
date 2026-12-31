@@ -258,7 +258,8 @@ describe("sending", () => {
     expect(sent[0]).not.toHaveProperty("city");
     expect(heading()).toBe("Varauspyyntö on lähetetty");
     expect(document.querySelector(".sato-number")!.textContent).toBe("R-1234");
-    expect(text()).toContain("Maksutapa: käteinen.");
+    // The one payment sentence of Settings, and said once (#1198).
+    expect(text().split("Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä, kun noudat marjat tai kun tuomme ne sinulle.")).toHaveLength(2);
     // Back must not bring back a form that was already sent.
     await browser(-1);
     expect(heading()).toBe("Varauspyyntö on lähetetty");

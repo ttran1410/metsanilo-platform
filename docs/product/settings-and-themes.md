@@ -133,7 +133,7 @@ An update of a location, payment method or order channel takes an optional `expe
 - At least one method must stay enabled. A method cannot be deleted, only turned off (#793).
 - Payments and refunds can only use an enabled method. Changes are audited.
 - There is no payment gateway; methods describe how the customer pays outside the system.
-- One sentence tells customers how they pay, made from the enabled methods by `paymentText` (`src/domain/payment-method-names.ts`, #1198): "You don’t need to pay anything in advance. You can pay in cash, by bank transfer or with MobilePay when you collect your berries or when we deliver them." `OTHER` is for staff and is never named. Settings, Payment methods shows it in both languages under "What customers read", from the boxes as they are ticked before a save. The website chat answers with it; the shop pages still say "How to pay: …" until the second part of #1198. The notes to customers are still not shown anywhere ([#927](https://github.com/ttran1410/metsanilo-platform/issues/927)).
+- One sentence tells customers how they pay, made from the enabled methods by `paymentText` (`src/domain/payment-method-names.ts`, #1198): "You don’t need to pay anything in advance. You can pay in cash, by bank transfer or with MobilePay when you collect your berries or when we deliver them." `OTHER` is for staff and is never named. Settings, Payment methods shows it in both languages under "What customers read", from the boxes as they are ticked before a save. The website chat, How it works, the confirmation and the reservation page say it in every look. The notes to customers are still not shown anywhere ([#927](https://github.com/ttran1410/metsanilo-platform/issues/927)).
 
 ## Order channels (`order_sources`)
 

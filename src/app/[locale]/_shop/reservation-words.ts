@@ -1,5 +1,4 @@
-import type { PaymentMethod } from "@/domain/payment-methods";
-import { formatEuros, formatLitres, formatStorefrontDate, intlLocale, type Locale } from "@/lib/format";
+import { formatEuros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 
 /** The words of the reservation. Every new look says the same. */
 const words = {
@@ -33,10 +32,10 @@ const words = {
     methodTitle: "Nouto vai toimitus?", pickup: "Nouto", delivery: "Kotiintoimitus", deliveryPrice: "Hinta sovitaan erikseen", pickupPoint: "Noutopaikka", deliveryHelp: "Tuomme marjat kotiin Satakunnan alueella. Sovimme toimitusmaksusta ja ajasta kanssasi ennen toimitusta.", continue: "Jatka",
     name: "Nimi", mobile: "Puhelinnumero", mobileHelp: "Vahvistamme varauksen tähän numeroon.", street: "Katuosoite", postalCode: "Postinumero", city: "Postitoimipaikka", cityHelp: "Vaihda, jos osoite on muualla.",
     email: "Sähköposti (valinnainen)", emailHelp: "Käytämme tätä, jos emme tavoita sinua puhelimella.", message: "Viesti meille (valinnainen)", messageHelpPickup: "Esimerkiksi mihin aikaan tulet.", messageHelpDelivery: "Esimerkiksi ohjeet perille.",
-    offers: "Minulle saa lähettää tarjouksia tekstiviestillä tai WhatsAppilla.", total: "Yhteensä", withoutDelivery: "ilman toimitusta", send: "Lähetä varauspyyntö", sending: "Lähetetään…", payNothingNow: "Et maksa nyt mitään. Varaus on voimassa, kun olemme vahvistaneet sen.", dataUse: "Käsittelemme tietojasi varauksen ja toimituksen hoitamista varten.",
+    offers: "Minulle saa lähettää tarjouksia tekstiviestillä tai WhatsAppilla.", total: "Yhteensä", withoutDelivery: "ilman toimitusta", send: "Lähetä varauspyyntö", sending: "Lähetetään…", validOnceConfirmed: "Varaus on voimassa, kun olemme vahvistaneet sen.", dataUse: "Käsittelemme tietojasi varauksen ja toimituksen hoitamista varten.",
     enterName: "Kirjoita nimesi", enterMobile: "Kirjoita puhelinnumero, esim. 040\u00a0123\u00a04567", enterThis: "Täytä tämä kenttä", checkEmail: "Tarkista sähköpostiosoite",
-    reference: "Varausnumero", keepNumber: "Ota numero talteen.", nextTitle: "Mitä seuraavaksi?", weContact: "Otamme sinuun yhteyttä", confirmTo: (number: string) => `Vahvistamme varauksen numeroon ${number}.`, youCollect: "Haet varauksesi", weBring: "Tuomme varauksesi", deliveryAgreed: "Sovimme ajasta ja toimitusmaksusta kanssasi ennen toimitusta.", payThen: "Maksat vasta silloin", again: "Varaa myös muuta",
-    howToPay: "Maksutapa", call: "Soita", message1: "Lähetä viesti", text: "Tekstiviesti", email1: "Lähetä sähköpostia", help: "Tarvitsetko apua? Soita meille:", helpEmail: "Tarvitsetko apua? Kirjoita meille:", questions: "Kysyttävää? Soita tai laita viesti:", questionsEmail: "Kysyttävää? Lähetä sähköpostia:", byPhone: "Voit varata myös puhelimella tai viestillä", byEmail: "Voit varata myös sähköpostilla",
+    reference: "Varausnumero", keepNumber: "Ota numero talteen.", nextTitle: "Mitä seuraavaksi?", weContact: "Otamme sinuun yhteyttä", confirmTo: (number: string) => `Vahvistamme varauksen numeroon ${number}.`, youCollect: "Haet varauksesi", weBring: "Tuomme varauksesi", deliveryAgreed: "Sovimme ajasta ja toimitusmaksusta kanssasi ennen toimitusta.", again: "Varaa myös muuta",
+    howToPay: "Maksaminen", call: "Soita", message1: "Lähetä viesti", text: "Tekstiviesti", email1: "Lähetä sähköpostia", help: "Tarvitsetko apua? Soita meille:", helpEmail: "Tarvitsetko apua? Kirjoita meille:", questions: "Kysyttävää? Soita tai laita viesti:", questionsEmail: "Kysyttävää? Lähetä sähköpostia:", byPhone: "Voit varata myös puhelimella tai viestillä", byEmail: "Voit varata myös sähköpostilla",
     pausedTitle: "Verkkovaraukset ovat tauolla", pausedText: "Emme ota juuri nyt uusia varauksia verkossa. Jo tehdyt varaukset eivät muutu.", weHelp: "Soita tai laita viesti, niin autamme.", weHelpByEmail: "Lähetä sähköpostia, niin autamme.", notSent: "Varaustasi ei lähetetty. Kirjoittamasi tiedot ovat tallessa.",
     privacy: "Tietosuojaseloste", cookies: "Evästeet",
   },
@@ -70,10 +69,10 @@ const words = {
     methodTitle: "Pickup or delivery?", pickup: "Pickup", delivery: "Home delivery", deliveryPrice: "Price agreed separately", pickupPoint: "Pickup point", deliveryHelp: "We bring the berries to your home in Satakunta. We agree the delivery fee and time with you before the delivery.", continue: "Continue",
     name: "Name", mobile: "Phone number", mobileHelp: "We confirm the reservation to this number.", street: "Street address", postalCode: "Postal code", city: "City", cityHelp: "Change it if the address is elsewhere.",
     email: "Email (optional)", emailHelp: "We use this if we cannot reach you by phone.", message: "Message to us (optional)", messageHelpPickup: "For example, what time you will come.", messageHelpDelivery: "For example, how to find your home.",
-    offers: "You may send me offers by text message or WhatsApp.", total: "Total", withoutDelivery: "without delivery", send: "Send reservation request", sending: "Sending…", payNothingNow: "You pay nothing now. The reservation is valid once we have confirmed it.", dataUse: "We use your details to handle the reservation and the delivery.",
+    offers: "You may send me offers by text message or WhatsApp.", total: "Total", withoutDelivery: "without delivery", send: "Send reservation request", sending: "Sending…", validOnceConfirmed: "The reservation is valid once we have confirmed it.", dataUse: "We use your details to handle the reservation and the delivery.",
     enterName: "Enter your name", enterMobile: "Enter a phone number, such as 040\u00a0123\u00a04567", enterThis: "Fill in this field", checkEmail: "Check the email address",
-    reference: "Reservation number", keepNumber: "Keep this number.", nextTitle: "What happens next?", weContact: "We contact you", confirmTo: (number: string) => `We confirm the reservation to ${number}.`, youCollect: "You collect it", weBring: "We bring it to you", deliveryAgreed: "We agree the time and the delivery fee with you before the delivery.", payThen: "You pay only then", again: "Reserve something else",
-    howToPay: "How to pay", call: "Call", message1: "Send a message", text: "Text message", email1: "Send an email", help: "Need help? Call us:", helpEmail: "Need help? Write to us:", questions: "Questions? Call or send a message:", questionsEmail: "Questions? Send an email:", byPhone: "You can also reserve by phone or message", byEmail: "You can also reserve by email",
+    reference: "Reservation number", keepNumber: "Keep this number.", nextTitle: "What happens next?", weContact: "We contact you", confirmTo: (number: string) => `We confirm the reservation to ${number}.`, youCollect: "You collect it", weBring: "We bring it to you", deliveryAgreed: "We agree the time and the delivery fee with you before the delivery.", again: "Reserve something else",
+    howToPay: "Paying", call: "Call", message1: "Send a message", text: "Text message", email1: "Send an email", help: "Need help? Call us:", helpEmail: "Need help? Write to us:", questions: "Questions? Call or send a message:", questionsEmail: "Questions? Send an email:", byPhone: "You can also reserve by phone or message", byEmail: "You can also reserve by email",
     pausedTitle: "Online reservations are paused", pausedText: "We are not taking new reservations online right now. Reservations already made do not change.", weHelp: "Call or send a message and we will help.", weHelpByEmail: "Send an email and we will help.", notSent: "Your reservation was not sent. What you typed is kept.",
     privacy: "Privacy notice", cookies: "Cookies",
   },
@@ -82,19 +81,6 @@ const words = {
 export type ReservationWords = (typeof words)["fi"];
 export const reservationWords: Record<Locale, ReservationWords> = words;
 
-const METHODS: Record<Locale, Partial<Record<PaymentMethod, string>>> = {
-  fi: { CASH: "käteinen", BANK_TRANSFER: "tilisiirto", MOBILEPAY: "MobilePay", CARD: "kortti" },
-  en: { CASH: "cash", BANK_TRANSFER: "bank transfer", MOBILEPAY: "MobilePay", CARD: "card" },
-};
-
-/** "käteinen, tilisiirto tai MobilePay". Nothing when only "Other" is on, because it tells a customer nothing. */
-export const paymentNames = (methods: PaymentMethod[], locale: Locale) => new Intl.ListFormat(intlLocale(locale), { type: "disjunction" }).format(methods.flatMap((method) => METHODS[locale][method] ?? []));
-
-/** "Maksutapa: käteinen, tilisiirto tai MobilePay." */
-export function howToPayText(methods: PaymentMethod[], locale: Locale) {
-  const names = paymentNames(methods, locale);
-  return names && `${words[locale].howToPay}: ${names}.`;
-}
 
 export { formatShortEuros as price } from "@/lib/format";
 /** "4,70 €/l" */

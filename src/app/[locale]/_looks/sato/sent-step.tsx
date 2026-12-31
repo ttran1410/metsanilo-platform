@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { formatPhone } from "@/domain/phone-number";
-import { capital, howToPayText, longDay, price, reservationWords, sizeText } from "../../_shop/reservation-words";
+import { paymentText } from "@/domain/payment-method-names";
+import { capital, longDay, price, reservationWords, sizeText } from "../../_shop/reservation-words";
 import { ContactCard } from "./contact";
 import type { StepProps } from "./reservation";
 
@@ -30,7 +31,7 @@ export function SentStep({ setup, steps }: StepProps) {
     <ol>
       <li><strong>{t.weContact}</strong><p>{t.confirmTo(formatPhone(mobile))}</p></li>
       <li><strong>{pickup ? t.youCollect : t.weBring}</strong><p>{capital(longDay(receipt.fulfillmentDate, locale))}, {place}.{pickup ? pickup.instructions && ` ${pickup.instructions}` : ` ${t.deliveryAgreed}`}</p></li>
-      <li><strong>{t.payThen}</strong><p>{price(receipt.itemSubtotalCents, locale)}{!pickup && `, ${t.withoutDelivery}`}. {howToPayText(paymentMethods, locale)}</p></li>
+      <li><strong>{t.howToPay}</strong><p>{price(receipt.itemSubtotalCents, locale)}{!pickup && `, ${t.withoutDelivery}`}. {paymentText(paymentMethods, locale)}</p></li>
     </ol>
     <Link className="sato-button sato-quiet" href={`/${locale}#catalog`} prefetch={false}>{t.again}</Link>
     <ContactCard locale={locale} contact={contact} about="questions" />

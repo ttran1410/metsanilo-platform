@@ -4,7 +4,8 @@ import type { InputHTMLAttributes, ReactNode } from "react";
 import { PhoneField } from "@/app/phone-field";
 import { hasFiveDigitPostcodes, POSTCODE_MAX_LENGTH } from "@/domain/postcode";
 import type { ReservationField } from "../../_shop/order-form-validation";
-import { capital, howToPayText, longDay, price, reservationWords } from "../../_shop/reservation-words";
+import { paymentText } from "@/domain/payment-method-names";
+import { capital, longDay, price, reservationWords } from "../../_shop/reservation-words";
 import { HelpLine, LegalLinks, Note, PausedNote, ReceivedNote } from "./contact";
 import { ChosenBerry, type StepProps } from "./reservation";
 
@@ -26,7 +27,6 @@ export function DetailsStep({ setup, steps }: StepProps) {
   const t = reservationWords[locale];
   const { date, method, typed, type, fieldErrors, totalCents, problem } = steps;
   const delivery = method === "DELIVERY";
-  const payment = howToPayText(paymentMethods, locale);
   const described = (name: ReservationField, help?: string) => ({
     id: name, name, "aria-invalid": fieldErrors[name] ? true : undefined,
     "aria-describedby": [fieldErrors[name] && `${name}-error`, help && `${name}-help`].filter(Boolean).join(" ") || undefined,
@@ -65,7 +65,7 @@ export function DetailsStep({ setup, steps }: StepProps) {
       </Field>
       <label className="sato-check"><input type="checkbox" name="marketingConsent" checked={typed.marketingConsent} onChange={(event) => type("marketingConsent", event.target.checked)} /><span>{t.offers}</span></label>
       {problem !== "paused" && problem !== "received" && <button type="submit" className="sato-button sato-next-step" aria-disabled={steps.sending || undefined}>{steps.sending ? t.sending : problem === "no answer" ? t.sendAgain : t.send}</button>}
-      <div className="sato-fine"><p>{t.payNothingNow}</p>{payment && <p>{payment}</p>}<p>{t.dataUse}</p></div>
+      <div className="sato-fine"><p>{paymentText(paymentMethods, locale)} {t.validOnceConfirmed}</p><p>{t.dataUse}</p></div>
       <p className="sato-legal"><LegalLinks locale={locale} /></p>
       <HelpLine locale={locale} contact={contact} />
     </form>
