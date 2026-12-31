@@ -2,8 +2,10 @@ import { and, asc, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-
 import type { Database } from "@/db/client";
 import { orders } from "@/db/schema";
 import { env } from "@/lib/env";
+import type { AdminActionContext } from "./admin-action-context";
 import { cleanUpOnce } from "./data-cleanup";
 import { loadDailyStock } from "./daily-stock";
+import { hasConversations, listConversations, type ReadRights } from "./inbox/views";
 import { pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { orderRefundedCentsSql, orderRevenueCentsSql } from "./order-payment-summary";
 import { FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
@@ -18,6 +20,8 @@ type DashboardAccess = {
   canReadPayments: boolean;
   /** `waiting_list.read`: without it there are no rows "Free on …" (#1197). */
   canReadWaitingList?: boolean;
+  /** Set with `inbox.read`: who reads, and whether they may see saved customers (#1203). */
+  inbox?: ReadRights & { context: AdminActionContext };
 };
 
 /** More than anybody works through on this page; the Orders list has the rest. */
@@ -30,9 +34,10 @@ const DAYS_AHEAD = 7;
  */
 export async function getDashboard(database: Database, access: DashboardAccess) {
   const businessDate = await shopToday(database, env().SHOP_ID);
-  const [needsAction, waitingList, today, stock] = await Promise.all([
+  const [needsAction, waitingList, inbox, today, stock] = await Promise.all([
     part("needsAction", loadNeedsAction(database, access, businessDate)),
     access.canReadWaitingList ? part("waitingList", waitingToContact(database, env().SHOP_ID)) : undefined,
+    access.inbox && part("inbox", loadInbox(database, access.inbox)),
     part("today", loadToday(database, businessDate)),
     part("stock", loadStock(database, businessDate)),
     part("cleanup", cleanUpOnce(database, "DASHBOARD")),
@@ -43,6 +48,8 @@ export async function getDashboard(database: Database, access: DashboardAccess) 
     needsAction,
     /** The people on the waiting list who can get their berries now, by day and place in line. Left out without the right. */
     ...(waitingList !== undefined && { waitingList }),
+    /** Who waits for staff in the inbox, and whether nobody watches the chat today. Left out without the right and before the first conversation. */
+    ...(inbox !== undefined && { inbox }),
     funnel: today && today.funnel,
     // Left out without payment access.
     financials: access.canReadPayments ? today && today.financials : undefined,
@@ -60,6 +67,13 @@ async function part<Result>(name: string, load: Promise<Result>): Promise<Result
     console.error("Dashboard part failed", { part: name, errorType: error instanceof Error ? error.name : typeof error });
     return null;
   }
+}
+
+/** The people under Needs reply, the longest wait first. An inbox without conversations stays out, as in the menu. */
+async function loadInbox(database: Database, { context, ...rights }: NonNullable<DashboardAccess["inbox"]>) {
+  if (!(await hasConversations(database, context.shop.id))) return undefined;
+  const { items, total, watcher } = await listConversations(database, context, { q: "", page: 1, pageSize: NEEDS_ACTION_LIMIT, offset: 0 }, "needs_reply", rights);
+  return { total, items: items.map(({ id, name, answerNotSeen }) => ({ id, name, answerNotSeen })), nobodyWatches: watcher === null };
 }
 
 const paidCentsSql = sql<number>`coalesce((select sum("order_payments"."amount_cents") from "order_payments"

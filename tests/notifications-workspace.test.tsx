@@ -109,6 +109,12 @@ describe("Notifications (#961)", () => {
     expect([...document.querySelectorAll("td a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Open", "/admin/waiting-list"]]);
   });
 
+  it("opens the inbox from the alert of a new conversation (#1203)", async () => {
+    items = [{ ...fresh, category: "NEW_CONVERSATION", title: "New conversation", body: "Somebody wrote in the website chat.", order: null, relatedOrderState: null, deepLink: "/admin/inbox" }];
+    await show({ ...everything, canReadOrders: false });
+    expect([...document.querySelectorAll("td a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Open", "/admin/inbox"]]);
+  });
+
   it("keeps a notification whose order is gone as history, without a link and never unread", async () => {
     items = [{ ...fresh, order: null, relatedOrderState: "UNAVAILABLE", deepLink: null }];
     await show(everything, "?state=all");

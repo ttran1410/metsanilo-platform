@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/db/client";
-import { auditEntries, channelAccounts, channelContacts, conversationReads, conversations, customers, messages, users } from "@/db/schema";
+import { auditEntries, channelAccounts, channelContacts, conversationReads, conversations, customers, messages, notifications, users } from "@/db/schema";
 import { env } from "@/lib/env";
 import { addCalendarMonths, instantInTimezone } from "@/lib/format";
 import { listUserPermissions } from "../access";
@@ -13,7 +13,7 @@ import { normalizeMobile } from "../order-input";
 import { shopCountry } from "../shop-location";
 import { shopTimezone } from "../shop-time";
 import { withoutFields } from "../without-fields";
-import { MESSAGE_MAX_LENGTH, MESSAGES_KEPT_MONTHS } from "./inbox-values";
+import { MESSAGE_MAX_LENGTH, MESSAGES_KEPT_MONTHS, NEW_CONVERSATION } from "./inbox-values";
 
 /**
  * The inbox (#1201): one function per event changes a conversation, always in one transaction, so the screen never sets
@@ -142,6 +142,10 @@ export async function receiveCustomerMessage(database: Database, input: Customer
       status: "OPEN", waitingSince: conversation.waitingSince ?? now, snoozedUntil: null, closedAt: null, closedBy: null,
       lastInboundAt: now, lastMessageAt: now, lastMessageId: messageId, version: sql`${conversations.version} + 1`, updatedAt: now,
     }).where(and(eq(conversations.id, conversation.id), eq(conversations.shopId, shopId)));
+    // One alert for each conversation that starts or opens again, not for each message. Nobody's name or words: it is never deleted.
+    if (!conversation.lastMessageId || conversation.status === "CLOSED") {
+      await tx.insert(notifications).values({ id: randomUUID(), shopId, eventKey: `conversation:${conversation.id}:${messageId}`, category: NEW_CONVERSATION, title: "New conversation", body: "Somebody wrote in the website chat.", createdAt: now });
+    }
     return { conversationId: conversation.id, messageId };
   });
 }
