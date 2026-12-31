@@ -367,7 +367,9 @@ describe("paying and cancelling", () => {
     await cancel(id, { reason: "Mari Salo called", expectedVersion: 2 });
     const entries = (await database.select().from(auditEntries).where(eq(auditEntries.entityId, id)));
     expect(Object.fromEntries(entries.map(({ action, actor }) => [action, actor]))).toEqual({ "berry_purchase.recorded": "admin", "berry_purchase.paid": "manager", "berry_purchase.cancelled": "admin" });
-    expect(JSON.stringify(entries)).not.toMatch(/Mari|Salo|555|called/);
+    // A random ID can hold any digits, also 555.
+    const withoutIds = JSON.stringify(entries).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "");
+    expect(withoutIds).not.toMatch(/Mari|Salo|555|called/);
   });
 });
 
