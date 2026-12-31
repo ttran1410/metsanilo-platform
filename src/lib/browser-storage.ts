@@ -27,7 +27,7 @@ export const BROWSER_STORAGE = [
   { key: "metsanilo-admin-rail", kind: "localStorage", who: "staff", purpose: { fi: "Muistaa, onko valikko kapea vai leveä", en: "Remembers whether the menu is narrow or wide" }, time: untilCleared },
   { key: "metsanilo-admin-menu-opened", kind: "localStorage", who: "staff", purpose: { fi: "Muistaa, mitkä valikon ryhmät ovat auki", en: "Remembers which menu groups are open" }, time: untilCleared },
   { key: "metsanilo-admin-closed-notes", kind: "localStorage", who: "staff", purpose: { fi: "Muistaa, mitkä ilmoitukset on suljettu", en: "Remembers which notes were closed" }, time: untilCleared },
-  { key: draftsKey, kind: "sessionStorage", who: "staff", purpose: { fi: "Säilyttää keskeneräiset vastaukset tässä välilehdessä", en: "Keeps unfinished replies in this tab" }, time: { fi: "Kunnes vastaus lähetetään tai poistetaan, kirjautuminen päättyy tai välilehti suljetaan", en: "Until the reply is sent or deleted, the sign-in ends or the tab closes" } },
+  { key: draftsKey, kind: "sessionStorage", who: "staff", purpose: { fi: "Säilyttää keskeneräiset vastaukset ja muistiinpanot tässä välilehdessä", en: "Keeps unfinished replies and notes in this tab" }, time: { fi: "Kunnes teksti lähetetään, tallennetaan tai poistetaan, kirjautuminen päättyy tai välilehti suljetaan", en: "Until the text is sent, saved or deleted, the sign-in ends or the tab closes" } },
 ] as const satisfies readonly StoredItem[];
 
 type LocalStorageKey = Extract<(typeof BROWSER_STORAGE)[number], { kind: "localStorage" }>["key"];
@@ -45,21 +45,31 @@ export function clearInboxDrafts() {
   try { window.sessionStorage.removeItem(draftsKey); } catch { /* Nothing was stored. */ }
 }
 
-function readInboxDrafts(userId: string): Array<[string, string]> {
+/** What staff write in a conversation. The customer receives only a reply. */
+export type WritingKind = "REPLY" | "NOTE" | "CALL";
+/** The conversation, the text, and the kind when it is not a reply. */
+type SavedDraft = [string, string] | [string, string, "NOTE" | "CALL"];
+/** Anything else is dropped: a note must never come back as a reply. */
+const isDraft = (draft: unknown): draft is SavedDraft => Array.isArray(draft) && typeof draft[0] === "string" && typeof draft[1] === "string" && (draft.length === 2 || (draft.length === 3 && (draft[2] === "NOTE" || draft[2] === "CALL")));
+
+function readInboxDrafts(userId: string): SavedDraft[] {
   try {
     const saved = JSON.parse(window.sessionStorage.getItem(draftsKey) ?? "null") as { userId?: unknown; drafts?: unknown } | null;
-    if (saved && saved.userId === userId && Array.isArray(saved.drafts)) return saved.drafts.filter((draft): draft is [string, string] => Array.isArray(draft) && draft.length === 2 && draft.every((part) => typeof part === "string"));
+    if (saved && saved.userId === userId && Array.isArray(saved.drafts)) return saved.drafts.filter(isDraft);
     // Somebody else's, or not readable.
     if (saved) clearInboxDrafts();
   } catch { clearInboxDrafts(); }
   return [];
 }
-export const readInboxDraft = (userId: string, conversationId: string) => readInboxDrafts(userId).find(([id]) => id === conversationId)?.[1] ?? "";
+export function readInboxDraft(userId: string, conversationId: string): { text: string; kind: WritingKind } {
+  const [, text = "", kind = "REPLY"] = readInboxDrafts(userId).find(([id]) => id === conversationId) ?? [];
+  return { text, kind };
+}
 
 /** An empty text removes the draft. */
-export function saveInboxDraft(userId: string, conversationId: string, text: string) {
+export function saveInboxDraft(userId: string, conversationId: string, text: string, kind: WritingKind = "REPLY") {
   const drafts = readInboxDrafts(userId).filter(([id]) => id !== conversationId);
-  if (text.trim()) drafts.push([conversationId, text]);
+  if (text.trim()) drafts.push(kind === "REPLY" ? [conversationId, text] : [conversationId, text, kind]);
   if (!drafts.length) { clearInboxDrafts(); return; }
   try { window.sessionStorage.setItem(draftsKey, JSON.stringify({ userId, drafts: drafts.slice(-DRAFTS_KEPT) })); } catch { /* It stays in the writing box. */ }
 }

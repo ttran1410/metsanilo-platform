@@ -103,10 +103,10 @@ describe("signing out (#1111)", () => {
     answer = () => "nothing";
     await open(false, menu);
     await click("Sign out");
-    expect(readInboxDraft("mika", "conversation")).toBe("Luonnos");
+    expect(readInboxDraft("mika", "conversation").text).toBe("Luonnos");
     answer = () => Response.json({ success: true });
     await click("Try again");
-    expect(readInboxDraft("mika", "conversation")).toBe("");
+    expect(readInboxDraft("mika", "conversation").text).toBe("");
   });
 
   it("opens the sign-in page when the session had already ended", async () => {

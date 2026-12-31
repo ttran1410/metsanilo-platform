@@ -236,7 +236,7 @@ Trips (`trips/`, #1189) uses the layout, panel, figures and form dialogs of [Sea
 
 ### Inbox (#1203)
 
-In `src/app/admin/inbox/`, styled by `inbox.css`. [inbox.md](../product/inbox.md#the-screen-admininbox-1203) says how it behaves. `InboxWorkspace` is an `AdminList` with `rowsOnly`, 330 px wide, beside the conversation and the customer. `use-inbox.ts` does all the asking. The customer's messages are white and at the left, staff's are green and at the right, and notes are yellow and say "only staff see it". On a phone the open conversation covers the page and its tabs, so it shows "No connection" itself (`useLostConnection`).
+In `src/app/admin/inbox/`, styled by `inbox.css`. [inbox.md](../product/inbox.md#the-screen-admininbox-1203) says how it behaves. `InboxWorkspace` is an `AdminList` with `rowsOnly`, 330 px wide, beside the conversation and the customer. `use-inbox.ts` does all the asking. The customer's messages are white and at the left, staff's are green and at the right, and notes are yellow and say "only staff see it". Reply, Note and Call are an `AdminSegmented` above the writing box, which is yellow for a note and a call. On a phone the open conversation covers the page and its tabs, so it shows "No connection" itself (`useLostConnection`).
 
 ### Products (#952)
 

@@ -403,7 +403,7 @@ Manager gets every permission except a short list, so `inbox.channels.manage` mu
 
 ## Screen
 
-What staff see and do is in [inbox.md](inbox.md). This is how it is built. **Built in [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203)** in `src/app/admin/inbox/`: `inbox-workspace.tsx` with the shared list, `use-inbox.ts` (refreshing), `conversation.tsx`, `composer.tsx`, `customer-panel.tsx` and `later-dialog.tsx`. Its rows on the dashboard are in `needs-you-now.tsx`, and `receiveCustomerMessage` writes the bell alert. The other parts come with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204) and [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206).
+What staff see and do is in [inbox.md](inbox.md). This is how it is built. **Built in [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203)** in `src/app/admin/inbox/`: `inbox-workspace.tsx` with the shared list, `use-inbox.ts` (refreshing), `conversation.tsx`, `composer.tsx`, `customer-panel.tsx` and `later-dialog.tsx`. Its rows on the dashboard are in `needs-you-now.tsx`, and `receiveCustomerMessage` writes the bell alert. Notes and calls are in `composer.tsx` ([#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204)). The other parts come with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204) and [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206).
 
 | Part | Built from |
 | --- | --- |

@@ -23,7 +23,10 @@ export const changeConversation = (target: { id: string; version: number }, chan
 export const markConversation = (id: string, mark: { seen: string } | { unread: true }) => send<null>(`${conversationPath(id)}/read`, "PUT", mark);
 export const loadEarlier = (id: string, before: string) => adminRequest<MessagePage>(`${conversationPath(id)}/messages?before=${encodeURIComponent(before)}`, { cache: "no-store" });
 export type Reply = { body: string; idempotencyKey: string; lastSeenMessageId: string; sendAnyway?: boolean };
-export const sendReply = (id: string, reply: Reply) => send<{ message: Omit<Message, "sender" | "attachments"> }>(`${conversationPath(id)}/messages`, "POST", reply);
+type Written = { message: Omit<Message, "sender" | "attachments"> };
+export const sendReply = (id: string, reply: Reply) => send<Written>(`${conversationPath(id)}/messages`, "POST", reply);
+/** Only for staff: the customer never receives it. */
+export const saveNote = (id: string, note: { kind: "NOTE" | "CALL"; body: string | null; idempotencyKey: string }) => send<Written>(`${conversationPath(id)}/notes`, "POST", note);
 
 export const watchToday = (shown: string | null) => send<Watcher>(`${base}/watch`, "PUT", { shown });
 export const stopWatching = () => send<null>(`${base}/watch`, "DELETE");
