@@ -117,7 +117,7 @@ What each standard user can open:
 | Products, seasons, reviews, storefront media | Yes | Yes | Yes | Yes |
 | Storefront theme | Yes | Yes | No | Yes |
 | Capacity report | Yes | Yes | Yes | No |
-| Sales, payment and customer reports | Yes | Yes | No | No |
+| Sales, payment, customer and visit reports | Yes | Yes | No | No |
 | Settings, users, audit | Yes | Yes | No | No |
 | Order export, review of order seasons | Yes | Yes | No | No |
 | Audit export, permanent order delete | Yes | No | No | No |
@@ -400,7 +400,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 
 ## 13. Dashboard, notifications, reports and audit
 
-**UI** `/admin`, `/admin/notifications`, `/admin/reports`, `/admin/audit` · **API** `/dashboard`, `/navigation-summary`, `/notifications`, `/reports/{report}`, `/audit`, `/automation/run` · **Permissions** `dashboard.read`, `notifications.read`, `reports.*`, `audit.*`; automation needs `orders.transition` · **Rules** [reports](../product/reports-and-dashboard.md), [notifications](../product/notifications-and-automation.md) · **Tests** `dashboard*`, `notifications*`, `reports`, `audit*`
+**UI** `/admin`, `/admin/notifications`, `/admin/reports`, `/admin/audit` · **API** `/dashboard`, `/navigation-summary`, `/notifications`, `/reports/{report}`, `/audit`, `/automation/run` · **Permissions** `dashboard.read`, `notifications.read`, `reports.*`, `audit.*`; automation needs `orders.transition` · **Rules** [reports](../product/reports-and-dashboard.md), [notifications](../product/notifications-and-automation.md) · **Tests** `dashboard*`, `notifications*`, `reports`, `reports-screen`, `visits-report`, `audit*`
 
 | Rule | Try | Expected | Case |
 |---|---|---|---|
@@ -415,6 +415,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Report dates | Last day before first day, in the API and in the period dialog | `422`; the dialog says so and stays | OPS-05 |
 | Report rights | Staff on sales, on capacity | `403`; `200` | OPS-06 |
 | Season report | Order linked to another season | Counts in the linked season | — |
+| Visits report | Count visits on; open shop pages signed out; reserve in the web shop; add an order as staff with the source Website; open Visits; then turn counting off | Openings beside one web shop reservation; no share or comparison for a period in which counting started; a note that visits are not counted now | OPS-11 |
 | Payment day | Take cash today for an order for tomorrow; refund an old order today; payments report for today, then for tomorrow | Both today, under their method; nothing tomorrow | — |
 | Payment report by outcome | API with `outcome` for picked-up, delivered, refunded and an outcome no order has; with dates and with a season; without `outcome` | Payments, refunds, net, counts, events and CSV cover only those orders; zeros and a header-only CSV when none match | — |
 | Audit | Any change, then open its event | Who, what, when to the second by the shop's clock, before and after; the record opens while it exists | OPS-07 |

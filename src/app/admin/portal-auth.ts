@@ -67,6 +67,8 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
   const readsPayments = await can("orders.payment.read") || await can("orders.payment.write");
   const photos = await can("media.read");
   const theme = await can("theme.manage");
+  const pickers = await can("pickers.read");
+  const trips = await can("picking.read");
   return [
     { id: "dashboard", label: "Dashboard", group: "Daily work", enabled: await can("dashboard.read") },
     { id: "notifications", label: "Notifications", enabled: await can("notifications.read") },
@@ -80,7 +82,11 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
     { id: "availability", label: "Availability", group: "Daily work", enabled: await can("availability.read"), shortcuts: await can("availability.write") ? [{ id: "plan-capacity", label: "Plan capacity", href: "/admin/availability?plan=1" }] : [] },
     { id: "manual-orders", label: "New order", enabled: await can("orders.create") },
     { id: "customers", label: "Customers", group: "Daily work", enabled: await can("customers.read"), shortcuts: await can("customers.identity.resolve") ? [{ id: "duplicates", label: "Possible duplicates", href: "/admin/customers?view=duplicates" }] : [] },
-    { id: "pickers", label: "Pickers", group: "Daily work", enabled: await can("pickers.read"), shortcuts: [{ id: "to-decide", label: "To decide", href: "/admin/pickers?view=decide" }] },
+    // Somebody who may see only the trips opens them from Pickers (#1189).
+    { id: "pickers", label: "Pickers", group: "Daily work", ...(!pickers && trips && { href: "/admin/pickers/trips" }), enabled: pickers || trips, shortcuts: [
+      ...(pickers ? [{ id: "to-decide", label: "To decide", href: "/admin/pickers?view=decide" }] : []),
+      ...(trips ? [{ id: "trips", label: "Trips", href: "/admin/pickers/trips" }] : []),
+    ] },
     { id: "products", label: "Products", group: "Catalog", enabled: await can("catalog.product.read"), shortcuts: [{ id: "needs-work", label: "Needs work", href: "/admin/products?view=needs_work" }] },
     { id: "seasons", label: "Seasons", group: "Catalog", enabled: await can("catalog.product.read") },
     { id: "reviews", label: "Reviews", group: "Catalog", enabled: await can("reviews.read") },

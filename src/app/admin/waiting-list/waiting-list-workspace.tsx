@@ -17,7 +17,7 @@ import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
 import { AddDialog, DeleteDialog, WriteDialog } from "./waiting-dialogs";
 import { changePlace, placeFailure, placePath, type AskedVia, type Place, type PlaceFailure } from "./waiting-list-requests";
-import { firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, VIA, type WaitingPermissions } from "./waiting-presentation";
+import { canPutBack, firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, VIA, type WaitingPermissions } from "./waiting-presentation";
 import { WaitingPreview } from "./waiting-preview";
 import { WAITING_LIST_ADDRESS, waitingListRequestPath } from "./url-state";
 import "../customers/customers.css";
@@ -64,7 +64,8 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
     try {
       const saved = await changePlace(target, action, extra);
       const name = firstName(target.name);
-      const undo = action === "ASKED" ? "KEEP_WAITING" : UNDO[action];
+      // Keep waiting would also take back an earlier question, so a person contacted before gets no Undo.
+      const undo = action === "ASKED" ? (target.askedAt || target.noAnswerAt ? undefined : "KEEP_WAITING") : UNDO[action];
       showAdminToast(action === "ASKED" ? `Saved: ${name} was asked` : DONE[action](name), undo && { label: "Undo", onClick: () => void run(saved, undo) });
     } catch (error) {
       setFailure({ ...placeFailure(error, action === "ASKED" ? "Not saved as asked." : "Not saved."), id: target.id });
@@ -79,12 +80,12 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
     const open = item.view !== "archive";
     return [
       ...(inPreview ? [] : [{ id: "open", label: "Open", onClick: () => openAnywhere(item) }]),
-      ...(canWrite && open ? (Object.keys(VIA) as AskedVia[]).map((via) => ({ id: `asked-${via}`, label: `Mark as asked by ${VIA[via].toLowerCase()}`, onClick: () => void run(item, "ASKED", { via, otherDay: item.view === "waiting" }) })) : []),
+      ...(canWrite && open ? (Object.keys(VIA) as AskedVia[]).map((via) => ({ id: `asked-${via}`, label: `Mark as asked by ${VIA[via].toLowerCase()}`, onClick: () => void run(item, "ASKED", { via, otherDay: item.askedAt ? item.askedOtherDay : item.view === "waiting" }) })) : []),
       ...(canWrite && item.view === "contacted" && !item.noAnswerAt ? [{ id: "keep", label: "Keep waiting", onClick: () => void run(item, "KEEP_WAITING") }] : []),
       ...(canWrite && open && (item.view !== "waiting" || !inPreview) ? [{ id: "other-day", label: "Offer another day", onClick: () => setWriting({ place: item, otherDay: true }) }] : []),
       { id: "copy", label: "Copy phone number", onClick: () => copyToClipboard(item.phone) },
       ...(canWrite && open && !inPreview ? [{ id: "archive", label: "Archive", onClick: () => void run(item, "ARCHIVE") }] : []),
-      ...(canWrite && !open && !inPreview && !item.orderId ? [{ id: "put-back", label: "Put back", onClick: () => void run(item, "PUT_BACK") }] : []),
+      ...(canWrite && !inPreview && canPutBack(item) ? [{ id: "put-back", label: "Put back", onClick: () => void run(item, "PUT_BACK") }] : []),
       ...(canWrite && !open && !inPreview ? [{ id: "delete", label: "Delete now", danger: true, onClick: () => setDeleting(item) }] : []),
     ];
   };
@@ -125,7 +126,7 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
         onChange={change}
         rowId={({ id }) => id}
         columns={columns}
-        phoneRow={(item) => <span className="ui-customer-phone-row">
+        phoneRow={(item) => <span className="ui-customer-phone-row ui-waiting-phone-row">
           <span><span className="ui-customer-name"><strong>{item.name}</strong></span><small>{item.productName.en} {Math.round(item.wantedMl / 1000)} L, {placeDay(item)}</small></span>
           <span><PlaceBadge place={item} /></span>
         </span>}

@@ -11,7 +11,7 @@ last_verified: 2026-12-31
 
 # Private order link
 
-**Not built yet**, except how a review from the shop's form finds its order (#1216, [open-form.md](open-form.md)). Each order gets one private link. The customer follows the reservation with it. After pickup or delivery the same page asks for a review, and the buyer is already verified. Agreed with the owner on 30 December 2026. Main issue: #1214.
+**Not built yet**, except how a review from the shop's form finds its order (#1216, [open-form.md](open-form.md)) and the base of the link, which no screen uses (#1217, [orders](../../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217)). Each order gets one private link. The customer follows the reservation with it. After pickup or delivery the same page asks for a review, and the buyer is already verified. Agreed with the owner on 30 December 2026. Main issue: #1214.
 
 | File | Holds |
 |---|---|

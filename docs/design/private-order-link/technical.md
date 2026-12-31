@@ -6,6 +6,8 @@ code:
   - src/domain/orders.ts
   - src/domain/reviews.ts
   - src/domain/order-intake.ts
+  - src/domain/order-links.ts
+  - src/lib/private-link.ts
   - src/app/api/admin/orders
   - src/app/api/public
 last_verified: 2026-12-31
@@ -13,7 +15,7 @@ last_verified: 2026-12-31
 
 # Private order link: technical design
 
-The code examples show the shape. Names may change while building; the rules may not.
+The code examples show the shape. Names may change while building; the rules may not. Built in #1217: the table, the shared part (`src/lib/private-link.ts`, [ADR-0028](../../decisions/0028-private-links.md)), `order-links.ts`, both admin calls, the longer review call, `customerLink` and erasing. What it does now: [orders](../../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217).
 
 ## One new table, one row per order
 **src/db/schema.ts**
@@ -29,9 +31,9 @@ export const orderLinks = sqliteTable("order_links", {
   createdAt: text("created_at").notNull(),
   /** A user id, or "public" when the customer's own reservation made it. */
   createdBy: text("created_by").notNull(),
-  /** Last time staff asked for a review. Starts the three months again. */
+  /** Last time staff asked for a review. Starts the three months again and clears reviewSentAt. */
   reviewAskedAt: text("review_asked_at"),
-  /** Set once, together with the review. */
+  /** Set together with the review, and closes the form. */
   reviewSentAt: text("review_sent_at"),
 }, (table) => [
   uniqueIndex("order_links_token_unique").on(table.token),
@@ -59,8 +61,8 @@ source: text("source", { enum: ["PUBLIC_FORM", "MANUAL_IMPORT", "ORDER_LINK"] })
 | Order | Last day |
 |---|---|
 | Open | None. It works as long as the order is open. |
-| Picked up, delivered, or refunded after that | 3 months after the handover, or after staff last asked for a review, whichever is later |
-| Cancelled, declined, rejected or not picked up | 3 months after the planned day |
+| Picked up, delivered or refunded | 3 months after the latest of: the handover, the day the link was made, and the day staff last asked for a review |
+| Cancelled, declined, rejected or not picked up | The same, with the planned day instead of the handover |
 
 Always the end of that day in the shop's time zone (`shops.timezone`). If the month is shorter, its last day.
 
@@ -77,7 +79,7 @@ export type CustomerLink = {
     | { state: "ENDED"; endedAt: string };
   review: { id: string; rating: number; status: ReviewStatus } | null;
   /** Null when staff may ask for a review now. */
-  cannotAsk: null | "NOT_HANDED_OVER" | "HAS_REVIEW" | "REFUNDED" | "REVIEWS_HIDDEN" | "CUSTOMER_ERASED" | "PAGE_OFF";
+  cannotAsk: null | "NOT_HANDED_OVER" | "HAS_REVIEW" | "REFUNDED" | "REVIEWS_HIDDEN" | "CUSTOMER_ERASED" | "PAGE_OFF" | "CUSTOMER_UNCLEAR";
 };
 // path is null without orders.update; review is null without reviews.read.
 
@@ -87,21 +89,22 @@ export type OrderLinkPage =
   | { state: "OPEN";
       stage: "RECEIVED" | "CONFIRMED" | "READY" | "ON_THE_WAY" | "HANDED_OVER" | "CANCELLED" | "NOT_PICKED_UP";
       review: "NOT_YET" | "FORM" | "SENT" | "HIDDEN";
-      firstName: string; publicReference: string;
+      firstName: string; shortName: string; publicReference: string;
       productName: Localized; packageLabel: Localized; quantity: number; volumeMl: number;
       fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY";
+      // Built up to here. The page before the handover (#1220) adds the rest.
       pickup: { name: string; address: string; instructions: string; time: string } | null;
       itemsCents: number; deliveryFeeCents: number | null; totalCents: number | null; paid: boolean;
       /** Names of the payment methods in use, in the page's language. */
       payWith: string[];
       times: { stage: string; at: string }[] };
 
-export function createOrderLink(tx, input: { orderId: string; actor: string }): Promise<{ token: string }>;
-export function customerLinks(db, orderIds: string[], access): Promise<Map<string, CustomerLink>>;
-export function getOrMakeOrderLink(db, input: { orderId: string; askForReview: boolean; actor: string }, now?: Date): Promise<CustomerLink>;
-export function turnOffOrderLink(db, input: { orderId: string; actor: string }): Promise<CustomerLink>;
-export function readOrderLink(db, token: string, now?: Date): Promise<OrderLinkPage>;
-export function takeReviewRight(tx, token: string, now: Date): Promise<{ order: ReviewedOrder }>;
+export function createOrderLink(tx, input: { orderId; publicReference; actor; now }): Promise<PrivateLinkToken>;
+export function customerLinks(db, orderIds: string[], access, now?): Promise<Map<string, CustomerLink>>;
+export function getOrMakeOrderLink(db, input: { orderId; askForReview; actor; access }, now?): Promise<CustomerLink>;
+export function turnOffOrderLink(db, input: { orderId; actor; access }, now?): Promise<CustomerLink>;
+export function readOrderLink(db, token: PrivateLinkToken | null, now?): Promise<OrderLinkPage>;
+export function takeReviewRight(tx, token: PrivateLinkToken | null, now): Promise<{ orderId; customerId; productId; fulfillmentDate }>;
 ```
 
 `customerLinks` takes many orders at once, so a customer with 80 orders costs one set of queries, not 80.
@@ -110,15 +113,15 @@ export function takeReviewRight(tx, token: string, now: Date): Promise<{ order: 
 
 | Call | Does | Permission |
 |---|---|---|
-| `POST /api/admin/orders/{id}/link` | Returns the link, or makes one. With `askForReview: true` it also starts the 3 months again. Safe to repeat. | `orders.update`; asking also needs `reviews.create` |
+| `POST /api/admin/orders/{id}/link` | Returns the link, or makes one. With `askForReview: true` it also starts the 3 months again. Safe to repeat. Refused while the page is off or the customer is erased, also when a link exists. | `orders.update`; asking also needs `reviews.create` |
 | `DELETE /api/admin/orders/{id}/link` | Turns the link off. Safe to repeat. | `orders.update` |
 | `GET /api/admin/orders/{id}` | Adds `customerLink` | `orders.read` |
 | `GET /api/admin/customers/{id}` | Adds `customerLink` to each order | `customers.read`; the field also needs `orders.read` |
-| `POST /api/public/orders` | Makes the link with the order and adds `linkPath` to the answer | None |
+| `POST /api/public/orders` | Not built (#1220): makes the link with the order and adds `linkPath` to the answer | None |
 | `POST /api/public/reviews` | Takes an optional `linkToken` | None; the token |
 | `POST /api/admin/orders/{id}/status` | To confirm, staff must send `contactChannel`: PHONE, SMS, WHATSAPP or FACEBOOK | orders.transition, as today |
 | `POST /api/admin/reviews` | Changed in #1216: `orderId` is the ID or number of a handed over order without a review, and `customerId` a saved customer. “Add their answer” sends `orderId` | `reviews.create`; with `orderId` or `customerId` also `orders.read` and `customers.read` |
-| `PUT /api/admin/shop-settings` | Takes the new tick | As today |
+| `PUT /api/admin/shop-settings` | Not built (#1218): takes the new tick | As today |
 
 Admin, Manager and Staff have these permissions by default. No new permission is needed. The customer's page reads the order on the server, so there is no public call that returns a reservation.
 
@@ -161,34 +164,37 @@ POST /api/public/reviews
 
 With a token the server ignores `contact` and `productId`. The order decides.
 
-The name. The server makes the short name when it builds the page: first word, then the first letter of the last word. One word stays as it is. The full name is never sent to the page, because a link can be forwarded. With `isAnonymous: true` the form sends no `displayName`; staff still see the customer through the order. On the open form staff then see a name only when the contact matches a customer.
+The name. The page's answer has `firstName` for the greeting and `shortName` for the name field: first word, then the first letter of the last word; one word stays as it is. The full name is never sent to the page, because a link can be forwarded. With `isAnonymous: true` the form sends no `displayName`; staff still see the customer through the order. On the open form staff then see a name only when the contact matches a customer.
 
 ### Refusals
 
 | Code | Status | When |
 |---|---|---|
-| `ORDER_NOT_HANDED_OVER` | 409 | A review is asked for or sent before Picked up or Delivered |
+| `ORDER_NOT_HANDED_OVER` | 409 | A review is asked for or sent before Picked up or Delivered, or sent while the order waits for who is ordering |
 | `ORDER_ALREADY_REVIEWED` | 409 | Staff ask, but the order has a review |
 | `ORDER_REFUNDED` | 409 | Staff ask about a refunded order |
 | `REVIEWS_HIDDEN` | 409 | Reviews are hidden in the shop |
 | `CUSTOMER_ERASED` | 409 | The customer's personal data was erased |
+| `CUSTOMER_IDENTITY_PENDING` | 409 | Staff ask while the order waits for who is ordering |
 | `ORDER_LINK_REVIEW_SENT` | 409 | The customer sends a second review |
 | `ORDER_LINK_ENDED` | 410 | The last day has passed |
-| `ORDER_LINK_NOT_FOUND` | 404 | Wrong or turned-off link; the answer does not say which |
+| `ORDER_LINK_NOT_FOUND` | 404 | Wrong or turned-off link, another shop's, an erased customer's, or the page is off; the answer does not say which |
 | `CONTACT_REQUIRED` | 422 | Staff confirm without saying how they contacted the customer |
 | `ORDER_PAGE_OFF` | 409 | Staff make a link while the page is off in Settings |
 | `VALIDATION_ERROR` | 422 | A field is missing or wrong, with the field's name |
+| `PAYLOAD_TOO_LARGE` | 413 | The review request is over 16 KB |
+| `TOO_MANY_REQUESTS` | 429 | More than 10 reviews in an hour from one connection |
 
 **The one step that must be right**
 
 ```ts
 // takeReviewRight, inside the same transaction as the insert of the review.
-const page = await loadOrderByToken(tx, token);           // limited to this shop
-assertReviewCanBeSent(page, now);                         // handed over, not ended, no review yet
-const [taken] = await tx.update(orderLinks).set({ reviewSentAt: timestamp })
-  .where(and(eq(orderLinks.id, page.linkId), eq(orderLinks.token, token), isNull(orderLinks.reviewSentAt)))
-  .returning({ orderId: orderLinks.orderId });
-if (!taken) throw new DomainError("ORDER_LINK_REVIEW_SENT", "This order already has a review.", 409);
+const row = await loadByToken(tx, token);   // this shop, page on, customer not erased
+// Then: not ended, handed over, customer clear, reviews shown, no review yet.
+const taken = await tx.update(orderLinks).set({ reviewSentAt: now.toISOString() })
+  .where(and(eq(orderLinks.shopId, SHOP_ID), eq(orderLinks.id, row.link.id), isNull(orderLinks.reviewSentAt)))
+  .returning({ id: orderLinks.id });
+if (!taken.length) throw new DomainError("ORDER_LINK_REVIEW_SENT", "This order already has a review.", 409);
 ```
 
 Only one request can change an empty “sent” to a time, so two taps at the same moment can never save two reviews.
@@ -204,7 +210,8 @@ Only one request can change an empty “sent” to a time, so two taps at the sa
 | Money returned after the handover | The page and an open review form still work. The person did buy, and hiding unhappy buyers would make the rating false. Staff are not offered to ask. |
 | The order already has a review from way 2, or a published one from way 1 | The page thanks for the review instead of showing the form. |
 | A review from way 1 waits, and found this order | The page still shows the form. A review sent there gets the order; the waiting one stays without it ([open-form.md](open-form.md)). |
-| Staff delete the review, then ask again | The form opens again on the same link. |
+| Staff reject or delete a review sent through the link | The page still says it was sent. The form opens again when staff ask again (owner, 31 December 2026), or with a new link after the old one was turned off. |
+| The order waits for who is ordering | No review through the link, and staff cannot ask. |
 | Two customer profiles are joined | Nothing to do. The customer is read from the order when the review is sent. |
 | Customer's data is erased | Links of their orders are deleted in the same transaction. |
 | Reviews are hidden in the shop | The reservation part keeps working; only the form disappears. |
@@ -224,10 +231,10 @@ Only one request can change an empty “sent” to a time, so two taps at the sa
 - Opening it uses nothing up: WhatsApp may open links to make a preview.
 - The token appears in the web host's request log, as every address does. It never goes into our own logs, errors or audit log.
 - Audit entries `order.link_created`, `order.link_turned_off` and `order.review_asked` name the signed-in person.
-- The public review call gets a size limit, as orders have. Limiting how often it can be called stays in the backlog.
+- The public review call takes at most 16 KB, and 10 reviews an hour from one connection, from the open form and links together (owner, 31 December 2026).
 - The privacy notice (#730) needs a sentence about this page.
 - Visits to this page are never [counted](../../product/overview.md#visit-counts-1252): it passes `opening: null` to `showLook`.
-- The address of a picker's own page (#1190) needs the same protection. Whichever is built first makes it reusable.
+- The address of a picker's own page (#1190) needs the same protection, and uses `src/lib/private-link.ts` ([private links](../../architecture/system.md#private-links)).
 
 ## How we check both features
 

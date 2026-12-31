@@ -86,6 +86,7 @@ A grid of berries and the seven days of a week, from Monday. The large number is
 - **Closing:** asks for a reason and says that existing orders stay. The day then says Closed with its reason, and the message offers to reopen it. Reopening needs some litres left, and says how many.
 - **Someone else changed the day** (`STALE_VERSION`): nothing is saved, the typed litres go, and the newest numbers load (#806). Without an answer from the server the page says that it is not known whether the change was saved. Typed litres are asked about before another day, week or page opens.
 - **Rights:** without `availability.write` there are no litres to change and no plan; closing needs `availability.sold_out`, and taking orders after the cutoff `availability.cutoff.override`. "See the orders" needs `orders.read`.
+- **Who waits** (#1197, `waiting_list.read`): a day with open places on the waiting list says "2 waiting" under its numbers, a phone row adds "Waiting: 2 people, 30 L", and the panel has the line Waiting with **See who can get them** or **See who waits**. After litres are saved or a day reopened, the message adds how many who wait can get them now, with **See who** ([waiting list](waiting-list.md#when-litres-come-free)). Raising, planning or reopening a day can also ring the bell for them.
 
 What a day counts:
 

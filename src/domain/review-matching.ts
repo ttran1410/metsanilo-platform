@@ -54,9 +54,9 @@ export const matchedOnRead = (shopId: string) => and(eq(reviews.shopId, shopId),
 
 /** The review that has each of the orders. A rejected one gives its order back. */
 export async function reviewsOfOrders(database: MatchDatabase, shopId: string, orderIds: string[]) {
-  const rows = orderIds.length ? await database.select({ id: reviews.id, orderId: reviews.orderId }).from(reviews)
+  const rows = orderIds.length ? await database.select({ id: reviews.id, orderId: reviews.orderId, rating: reviews.rating, status: reviews.status }).from(reviews)
     .where(and(eq(reviews.shopId, shopId), inArray(reviews.orderId, orderIds), ne(reviews.status, "REJECTED"))) : [];
-  return new Map(rows.map(({ id, orderId }) => [orderId!, id]));
+  return new Map(rows.map(({ orderId, ...review }) => [orderId!, review]));
 }
 
 const isSameContact = ({ by, value }: ReviewContact, saved: Contacts) =>
@@ -141,7 +141,7 @@ export async function matchReviews(database: MatchDatabase, shopId: string, wait
   return results;
 }
 
-function chooseOrder(by: ReviewContactKind, pool: MatchedOrder[], taken: Map<string, string>, sentAt: string, timezone: string): ReviewMatch {
+function chooseOrder(by: ReviewContactKind, pool: MatchedOrder[], taken: Map<string, { id: string }>, sentAt: string, timezone: string): ReviewMatch {
   const newestFirst = pool.map((order) => ({ order, day: handoverDay(order, timezone) }))
     .toSorted((one, other) => other.day.localeCompare(one.day) || (other.order.completedAt ?? "").localeCompare(one.order.completedAt ?? "") || one.order.id.localeCompare(other.order.id));
   const finished = newestFirst.filter(({ order }) => isHandedOver(order));
@@ -151,7 +151,7 @@ function chooseOrder(by: ReviewContactKind, pool: MatchedOrder[], taken: Map<str
   const inTime = free.filter(({ day }) => by === "ORDER_NUMBER" || sentOn <= addCalendarMonths(day, REVIEW_MATCH_MONTHS));
   if (inTime.length) return { kind: "FOUND", by, order: inTime[0].order, choices: inTime.length };
   if (free.length) return { kind: "OLDER", by, order: free[0].order };
-  if (finished.length) return { kind: "TAKEN", by, order: finished[0].order, reviewId: taken.get(finished[0].order.id)! };
+  if (finished.length) return { kind: "TAKEN", by, order: finished[0].order, reviewId: taken.get(finished[0].order.id)!.id };
   const open = newestFirst.find(({ order }) => !isClosedOrderStatus(order.status));
   return open ? { kind: "NOT_HANDED_OVER", by, order: open.order } : { kind: "NONE" };
 }
