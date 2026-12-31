@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarX2, ChevronRight, CircleCheck, CircleDot, Clock3, MessageSquare } from "lucide-react";
+import { ArrowRight, CalendarX2, ChevronRight, CircleCheck, CircleDot, Clock3, Inbox, MessageCircleQuestionMark, MessageSquare } from "lucide-react";
 import type { Dashboard } from "@/domain/dashboard";
 import { TRIAGE_NEW_MINUTES } from "@/domain/order-triage";
 import type { OrderStatus } from "@/domain/order-transitions";
+import { shownName } from "../inbox/inbox-presentation";
 import { waitingFor } from "../orders/detail/order-facts";
 import { orderDay, orderLitres, orderMoney, orderStatusLabel, type ProductLabel } from "../orders/list/order-presentation";
 import { AdminButton, AdminButtonLink, AdminProductName } from "../ui/admin-controls";
@@ -15,6 +16,9 @@ import type { DashboardCapabilities } from "./dashboard-capabilities";
 export type NeedsActionItem = NonNullable<Dashboard["needsAction"]>["items"][number];
 /** Somebody on the waiting list who can get the berries now (#1197). */
 export type WaitingItem = NonNullable<Dashboard["waitingList"]>[number];
+
+/** Who waits in the inbox, and whether nobody watches the chat today (#1203). */
+export type InboxWork = NonNullable<Dashboard["inbox"]>;
 
 /** Rows a phone shows before "Show all", so the cards below stay in reach. */
 const PHONE_ROWS = 4;
@@ -38,6 +42,9 @@ function why({ reason, status, waitingMinutes = 0, outstandingCents, fulfillment
 /** "Free today", "Free tomorrow" or "Free on 6 Aug": the day the person waits for has litres left. */
 const freeOn = ({ fulfillmentDate }: WaitingItem) => { const day = orderDay(fulfillmentDate); return day.includes(" ") ? `Free on ${day}` : `Free ${day}`; };
 
+/** A customer waits for the first answer, or has not seen the last one. */
+const wrote = ({ answerNotSeen }: InboxWork["items"][number]) => answerNotSeen ? { text: "Answer not seen" } : { text: "Wrote to you", fresh: true as const };
+
 function WhyIcon({ item }: { item: NeedsActionItem }) {
   const Icon = why(item).fresh ? CircleDot : item.reason === "OVERDUE" ? CalendarX2 : Clock3;
   return <Icon aria-hidden="true" />;
@@ -58,27 +65,34 @@ type Props = {
   needsAction: NonNullable<Dashboard["needsAction"]>;
   /** Shown above the orders. Empty for a person who may not read the waiting list. */
   waiting: WaitingItem[];
-  /** Says that the waiting list did not load, in its place, with a way to try again. The day is then never finished. */
-  waitingFailed?: ReactNode;
+  /** Undefined for a person who may not read the inbox, and before the first conversation. */
+  inbox?: InboxWork;
+  /** Says that the waiting list or the inbox did not load, with a way to try again. The day is then never finished. */
+  peopleFailed?: ReactNode;
   products: ProductLabel[];
   capabilities: DashboardCapabilities;
   phone: boolean;
   /** The version each order had when it was confirmed here, until the row leaves. */
   confirming: Record<string, number>;
   onConfirm: (item: NeedsActionItem) => void;
+  /** The press on "I’m watching" is being saved. */
+  watching: boolean;
+  onWatch: () => void;
   automation?: ReactNode;
   /** Set when every order of today is handed over and nothing is owed. `paid` is false for a person who may not see payments. */
   finished?: { orders: number; paid: boolean };
 };
 
-export function NeedsYouNow({ needsAction: { total: orderTotal, items }, waiting, waitingFailed, products, capabilities, phone, confirming, onConfirm, automation, finished }: Props) {
+export function NeedsYouNow({ needsAction: { total: orderTotal, items }, waiting, inbox, peopleFailed, products, capabilities, phone, confirming, onConfirm, watching, onWatch, automation, finished }: Props) {
   const [showAll, setShowAll] = useState(false);
-  const total = orderTotal + waiting.length;
-  const waitingShown = phone && !showAll ? waiting.slice(0, PHONE_ROWS) : waiting;
-  const shown = phone && !showAll ? items.slice(0, PHONE_ROWS - waitingShown.length) : items;
+  const writers = inbox?.items ?? [];
+  const nobodyWatches = inbox?.nobodyWatches ?? false;
+  const total = orderTotal + waiting.length + (inbox?.total ?? 0) + Number(nobodyWatches);
+  /** Rows about people show their names and steps also to somebody who may not read orders. */
+  const people = waiting.length + writers.length > 0 || nobodyWatches;
   const { canReadOrders } = capabilities;
   const canPlan = capabilities.canReadAvailability && capabilities.canPlanCapacity;
-  const done = total === 0 && !waitingFailed ? finished : undefined;
+  const done = total === 0 && !peopleFailed ? finished : undefined;
 
   // The browser drops the focus when its row leaves. It goes to the step now in that place, or to the title after the last one.
   const area = useRef<HTMLElement>(null);
@@ -105,7 +119,24 @@ export function NeedsYouNow({ needsAction: { total: orderTotal, items }, waiting
     const label = capabilities.canWriteWaitingList ? "Write" : "Open";
     return <AdminButtonLink size={phone ? "medium" : "small"} aria-label={`${label}, ${item.name}`} data-step="" href={place(item)}>{label}</AdminButtonLink>;
   };
+  const chat = (id: string) => `/admin/inbox?open=${encodeURIComponent(id)}`;
+  const reply = (item: InboxWork["items"][number]) => {
+    const label = capabilities.canReplyInInbox && !item.answerNotSeen ? "Reply" : "Open";
+    return <AdminButtonLink size={phone ? "medium" : "small"} aria-label={`${label}, ${shownName(item.name)}`} data-step="" href={chat(item.id)}>{label}</AdminButtonLink>;
+  };
+  const watch = capabilities.canReplyInInbox
+    ? <AdminButton size={phone ? "medium" : "small"} data-step="" saving={watching} onClick={onWatch}>I’m watching</AdminButton>
+    : <AdminButtonLink size={phone ? "medium" : "small"} aria-label="Open, Inbox" data-step="" href="/admin/inbox">Open</AdminButtonLink>;
   const rest = orderTotal > items.length && canReadOrders && (!phone || showAll) && <Link className="ui-dash-rest" href="/admin/orders?view=TRIAGE">Show the rest in Orders<ChevronRight aria-hidden="true" /></Link>;
+  const phoneRows = !phone ? [] : [
+    ...waiting.map((item) => <li key={item.id}><Link href={place(item)}><strong>{item.name}</strong><span>{freeOn(item)}</span></Link>{write(item)}</li>),
+    ...writers.map((item) => <li key={item.id}><Link href={chat(item.id)}><strong>{shownName(item.name)}</strong><span data-fresh={wrote(item).fresh}>{wrote(item).text}</span></Link>{reply(item)}</li>),
+    ...items.map((item) => {
+      const name = <><strong>{item.customerName ?? item.publicReference}</strong><span data-fresh={why(item).fresh}>{why(item).text}</span></>;
+      return <li key={item.orderId}>{canReadOrders ? <Link href={`/admin/orders/${item.orderId}`}>{name}</Link> : <p>{name}</p>}{action(item)}</li>;
+    }),
+    ...nobodyWatches ? [<li key="watch"><Link href="/admin/inbox"><strong>Website chat</strong><span>Nobody watches today</span></Link>{watch}</li>] : [],
+  ];
 
   return (
     <section ref={area} className="ui-dash-needs" data-done={done ? "" : undefined} aria-labelledby="ui-dash-needs-title"
@@ -122,33 +153,40 @@ export function NeedsYouNow({ needsAction: { total: orderTotal, items }, waiting
           {canPlan && <AdminButtonLink href="/admin/availability?plan=1">Plan capacity</AdminButtonLink>}
         </>}
       </AdminListState>
-        : total === 0 ? waitingFailed || <p className="ui-dash-empty">Nothing needs you now.</p>
+        : total === 0 ? peopleFailed || <p className="ui-dash-empty">Nothing needs you now.</p>
         : phone ? <>
-          {waitingFailed}
-          <ul className="ui-dash-rows">{waitingShown.map((item) => <li key={item.id}>
-            <Link href={place(item)}><strong>{item.name}</strong><span>{freeOn(item)}</span></Link>{write(item)}
-          </li>)}{shown.map((item) => {
-            const name = <><strong>{item.customerName ?? item.publicReference}</strong><span data-fresh={why(item).fresh}>{why(item).text}</span></>;
-            return <li key={item.orderId}>{canReadOrders ? <Link href={`/admin/orders/${item.orderId}`}>{name}</Link> : <p>{name}</p>}{action(item)}</li>;
-          })}</ul>
-          {waitingShown.length + shown.length < waiting.length + items.length && <button type="button" className="ui-dash-rest" onClick={() => setShowAll(true)}>Show all {waiting.length + items.length}<ChevronRight aria-hidden="true" /></button>}
+          {peopleFailed}
+          <ul className="ui-dash-rows">{phoneRows.slice(0, showAll ? undefined : PHONE_ROWS)}</ul>
+          {!showAll && phoneRows.length > PHONE_ROWS && <button type="button" className="ui-dash-rest" onClick={() => setShowAll(true)}>Show all {phoneRows.length}<ChevronRight aria-hidden="true" /></button>}
           {rest}
         </>
-        : <div className="ui-dash-scroll">{waitingFailed}<table className="ui-list-table">
-          <thead><tr><th scope="col">Why</th><th scope="col" className="ui-dash-order">Where</th>{(canReadOrders || waiting.length > 0) && <th scope="col">Customer</th>}<th scope="col" className="ui-dash-berries">Berries</th>{(canReadOrders || waiting.length > 0) && <th scope="col" className="ui-dash-step"><span className="sr-only">Next step</span></th>}</tr></thead>
+        : <div className="ui-dash-scroll">{peopleFailed}<table className="ui-list-table">
+          <thead><tr><th scope="col">Why</th><th scope="col" className="ui-dash-order">Where</th>{(canReadOrders || people) && <th scope="col">Customer</th>}<th scope="col" className="ui-dash-berries">Berries</th>{(canReadOrders || people) && <th scope="col" className="ui-dash-step"><span className="sr-only">Next step</span></th>}</tr></thead>
           <tbody>{waiting.map((item) => <tr key={item.id}>
             <td><span className="ui-dash-why"><MessageSquare aria-hidden="true" /><strong>{freeOn(item)}</strong></span></td>
             <td className="ui-dash-order"><Link href="/admin/waiting-list?view=to_contact">Waiting list</Link></td>
             <td>{item.name}</td>
             <td>{berries({ ...item, volumeMl: item.wantedMl })}</td>
             <td className="ui-dash-step">{write(item)}</td>
+          </tr>)}{writers.map((item) => <tr key={item.id}>
+            <td><span className="ui-dash-why" data-fresh={wrote(item).fresh}><Inbox aria-hidden="true" /><strong>{wrote(item).text}</strong></span></td>
+            <td className="ui-dash-order"><Link href="/admin/inbox">Inbox</Link></td>
+            <td>{shownName(item.name)}</td>
+            <td />
+            <td className="ui-dash-step">{reply(item)}</td>
           </tr>)}{items.map((item) => <tr key={item.orderId}>
             <td><span className="ui-dash-why" data-fresh={why(item).fresh}><WhyIcon item={item} /><strong>{why(item).text}</strong></span></td>
             <td className="ui-dash-order">{canReadOrders ? <Link href={`/admin/orders/${item.orderId}`}>{item.publicReference}</Link> : item.publicReference}</td>
-            {canReadOrders ? <td>{item.customerName}</td> : waiting.length > 0 && <td />}
+            {canReadOrders ? <td>{item.customerName}</td> : people && <td />}
             <td>{berries(item)}</td>
-            {canReadOrders ? <td className="ui-dash-step">{action(item)}</td> : waiting.length > 0 && <td />}
-          </tr>)}</tbody>
+            {canReadOrders ? <td className="ui-dash-step">{action(item)}</td> : people && <td />}
+          </tr>)}{nobodyWatches && <tr>
+            <td><span className="ui-dash-why"><MessageCircleQuestionMark aria-hidden="true" /><strong>Nobody watches today</strong></span></td>
+            <td className="ui-dash-order"><Link href="/admin/inbox">Inbox</Link></td>
+            <td>Website chat</td>
+            <td />
+            <td className="ui-dash-step">{watch}</td>
+          </tr>}</tbody>
         </table>{rest}</div>}
     </section>
   );

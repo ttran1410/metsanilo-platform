@@ -6,7 +6,7 @@ type Loaded = Awaited<ReturnType<typeof listNotifications>>;
 export type NotificationItem = Pick<Loaded["items"][number], "id" | "category" | "title" | "body" | "relatedOrderState" | "order" | "deepLink"> & { readAt: string | null; createdAt: string };
 export type NotificationPage = Omit<Loaded, "items"> & { items: NotificationItem[] };
 
-const TYPES: Record<string, string> = { NEW_ORDER: "New order", NEW_ORDER_OVERDUE: "Order waiting over 15 minutes", READY_REVIEW: "Still being picked at 19.00", NEW_PICKER: "New picker application", WAITING_LIST_FREE: "Litres free for the waiting list" };
+const TYPES: Record<string, string> = { NEW_ORDER: "New order", NEW_ORDER_OVERDUE: "Order waiting over 15 minutes", READY_REVIEW: "Still being picked at 19.00", NEW_PICKER: "New picker application", WAITING_LIST_FREE: "Litres free for the waiting list", NEW_CONVERSATION: "New conversation" };
 
 /** The name of a type; one this version does not know is written as words. */
 export const notificationType = (category: string) => TYPES[category] ?? category.charAt(0) + category.slice(1).toLowerCase().replaceAll("_", " ");

@@ -12,3 +12,5 @@ export const VISITOR_KEY_DAYS = 30;
 export const VISITOR_MESSAGE_MAX_LENGTH = 1000;
 /** Each message and note is kept this long from the day it came, unless the customer has a hold (ADR-0025). */
 export const MESSAGES_KEPT_MONTHS = 24;
+/** The bell alert when a customer starts a conversation, or writes again after it was closed (#1203). It holds no name, number or text. */
+export const NEW_CONVERSATION = "NEW_CONVERSATION";
