@@ -23,6 +23,8 @@ import { searchManagerOrders } from "@/domain/admin-search";
 import { parseAdminListQuery } from "@/lib/admin-list-query";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser, setTestPermission } from "./auth-fixture";
 
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-test-"));
 let databaseUrl = "";
 let database: Database;

@@ -17,7 +17,8 @@ export function TryingBar({ name, locale }: { name: string; locale: Locale }) {
     setState("stopping");
     try {
       // Also after a refusal: without the right the page shows the live shop again.
-      await fetch("/api/admin/storefront-theme/try", { method: "DELETE" });
+      const answer = await fetch("/api/admin/storefront-theme/try", { method: "DELETE" });
+      if (answer.status >= 500) return setState("failed");
       window.location.reload();
     } catch {
       setState("failed");

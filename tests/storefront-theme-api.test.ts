@@ -14,6 +14,7 @@ vi.mock("@/db/client", async (importOriginal) => {
   return { ...actual, db: routeDatabase };
 });
 
+import { PUT as saveThemeDraft } from "@/app/api/admin/storefront-theme/route";
 import { POST as publishThemeDraft } from "@/app/api/admin/storefront-theme/drafts/[draftId]/publish/route";
 import { POST as rollbackThemeVersion } from "@/app/api/admin/storefront-theme/versions/[versionId]/rollback/route";
 import { createDatabaseConnection, type Database } from "@/db/client";
@@ -260,5 +261,28 @@ describe("storefront theme member routes", () => {
 
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("saves a draft only for theme.manage, and only a look with one of its own themes (#1140)", async () => {
+    const cookie = await signIn();
+    const save = (body: unknown, as = cookie) => saveThemeDraft(new Request("http://localhost:3000/api/admin/storefront-theme", {
+      method: "PUT", headers: { cookie: as, origin: "http://localhost:3000", "content-type": "application/json" }, body: JSON.stringify(body),
+    }));
+    const drafts = () => database.select().from(storefrontThemeVersions).where(eq(storefrontThemeVersions.status, "DRAFT"));
+
+    expect((await save(classic("nordic-ink"), "")).status).toBe(401);
+    for (const body of [null, {}, { themeKey: "nordic-ink" }, { lookKey: "kirkas", themeKey: "nordic-ink" }, classic("neon")]) {
+      const refused = await save(body);
+      expect(refused.status).toBe(422);
+      expect(await refused.json()).toMatchObject({ code: "VALIDATION_ERROR" });
+    }
+    // STAFF may read settings, and so this state, but not change it.
+    await database.update(users).set({ role: "STAFF" }).where(eq(users.id, adminId));
+    expect((await save(classic("nordic-ink"))).status).toBe(403);
+    expect(await drafts()).toEqual([]);
+
+    await database.update(users).set({ role: "ADMIN" }).where(eq(users.id, adminId));
+    expect((await save(classic("nordic-ink"))).status).toBe(200);
+    expect(await drafts()).toMatchObject([{ lookKey: "classic", themeKey: "nordic-ink", createdBy: adminId }]);
   });
 });
