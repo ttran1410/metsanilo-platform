@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { and, asc, count, desc, eq, isNotNull, isNull, ne, not, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, isNull, lte, ne, not, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/db/client";
-import { channelAccounts, channelContacts, conversationReads, conversations, customers, messages, orders, users } from "@/db/schema";
+import { channelAccounts, channelContacts, conversationReads, conversations, customers, messages, orders, shops, users } from "@/db/schema";
+import { todayInTimezone } from "@/lib/format";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { assertAdminActionContext, type AdminActionContext } from "../admin-action-context";
 import { nameFits } from "../customer-search";
@@ -12,7 +13,7 @@ import { CLOSED_ORDER_STATUSES } from "../order-transitions";
 import { shopCountry } from "../shop-location";
 import { shopToday } from "../shop-time";
 import { matchesText } from "../text-search";
-import { cameAfter, holdActive, isAnswer, isProduction, messagesAs, oldestKeptMessageTime, wakeSnoozed } from "./conversations";
+import { cameAfter, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed } from "./conversations";
 import { ANSWER_NOT_SEEN_MINUTES, type InboxView } from "./inbox-values";
 import { todaysWatcher } from "./watch";
 
@@ -28,6 +29,20 @@ export const MESSAGES_PAGE = 50;
 
 const notFound = () => new DomainError("NOT_FOUND", "Conversation not found", 404);
 
+/** A website answer that nobody has seen in 10 minutes shows under Needs reply, not Answered. */
+function answerNotSeenAt(now: Date) {
+  const notSeenBefore = new Date(now.getTime() - ANSWER_NOT_SEEN_MINUTES * 60_000).toISOString();
+
+  const lastOut = alias(messages, "last_out");
+  const later = alias(messages, "later_answer");
+  const unseenAnswer = sql`exists (select 1 from ${messagesAs("last_out")} where ${lastOut.conversationId} = ${conversations.id} and ${lastOut.direction} = 'OUT'
+    and ${lastOut.status} not in ('READ', 'FAILED') and ${lastOut.createdAt} <= ${notSeenBefore}
+    and not exists (select 1 from ${messagesAs("later_answer")} where ${later.conversationId} = ${conversations.id} and (${later.direction} = 'OUT' or ${later.type} = 'CALL') and ${cameAfter(later, lastOut.createdAt, lastOut.id)}))`;
+  return and(eq(conversations.status, "OPEN"), isNull(conversations.waitingSince), eq(channelAccounts.channel, "WEB_CHAT"), unseenAnswer)!;
+}
+/** Somebody waits for staff. The view and the menu count share it. */
+const needsReply = (answerNotSeen: SQL) => and(eq(conversations.status, "OPEN"), or(isNotNull(conversations.waitingSince), answerNotSeen))!;
+
 /** The conditions every read shares, worked out once for `now`. */
 async function inboxClock(database: Database, context: AdminActionContext, now: Date) {
   assertAdminActionContext(context);
@@ -36,17 +51,9 @@ async function inboxClock(database: Database, context: AdminActionContext, now: 
   await wakeSnoozed(database, shopId, now.toISOString());
   const today = await shopToday(database, shopId, now);
   const keptFrom = await oldestKeptMessageTime(database, shopId, today);
-  const notSeenBefore = new Date(now.getTime() - ANSWER_NOT_SEEN_MINUTES * 60_000).toISOString();
-
-  const lastOut = alias(messages, "last_out");
-  const later = alias(messages, "later_answer");
-  const unseenAnswer = sql`exists (select 1 from ${messagesAs("last_out")} where ${lastOut.conversationId} = ${conversations.id} and ${lastOut.direction} = 'OUT'
-    and ${lastOut.status} not in ('READ', 'FAILED') and ${lastOut.createdAt} <= ${notSeenBefore}
-    and not exists (select 1 from ${messagesAs("later_answer")} where ${later.conversationId} = ${conversations.id} and (${later.direction} = 'OUT' or ${later.type} = 'CALL') and ${cameAfter(later, lastOut.createdAt, lastOut.id)}))`;
-  /** A website answer that nobody has seen in 10 minutes shows under Needs reply, not Answered. */
-  const answerNotSeen = and(eq(conversations.status, "OPEN"), isNull(conversations.waitingSince), eq(channelAccounts.channel, "WEB_CHAT"), unseenAnswer)!;
+  const answerNotSeen = answerNotSeenAt(now);
   const views: Record<InboxView, SQL> = {
-    needs_reply: and(eq(conversations.status, "OPEN"), or(isNotNull(conversations.waitingSince), answerNotSeen))!,
+    needs_reply: needsReply(answerNotSeen),
     mine: and(eq(conversations.assignedUserId, me), ne(conversations.status, "CLOSED"))!,
     answered: and(eq(conversations.status, "OPEN"), isNull(conversations.waitingSince), not(answerNotSeen))!,
     later: eq(conversations.status, "SNOOZED"),
@@ -71,11 +78,12 @@ async function readRows(database: Database, clock: Clock, rights: ReadRights, wh
   const unread = sql<number>`case when ${conversations.status} = 'CLOSED' then 0 else (select count(*) from ${messages} where ${messages.conversationId} = ${conversations.id}
     and ${messages.direction} = 'IN' and ${messages.createdAt} > coalesce(${lastAnswerAt}, '') and ${messages.createdAt} > coalesce(${markedAt}, '')) end`.mapWith(Number);
   const assignee = alias(users, "assignee");
+  const writer = alias(users, "writer");
   const rows = await database.select({
     conversation: conversations, contact: channelContacts, account: channelAccounts,
     customer: { id: customers.id, name: customers.name, mobile: customers.mobile, language: customers.preferredLanguage, notes: customers.notes },
     assignee: { id: assignee.id, name: assignee.displayName },
-    preview: { type: messages.type, body: messages.body, direction: messages.direction },
+    preview: { type: messages.type, body: messages.body, direction: messages.direction, writerId: writer.id, writer: writer.displayName },
     unread, answerNotSeen: sql<number>`case when ${answerNotSeen} then 1 else 0 end`.mapWith(Number),
   }).from(conversations)
     .innerJoin(channelContacts, eq(channelContacts.id, conversations.contactId))
@@ -83,19 +91,22 @@ async function readRows(database: Database, clock: Clock, rights: ReadRights, wh
     .leftJoin(customers, eq(customers.id, channelContacts.customerId))
     .leftJoin(assignee, eq(assignee.id, conversations.assignedUserId))
     .leftJoin(messages, eq(messages.id, conversations.lastMessageId))
+    .leftJoin(writer, eq(writer.id, messages.actor))
     .where(where).orderBy(...order, asc(conversations.id)).limit(limit).offset(offset);
 
   return rows.map((row) => {
     const customer = rights.canReadCustomers && row.customer?.id ? row.customer : null;
+    const checked = row.contact.linkedBy !== null && row.contact.linkedBy !== "system";
+    const fits = customer && row.contact.displayName ? nameFits(row.contact.displayName, customer.name) : null;
     return {
       raw: row,
       item: {
         id: row.conversation.id,
         version: row.conversation.version,
         channel: row.account.channel,
-        /** The customer's name for a reader of customers, else what the visitor typed. */
-        name: customer?.name ?? row.contact.displayName,
-        preview: row.preview && { kind: row.preview.type, text: row.preview.body?.slice(0, 200) ?? null, from: row.preview.direction === "IN" ? "CUSTOMER" as const : row.preview.direction === "OUT" ? "STAFF" as const : "NOTE" as const },
+        /** The customer's name for a reader of customers, else what the visitor typed. Also what they typed while nobody checked the link and it does not fit, so nobody greets the wrong person. */
+        name: !checked && fits === false ? row.contact.displayName : customer?.name ?? row.contact.displayName,
+        preview: row.preview && { kind: row.preview.type, text: row.preview.body?.slice(0, 200) ?? null, from: row.preview.direction === "IN" ? "CUSTOMER" as const : row.preview.direction === "OUT" ? "STAFF" as const : "NOTE" as const, sender: row.preview.writerId ? { id: row.preview.writerId, name: row.preview.writer } : null },
         status: row.conversation.status,
         waitingSince: row.conversation.waitingSince,
         snoozedUntil: row.conversation.snoozedUntil,
@@ -108,12 +119,12 @@ async function readRows(database: Database, clock: Clock, rights: ReadRights, wh
         customerLink: {
           status: row.contact.linkStatus,
           /** False while only the system linked it: staff must still say who is writing (#1176). */
-          checked: row.contact.linkedBy !== null && row.contact.linkedBy !== "system",
+          checked,
           // Both would show the saved customer.
           ...(customer && {
             customerId: customer.id,
             /** Whether the name the visitor typed fits the saved customer's. Null without a typed name. */
-            nameFits: row.contact.displayName ? nameFits(row.contact.displayName, customer.name) : null,
+            nameFits: fits,
           }),
         },
       },
@@ -155,10 +166,29 @@ export async function listConversations(database: Database, context: AdminAction
   return { ...paged(rows.map(({ item }) => item), total, effective), summary, watcher: await todaysWatcher(database, clock.shopId, clock.today) };
 }
 
-/** For the menu: people who wait for a reply, never the number of new messages. */
+/**
+ * For the menu: people who wait for a reply, never the number of new messages. The menu asks every 30 seconds, so it is one
+ * query that writes nothing: a later time that came counts already, and opening the inbox wakes it. The shop's time zone
+ * comes with the rows, and they say what is still kept.
+ */
 export async function countNeedingReply(database: Database, context: AdminActionContext, now = new Date()) {
-  const { summary } = await listConversations(database, context, { q: "", page: 1, pageSize: 1, offset: 0 }, "needs_reply", { canReadCustomers: false }, now);
-  return summary.needs_reply;
+  assertAdminActionContext(context);
+  const later = and(eq(conversations.status, "SNOOZED"), lte(conversations.snoozedUntil, now.toISOString()));
+  const rows = await database.select({ timezone: shops.timezone, lastMessageAt: conversations.lastMessageAt, holdUntil: customers.retentionHoldUntil }).from(conversations)
+    .innerJoin(shops, eq(shops.id, conversations.shopId))
+    .innerJoin(channelContacts, eq(channelContacts.id, conversations.contactId))
+    .innerJoin(channelAccounts, eq(channelAccounts.id, channelContacts.channelAccountId))
+    .leftJoin(customers, eq(customers.id, channelContacts.customerId))
+    .where(and(eq(conversations.shopId, context.shop.id), or(later, needsReply(answerNotSeenAt(now)))));
+  if (!rows.length) return 0;
+  const today = todayInTimezone(rows[0].timezone, now);
+  const keptFrom = keptMessagesFrom(today, rows[0].timezone);
+  return rows.filter(({ lastMessageAt, holdUntil }) => lastMessageAt >= keptFrom || (holdUntil !== null && holdUntil > today)).length;
+}
+
+/** Whether the inbox has anything to show, for the menu: an empty inbox stays out of it (#1203). */
+export async function hasConversations(database: Database, shopId: string) {
+  return (await database.select({ id: conversations.id }).from(conversations).where(eq(conversations.shopId, shopId)).limit(1)).length > 0;
 }
 
 /** One conversation for the screen: the row, the contact, whether the person may answer, the customer, the question and orders. */
@@ -239,7 +269,7 @@ export async function inboxUpdates(database: Database, context: AdminActionConte
     if (error instanceof DomainError && error.code === "NOT_FOUND") return null;
     throw error;
   }) : undefined;
-  const shown = { list, ...(open !== undefined && { conversation: open }) };
+  const shown = { list, canReply: rights.canReply, ...(open !== undefined && { conversation: open }) };
   const token = createHash("sha256").update(JSON.stringify(shown)).digest("hex").slice(0, 24);
   return token === input.since ? { changed: false as const, token } : { changed: true as const, token, ...shown };
 }

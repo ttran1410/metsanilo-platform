@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CircleCheck } from "lucide-react";
+import { clearInboxDrafts } from "@/lib/browser-storage";
 import { readAdminResponse } from "../shared/admin-response";
 import { AdminButton, AdminField } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
@@ -34,6 +35,8 @@ export function LoginForm({ next, passwordChanged = false }: { next: string; pas
   const [busy, setBusy] = useState(false);
   const [tooOld, setTooOld] = useState(false);
 
+  // The sign-in can end while the tab was closed or asleep, so nothing else removed them.
+  useEffect(() => clearInboxDrafts(), []);
   useEffect(() => {
     if (tooOld) { tooOldRef.current?.focus(); return; }
     // Somebody may already be typing before the page is ready.

@@ -378,8 +378,10 @@ export async function wakeSnoozed(database: Database, shopId: string, now: strin
 
 /** The first instant that is still kept: messages that came before it are too old and never shown (ADR-0025). */
 export async function oldestKeptMessageTime(reader: Reader, shopId: string, today: string) {
-  return instantInTimezone(addCalendarMonths(today, -MESSAGES_KEPT_MONTHS), "00:00", await shopTimezone(reader, shopId)).toISOString();
+  return keptMessagesFrom(today, await shopTimezone(reader, shopId));
 }
+/** The same, for a caller that has the shop's time zone already. */
+export const keptMessagesFrom = (today: string, timezone: string) => instantInTimezone(addCalendarMonths(today, -MESSAGES_KEPT_MONTHS), "00:00", timezone).toISOString();
 
 /** A customer whose hold has not ended keeps their messages. */
 export const holdActive = (today: string) => sql`${customers.retentionHoldUntil} is not null and ${customers.retentionHoldUntil} > ${today}`;

@@ -30,13 +30,14 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
   // The dashboard lists these orders itself.
   const showTriage = canReadOrders && !items.some((item) => item.id === "dashboard" && item.enabled);
   const canReadReviews = items.some((item) => item.id === "reviews" && item.enabled);
+  const canReadInbox = items.some((item) => item.id === "inbox" && item.enabled);
   const countsDuplicates = items.some((item) => item.id === "customers" && item.enabled && item.shortcuts?.some(({ id }) => id === "duplicates"));
   const countsProducts = items.some((item) => item.id === "products" && item.enabled);
   const countsPickers = items.some((item) => item.id === "pickers" && item.enabled && item.shortcuts?.some(({ id }) => id === "to-decide"));
   const canCreateOrders = items.some((item) => item.id === "manual-orders" && item.enabled);
 
   const refreshBadges = useCallback(async () => {
-    if (!canReadOrders && !canReadNotifications && !canReadReviews && !countsDuplicates && !countsProducts && !countsPickers) {
+    if (!canReadInbox && !canReadOrders && !canReadNotifications && !canReadReviews && !countsDuplicates && !countsProducts && !countsPickers) {
       // Nothing to count, but this person must also hear that the server cannot be reached.
       void checkAdminConnection();
       return;
@@ -66,7 +67,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     } finally {
       if (summaryRequestRef.current === request) summaryRequestRef.current = null;
     }
-  }, [canReadOrders, canReadNotifications, canReadReviews, countsDuplicates, countsProducts, countsPickers]);
+  }, [canReadInbox, canReadOrders, canReadNotifications, canReadReviews, countsDuplicates, countsProducts, countsPickers]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -89,12 +90,14 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     window.addEventListener("metsanilo:pickers-updated", refreshBadges);
     window.addEventListener("metsanilo:waiting-list-updated", refreshBadges);
     window.addEventListener("metsanilo:products-updated", refreshBadges);
+    window.addEventListener("metsanilo:inbox-updated", refreshBadges);
     const interval = window.setInterval(() => { if (!document.hidden) void refreshBadges(); }, 30_000);
     return () => {
       summaryRequestRef.current?.abort();
       summaryRequestRef.current = null;
       window.clearTimeout(initial);
       window.clearInterval(interval);
+      window.removeEventListener("metsanilo:inbox-updated", refreshBadges);
       window.removeEventListener("metsanilo:orders-refreshed", refreshBadges);
       window.removeEventListener("metsanilo:notifications-updated", syncNotifications);
       window.removeEventListener("metsanilo:reviews-updated", refreshBadges);

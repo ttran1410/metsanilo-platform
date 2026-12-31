@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEve
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  BarChart3, CalendarDays, CalendarRange, ChevronDown, ChevronRight, ChevronUp, Circle, Ellipsis, Keyboard, KeyRound, LayoutDashboard, LifeBuoy, Menu, MessageSquareQuote,
+  BarChart3, CalendarDays, CalendarRange, ChevronDown, ChevronRight, ChevronUp, Circle, Ellipsis, Inbox, Keyboard, KeyRound, LayoutDashboard, LifeBuoy, Menu, MessageSquareQuote,
   Package, PackageOpen, PanelLeftClose, PanelLeftOpen, ScrollText, Settings, ShoppingBag, Store, Trees, User, UserCog, Users, type LucideIcon,
 } from "lucide-react";
 import type { Role } from "@/domain/access";
@@ -18,14 +18,14 @@ import "./ui/admin-menu.css";
 /** Which rules it follows: docs/design/admin-redesign/rules.md#left-menu. */
 
 const ICONS: Record<string, LucideIcon> = {
-  dashboard: LayoutDashboard, orders: ShoppingBag, availability: CalendarDays, customers: Users, pickers: Trees, products: Package, seasons: CalendarRange,
+  dashboard: LayoutDashboard, orders: ShoppingBag, inbox: Inbox, availability: CalendarDays, customers: Users, pickers: Trees, products: Package, seasons: CalendarRange,
   reviews: MessageSquareQuote, storefront: Store, reports: BarChart3, users: UserCog, audit: ScrollText, settings: Settings,
 };
 const ROLE_NAMES: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", STAFF: "Staff", CONTENT_CREATOR: "Content creator" };
 /** Long enough to cross the gap to the panel, and to pass a module without opening it. */
 const PEEK_MS = 150;
 
-export type MenuCounts = { ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number; duplicateCustomerCount?: number; productsNeedingWorkCount?: number; pickersToDecideCount?: number; waitingListToContactCount?: number };
+export type MenuCounts = { inboxCount?: number; ordersTodayCount?: number; toConfirmCount?: number; unpaidCount?: number; pendingReviewCount?: number; duplicateCustomerCount?: number; productsNeedingWorkCount?: number; pickersToDecideCount?: number; waitingListToContactCount?: number };
 type Waiting = { count: number; words: string };
 function waitingFor(id: string, counts: MenuCounts): Waiting | null {
   const [count, words] = id === "orders" ? [counts.ordersTodayCount, "not finished today"]
@@ -34,6 +34,7 @@ function waitingFor(id: string, counts: MenuCounts): Waiting | null {
     : id === "duplicates" ? [counts.duplicateCustomerCount, "to check"]
     : id === "to-decide" ? [counts.pickersToDecideCount, "waiting"]
     : id === "waiting-list" ? [counts.waitingListToContactCount, "to contact"]
+    : id === "inbox" ? [counts.inboxCount, "waiting for a reply"]
     : id === "needs-work" ? [counts.productsNeedingWorkCount, "to finish"]
     : id === "reviews" ? [counts.pendingReviewCount, "waiting for approval"]
     : [];
