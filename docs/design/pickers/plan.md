@@ -269,6 +269,8 @@ Until step 2 you agree trips by phone or WhatsApp.
 
 ### Step 2: trips and the private link
 
+Built in #1188–1190. [The picker's own page](../../product/pickers.md#the-pickers-own-page-1190) takes answers until the trip starts by the shop's clock. Until purchases arrive, the 24 months for former members start on the later of leaving and the last trip they answered.
+
 The usual prices in Settings, planning and moving trips, answers by phone, the picker's own page, “I'm coming” and “I can't come”, ready messages, and a new link when needed.
 
 Shares its base with the order link you already agreed on. Whichever comes first builds it.

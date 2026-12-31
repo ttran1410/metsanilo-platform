@@ -1,4 +1,4 @@
-import { formatEuros, formatStorefrontDate, intlLocale, type Locale } from "@/lib/format";
+import { formatEuros, formatStorefrontDate, instantInTimezone, intlLocale, type Locale } from "@/lib/format";
 import { pickerPriceProblems } from "./picker-price-values";
 
 /** The words of a picking trip that the admin's screens share with the server (#1189). Nothing here reads the database. */
@@ -39,6 +39,11 @@ export function tripPriceProblems(prices: { cleanCents: number | null; needsClea
 export function lowersPrice(before: TripPrices, after: TripPrices) {
   return after.cleanCents < before.cleanCents
     || (before.needsCleaningCents !== null && (after.needsCleaningCents === null || after.needsCleaningCents < before.needsCleaningCents));
+}
+
+/** Whether the trip has started by the shop's clock: then the picker's own page takes no more answers (#1190). */
+export function tripHasStarted({ businessDate, startTime }: Pick<TripDetails, "businessDate" | "startTime">, timezone: string, now = new Date()) {
+  return instantInTimezone(businessDate, startTime, timezone) <= now;
 }
 
 /** 9.00–13.00, as the admin writes times. */

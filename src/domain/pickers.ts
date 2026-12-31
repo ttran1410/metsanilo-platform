@@ -13,7 +13,7 @@ import { settingsConflict } from "./settings-conflict";
 import { shopCountry } from "./shop-location";
 import { shopTimezone } from "./shop-time";
 import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS, type PickerStatus, type PickerTime, type PickerView } from "./picker-values";
-import { countComingTrips, deleteTripAnswersOf } from "./picking-trips";
+import { countComingTrips, deleteTripAnswersOf, lastAnsweredTripDays } from "./picking-trips";
 import { matchesText } from "./text-search";
 import { withoutFields } from "./without-fields";
 
@@ -22,7 +22,7 @@ import { withoutFields } from "./without-fields";
 type PickerRow = typeof pickers.$inferSelect;
 /** What a person wrote in the shop's form, about themselves (#1186). */
 export type PickerAnswers = Pick<PickerRow, "name" | "town" | "weekdays" | "evenings" | "weekends" | "hasCar" | "experience" | "message"> & { language: Locale };
-export type Picker = Omit<PickerRow, "shopId" | "applicationKey" | "pendingAnswersJson"> & {
+export type Picker = Omit<PickerRow, "shopId" | "applicationKey" | "pendingAnswersJson" | "linkToken"> & {
   /** A later sign-up from the same number, until staff use it or keep the old answers. */
   pendingAnswers: PickerAnswers | null;
   /** Planned trips today or later that the person holds a place on (#1189). Only in reads. */
@@ -47,7 +47,8 @@ const STATUS_ORDER = sql`case ${pickers.status} when 'NEW' then 0 when 'CALLED' 
 
 const ANSWER_FIELDS = ["name", "town", "weekdays", "evenings", "weekends", "hasCar", "experience", "message", "language"] as const satisfies ReadonlyArray<keyof PickerAnswers>;
 
-const shown = (row: PickerRow): Picker => ({ ...withoutFields(row, ["shopId", "applicationKey", "pendingAnswersJson"]), pendingAnswers: row.pendingAnswersJson ? JSON.parse(row.pendingAnswersJson) as PickerAnswers : null });
+// Never the link's secret: staff get it only through `getOrMakePickerLink`, which needs `pickers.manage` (#1190).
+const shown = (row: PickerRow): Picker => ({ ...withoutFields(row, ["shopId", "applicationKey", "pendingAnswersJson", "linkToken"]), pendingAnswers: row.pendingAnswersJson ? JSON.parse(row.pendingAnswersJson) as PickerAnswers : null });
 
 /** `actor` is `public` for the shop's form. */
 function auditEntry(context: { actor: { id: string }; shop: { id: string } }, action: string, pickerId: string, details: Record<string, unknown>, createdAt: string) {
@@ -189,7 +190,8 @@ export async function changePickerStatus(database: Database, context: AdminActio
     const before = await current(tx, context, id, input);
     if (!NEXT_STATUSES[before.status].includes(input.status)) throw new DomainError("INVALID_TRANSITION", `A picker cannot go from ${before.status} to ${input.status}`, 409);
     // Keep `from` and `to`: `findOldPickers` reads them to know who was in the team and when they left it.
-    return write(tx, context, before, { status: input.status }, "picker.status_changed", { changedFields: ["status"], from: before.status, to: input.status });
+    // Leaving the team stops the private link for good: coming back needs a new one (#1190).
+    return write(tx, context, before, { status: input.status, ...(before.status === "TEAM" && { linkToken: null }) }, "picker.status_changed", { changedFields: ["status"], from: before.status, to: input.status });
   });
 }
 
@@ -262,17 +264,18 @@ function isUniqueViolation(error: unknown) {
 export type OldPicker = Pick<Picker, "id" | "name" | "version"> & {
   /**
    * Never in the team: counted from the day they were added (`ADDED`), our last answer (`ANSWERED`) or their last sign-up
-   * in the shop (`SIGNED_UP_AGAIN`). Was in the team: from leaving it (`LEFT_TEAM`), or a later sign-up when that keeps them longer.
+   * in the shop (`SIGNED_UP_AGAIN`). Was in the team: from leaving it (`LEFT_TEAM`), the day of a later trip they answered
+   * (`LAST_TRIP`), or a later sign-up, whichever keeps them longest.
    */
-  reason: "ADDED" | "ANSWERED" | "SIGNED_UP_AGAIN" | "LEFT_TEAM";
+  reason: "ADDED" | "ANSWERED" | "SIGNED_UP_AGAIN" | "LEFT_TEAM" | "LAST_TRIP";
   /** The shop's day the time counts from. */
   since: string;
 };
 
 /**
  * Who the privacy notice says must be deleted by now, by the shop's date. Nobody in the team is old. The team history
- * comes from the `picker.status_changed` entries, which nothing deletes. Until trips and purchases exist (#1190, #1191),
- * the 24 months count from leaving the team, and nobody has purchases that must be kept.
+ * comes from the `picker.status_changed` entries, which nothing deletes. The 24 months count from the later of leaving the
+ * team and the day of the last trip they answered (#1190). Until purchases exist (#1191), nobody has any that must be kept.
  */
 async function findOldPickers(database: Pick<Database, "select">, shopId: string, now: Date): Promise<OldPicker[]> {
   const rows = await database.select({ id: pickers.id, name: pickers.name, version: pickers.version, createdAt: pickers.createdAt, pendingAt: pickers.pendingAt }).from(pickers)
@@ -284,6 +287,7 @@ async function findOldPickers(database: Pick<Database, "select">, shopId: string
     to: sql<string | null>`json_extract(${auditEntries.detailsJson}, '$.to')`,
     createdAt: auditEntries.createdAt,
   }).from(auditEntries).where(and(eq(auditEntries.shopId, shopId), eq(auditEntries.entityType, "picker"), eq(auditEntries.action, "picker.status_changed"), inArray(auditEntries.entityId, rows.map(({ id }) => id))));
+  const lastTrips = await lastAnsweredTripDays(database, shopId, rows.map(({ id }) => id));
   const timezone = await shopTimezone(database, shopId);
   const today = dateKeyInTimezone(timezone, now);
   const latest = (times: string[]) => times.sort().at(-1);
@@ -298,7 +302,9 @@ async function findOldPickers(database: Pick<Database, "select">, shopId: string
     const application: Omit<OldPicker, "id" | "name" | "version"> = signedUp ? { reason: "SIGNED_UP_AGAIN", since: day(signedUp) } : { reason: own.length ? "ANSWERED" : "ADDED", since: day(latest([createdAt, ...own.map((move) => move.createdAt)])!) };
     const keptAfterApplication = addCalendarMonths(application.since, APPLICATION_KEPT_MONTHS);
     if (!wasInTeam) return today > keptAfterApplication ? [{ ...picker, ...application }] : [];
-    const team = { reason: "LEFT_TEAM" as const, since: day(leftTeam ?? createdAt) };
+    const left = day(leftTeam ?? createdAt);
+    const lastTrip = lastTrips.get(picker.id);
+    const team = lastTrip && lastTrip > left ? { reason: "LAST_TRIP" as const, since: lastTrip } : { reason: "LEFT_TEAM" as const, since: left };
     const keptAfterTeam = addCalendarMonths(team.since, FORMER_TEAM_KEPT_MONTHS);
     // Somebody who left the team and signed up again is kept until the later of the two times.
     const later = pendingAt && keptAfterApplication > keptAfterTeam ? { ...application, kept: keptAfterApplication } : { ...team, kept: keptAfterTeam };
@@ -328,7 +334,7 @@ export async function deleteOldPickers(database: Database, context: AdminActionC
     // Their answers to trips go with them, also through the foreign key (#1189).
     const answers = await deleteTripAnswersOf(tx, shopId, old.map(({ id }) => id));
     await tx.delete(pickers).where(and(eq(pickers.shopId, shopId), inArray(pickers.id, old.map(({ id }) => id))));
-    const formerTeam = old.filter(({ reason }) => reason === "LEFT_TEAM").length;
+    const formerTeam = old.filter(({ reason }) => reason === "LEFT_TEAM" || reason === "LAST_TRIP").length;
     const entryId = randomUUID();
     await tx.insert(auditEntries).values({ id: entryId, shopId, actor: context.actor.id, action: "picker.old_deleted", entityType: "picker", entityId: entryId, detailsJson: JSON.stringify({ count: old.length, applications: old.length - formerTeam, formerTeam, tripAnswers: answers }), createdAt: now.toISOString() });
     return { deleted: old.length };
