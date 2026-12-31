@@ -4,12 +4,11 @@ import { useState, type ReactNode } from "react";
 import { HandCoins, Info } from "lucide-react";
 import type { OrderStatus } from "@/domain/order-transitions";
 import { permissionLabel } from "@/lib/permissions";
-import { CustomerProfilePicker } from "../../customers/customer-profile-picker";
-import type { CustomerRow } from "../../customers/types/customer-row";
 import { AdminConfirmDialog, AdminDialog } from "../../presentation";
 import { AdminButton, AdminField, AdminSegmented, AdminSelect } from "../../ui/admin-controls";
 import { AdminNote } from "../../ui/admin-messages";
 import type { OrderFailure, OrderRequest } from "../actions/order-page-requests";
+import { firstName, NONE_LEFT, readable } from "../form/question-box";
 import { orderDay, orderLitres, orderMoney, STEPS } from "../list/order-presentation";
 import { ConfirmOrdersDialog } from "./contact-customer";
 import { DeleteOrderDialog } from "./delete-order-dialog";
@@ -18,6 +17,7 @@ import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, ITEM_PRICE_LOCKED_REA
 import type { OrderDetail } from "./order-detail-query";
 import { euroText, parseEuros, type OrderDialog, type OrderFacts } from "./order-facts";
 import { methodName, methodOptions } from "./payment-method-names";
+import { nounsOf } from "./who-is-ordering";
 
 type DialogProps = {
   detail: OrderDetail;
@@ -41,7 +41,7 @@ export function OrderDialogs({ kind, ...props }: DialogProps & { kind: Exclude<O
     case "price": return <PriceDialog {...props} />;
     case "problem": return <ProblemDialog {...props} />;
     case "cancel": return <CancelDialog {...props} />;
-    case "customer": return <CustomerDialog {...props} />;
+    case "newOwner": return <NewOwnerDialog {...props} />;
     case "delete": return <DeleteDialog {...props} />;
   }
 }
@@ -265,23 +265,20 @@ function CancelDialog({ detail, facts, saving, failure, onSend, onClose }: Dialo
   );
 }
 
-function CustomerDialog({ detail, saving, failure, onSend, onClose }: DialogProps) {
-  const { order } = detail;
-  const [customer, setCustomer] = useState<CustomerRow | null>(null);
-  const [reason, setReason] = useState("");
-  const [checked, setChecked] = useState(false);
-  const reasonError = reason.trim().length < 2 ? REASON_ERROR : undefined;
-  function submit() {
-    setChecked(true);
-    if (customer && !reasonError) onSend({ kind: "customer-identity", payload: { customerId: customer.id, expectedVersion: order.version, reason: reason.trim() } }, `The order belongs to ${customer.name}`);
-  }
+/** A new owner takes the number from a saved customer, so it is asked once more. */
+function NewOwnerDialog({ detail, saving, failure, onSend, onClose }: DialogProps) {
+  const { order, whoOrders } = detail;
+  if (whoOrders?.kind !== "OWNER") return null;
+  const { customer, fields, emptied } = whoOrders;
+  const name = order.customerName.trim();
+  const nouns = nounsOf(fields);
+  const left = emptied.map((field) => NONE_LEFT[field]).join(" and no ");
   return (
-    <AdminDialog title="Who is the customer?" description={[order.customerName, order.mobile, order.email].filter(Boolean).join(", ")} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving}>Choose customer</AdminButton>}>
+    <AdminDialog title={`Is ${firstName(name)} the new owner of the ${nouns}?`} description={fields.map((field) => readable(order[field]!)).join(", ")} busy={saving} onClose={onClose}
+      onSubmit={() => onSend({ kind: "customer-identity", payload: { expectedVersion: order.version, answer: { answer: "NEW_OWNER", customerId: customer.id, version: customer.version } } }, `${name} is a new customer`)}
+      actions={<AdminButton type="submit" kind="main" saving={saving}>Yes, new owner</AdminButton>}>
       <Failure failure={failure} />
-      <Fact>The contact details match more than one profile, or a profile with another name. Choose the right one.</Fact>
-      <CustomerProfilePicker chosenId={customer?.id} onSelect={setCustomer} />
-      {customer ? <p role="status">Chosen: <strong>{customer.name}</strong>{customer.mobile && `, ${customer.mobile}`}</p> : checked && <p className="ui-field-error" role="alert">Find a profile and choose it.</p>}
-      <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <input {...control} maxLength={500} value={reason} placeholder="For example: same phone number" onChange={(event) => setReason(event.target.value)} />}</AdminField>
+      <Fact>{name} becomes a new customer with this order. The {nouns} {fields.length > 1 ? "leave" : "leaves"} the profile of {customer.name}.{left && ` ${firstName(customer.name)} then has no ${left} saved.`} The old orders of {firstName(customer.name)} stay.</Fact>
     </AdminDialog>
   );
 }

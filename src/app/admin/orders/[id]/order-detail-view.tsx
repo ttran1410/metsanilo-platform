@@ -21,19 +21,21 @@ import { orderEditLabel, type OrderDetailCapabilities } from "../detail/order-de
 import type { OrderDetail } from "../detail/order-detail-query";
 import { OrderDialogs } from "../detail/order-dialogs";
 import { orderFacts, waitingFor, type OrderDialog } from "../detail/order-facts";
+import { WhoIsOrdering } from "../detail/who-is-ordering";
 import { BatchPackingSlip } from "../list/batch-packing-slip";
 import { OrderStatusBadge, orderMoney, OrderStatusIcon, STEPS, type ProductLabel } from "../list/order-presentation";
 import "../detail/order-page.css";
 
 type OpenDialog = { kind: OrderDialog; retryKey: string };
 
-export function OrderDetailView({ initial, updated = false, products = [], capabilities, canResolveIdentity = false, canReadCustomers = false }: {
+export function OrderDetailView({ initial, updated = false, products = [], capabilities, canChangeCustomers = false, canReadCustomers = false }: {
   initial: OrderDetail;
   /** The edit form saved and came back here. */
   updated?: boolean;
   products?: ProductLabel[];
   capabilities: OrderDetailCapabilities;
-  canResolveIdentity?: boolean;
+  /** Offers the answers about who is ordering that change a saved customer. */
+  canChangeCustomers?: boolean;
   canReadCustomers?: boolean;
 }) {
   const router = useRouter();
@@ -49,8 +51,9 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
 
   const { order } = detail;
   const { canUpdate, canTransition } = capabilities;
-  const facts = orderFacts(detail, capabilities, canResolveIdentity);
-  const { step, can, closed } = facts;
+  const facts = orderFacts(detail, capabilities, canChangeCustomers);
+  const { step, asksWho, can, closed } = facts;
+  const question = useRef<HTMLDivElement>(null);
   // Someone else's change can take away what an open dialog is for.
   const dialog = opened && can[opened.kind] ? opened : null;
 
@@ -90,7 +93,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
     } catch (error) {
       const refused = describeFailure(error, request);
       const latest = refused.stale ? await reload().catch(() => null) : null;
-      if (latest && opened && !orderFacts(latest, capabilities, canResolveIdentity).can[opened.kind]) {
+      if (latest && opened && !orderFacts(latest, capabilities, canChangeCustomers).can[opened.kind]) {
         setOpened(null);
         setFailure({ ...refused, kind: request.kind, text: refused.unknown ? "The order was loaded again, and this is already done or no longer possible. Check it below." : "The newest version is shown now." });
       } else setFailure({ ...refused, kind: request.kind });
@@ -113,6 +116,11 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   }
 
   function takeStep() {
+    if (asksWho) {
+      setFailure({ kind: "status", title: "Not confirmed.", text: "Answer the question about the customer first.", unknown: false, stale: false });
+      question.current?.focus();
+      return;
+    }
     if (!step) return;
     if (can.confirm) return open("confirm");
     if (can.handover) return open("handover");
@@ -120,13 +128,14 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
     void send({ kind: "status", payload: { status: step, expectedVersion: order.version } }, complete ? `${step === "PICKED_UP" ? "Handed over" : "Delivered"}. The order is complete.` : `Order ${STEPS[step].past}`);
   }
 
+  // Confirm leads to the open question about the customer.
+  const nextStep = asksWho ? "CONFIRMED" : step;
   // One main button: what the order needs next. On a computer the return is the main button of the payment card.
-  const mainDialog: OrderDialog | null = order.status === "NEW" && can.customer ? "customer" : facts.feeBlocks && can.fee ? "fee" : closed && can.payment ? "payment" : phone && facts.returnIsNext ? "refund" : null;
-  const mainButton = mainDialog === "customer" ? <AdminButton kind="main" icon={<User aria-hidden="true" />} onClick={() => open("customer")}>Choose customer</AdminButton>
-    : mainDialog === "fee" ? <AdminButton kind="main" onClick={() => open("fee")}>Set delivery fee</AdminButton>
+  const mainDialog: OrderDialog | null = facts.feeBlocks && can.fee ? "fee" : closed && can.payment ? "payment" : phone && facts.returnIsNext ? "refund" : null;
+  const mainButton = mainDialog === "fee" ? <AdminButton kind="main" onClick={() => open("fee")}>Set delivery fee</AdminButton>
     : mainDialog === "payment" ? <AdminButton kind="main" icon={<HandCoins aria-hidden="true" />} onClick={() => open("payment")}>Take payment</AdminButton>
     : mainDialog === "refund" ? <AdminButton kind="main" icon={<Undo2 aria-hidden="true" />} onClick={() => open("refund")}>Return {orderMoney(facts.heldCents!)}</AdminButton>
-    : canTransition && step ? <AdminButton kind="main" icon={<OrderStatusIcon status={step} />} saving={saving === "status" && !dialog} onClick={takeStep}>{STEPS[step].one}</AdminButton>
+    : canTransition && nextStep ? <AdminButton kind="main" icon={<OrderStatusIcon status={nextStep} />} saving={saving === "status" && !dialog} onClick={takeStep}>{STEPS[nextStep].one}</AdminButton>
     : closed && !facts.endedWithoutHandover ? <AdminButtonLink href="/admin/orders">Back to orders</AdminButtonLink>
     : null;
   const nobodyHome = canTransition && order.status === "OUT_FOR_DELIVERY" && <AdminButton icon={!phone && <UserX aria-hidden="true" />} saving={saving === "delivery-exception" && !dialog} onClick={() => void send({ kind: "delivery-exception", payload: NOBODY_HOME }, "Nobody home is recorded. The order is still on its way.")}>Nobody home</AdminButton>;
@@ -171,7 +180,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
         </AdminHeaderActions>
 
         {failure && !dialog && failure.kind !== "notes" && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} />}
-        {detail.identityReview && order.status === "NEW" && <AdminNote kind="blocking-warning" title="Who is the customer?" text={can.customer ? "Choose the right profile. Then you can confirm the order." : `Somebody with the permission “${permissionLabel("customers.identity.resolve")}” must choose the profile before the order can be confirmed.`} />}
+        <WhoIsOrdering detail={detail} box={question} canChangeCustomers={canChangeCustomers} saving={saving !== null} onNewOwner={() => open("newOwner")} onAnswer={(answer, done) => void send({ kind: "customer-identity", payload: { expectedVersion: order.version, answer } }, done)} />
         {facts.feeBlocks && <AdminNote kind="blocking-warning" title={canUpdate ? "Set the delivery fee first." : "The delivery fee is missing."} text={closed ? "The order takes no payment before its total is known." : "The order can leave when its total is known."} />}
         {canTransition && step === "CONFIRMED" && facts.waitingMinutes !== null && <AdminNote kind="blocking-warning" title={`Waiting for ${waitingFor(facts.waitingMinutes)}.`} text="Contact the customer and confirm the order, or cancel it under More." />}
         {!canTransition && !canUpdate && <AdminNote kind="information" id="orders-view-only" title="You can look, but not change orders." text={`Ask an admin for the permission “${permissionLabel("orders.transition")}”.`} />}

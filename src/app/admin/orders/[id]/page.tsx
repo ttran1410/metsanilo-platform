@@ -19,7 +19,7 @@ export default async function OrderDetailPage({ params, searchParams }: { params
         updated={(await searchParams)?.updated === "1"}
         products={await listProductLabels(db(), actor.shopId)}
         capabilities={await resolveOrderDetailCapabilities((permission) => hasAdminPermission(permission))}
-        canResolveIdentity={await hasAdminPermission("customers.identity.resolve")}
+        canChangeCustomers={await hasAdminPermission("customers.write")}
         canReadCustomers={await hasAdminPermission("customers.read")}
       />
     </AdminRouteFrame>

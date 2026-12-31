@@ -31,7 +31,7 @@ const none = { canUpdate: false, canTransition: false, canRecordPayment: false, 
 const meta = {
   title: "Admin / Order page", component: OrderDetailView,
   parameters: { layout: "fullscreen", nextjs: { appDirectory: true, navigation: { pathname: "/admin/orders/story-order" } } },
-  args: { initial: detail({ status: "CONFIRMED" }), capabilities: all, canResolveIdentity: true, canReadCustomers: true, products: [{ id: "story-product", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" }] },
+  args: { initial: detail({ status: "CONFIRMED" }), capabilities: all, canChangeCustomers: true, canReadCustomers: true, products: [{ id: "story-product", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" }] },
   // Storybook has no server: every change is refused, so the dialogs show their failure.
   beforeEach: () => {
     const original = window.fetch;
@@ -48,7 +48,7 @@ type Story = StoryObj<typeof meta>;
 export const Confirmed: Story = {};
 export const MessageFromCustomer: Story = { args: { initial: detail({ status: "NEW", orderSource: "WEBSITE", notes: "Hello!\nI will come at 17.30, or my brother does: he has a red car.\n\nThank you!" }) } };
 export const WaitingForConfirmation: Story = { args: { initial: detail({ status: "NEW", createdAt: minutesAgo(40) }) } };
-export const CustomerToChoose: Story = { args: { initial: detail({ status: "NEW" }, { identityReview: { reason: "CONFLICTING_IDENTIFIERS", candidateIdsJson: "[]" } }) } };
+export const WhoIsOrdering: Story = { args: { initial: detail({ status: "NEW" }, { identityReview: { reason: "ANOTHER_NAME", candidateIdsJson: "[]" }, whoOrders: { kind: "OWNER", customer: { id: "story-customer", name: "Matti Virtanen", version: 1, orders: 14 }, fields: ["mobile"], emptied: ["mobile"] } }) } };
 export const ReadyToHandOver: Story = { args: { initial: detail({ status: "READY" }) } };
 export const FeeMissing: Story = { args: { initial: detail({ ...delivery, status: "READY", deliveryFeeCents: null, finalTotalCents: null }) } };
 export const Complete: Story = { args: { initial: detail({ status: "PICKED_UP", completedAt: minutesAgo(1) }, { paymentSummary: { paidCents: 4000, refundedCents: 0, outstandingCents: 0, status: "PAID" }, payments: [{ id: "story-payment", amountCents: 4000, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: minutesAgo(1) }] }) } };

@@ -1,3 +1,4 @@
+import type { WaitingAnswer } from "@/domain/order-customer-identity-review";
 import { ORDER_STATUSES, type OrderStatus } from "@/domain/order-transitions";
 import { CHANNELS } from "../../customers/[id]/customer-activity";
 import { orderDay, orderLitres, orderMoney, orderStatusLabel } from "../list/order-presentation";
@@ -16,6 +17,11 @@ export const ORDER_MOVED: Record<OrderStatus, string> = {
 export const DELIVERY_PROBLEMS = {
   CUSTOMER_UNAVAILABLE: "Customer not available", ADDRESS_ISSUE: "Problem with the address", DELIVERY_DELAYED: "Delivery is late", DELIVERY_FAILED: "Delivery failed", RESCHEDULED: "Moved to another day",
 } as const;
+
+/** Who a website order is for (#1177). Entries from before it have a reason instead. */
+const ANSWERS = {
+  CUSTOMER: "The saved customer", SHARED: "Somebody else, who shares the contact details of the saved customer", NEW_OWNER: "A new customer, who took over the contact details", NEW_CUSTOMER: "A new customer",
+} satisfies Record<WaitingAnswer["answer"], string>;
 
 type Values = Record<string, unknown>;
 const record = (value: unknown): Values => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Values : {};
@@ -75,7 +81,7 @@ export function describeActivity({ action, actor, detailsJson }: OrderActivityEn
     case "order.pickup_confirmed": return { title: "Confirmed the pickup", lines: [] };
     case "order.archived": return { title: "Archived the order", lines: [] };
     case "order.unarchived": return { title: "Took the order out of the archive", lines: [] };
-    case "order.customer_identity_resolved": return { title: "Chose who the customer is", lines: reasonLine(details) };
+    case "order.customer_identity_resolved": return ANSWERS[details.answer as keyof typeof ANSWERS] ? { title: "Answered who is ordering", lines: [ANSWERS[details.answer as keyof typeof ANSWERS]] } : { title: "Chose who the customer is", lines: reasonLine(details) };
     case "order.season_link_changed": return { title: "Changed the season in reports", lines: reasonLine(details) };
     case "capacity.released": return { title: `${litres(details.volumeMl) ?? "The litres"} went back on sale`, lines: [] };
   }

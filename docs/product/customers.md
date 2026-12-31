@@ -23,7 +23,7 @@ last_verified: 2026-12-31
 
 # Customers
 
-A customer profile is the deduplicated record of a buyer, separate from the contact snapshot stored on each order. Profiles are matched from phone, email, and Facebook ID at order time; an unclear website order goes to staff review, and staff answer [who is ordering](orders.md#who-is-ordering-srcdomainorder-customerts-1176) on their own orders. Profiles carry saved defaults (address, method, language), marketing consent, contact confirmation, retention holds, and can be merged or anonymized. Every audited customer mutation commits its change and audit entry in one shop-scoped transaction.
+A customer profile is the deduplicated record of a buyer, separate from the contact snapshot stored on each order. Profiles are matched from phone, email, and Facebook ID at order time; staff answer [who is ordering](orders.md#who-is-ordering-srcdomainorder-customerts-1176) before they save their own order, and before they confirm an [unclear website order](orders.md#customer-identity-review). Profiles carry saved defaults (address, method, language), marketing consent, contact confirmation, retention holds, and can be merged or anonymized. Every audited customer mutation commits its change and audit entry in one shop-scoped transaction.
 
 ## Permissions
 
@@ -69,14 +69,6 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - The edit form names who changed what, takes that in and keeps what was typed, then asks to save again.
 - **Erase personal data** is replaced by what stands in the way: a hold, or open orders with a link to the first one. The dialog lists what is erased and what stays.
 
-### Find a customer
-
-**Who is the customer?** on the order page has a search of its own (`customer-profile-picker.tsx`, #1114).
-
-- It searches while somebody types, from 2 letters or numbers, by name (also a [second name](#second-names-srcdomaincustomer-second-namests-1175)), phone or email; `040…` finds `+35840…`. It shows ten at most, without erased customers, and says when there may be more.
-- It says when nothing matches. When the search failed it says so and offers **Try again**.
-- The dialog marks the chosen customer in the list and names them below it.
-
 **View only:** without `customers.write` the screens say which permission is missing, and offer no changes. Without `customers.identity.resolve` duplicates are shown but cannot be joined, and the menu has no shortcut to them.
 
 ### Suggestions in the order forms (`src/domain/customer-search.ts`, #1174)
@@ -100,7 +92,7 @@ Other people who order as the same customer, such as a couple with one phone num
 - **Edit profile** corrects, removes and adds names; a new customer has none. The order answer "they share the number" [adds one](orders.md#who-is-ordering-srcdomainorder-customerts-1176). `PATCH /customers/{id}` takes `secondNames`, the whole list, with `expectedVersion`; left out, they stay. Each name has 2 to 120 characters, at most 20 in one request (`422`). When somebody else changed the list in the meantime, the form joins both changes before the next save.
 - A name is on a customer once, counting the first name. Capital letters, the marks on letters and extra spaces make no other name. Renaming the customer to a second name takes it off the list.
 - The customers list and profile answer `secondNames`; the answer to a change does not.
-- The customers list, suggestions, **Find a customer**, **Link to a buyer** and Search everything find a customer by a second name. Suggestions always show second names; the others say **Also orders: name** when that name is why the customer was found. The audit log search matches the first name only, and order search matches the name on the order.
+- The customers list, suggestions, **Link to a buyer** and Search everything find a customer by a second name. Suggestions always show second names; the others say **Also orders: name** when that name is why the customer was found. The audit log search matches the first name only, and order search matches the name on the order.
 - The profile shows **Also orders** with the contact details, on a phone with the totals. An order row there and in the list preview names who ordered when it is not the first name. Old orders keep their name.
 - The audit log and conflicts name the field `secondNames`, never a name.
 - Erasing the customer deletes all of them, and the dialog says so.
@@ -126,9 +118,9 @@ Other people who order as the same customer, such as a couple with one phone num
 - Phone and email are normalized; a phone follows the [phone number rule](orders.md#phone-numbers-srcdomainphone-numberts-1157). A number that is saved already is not checked again when something else changes. A numeric Facebook account ID in a `facebook.com` profile URL is a strong identifier.
 - Strong identifiers are stored as hashed keys in `customer_identity_keys`, unique per shop + type, so concurrent writes resolve to one customer.
 - Names, Facebook display names, and usernames are only suggestions. On a website order, an exact weak Facebook match with no strong identifier requires review.
-- Editing a contact removes only the key of the value it replaced. Keys taken over in a merge stay until the profile is anonymized, so a merged duplicate's old phone or email still leads to the merged profile (#715): as a match, or as a conflict for review when the profile has another value saved.
+- Editing a contact removes only the key of the value it replaced. Keys taken over in a merge stay until the profile is anonymized, so a merged duplicate's old phone or email still leads to the merged profile (#715). Orders treat it as that profile's detail; other lookups see a match, or a conflict when the profile has another value saved.
 - Matching also checks customer rows directly so pre-existing duplicates stay visible.
-- A conflict on a website order creates an identity review (see [orders.md](orders.md#customer-identity-review)). The review stores candidate IDs, not a second copy of the identifiers. Staff orders [ask instead](orders.md#who-is-ordering-srcdomainorder-customerts-1176).
+- A website order that does not clearly belong to one customer [waits for staff](orders.md#customer-identity-review). The review stores candidate IDs, not a second copy of the identifiers. Staff orders [ask instead](orders.md#who-is-ordering-srcdomainorder-customerts-1176).
 - Direct creation returns `CUSTOMER_ALREADY_EXISTS` for an unambiguous match.
 - Anonymized profiles are never selectable and never matched; a returning customer gets a new profile.
 - Storefront and manual review intake use the same lookup, and the review form creates profiles only through it (see [reviews.md](reviews.md#submission)).
@@ -137,7 +129,8 @@ Other people who order as the same customer, such as a couple with one phone num
 
 | Workflow | Can create a profile | Can change an existing profile |
 | --- | --- | --- |
-| Anonymous checkout | Yes (and records opt-in) | No; a match only links the order |
+| Anonymous checkout | Yes, when nobody has its details (and records opt-in) | No; a match only links the order |
+| Answer on a waiting website order | Yes, without opt-in | Only with `customers.write`: `SHARED` (second name) and `NEW_OWNER` (details move) |
 | Staff order creation | Yes | Only with `customers.write`: by explicit save intent with a matching profile version, or by an [answer](orders.md#who-is-ordering-srcdomainorder-customerts-1176) (second name, new number, number moved) |
 | Historical order entry | Yes | Only a second name (`customers.write`); contact stays in the order snapshot |
 | Customer management | Yes | With the relevant permission |

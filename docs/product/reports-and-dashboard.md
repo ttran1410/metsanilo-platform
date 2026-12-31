@@ -12,7 +12,7 @@ code:
   - src/app/api/admin/navigation-summary/route.ts
   - src/app/admin/reports
   - src/app/admin/dashboard
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Reports and dashboard
@@ -91,7 +91,7 @@ Page and API both need `dashboard.read`. One request loads three parts at the sa
 - It holds every order of the Needs attention view, and new orders from their first minute. So its number is higher than that view while a new order is younger than 15 minutes (`TRIAGE_NEW_MINUTES`); until then the row is blue, after that yellow.
 - An order shows its most urgent reason: `OVERDUE` (its day has passed), `IDENTITY_REVIEW`, `NEW`, `ADDRESS_MISSING`, `FEE_MISSING`, `READY_UNPAID` (ready, on its way or handed over), `EXCEPTION` (customer cancelled, rejected, no-show). The rows have the same order; new orders with the longest wait first, the others by day.
 - A new order whose day has passed or whose customer is not clear has no Confirm button, because somebody must look at it first.
-- The button is the step that solves it, or Open for a person who may not do that step: Confirm (`orders.transition`; it loads the order and asks [how the customer was contacted](orders.md#contacting-the-customer-925)), Set fee and Add address (`orders.update`), Take payment (`orders.payment.write`), Choose (`customers.identity.resolve`).
+- The button is the step that solves it, or Open for a person who may not do that step: Confirm (`orders.transition`; it loads the order and asks [how the customer was contacted](orders.md#contacting-the-customer-925)), Set fee and Add address (`orders.update`), Take payment (`orders.payment.write`), Choose (`orders.transition`).
 - `total` counts all; `items` has 50 at most, and then a link leads to the rest in Orders. Archived orders are left out.
 - **A finished day** (#1116): when nothing needs anybody, no order of today is in an open stage, at least one is handed over, and nothing is still to collect, the card is green and says "Everything is handled". It offers See tomorrow (`orders.read`) and Plan capacity (`availability.read` and `availability.write`). A person without payment access reads that the orders are handed over, not that they are paid. On every other day without rows, also one without orders, it says only "Nothing needs you now."
 

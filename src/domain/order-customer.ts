@@ -63,9 +63,10 @@ async function loadPeople(database: Reader, shopId: string): Promise<Person[]> {
 
 const allNames = (person: Person) => [person.name, ...person.secondNames];
 
-/** The open question, or what saving the order does. Changes nothing. */
-export async function settleOrderCustomer(database: Reader, input: OrderCustomerInput): Promise<{ question: CustomerQuestion } | { plan: OrderCustomerPlan; offer: CustomerOffer | null }> {
-  const { shopId, past, answers = [] } = input;
+type Details = Pick<OrderCustomerInput, "shopId" | "name" | ContactField | "canReadCustomers">;
+/** Whose the written contact details are, and who has the written name. */
+export async function lookAtDetails(database: Reader, input: Details) {
+  const { shopId } = input;
   const name = input.name.trim();
   const [people, claims] = await Promise.all([loadPeople(database, shopId), findClaimHolders(database, shopId, input)]);
   const written = CONTACT_FIELDS.filter((field) => input[field]);
@@ -73,8 +74,28 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
   const isWeak = (field: ContactField) => field === "facebookProfile" && stableFacebookId(input.facebookProfile) === null;
   const owners = new Map(written.map((field) => [field, isWeak(field) && (input.mobile || input.email) ? []
     : people.filter((person) => hasSameContact(field, person[field], input[field]) || claims[field] === person.id)]));
-  const ownersOf = (field: ContactField) => owners.get(field) ?? [];
-  const fits = (person: Person) => allNames(person).some((saved) => nameFits(name, saved));
+  const show = async (shown: Person[]) => {
+    const rows = await database.select({ id: orders.customerId, total: count() }).from(orders).where(and(eq(orders.shopId, shopId), inArray(orders.customerId, shown.map(({ id }) => id)))).groupBy(orders.customerId);
+    return shown.map(({ id, name: saved, version }): AskedCustomer => ({ id, name: saved, version, orders: rows.find((row) => row.id === id)?.total ?? 0 }));
+  };
+  const readable = (value: string | null) => input.canReadCustomers ? value : null;
+  return {
+    name, people, written, isWeak, owners, show, readable,
+    ownersOf: (field: ContactField) => owners.get(field) ?? [],
+    fits: (person: Person) => allNames(person).some((saved) => nameFits(name, saved)),
+    namesakes: people.filter((person) => allNames(person).some((saved) => isSameFullName(saved, name))),
+    async askSameName(same: Person[]): Promise<Extract<CustomerQuestion, { kind: "SAME_NAME" }>> {
+      const shown = await show(same);
+      const saved = new Map(same.map((person) => [person.id, readable(person.mobile ?? person.email ?? person.facebookProfile)]));
+      return { kind: "SAME_NAME", customers: shown.map((person) => ({ ...person, saved: saved.get(person.id) ?? null })).sort((one, other) => other.orders - one.orders) };
+    },
+  };
+}
+
+/** The open question, or what saving the order does. Changes nothing. */
+export async function settleOrderCustomer(database: Reader, input: OrderCustomerInput): Promise<{ question: CustomerQuestion } | { plan: OrderCustomerPlan; offer: CustomerOffer | null }> {
+  const { past, answers = [] } = input;
+  const { name, people, written, isWeak, owners, ownersOf, fits, namesakes, show, readable, askSameName } = await lookAtDetails(database, input);
 
   const used: CustomerAnswer[] = [];
   /** Looks for an answer to a question about exactly this customer, and remembers that it counted. */
@@ -83,22 +104,11 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
     if (found && !used.includes(found)) used.push(found);
     return found !== undefined;
   };
-  const show = async (shown: Person[]) => {
-    const rows = await database.select({ id: orders.customerId, total: count() }).from(orders).where(and(eq(orders.shopId, shopId), inArray(orders.customerId, shown.map(({ id }) => id)))).groupBy(orders.customerId);
-    return shown.map(({ id, name: saved, version }): AskedCustomer => ({ id, name: saved, version, orders: rows.find((row) => row.id === id)?.total ?? 0 }));
-  };
-  const readable = (value: string | null) => input.canReadCustomers ? value : null;
-  const askSameName = async (same: Person[]) => {
-    const shown = await show(same);
-    const saved = new Map(same.map((person) => [person.id, readable(person.mobile ?? person.email ?? person.facebookProfile)]));
-    return { question: { kind: "SAME_NAME" as const, customers: shown.map((person) => ({ ...person, saved: saved.get(person.id) ?? null })).sort((one, other) => other.orders - one.orders) } };
-  };
   const isNobodyOf = (same: Person[]) => {
     const found = answers.find((item) => item.answer === "NEW_CUSTOMER" && same.every(({ id }) => item.customerIds.includes(id)));
     if (found && !used.includes(found)) used.push(found);
     return found !== undefined;
   };
-  const namesakes = people.filter((person) => allNames(person).some((saved) => isSameFullName(saved, name)));
 
   let customer = input.customerId === undefined ? undefined : people.find(({ id }) => id === input.customerId);
   if (input.customerId !== undefined && !customer) throw new DomainError("NOT_FOUND", "Customer not found", 404);
@@ -118,7 +128,7 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
         // Everybody it could be, in one question.
         const same = [...new Set([...found.filter(fits), ...namesakes])];
         if (isNobodyOf(same)) continue;
-        return askSameName(same);
+        return { question: await askSameName(same) };
       }
       if (found.length > 1) return { question: { kind: "CHOOSE", field, customers: (await show(found)).sort((one, other) => other.orders - one.orders) } };
       const [owner] = found;
@@ -151,7 +161,7 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
       }
     }
   } else if (moves.length === 0 && written.length > 0) {
-    if (namesakes.length > 0 && !isNobodyOf(namesakes)) return askSameName(namesakes);
+    if (namesakes.length > 0 && !isNobodyOf(namesakes)) return { question: await askSameName(namesakes) };
   }
 
   const secondName = customer && name && !nameFits(name, customer.name) && !sharedName ? customer.secondNames.find((saved) => nameFits(name, saved)) ?? null : null;
@@ -167,10 +177,26 @@ export async function settleOrderCustomer(database: Reader, input: OrderCustomer
  * throws the question and the whole order is undone. `audit` goes into the order's own entry; it holds no names or contacts.
  */
 export async function takeOrderCustomer(tx: Transaction, input: OrderCustomerInput & { actor: string; canWriteCustomers: boolean }, profile: Pick<CustomerIdentityInput, "profile" | "profileSaveIntent" | "expectedVersion" | "consentSource">) {
-  const { shopId, actor, canWriteCustomers } = input;
   const settled = await settleOrderCustomer(tx, input);
   if ("question" in settled) throw new DomainError("CUSTOMER_QUESTION_OPEN", "Answer the question about the customer first.", 409, undefined, { question: settled.question });
   const { plan } = settled;
+  const customer = await applyCustomerPlan(tx, input, plan, { preserveExistingProfile: input.past || !input.canWriteCustomers, ...profile });
+  return {
+    customerId: customer.id,
+    audit: {
+      ...(plan.answers.length > 0 && { customerAnswers: plan.answers }),
+      ...(input.customerId && plan.candidateIds.length > 1 && { identityResolution: { customerId: input.customerId, candidateIds: plan.candidateIds } }),
+    },
+  };
+}
+
+/** Finds or makes the customer, and does what the answers change on saved customers. That needs the right to change them. */
+export async function applyCustomerPlan(
+  tx: Transaction, input: Pick<OrderCustomerInput, "shopId" | "name" | ContactField> & { actor: string; canWriteCustomers: boolean },
+  plan: Pick<OrderCustomerPlan, "customerId" | "moves" | "sharedName" | "saves">,
+  profile: Pick<CustomerIdentityInput, "profile" | "profileSaveIntent" | "expectedVersion" | "consentSource" | "preserveExistingProfile">,
+) {
+  const { shopId, actor, canWriteCustomers } = input;
   if (plan.sharedName && (plan.sharedName.length < 2 || plan.sharedName.length > 120)) throw new DomainError("VALIDATION_ERROR", "Write a name of 2 to 120 letters.", 422, { customerName: "INVALID_NAME" });
   if (!canWriteCustomers && (plan.moves.length > 0 || plan.sharedName || plan.saves.length > 0)) throw new DomainError("FORBIDDEN", "Permission required: customers.write", 403);
 
@@ -181,7 +207,7 @@ export async function takeOrderCustomer(tx: Transaction, input: OrderCustomerInp
   }
   const identity = await resolveCustomerIdentity(tx, {
     shopId, actor, name: input.name, mobile: input.mobile, email: input.email, facebookProfile: input.facebookProfile,
-    customerId: plan.customerId, settled: true, preserveExistingProfile: input.past || !canWriteCustomers, ...profile,
+    customerId: plan.customerId, settled: true, ...profile,
   });
   // Nobody else can have taken the details: this transaction holds the write lock since it looked.
   if (identity.kind === "CONFLICT") throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers match multiple profiles.", 409);
@@ -196,11 +222,5 @@ export async function takeOrderCustomer(tx: Transaction, input: OrderCustomerInp
     await tx.update(customers).set({ version: identity.customer.version + 1, updatedAt: now }).where(and(eq(customers.shopId, shopId), eq(customers.id, identity.customer.id)));
     await writeCustomerAudit(tx, shopId, identity.customer.id, actor, "customer.updated", { changedFields: [...(plan.saves.length > 0 ? ["contact"] : []), ...(plan.sharedName ? ["secondNames"] : [])] }, now);
   }
-  return {
-    customerId: identity.customer.id,
-    audit: {
-      ...(plan.answers.length > 0 && { customerAnswers: plan.answers }),
-      ...(input.customerId && plan.candidateIds.length > 1 && { identityResolution: { customerId: input.customerId, candidateIds: plan.candidateIds } }),
-    },
-  };
+  return identity.customer;
 }

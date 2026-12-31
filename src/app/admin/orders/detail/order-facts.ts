@@ -6,15 +6,17 @@ import { shopToday } from "../../shared/shop-location";
 import { canChangeDeliveryFee, canOpenOrderDetailModal, orderRefundWindow, type OrderDetailCapabilities } from "./order-detail-capabilities";
 import type { OrderDetail } from "./order-detail-query";
 
-export type OrderDialog = "confirm" | "payment" | "refund" | "fee" | "price" | "problem" | "cancel" | "delete" | "customer" | "handover" | "more";
+export type OrderDialog = "confirm" | "payment" | "refund" | "fee" | "price" | "problem" | "cancel" | "delete" | "newOwner" | "handover" | "more";
 
 /** Everything the order page decides from the order and from what this person may do. */
-export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabilities, canResolveIdentity: boolean, now = new Date()) {
+export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabilities, canChangeCustomers: boolean, now = new Date()) {
   const { order, paymentSummary, payments } = detail;
   const { status } = order;
   const row: AdminOrder = { ...order, pendingIdentityReview: Boolean(detail.identityReview) };
   const next = nextStep(row);
   const step: Step | null = next && "step" in next ? next.step : null;
+  /** Somebody must say who the customer is before the order can be confirmed (#1177). */
+  const asksWho = status === "NEW" && Boolean(detail.identityReview);
   const closed = isClosedOrderStatus(status);
   const endedWithoutHandover = isCapacityReleasingStatus(status);
   const feeMissing = order.fulfillmentMethod === "DELIVERY" && order.deliveryFeeCents === null && (!closed || isMissingFeeOpen(order));
@@ -42,11 +44,11 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
     problem: canOpenOrderDetailModal("exception", capabilities, status) && order.fulfillmentMethod === "DELIVERY",
     cancel: capabilities.canTransition && outcomes.length > 0,
     delete: capabilities.canDelete,
-    customer: canResolveIdentity && Boolean(detail.identityReview),
+    newOwner: capabilities.canTransition && canChangeCustomers && detail.whoOrders?.kind === "OWNER",
     handover: capabilities.canTransition && (early || unpaid),
     more: true,
   };
-  return { row, step, closed, endedWithoutHandover, feeMissing, feeBlocks: closed ? feeMissing : Boolean(next && "feeMissing" in next), owedCents, heldCents, refundWindow, refundable, returnIsNext, outcomes, early, unpaid, waitingMinutes, can };
+  return { row, step, asksWho, closed, endedWithoutHandover, feeMissing, feeBlocks: closed ? feeMissing : Boolean(next && "feeMissing" in next), owedCents, heldCents, refundWindow, refundable, returnIsNext, outcomes, early, unpaid, waitingMinutes, can };
 }
 export type OrderFacts = ReturnType<typeof orderFacts>;
 

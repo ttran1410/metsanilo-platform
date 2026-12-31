@@ -1658,17 +1658,21 @@ describe("order operations", () => {
     expect(await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") })).toMatchObject({ acceptsOrders: false, capacityMl: 5000, reservedMl: 5000 });
   });
 
-  it("matches repeat customers and flags conflicting identifiers for review", async () => {
+  it("matches repeat customers and flags another name for review", async () => {
     const first = await submitOrder(database, pickupInput("customer-match-one"));
     const second = await submitOrder(database, { ...pickupInput("customer-match-two"), fulfillmentDate: "2099-08-14" });
     const firstRow = (await database.query.orders.findFirst({ where: eq(orders.publicReference, first.publicReference) }))!;
     const secondRow = (await database.query.orders.findFirst({ where: eq(orders.publicReference, second.publicReference) }))!;
     expect(firstRow.customerId).toBe(secondRow.customerId);
     expect(await database.select().from(customers)).toHaveLength(1);
-    const conflict = await submitOrder(database, { ...pickupInput("customer-conflict"), fulfillmentDate: "2099-08-14", email: "different@example.com" });
+    await database.update(availability).set({ capacityMl: 100_000 });
+    // A new email with the same name and number is the same customer (#1177).
+    const newEmail = await submitOrder(database, { ...pickupInput("customer-new-email"), fulfillmentDate: "2099-08-13", email: "different@example.com" });
+    expect((await database.query.orders.findFirst({ where: eq(orders.publicReference, newEmail.publicReference) }))!).toMatchObject({ customerId: firstRow.customerId, email: "different@example.com" });
+    const conflict = await submitOrder(database, { ...pickupInput("customer-conflict"), fulfillmentDate: "2099-08-14", customerName: "Somebody Else" });
     const conflictRow = (await database.query.orders.findFirst({ where: eq(orders.publicReference, conflict.publicReference) }))!;
     expect(conflictRow.customerId).toBeNull();
-    expect((await getManagerOrder(database, conflictRow.id)).identityReview?.reason).toBe("AMBIGUOUS_IDENTIFIERS");
+    expect((await getManagerOrder(database, conflictRow.id)).identityReview?.reason).toBe("ANOTHER_NAME");
     expect(await database.select().from(customers)).toHaveLength(1);
   });
 

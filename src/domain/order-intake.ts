@@ -1,5 +1,6 @@
 import { isBusyDatabaseError } from "@/db/busy-error";
 import { resolveCustomerIdentity } from "./customer-identity";
+import { askWhoOrdered } from "./order-customer-identity-review";
 import { comparableAnswers, takeOrderCustomer, type CustomerAnswer } from "./order-customer";
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
@@ -515,10 +516,13 @@ async function intakeOrder(
       ...person, customerId: normalizedInput.customerId, answers: normalizedInput.customerAnswers, past: false,
       actor: normalizedInput.actor.id, canWriteCustomers: normalizedInput.allowCustomerProfileWrite === true, canReadCustomers: normalizedInput.canReadCustomers,
     }, { profile, profileSaveIntent: normalizedInput.profileSaveIntent, expectedVersion: normalizedInput.expectedCustomerVersion, consentSource: "ADMIN" }) : null;
-    const identity = staffCustomer ? null : await resolveCustomerIdentity(tx, {
-      ...person, profile, actor: "public", consentSource: "ORDER_FORM",
+    const waiting = staffCustomer ? null : await askWhoOrdered(tx, person);
+    const fits = waiting?.question.kind === "FITS";
+    const identity = waiting && (fits || waiting.question.kind === "NEW") ? await resolveCustomerIdentity(tx, {
+      ...person, profile, customerId: fits ? waiting.holders[0].id : null, settled: true, actor: "public", consentSource: "ORDER_FORM",
       consentChangeIntent: normalizedInput.channel === "PUBLIC" && normalizedInput.marketingConsent === true ? "GRANT" : "UNCHANGED",
-    });
+    }) : null;
+    const customerId = staffCustomer?.customerId ?? (identity && identity.kind !== "CONFLICT" ? identity.customer.id : null);
 
     let deliveryFeeCents: number | null = null;
     let finalTotalCents: number | null = null;
@@ -568,7 +572,7 @@ async function intakeOrder(
       idempotencyKey: normalizedInput.idempotencyKey,
       idempotencyFingerprint: fingerprint,
       productId: row.product.id,
-      customerId: staffCustomer?.customerId ?? (identity?.kind === "CONFLICT" ? null : identity?.customer.id ?? null),
+      customerId,
       seasonId: season?.id ?? null,
       reportingAssignmentId: null,
       packageId: row.package.id,
@@ -620,13 +624,13 @@ async function intakeOrder(
     };
 
     await tx.insert(orders).values(createdOrder);
-    if (identity?.kind === "CONFLICT") {
+    if (waiting && customerId === null) {
       await tx.insert(orderCustomerIdentityReviews).values({
         id: randomUUID(),
         shopId: normalizedInput.shopId,
         orderId,
-        reason: "AMBIGUOUS_IDENTIFIERS",
-        candidateIdsJson: JSON.stringify(identity.candidateIds),
+        reason: waiting.question.kind === "OWNER" ? "ANOTHER_NAME" : "AMBIGUOUS_IDENTIFIERS",
+        candidateIdsJson: JSON.stringify(identity?.kind === "CONFLICT" ? identity.candidateIds : waiting.holders.map(({ id }) => id).sort()),
         createdAt,
       });
     }

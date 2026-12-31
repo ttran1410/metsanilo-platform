@@ -167,7 +167,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 
 - Endpoint `POST /api/admin/orders/{id}/status` (`orders.transition`) with positive `expectedVersion`; `PATCH /orders/{id}` is for edits, not status.
 - The status endpoint refuses `REFUNDED` for every role with `409 INVALID_TRANSITION` and changes nothing (#768). Only `POST /orders/{id}/refund` sets it, in the same transaction as the refund that returns the last of the money.
-- `CONFIRMED` is hidden while an identity review is pending (`CUSTOMER_IDENTITY_AMBIGUOUS` if forced).
+- An order that waits for the answer to [who is ordering](#customer-identity-review) cannot be confirmed (`CUSTOMER_IDENTITY_AMBIGUOUS`).
 - `PICKED_UP`, `OUT_FOR_DELIVERY` and `DELIVERED` are blocked while `finalTotalCents` is null (`DELIVERY_FEE_PENDING`; #794). The order page then offers **Set delivery fee** as its main button, and the list says why instead of offering the step.
 - A reason (≥ 2 chars) is required for `CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`. A refund has its own required reason.
 - Every cancellation exit (`CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`) from an active status (`NEW`–`OUT_FOR_DELIVERY`) releases the order's capacity, with a `capacity.released` audit entry in the same transaction (`releasesCapacity` in `src/domain/order-transitions.ts`, #528). Released volume can be ordered again for that date; there is no write-off prompt. `reservedMl` therefore equals the volume of active orders for the date.
@@ -264,17 +264,43 @@ New order and Record a past order ask one question at a time when the details po
 - Choosing between two customers needs no `customers.identity.resolve`.
 - Choosing another customer, or none, forgets the answers given before.
 - The order's audit entry keeps the answers in `customerAnswers`, with IDs and field names only.
+- A website order is asked about on the order page instead ([below](#customer-identity-review)).
 
 ## Customer identity review
 
-- Intake matches all identifiers in the shop (see [customers.md](customers.md)). An unclear website order keeps its snapshot and reservation, has `customerId = null`, and gets a `PENDING` row in `order_customer_identity_reviews`. Staff orders never wait here: staff answer [who is ordering](#who-is-ordering-srcdomainorder-customerts-1176) before saving.
-- Resolution (`POST /orders/{id}/customer-identity`, `customers.identity.resolve`) needs the order version and a reason; it sets the link and audits without rewriting the snapshot or profiles. On the order page **Choose customer** takes the place of Confirm and [searches saved customers](customers.md#find-a-customer); users without the permission read which one is needed.
+The customer on the website is never asked, and neither the receipt nor the staff alert says anything about a match (`src/domain/order-customer-identity-review.ts`, #1177). A name "fits" as [above](#who-is-ordering-srcdomainorder-customerts-1176).
+
+| Website order | Result |
+| --- | --- |
+| Nobody has its contact details | A new customer, also when somebody has the same name |
+| One customer has them and the name fits | Linked at once. A phone number or email that the customer does not have stays on the order only |
+| Anything else | It waits for staff |
+
+A waiting order keeps its snapshot and reservation, has `customerId = null`, and gets a `PENDING` row in `order_customer_identity_reviews` with candidate IDs and the reason `ANOTHER_NAME` (one customer, another name) or `AMBIGUOUS_IDENTIFIERS`. A marketing opt-in on it is not saved. It can be edited, declined and cancelled, but not confirmed. Staff orders never wait here.
+
+The question is worked out from the order and the customers as they are now, also for an older waiting order:
+
+| Question | When | Answers |
+| --- | --- | --- |
+| `OWNER` | One customer has the details and the name does not fit | The customer (`CUSTOMER`); `SHARED`; `NEW_OWNER` |
+| `CHOOSE` | The details belong to several customers | One of them (`CUSTOMER`) |
+| `SAME_NAME` | The only detail is a Facebook name without a numeric ID, and the name fits | That customer (`CUSTOMER`); `NEW_CUSTOMER` |
+| `FITS` | The order or a customer was corrected, and they now fit | That customer (`CUSTOMER`) |
+| `NEW` | No customer has the details any more | `NEW_CUSTOMER` |
+
+- `CUSTOMER` links the order, keeps the name on it and saves nothing on the customer, so the next order with that name waits again.
+- `SHARED` and `NEW_OWNER` do to the customers what they do in a staff order. **New owner** asks once more before it saves.
+- `NEW_OWNER` and `NEW_CUSTOMER` make the customer from the order, without marketing consent.
+- `POST /orders/{id}/customer-identity` takes `expectedVersion` and `answer`: `{ answer, customerId, version }`, or `{ answer: "NEW_CUSTOMER", customerIds }`. It needs `orders.transition`, and `SHARED` and `NEW_OWNER` also `customers.write`. No reason is asked.
+- The customer changes, the link and the audit entry `order.customer_identity_resolved` are saved together. The entry holds the answer and IDs, and for `NEW_OWNER` the moved field names. The order's contact details stay.
+- It refuses with `409`: `IDENTITY_REVIEW_NOT_PENDING` (already answered), `STALE_VERSION` (the order changed or is no longer new), or `CUSTOMER_QUESTION_OPEN` with `detail.question` (the answer is not to the current question, or that customer changed).
+- The order page shows **Who is ordering?** at the top. `GET /orders/{id}` returns the question as `whoOrders` only for a new order and somebody with `orders.transition`; others read which permission is needed. Without `customers.write`, only answers that change no saved customer are offered. Without `customers.read`, no saved detail is shown.
 
 ## Order page
 
 `/admin/orders/{id}` (`orders.read`, #946) answers where the order is, what is next and what is owed.
 
-- One main button takes the next step. When the order cannot take it, the button is what it needs first: **Choose customer** (pending identity review) or **Set delivery fee** (no fee when the order should leave). An order handed over unpaid has **Take payment**; a finished one has **Back to orders**. An order that ended without a handover and still holds money has **Return 40 €** (`orders.refund`): in the payment card, on a phone at the bottom (#1114). Everything rare is under More.
+- One main button takes the next step. While [who is ordering](#customer-identity-review) is open, it is still **Confirm**, which moves the focus to the question and says to answer it. A delivery without a fee that should leave has **Set delivery fee** instead. An order handed over unpaid has **Take payment**; a finished one has **Back to orders**. An order that ended without a handover and still holds money has **Return 40 €** (`orders.refund`): in the payment card, on a phone at the bottom (#1114). Everything rare is under More.
 - The progress line shows each step with its time. An order that ended without a handover shows how, when and why instead.
 - **Confirm** opens a window that asks how the customer was contacted ([below](#contacting-the-customer-925)).
 - A new order that has waited 15 minutes (`TRIAGE_NEW_MINUTES`) says for how long.
@@ -283,7 +309,7 @@ New order and Record a past order ask one question at a time when the details po
 - **Nobody home** stands beside **Mark delivered** on a delivery on its way (`orders.transition`, #1114). One click records the same exception as in [Deliveries](#packing-pickup-desk-and-deliveries), and the order stays on its way. After a lost answer the page says to check the order first, because a repeat would be recorded twice. Other problems are under More → **Delivery problem**.
 - This page and Edit order show grey shapes while they load. After a failed load they offer **Try again**, except when the order does not exist.
 - Payment and refund offer only the enabled methods. `GET /orders/{id}` returns them as `paymentMethods` to everybody who reads the order (#926).
-- `customerHistory` (`customers.read`, only with a profile) counts the customer's earlier orders without those that ended without a handover, and says whether most were pickup or delivery.
+- `customerHistory` (`customers.read`, only with a profile) counts the customer's earlier orders without those that ended without a handover, and says whether most were pickup or delivery. When the name on the order does not fit the customer's own name, the card also says **Saved under** and the customer (`savedUnder`, `customers.read`).
 - Activity lists every entry with the person, day and time, and each old and new value in words (`detail/order-activity.ts`, #936). Without payment access it shows no amounts.
 - When somebody else changed the order, the page loads the newest version and says so. The edit form keeps what was typed, lists those changes and offers **Load newest version**, which loses them; until that version has loaded they stay (#936).
 
@@ -293,7 +319,7 @@ The order page, the orders list and the dashboard open the same window before Co
 
 - Nothing is chosen beforehand, and without an answer nothing is confirmed. The choices are Phone, Text message, WhatsApp and Facebook, the same for every order. Email is not one of them (#1263).
 - Every choice except Phone shows a ready message in the order's language (`src/domain/order-message.ts`): berries, day, pickup place and time or delivery, and the price, or that the delivery fee comes later. Staff can change it, copy it, or open it in the chosen app. Facebook takes no text, so there staff copy it first, and **Open Facebook** shows only when the order has a profile. The text is not stored.
-- The dashboard loads the order before it asks. When it is no longer new, or waits for somebody to choose the customer, no window opens and the list loads again.
+- The dashboard loads the order before it asks. When it is no longer new, or waits for the answer to who is ordering, no window opens and the list loads again.
 - Several orders get one question and no message.
 - After **Mark ready** and **Send out**, from the order page, the list or the boards, the success message offers **Write to** the customer, which opens a ready message for that step, by text message or WhatsApp, or by email or Facebook when the order has no phone number. Nothing opens by itself, and several orders at once do not offer it. After the planned day every message leaves out the day and the time.
 

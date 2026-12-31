@@ -211,9 +211,9 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 |---|---|---|
 | CI-01 | Duplicate profile create | Refused with "View existing customer" |
 | CI-02 | Versioned profile edits | `STALE_VERSION` / `STALE_CONSENT` on stale data |
-| CI-03 | Phone-only public match | Order linked; profile unchanged |
-| CI-04 | Ambiguous public order | Pending identity review; no internal data on receipt |
-| CI-05 | Resolve review | Needs `customers.identity.resolve` and a reason; Confirm hidden until resolved |
+| CI-03 | Website order with a saved phone and a fitting name, also with a new email | Order linked; profile unchanged |
+| CI-04 | Website order with a saved phone and another name, or with the details of two profiles | Waits without a customer; no internal data on receipt |
+| CI-05 | Staff answer **Who is ordering?** on the order page | Needs `orders.transition`, for sharing or a new owner also `customers.write`; no reason; **Confirm** leads to the question until answered |
 | CI-06 | **Create and confirm** with a number two profiles have | Asks which one; after the choice the order is Confirmed, also for Staff |
 | CI-07 | Historical with a number two profiles have | Staff choose one; audit records the choice; no contact detail changes |
 | CI-08 | Merge with conflicting defaults | Requires confirmation and both versions |
@@ -222,7 +222,7 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | CI-11 | Manual review with a phone used on several orders | `REVIEW_ORDER_AMBIGUOUS`; entering the order reference links it |
 | CI-12 | Public review with an anonymized customer's old phone | Not linked to the old order or profile; with CRM consent a new unverified profile |
 | CI-13 | Merge a duplicate that has a retention hold or contact confirmation | The later one stays on the merged profile; refused when the confirmed contact would be dropped |
-| CI-14 | Merge, edit the merged profile's email, website order with the duplicate's old phone | Pending identity review for the merged profile; no new profile |
+| CI-14 | Merge, edit the merged profile's email, website order with the duplicate's old phone | A name that fits the merged profile: linked; another name: waits. No new profile |
 | CI-15 | Join two profiles with different names as two people, then find the profile by the other name and choose it in a new order | **Also orders** on the profile; the order has that name |
 
 ## 10. Customers (CU)
