@@ -79,7 +79,7 @@ describe("notifications_drop_shared_read_at migration", () => {
     await migrate(database, { migrationsFolder: join(process.cwd(), "drizzle") });
 
     const columns = (await database.all<{ name: string }>(sql`PRAGMA table_info(notifications)`)).map((column) => column.name);
-    expect(columns).toEqual(["id", "shop_id", "event_key", "category", "title", "body", "order_id", "created_at"]);
+    expect(columns).toEqual(["id", "shop_id", "event_key", "category", "title", "body", "order_id", "created_at", "picker_id"]);
     const indexes = (await database.all<{ name: string }>(sql`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'notifications' AND sql IS NOT NULL`)).map((index) => index.name);
     expect(indexes).toEqual(["notifications_shop_event_unique"]);
     expect(await preservedState()).toEqual(before);
