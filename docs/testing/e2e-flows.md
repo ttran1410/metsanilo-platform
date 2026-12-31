@@ -22,7 +22,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | E2E-02 Delivery order with refund | Fee, payment, money back | Customer, Staff, Manager | Every release |
 | E2E-03 Last litres | Never sell the same berries twice | Two customers, Staff | Every release |
 | E2E-04 Phone order | Sales outside the website | Staff, Manager | Every release |
-| E2E-05 Open and pause a season | Start and stop sales | Manager, Customer | Season or capacity changes |
+| E2E-05 Open and pause a season | Set up, start and stop sales | Manager, Customer | Season or capacity changes |
 | E2E-06 Unclear customer | Right person, right order | Customer, Staff, Manager | Customer changes |
 | E2E-07 Change an order | Correct mistakes safely | Staff, Manager | Order changes |
 | E2E-08 Settings reach the shop | The owner controls the shop | Admin, Customer | Setting changes |
@@ -101,14 +101,14 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 
 ## E2E-05 Open and pause a season
 
-**Data:** product with packages and no harvest; dates in the future.
+**Data:** product with packages and no harvest; dates in the future; seasons control sales (`SHARED_SEASONS_ENFORCED`).
 
 | # | Role | UI | API | Expected |
 |---|---|---|---|---|
-| 1 | Manager | Seasons → **New season**; first and last day in the calendar | `POST /seasons` | Upcoming |
-| 2 | Manager | **Add berries**, tick the product; its days start as the whole season. Leave the litres empty | `POST /seasons/{id}/products` | Upcoming |
-| 3 | Manager | The berry's bar → **Plan litres** → preview, apply | `POST /availability/plan` twice | Days planned |
-| 4 | Manager | **Start season** with the product ticked | `PATCH /seasons/{id}` `status`, `harvests` | Active; the product shows On sale |
+| 1 | Manager | Seasons → **New season**: **Start empty** (or **Copy** the latest season), names, first and last day; **Next: berries** | `GET /seasons/product-options?startDate&endDate` | Every active berry; a copy ticks the old season's berries with their days |
+| 2 | Manager | Tick the product; its days start as the whole season. Give litres per day and weekdays; **Next: check** | — | The check says **Will be on sale**, with days and litres in all |
+| 3 | Manager | **Back** twice and forward again | — | Nothing typed is lost |
+| 4 | Manager | **Start selling** | `POST /seasons` with `id` and `products`, then `PATCH /seasons/{id}` `status`, `harvests` | Active; the product shows On sale; the berries without litres stay upcoming |
 | 5 | Customer | Order a day | `POST /api/public/orders` | `201` |
 | 6 | Manager | **Pause**, with a reason | `PATCH /seasons/{id}` `status`, `reason` | Paused; the page shows the reason |
 | 7 | Customer | Order again | same | `409 DATE_CLOSED`, `SEASON_NOT_ACTIVE` |
@@ -117,7 +117,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 10 | Staff, Manager | Finish the orders, complete the season, then archive it | same | Completed; archive refused with `409 SEASON_WINDOWS_OPEN` while a harvest is still open |
 | 11 | Manager | Complete each harvest, then archive the season | `PATCH /seasons/{id}/products/{productId}`; `PATCH /seasons/{id}` | Archived |
 
-**Variations:** with the switch on, give the litres in step 2 (or on the product page with **Plan harvest**) and skip step 3: one request saves harvest and days; switch on and off; two harvests of one product; staff finish an order during the pause; staff add litres to an order during the pause → refused, fewer litres → saved; **sell again** (#1248): with the switch on, after the harvest's last day passes, or all its days from today are full, the bar or the product's Harvest → **Sell again**, later days and litres → `PATCH /seasons/{id}/products/{productId}` `sell_again`: one harvest, longer; the customer can order the new days and not the days between; its first orders stay out of Review orders; the bar shows two selling periods.
+**Variations:** **Save for later** in step 4: nothing is on sale, and the season page shows what is missing; a berry without litres, or without a package, is named **Not on sale yet**; a season that began last week (past days get no litres); starting fails, then **Start selling** again saves nothing twice; with the switch off, **New season** opens the plain form, then **Add berries**, **Plan litres** in Availability and **Start season** one by one; two harvests of one product; staff finish an order during the pause; staff add litres to an order during the pause → refused, fewer litres → saved; **sell again** (#1248): with the switch on, after the harvest's last day passes, or all its days from today are full, the bar or the product's Harvest → **Sell again**, later days and litres → `PATCH /seasons/{id}/products/{productId}` `sell_again`: one harvest, longer; the customer can order the new days and not the days between; its first orders stay out of Review orders; the bar shows two selling periods.
 
 ## E2E-06 Unclear customer
 

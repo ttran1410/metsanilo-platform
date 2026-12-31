@@ -168,7 +168,7 @@ The product page's Harvest section uses the same states, forms and menu for one 
 | The berry in every open season | That a season has one harvest of each berry, with **Edit its days**. No such button when the harvest is archived |
 | No open season | **Copy** with the name of the latest season (by first day), and **Start an empty season**. With no season at all, only the latter |
 
-Both buttons of the last row open a form on the Seasons page: `/admin/seasons?open=ID&form=copy` and `?form=new`. `form` leaves the address at once.
+Both buttons of the last row open a form on the Seasons page: `/admin/seasons?open=ID&form=copy` and `?form=new`, with `&berry=ID`. `form` and `berry` leave the address at once. While `SHARED_SEASONS_ENFORCED` is on, the form is the [guided setup](#guided-setup-of-a-new-season-830), and the berry arrives ticked.
 
 - The litres fields show only with `availability.read` and `availability.write`, while `SHARED_SEASONS_ENFORCED` is on. Otherwise the form saves the harvest alone.
 - **Litres per day** is optional, per berry, the same on every chosen day. **On** is Every day, Mon–Fri, Mon–Sat or Sat–Sun. Without litres the form says that the berry is not on sale until they are added.
@@ -184,6 +184,20 @@ Saving (`POST /api/admin/seasons/{id}/products`, `src/domain/harvest-litres.ts`)
 - The [planning](#planning-availabilityplan-availabilityplanbatch) rules apply, without a preview or reviewed rows, because the harvest is new. A past day is `HISTORICAL_DATE`.
 - Limits: 20 products with litres, 366 days each and 1000 days in all. Over them, or with the switch off, is `422 VALIDATION_ERROR` before the transaction.
 - A save with litres for every product costs 12 database calls per product plus 2, whatever the number of days. Against a local `sqld` with 5 ms added per call, one berry took 0.1 s, and the largest save (20 berries with 50 days each) about 2.1 s. Turso ends a transaction after 5 s.
+
+## Guided setup of a new season (#830)
+
+While `SHARED_SEASONS_ENFORCED` is on, **New season**, **Copy to next year**, **Duplicate season** and the two buttons of **Plan harvest** open three steps that end with a season on sale or saved for later. With the switch off they open the plain forms. Each step names what is missing at its field, and **Back** keeps everything typed. Closing with changes asks first.
+
+1. **Name and days.** **Copy** the latest season that is not archived, or the one whose button was pressed, or **Start empty**. Without a season there is no choice. A copy adds one to every year in both names ("Kesä 2026" becomes "Kesä 2027") and moves the days one year later; its note for staff comes along.
+2. **Berries.** Every active berry, in the [calendar](#season-and-harvest-days-calendar-1246) with litres and weekdays as in [Plan harvest](#plan-a-harvest-with-its-litres-1247). A copy ticks the berries of the old season that are not archived, with their days moved by the rule of Duplicate (#736), their target and their note. A berry whose product is archived is left out, and the step names it. Days that no longer fit, after the copy or after new season days, are cut to fit, and the row says so. Litres always start empty. More than 20 berries, or litres over the limits, are explained before saving.
+3. **Check.** Each berry with its days and how many they are, its litres a day and in all, and **Will be on sale** or **Not on sale yet** with the reason: no litres, no package, product archived or web shop paused, by the [sale state](#sale-state-of-a-harvest-srcdomainharvest-sale-statets-820). A berry for staff orders only is named so. **Start selling** needs one berry with litres; without one, only **Save for later** is offered. A season without berries can be saved.
+
+Saving makes two requests. `POST /api/admin/seasons` saves the season, its harvests and their litres in one transaction, all upcoming (`src/domain/season-setup.ts`). **Start selling** then starts the season with the berries that have litres, as **Start** does (#821); the others stay upcoming. When starting fails, the dialog stays open, says that the season is saved for later and why it did not start, and offers **Start selling** again, which saves nothing twice, and **Close**.
+
+The form makes the season's `id` when it opens. The same request again returns the saved season, also after it started, and never makes a second one. The same `id` with other names, days, note, berries, targets, notes or litres, or an `id` of another shop, is `409 IDEMPOTENCY_CONFLICT`, which does not say whether the season exists. A copy is audited as `season.cloned` with `sourceSeasonId`; an empty season as `season.created`. Each berry writes `harvest_season.created`, and its litres `availability.planned`, with the real staff member.
+
+At 5 ms added to every database call, a setup of 5 berries with 120 days of litres each took 0.5 s (65 calls), and the largest, 20 berries with 1000 days of litres in all, 2.0 s (245 calls). 100 berries would take 6.2 s (805 calls), over Turso's 5 s, so a setup takes at most 20 berries.
 
 ## Sell a berry again in the same harvest (#1248)
 
@@ -289,13 +303,15 @@ Paths are relative to `/api/admin/seasons`. The server checks permissions before
 |---|---|
 | GET collection, detail or member list | `catalog.product.read` |
 | Create, clone, assign, update, archive or delete | `catalog.product.write` |
-| Assign with `litres`, or sell a harvest again | `catalog.product.write` plus `availability.write` |
+| Create or assign with `litres`, or sell a harvest again | `catalog.product.write` plus `availability.write` |
 | Order metrics in detail, `progress` in the collection | Catalog read plus `orders.read` |
 | Usage blockers in detail | Catalog read plus either `orders.read` or `catalog.product.write` |
 | GET /reconciliation/preview and /reconciliation/count, POST /reconciliation/apply | `orders.season_link` |
 | External date override during order intake | `orders.override_closed_date` in addition to external order access |
 
-POST to the collection creates a season by default. To duplicate one, send all fields below. Omitting `action` selects creation even when `sourceSeasonId` is present.
+POST to the collection creates a season by default. Creation also takes the [guided setup](#guided-setup-of-a-new-season-830)'s `id` (a UUID the form makes), `sourceSeasonId` (the season it copies, for the audit entry; another shop's is `404`) and `products`: up to 20 berries, each with `productId`, its days, `targetVolumeMl`, `notes` and optional `litres`, without `status`. A season with `products` is upcoming. The answer is the season with `assignments`, one harvest per berry. `GET /product-options?startDate=&endDate=` (`catalog.product.write`) gives the setup what `/{id}/product-options` gives a saved season, by its days, and both name `saleGaps`: what keeps each product off sale whatever its harvest does.
+
+To duplicate one without the setup, send all fields below. Omitting `action` selects creation even when `sourceSeasonId` is present.
 
 ```json
 {"action":"clone","sourceSeasonId":"season-2026","nameFi":"Satokausi 2027","nameEn":"Season 2027","startDate":"2027-06-01","endDate":"2027-09-30"}

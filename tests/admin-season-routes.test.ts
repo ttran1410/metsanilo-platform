@@ -11,6 +11,11 @@ import { GET as listSeasons, POST as createSeason } from "@/app/api/admin/season
 import { DELETE as deleteSeason, GET as getSeason, PATCH as commandSeason } from "@/app/api/admin/seasons/[id]/route";
 import { GET as listMembers, POST as assignMember } from "@/app/api/admin/seasons/[id]/products/route";
 import { GET as listProductOptions } from "@/app/api/admin/seasons/[id]/product-options/route";
+import { GET as listDatedOptions } from "@/app/api/admin/seasons/product-options/route";
+import { AVAILABILITY_PLAN_LIMITS } from "@/domain/availability-plan-limits";
+import { createSeasonWithHarvests } from "@/domain/season-setup";
+import { addCalendarDays } from "@/lib/calendar-date";
+import { todayInTimezone } from "@/lib/format";
 import { DELETE as deleteMember, PATCH as commandMember } from "@/app/api/admin/seasons/[id]/products/[productId]/route";
 import { GET as listProductSeasons, POST as createProductSeason } from "@/app/api/admin/products/[id]/seasons/route";
 import { DELETE as deleteProductSeason, GET as getProductSeason, PATCH as updateProductSeason } from "@/app/api/admin/products/[id]/seasons/[seasonId]/route";
@@ -655,6 +660,172 @@ describe("season command integrity", () => {
     expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "product.updated"))).toEqual(audits);
     // Copy editors still get past the check and meet the per-field one.
     expect(await send(viewerCookie, "nope")).toBe(404);
+  });
+});
+
+describe("guided season setup (#830)", () => {
+  const ID = "3b1f6c2e-8d4a-4f7b-9c1e-5a2d7e9f0b13";
+  const litres = { capacityMl: 40_000, dates: ["2027-07-01", "2027-07-02", "2027-07-05"] };
+  const setup = { id: ID, nameFi: "Kesä 2027", nameEn: "Summer 2027", startDate: "2027-06-01", endDate: "2027-08-31", products: [
+    { productId: "blueberry", startDate: "2027-07-01", endDate: "2027-07-31", targetVolumeMl: 50_000, notes: "Lake side", litres },
+    { productId: "raspberry", startDate: "2027-06-15", endDate: "2027-08-15" },
+  ] };
+  const send = async (body: object, cookie = adminCookie) => json(await createSeason(call(cookie, base, "POST", body)));
+  const counts = async () => [(await database.select().from(seasons).where(eq(seasons.shopId, SHOP))).length, (await database.select().from(harvestSeasons)).length, (await database.select().from(availability)).length];
+  const enforce = () => { process.env.SHARED_SEASONS_ENFORCED = "true"; resetEnvForTests(); };
+
+  it("saves the season, its berries and their litres in one request, all upcoming, and starts with the existing command", async () => {
+    enforce();
+    const saved = await send(setup);
+    expect(saved).toMatchObject({ status: 201, body: { data: { id: ID, sharedSeasonId: ID, status: "UPCOMING", assignments: [
+      { productId: "blueberry", status: "UPCOMING", targetVolumeMl: 50_000, notes: "Lake side", nameEn: "Summer 2027" }, { productId: "raspberry", status: "UPCOMING" },
+    ] } } });
+    expect((await database.select().from(availability)).map(({ businessDate, capacityMl }) => [businessDate, capacityMl]).sort()).toEqual(litres.dates.map((date) => [date, 40_000]));
+    const audit = await database.select().from(auditEntries).where(inArray(auditEntries.action, ["season.created", "harvest_season.created", "availability.planned"]));
+    expect(audit.map(({ action, actor }) => [action, actor]).sort()).toEqual([["availability.planned", "admin-user"], ["harvest_season.created", "admin-user"], ["harvest_season.created", "admin-user"], ["season.created", "admin-user"]]);
+    // Nothing sells before Start selling.
+    const before = (await json(await getSeason(call(adminCookie, `${base}/${ID}`), params({ id: ID })))).body.data.assignments;
+    expect(before.map(({ sale }: { sale: { state: string } }) => sale.state)).toEqual(["SEASON_NOT_STARTED", "SEASON_NOT_STARTED"]);
+
+    const blue = saved.body.data.assignments.find(({ productId }: { productId: string }) => productId === "blueberry");
+    const started = await json(await commandSeason(call(adminCookie, `${base}/${ID}`, "PATCH", { action: "status", status: "ACTIVE", expectedVersion: 1, harvests: [{ assignmentId: blue.assignmentId, expectedVersion: blue.version }] }), params({ id: ID })));
+    expect(started).toMatchObject({ status: 200, body: { data: { status: "ACTIVE" } } });
+    const after = (await json(await getSeason(call(adminCookie, `${base}/${ID}`), params({ id: ID })))).body.data.assignments;
+    expect(after.map(({ productId, status, sale }: { productId: string; status: string; sale: { state: string } }) => [productId, status, sale.state])).toEqual([["raspberry", "UPCOMING", "HARVEST_NOT_STARTED"], ["blueberry", "ACTIVE", "ON_SALE"]]);
+  });
+
+  it("returns the saved season for the same request again, and refuses the same ID with other content or of another shop", async () => {
+    enforce();
+    const first = await send(setup);
+    const again = await send(setup);
+    expect(again).toMatchObject({ status: 201, body: { data: { id: ID, assignments: first.body.data.assignments.map(({ id }: { id: string }) => ({ id })) } } });
+    // Also after the season has started.
+    await database.update(seasons).set({ status: "ACTIVE", version: 2 }).where(eq(seasons.id, ID));
+    expect((await send(setup)).status).toBe(201);
+    expect(await counts()).toEqual([1, 2, 3]);
+
+    const [blue, rasp] = setup.products;
+    const other = [
+      { ...setup, nameEn: "Summer 2027 B" },
+      { ...setup, startDate: "2027-05-31" },
+      { ...setup, endDate: "2027-09-01" },
+      { ...setup, notes: "Early" },
+      { ...setup, products: [setup.products[0]] },
+      { ...setup, products: [blue, { ...rasp, productId: "strawberry" }] },
+      { ...setup, products: [blue, { ...rasp, startDate: "2027-06-16" }] },
+      { ...setup, products: [{ ...blue, targetVolumeMl: 40_000 }, rasp] },
+      { ...setup, products: [blue, { ...rasp, targetVolumeMl: 1000 }] },
+      { ...setup, products: [{ ...blue, notes: "Hill side" }, rasp] },
+      { ...setup, products: [{ ...setup.products[0], litres: { ...litres, capacityMl: 30_000 } }, setup.products[1]] },
+      { ...setup, products: [{ ...setup.products[0], litres: { ...litres, dates: litres.dates.slice(1) } }, setup.products[1]] },
+      { ...setup, products: [setup.products[0], { ...setup.products[1], endDate: "2027-08-16" }] },
+    ];
+    for (const body of other) expect(await send(body)).toMatchObject({ status: 409, body: { code: "IDEMPOTENCY_CONFLICT" } });
+    await database.insert(seasons).values({ id: "4c2e7d3f-9e5b-4a8c-8d2f-6b3e8f0a1c24", shopId: "shop-other", nameFi: "Muu", nameEn: "Other", startDate: "2027-06-01", endDate: "2027-08-31", createdAt: "2027-01-01", updatedAt: "2027-01-01" });
+    const foreign = await send({ ...setup, id: "4c2e7d3f-9e5b-4a8c-8d2f-6b3e8f0a1c24" });
+    expect(foreign).toMatchObject({ status: 409, body: { code: "IDEMPOTENCY_CONFLICT", message: (await send(other[0])).body.message } });
+    expect(await counts()).toEqual([1, 2, 3]);
+  });
+
+  it("makes one season when the same request arrives twice at once", async () => {
+    enforce();
+    const answers = await Promise.all([send(setup), send(setup)]);
+    expect(answers.map(({ status, body }) => [status, body.data?.id])).toEqual([[201, ID], [201, ID]]);
+    expect(await counts()).toEqual([1, 2, 3]);
+  });
+
+  it("returns the season another request saved while this one checked, and refuses it with other content", async () => {
+    enforce();
+    await send(setup);
+    // The other request commits between this one's check and its insert, so the insert meets the taken ID.
+    const racing = (raced = false) => new Proxy(database, { get(target, key) {
+      if (key === "transaction" && !raced) return () => { raced = true; return Promise.reject(new Error("Failed query", { cause: new Error("SQLITE_CONSTRAINT: UNIQUE constraint failed: seasons.id") })); };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const saved = await createSeasonWithHarvests(racing(), setup, "admin-user");
+    expect([saved.id, saved.assignments.map(({ productId }) => productId).sort()]).toEqual([ID, ["blueberry", "raspberry"]]);
+    await expect(createSeasonWithHarvests(racing(), { ...setup, nameEn: "Summer 2027 B" }, "admin-user")).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    expect(await counts()).toEqual([1, 2, 3]);
+  });
+
+  it("saves nothing when one berry is refused, and names it", async () => {
+    enforce();
+    await send({ ...setup, id: undefined, nameEn: "Autumn 2027", startDate: "2027-08-01", endDate: "2027-09-30", products: [{ productId: "raspberry", startDate: "2027-08-10", endDate: "2027-09-30" }] });
+    expect(await send(setup)).toMatchObject({ status: 409, body: { code: "SEASON_WINDOW_CONFLICT", detail: { productId: "raspberry" } } });
+    expect(await send({ ...setup, products: [{ ...setup.products[0], endDate: "2027-09-01" }] })).toMatchObject({ status: 409, body: { detail: { productId: "blueberry" } } });
+    expect(await counts()).toEqual([1, 1, 0]);
+    expect(await database.select().from(auditEntries).where(eq(auditEntries.entityId, ID))).toEqual([]);
+  });
+
+  it("audits a copy with the season it copies, which must be this shop's", async () => {
+    const source = (await createSummer()).body.data;
+    expect(await send({ ...setup, sourceSeasonId: source.id, nameEn: "Summer 2028", startDate: "2028-06-01", endDate: "2028-08-31", products: [] })).toMatchObject({ status: 201 });
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.entityId, ID));
+    expect([entry.action, entry.actor, JSON.parse(entry.detailsJson!).sourceSeasonId]).toEqual(["season.cloned", "admin-user", source.id]);
+    expect(await send({ ...setup, id: undefined, sourceSeasonId: "foreign-season", products: [] })).toMatchObject({ status: 404, body: { code: "NOT_FOUND" } });
+    expect(await counts()).toEqual([2, 0, 0]);
+  });
+
+  it("checks both permissions on the server, and the input at the boundary", async () => {
+    enforce();
+    expect((await send(setup, "")).status).toBe(401);
+    expect(await send(setup, viewerCookie)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    await setPermissions("viewer-user", { "catalog.product.write": true, "availability.write": false });
+    expect(await send(setup, viewerCookie)).toMatchObject({ status: 403, body: { code: "FORBIDDEN" } });
+    expect(await counts()).toEqual([0, 0, 0]);
+    // Without litres the second permission is not needed.
+    const withoutLitres = { ...setup, products: setup.products.map(({ productId, startDate, endDate }) => ({ productId, startDate, endDate })) };
+    expect((await send(withoutLitres, viewerCookie)).status).toBe(201);
+
+    for (const body of [
+      { ...setup, id: "not-a-uuid" },
+      { ...setup, status: "ACTIVE" },
+      { ...setup, products: [{ ...setup.products[1], status: "ACTIVE" }] },
+      { ...setup, products: [setup.products[1], setup.products[1]] },
+      { ...setup, products: [{ ...setup.products[0], litres: { ...litres, capacityMl: 0 } }] },
+    ]) expect(await send(body)).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+  });
+
+  it("takes a plan at the limit and refuses one above it before saving anything", async () => {
+    enforce();
+    const { maxPlans, maxBatchRows } = AVAILABILITY_PLAN_LIMITS;
+    const berries = Array.from({ length: maxPlans + 1 }, (_, index) => `berry-${index}`);
+    for (const id of berries) await database.insert(products).values({ id, shopId: SHOP, code: id, slug: id, nameFi: id, nameEn: id, availableFrom: "2027-06-01", availableThrough: "2027-09-30" });
+    const days = (count: number, from = "2027-06-01") => Array.from({ length: count }, (_, index) => addCalendarDays(from, index));
+    const plan = (ids: string[], perBerry: number) => ({ ...setup, id: undefined, startDate: "2027-01-01", endDate: "2027-12-31", products: ids.map((productId) => ({ productId, startDate: "2027-01-01", endDate: "2027-12-31", litres: { capacityMl: 1000, dates: days(perBerry) } })) });
+    expect(await send(plan(berries, 10))).toMatchObject({ status: 422, body: { fieldErrors: { products: `At most ${maxPlans} berries can be set up together` } } });
+    expect(await send(plan(berries.slice(0, maxPlans), maxBatchRows / maxPlans + 1))).toMatchObject({ status: 422, body: { message: `At most ${maxBatchRows} days can get litres together` } });
+    expect(await counts()).toEqual([0, 0, 0]);
+    expect((await send(plan(berries.slice(0, maxPlans), maxBatchRows / maxPlans))).status).toBe(201);
+    expect(await counts()).toEqual([1, maxPlans, maxBatchRows]);
+  });
+
+  it("sets up a season that began last week, with litres only from today on", async () => {
+    enforce();
+    const today = todayInTimezone("Europe/Helsinki");
+    const began = { ...setup, startDate: addCalendarDays(today, -7), endDate: addCalendarDays(today, 30) };
+    const berry = { productId: "blueberry", startDate: addCalendarDays(today, -7), endDate: addCalendarDays(today, 30) };
+    expect(await send({ ...began, products: [{ ...berry, litres: { capacityMl: 1000, dates: [addCalendarDays(today, -1)] } }] })).toMatchObject({ status: 409, body: { code: "HISTORICAL_DATE" } });
+    expect(await counts()).toEqual([0, 0, 0]);
+    expect(await send({ ...began, products: [{ ...berry, litres: { capacityMl: 1000, dates: [today, addCalendarDays(today, 1)] } }] })).toMatchObject({ status: 201 });
+  });
+
+  it("lists the berries a season that is not saved yet can take, by its days, with what keeps each off sale", async () => {
+    const optionsOn = async (query: string, cookie = adminCookie) => json(await listDatedOptions(call(cookie, `${base}/product-options?${query}`)));
+    const summer = (await createSummer()).body.data;
+    await assign(summer.id, "blueberry", "2027-08-01", "2027-08-31");
+    await database.update(packages).set({ active: false }).where(eq(packages.id, "package-raspberry"));
+    await database.update(products).set({ showOnReserve: false }).where(eq(products.id, "blueberry"));
+    const listed = await optionsOn("startDate=2027-08-15&endDate=2027-10-31");
+    expect(listed).toMatchObject({ status: 200, body: { data: [
+      { id: "blueberry", harvests: [{ startDate: "2027-08-01", endDate: "2027-08-31", seasonName: "Summer 2027" }], saleGaps: ["STAFF_ONLY"] },
+      { id: "raspberry", harvests: [], saleGaps: ["NO_PACKAGE"] },
+    ] } });
+    expect(await optionsOn("startDate=2027-08-15&endDate=2027-08-01")).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    expect(await optionsOn("startDate=2027-08-15")).toMatchObject({ status: 422 });
+    expect(await optionsOn("startDate=2027-08-15&endDate=2027-10-31", viewerCookie)).toMatchObject({ status: 403 });
+    expect((await optionsOn("startDate=2027-08-15&endDate=2027-10-31", "")).status).toBe(401);
   });
 });
 

@@ -61,7 +61,7 @@ async function server(path: RequestInfo | URL, init?: RequestInit) {
   const { status = 200, body } = await instead(request) ?? (request.method !== "GET" ? { body: { data: {} } }
     : request.path === "/api/admin/seasons" ? { body: { data: list } }
       : request.path.endsWith("/count") ? { body: { data: { waiting: 120 } } }
-        : request.path.endsWith("/product-options") ? { body: { data: options } }
+        : request.path.split("?")[0].endsWith("/product-options") ? { body: { data: options } }
           : { body: { data: { ...shown, season: { ...shown.season, id: request.path.split("/").at(-1)! }, totals: totalsOf(shown.assignments) } } });
   return Response.json(body, { status });
 }
@@ -266,7 +266,7 @@ describe("the list of seasons", () => {
 
   it("brings a new season into view once the list has it (#1070)", async () => {
     list = [listed("first")];
-    await open();
+    await open({ enforced: false });
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.tagName === "A" ? new DOMRect(0, 2000, 280, 80) : new DOMRect(0, 0, 280, 800); });
     // A phone hides the inner part, so it reads "New" (#1117).
     expect(document.querySelector(".ui-header-new > span > span")?.textContent).toBe(" season");
@@ -275,6 +275,22 @@ describe("the list of seasons", () => {
     await pressDays(SEASON_DAYS, "2028-06-01", "2028-08-31");
     instead = (request) => { if (request.method !== "POST") return undefined; list = [listed("first"), listed("new")]; return { body: { data: { ...summer, id: "new" } } }; };
     await submit();
+    expect(current()).toEqual(["new"]);
+    expect(document.querySelector("nav[aria-label=Seasons] ul")!.scrollTop).toBe(2000 + 40 - 400);
+  });
+
+  it("brings a season the guided setup saved into view once the list has it (#1070, #830)", async () => {
+    list = [listed("first")];
+    await open();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.tagName === "A" ? new DOMRect(0, 2000, 280, 80) : new DOMRect(0, 0, 280, 800); });
+    await press("New season");
+    await act(async () => field("Start empty").click());
+    for (const [label, value] of [["Name in Finnish", "Uusi"], ["Name in English", "New"]]) await type(field(label), value);
+    await pressDays(SEASON_DAYS, "2028-06-01", "2028-08-31");
+    await submit();
+    await submit();
+    instead = (request) => { if (request.method !== "POST") return undefined; list = [listed("first"), listed("new")]; return { status: 201, body: { data: { ...summer, id: "new", status: "UPCOMING", version: 1, assignments: [] } } }; };
+    await press("Save for later");
     expect(current()).toEqual(["new"]);
     expect(document.querySelector("nav[aria-label=Seasons] ul")!.scrollTop).toBe(2000 + 40 - 400);
   });
@@ -310,8 +326,8 @@ describe("the list of seasons", () => {
     expect(sent.some(({ path }) => path.endsWith("/count"))).toBe(false);
   });
 
-  it("creates a season and opens it, but first asks for what is missing", async () => {
-    await open();
+  it("creates a season and opens it, but first asks for what is missing, in today's form while seasons do not control sales", async () => {
+    await open({ enforced: false });
     await press("New season");
     await submit();
     expect(["Name in Finnish", "Name in English"].map((label) => errorOf(field(label)))).toEqual(["Write the name in Finnish.", "Write the name in English."]);
@@ -686,7 +702,7 @@ describe("saving next to other people", () => {
   });
 
   it("saves once and stays open while a save is running", async () => {
-    await openSeason([]);
+    await openSeason([], { enforced: false });
     let finish = () => {};
     instead = (request) => request.method === "GET" ? undefined : new Promise((resolve) => { finish = () => resolve({ body: { data: { season: { ...summer, id: "copy" } } } }); });
     await pick("Summer 2027", "Duplicate season");
@@ -853,7 +869,7 @@ describe("dates of a season and its harvests", () => {
   });
 
   it("offers what to copy when duplicating to next year, and no targets without berries (#788)", async () => {
-    await openSeason([berry("blue")]);
+    await openSeason([berry("blue")], { enforced: false });
     instead = (request) => request.method === "GET" ? undefined : { body: { data: { season: { ...summer, id: "copy" } } } };
     await pick("Summer 2027", "Duplicate season");
     expect(chosenIn(calendar(SEASON_DAYS))).toBe("1 Jun – 31 Aug 2028");
@@ -1034,7 +1050,7 @@ describe("the way to a season from a berry (#1247)", () => {
   });
 
   it("opens the copy of a completed season, which says that its berries come along", async () => {
-    await openSeason([berry("blue")], { season: { status: "COMPLETED" }, query: "?open=s1&form=copy" });
+    await openSeason([berry("blue")], { season: { status: "COMPLETED" }, query: "?open=s1&form=copy", enforced: false });
     expect(dialogText()).toContain("Copy Summer 2027 to next year");
     expect(window.location.search).toBe("?open=s1");
     await press("Cancel");
@@ -1230,4 +1246,267 @@ it("keeps the shape of the page while seasons load (#1118)", async () => {
   list = [listed("s1")];
   await open();
   expect(loading()).toEqual(["Loading the season", 3]);
+});
+
+describe("the guided setup of a new season (#830)", () => {
+  const option = (id: string, values: object = {}) => ({ id, nameFi: `${id}-fi`, nameEn: id, color: null, harvests: [] as object[], legacyReservations: [] as object[], saleGaps: [] as string[], ...values });
+  const row = (name: string) => field(name).closest("fieldset")!;
+  const steps = () => [...dialog()!.querySelectorAll(".ui-season-setup-steps li")].map((step) => `${step.textContent}${step.getAttribute("aria-current") ? " (now)" : ""}`);
+  const julyDays = (year: number) => Array.from({ length: 31 }, (_, day) => `${year}-07-${String(day + 1).padStart(2, "0")}`);
+  /** What the server answers for the setup: the season with the ID the form made, and a harvest per berry. */
+  const saves = (request: Sent) => request.method === "POST"
+    ? { status: 201, body: { data: { ...summer, id: request.body!.id, nameEn: request.body!.nameEn, status: "UPCOMING", version: 1, assignments: (request.body!.products as { productId: string }[]).map(({ productId }) => ({ id: `h-${productId}`, productId, version: 1 })) } } }
+    : request.method === "PATCH" ? { body: { data: {} } } : undefined;
+
+  it("copies the latest season that is not archived, berry by berry, and starts only the berries with litres", async () => {
+    list = [listed("Winter 2028", { archivedAt: "2028-03-01", startDate: "2028-01-01" }), { ...listed("s1"), ...summer, status: "COMPLETED" }];
+    shown = { season: { ...summer, status: "COMPLETED" }, assignments: [
+      berry("blue", { targetVolumeMl: 50_000, notes: "Lake side" }), berry("rasp"), berry("cloud"), berry("gone", { archivedAt: "2027-09-01" }),
+    ] };
+    // Raspberry's copied days now meet another harvest, and cloudberry's product is archived.
+    options = [option("blue"), option("rasp", { harvests: [{ startDate: "2028-07-20", endDate: "2028-07-31", seasonName: "Other" }], saleGaps: ["NO_PACKAGE"] }), option("straw"), option("gone")];
+    await open();
+    await press("New season");
+    expect(steps()).toEqual(["1. Name and days (now)", "2. Berries", "3. Check"]);
+    expect(field("Copy Summer 2027").checked).toBe(true);
+    expect([field("Name in Finnish").value, field("Name in English").value, chosenIn(calendar(SEASON_DAYS))]).toEqual(["Kesä 2028", "Summer 2028", "1 Jun – 31 Aug 2028"]);
+    await submit();
+    expect(dialogText()).toContain("Which berries do you sell?");
+    expect(["blue", "rasp", "straw", "gone"].map((name) => field(name).checked)).toEqual([true, true, false, false]);
+    expect(shownText(row("rasp"))).toContain("Its days were moved to fit the season.");
+    expect(shownText(row("blue"))).not.toContain("moved");
+    expect(dialogText()).toContain("Left out: cloud, its product is archived.");
+    expect(field("Litres per day", row("blue")).value).toBe("");
+    await type(field("Litres per day", row("blue")), "40");
+
+    // Back loses nothing.
+    await press("Back");
+    await type(field("Name in English"), "Summer 2028 ");
+    await submit();
+    expect(field("Litres per day", row("blue")).value).toBe("40");
+    await submit();
+    expect(steps()).toEqual(["1. Name and days", "2. Berries", "3. Check (now)"]);
+    expect(dialogText().replace(/\s/g, " ")).toContain("blue1 Jul – 31 Jul31 days40 L a day, every day31 days, 1 240 L in allWill be on sale");
+    expect(dialogText()).toContain("rasp1 Jul – 19 Jul19 daysNo litresNot on sale yetNo litres are planned, it has no package.");
+    expect(dialogText()).toContain("Start selling: customers can reserve blue at once");
+
+    instead = saves;
+    await press("Start selling");
+    const [created, started] = writes();
+    expect(created).toEqual({ path: "/api/admin/seasons", method: "POST", body: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), nameFi: "Kesä 2028", nameEn: "Summer 2028", startDate: "2028-06-01", endDate: "2028-08-31", notes: null, sourceSeasonId: "s1", products: [
+      { productId: "blue", startDate: "2028-07-01", endDate: "2028-07-31", targetVolumeMl: 50_000, notes: "Lake side", litres: { capacityMl: 40_000, dates: julyDays(2028) } },
+      { productId: "rasp", startDate: "2028-07-01", endDate: "2028-07-19", targetVolumeMl: null, notes: null },
+    ] } });
+    expect(started).toEqual({ path: `/api/admin/seasons/${created.body!.id}`, method: "PATCH", body: { action: "status", status: "ACTIVE", expectedVersion: 1, harvests: [{ assignmentId: "h-blue", expectedVersion: 1 }] } });
+    expect(dialog()).toBeNull();
+    expect(toast()).toBe("Summer 2028 started");
+    expect(window.location.search).toBe(`?open=${created.body!.id}`);
+  });
+
+  it("names what is missing at the field, and saves a season without berries for later", async () => {
+    options = [option("blue")];
+    await open();
+    await press("New season");
+    expect(dialog()!.querySelector("[role=radiogroup]")).toBeNull();
+    await submit();
+    expect(["Name in Finnish", "Name in English"].map((label) => errorOf(field(label)))).toEqual(["Write the name in Finnish.", "Write the name in English."]);
+    expect(errorOf(dayStop(SEASON_DAYS))).toBe("Choose the first and the last day.");
+    await type(field("Name in Finnish"), "Kesä");
+    await type(field("Name in English"), "Summer");
+    await pressDays(SEASON_DAYS, "2027-04-24", "2027-08-31");
+    await submit();
+    // A berry needs days; ticking it gives the whole season.
+    await tick("blue");
+    expect(nameOf(row("blue").querySelector("button[aria-expanded]")!)).toBe("blue, days 24 Apr – 31 Aug");
+    await tick("blue");
+    await submit();
+    expect(dialogText()).toContain("No berries yet.");
+    expect(buttons(dialog()).filter((name) => ["Start selling", "Save for later"].includes(name!))).toEqual(["Save for later"]);
+    instead = saves;
+    await submit();
+    expect(writes()).toEqual([{ path: "/api/admin/seasons", method: "POST", body: expect.objectContaining({ products: [] }) }]);
+    expect(toast()).toBe("Summer saved for later. Customers see nothing yet.");
+  });
+
+  it("saves once on a double click, keeps the season when starting fails, and starts it again without saving it twice", async () => {
+    options = [option("blue")];
+    await open({ query: "?form=new&berry=blue" });
+    expect(window.location.search).toBe("");
+    await type(field("Name in Finnish"), "Kesä");
+    await type(field("Name in English"), "Summer");
+    await pressDays(SEASON_DAYS, "2027-06-01", "2027-06-30");
+    await submit();
+    expect(field("blue").checked).toBe(true);
+    await type(field("Litres per day", row("blue")), "10");
+    await submit();
+    let finish = () => {};
+    instead = (request) => request.method === "POST" ? new Promise((resolve) => { finish = () => resolve(saves(request)!); }) : request.method === "PATCH" ? { status: 503, body: { code: "UNAVAILABLE", message: "The database did not answer." } } : undefined;
+    await submit();
+    await submit();
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(writes()).toHaveLength(1);
+    expect([...dialog()!.querySelectorAll("button")].find((button) => nameOf(button) === "Save for later")!.disabled).toBe(true);
+    await act(async () => finish());
+    await settle();
+    expect(dialogText()).toContain("Summer is saved for later, but it did not start.");
+    expect(dialogText()).toContain("The database did not answer.");
+    expect(buttons(dialog())).not.toContain("Back");
+    expect(buttons(dialog())).toContain("Close");
+    instead = saves;
+    await press("Start selling");
+    expect(writes().map(({ method }) => method)).toEqual(["POST", "PATCH", "PATCH"]);
+    expect(toast()).toBe("Summer started");
+  });
+
+  it("takes a refused berry back to its row with the reason, and explains a plan over the limit before saving", async () => {
+    options = Array.from({ length: 21 }, (_, index) => option(`berry-${index}`));
+    await open();
+    await press("New season");
+    await type(field("Name in Finnish"), "Kesä");
+    await type(field("Name in English"), "Summer");
+    await pressDays(SEASON_DAYS, "2027-06-01", "2027-06-30");
+    await submit();
+    for (let index = 0; index < 21; index += 1) await tick(`berry-${index}`);
+    await submit();
+    expect(dialogText()).toContain("Only 20 berries can be set up at once. Leave out 1, and add them on the season page afterwards.");
+    expect(steps().at(-1)).toBe("3. Check");
+    await tick("berry-20");
+    await submit();
+    instead = refuse("SEASON_WINDOW_CONFLICT", { fieldErrors: { startDate: "Overlaps Spring 2027" }, detail: { productId: "berry-3" } });
+    await press("Save for later");
+    expect(steps()[1]).toBe("2. Berries (now)");
+    expect(dialogText()).toContain("Nothing was saved.");
+    expect(shownText(row("berry-3"))).toContain("Overlaps Spring 2027");
+    expect(shownText(row("berry-2"))).not.toContain("Overlaps");
+    // The days other harvests hold are loaded again, and one Next is enough once the reason was seen.
+    expect(sent.filter(({ path }) => path.includes("/product-options?")).length).toBe(2);
+    await submit();
+    expect(steps().at(-1)).toBe("3. Check (now)");
+  });
+
+  /** A new empty season named Summer, through step 1 to the berries. */
+  async function nameSummer(startDate: string, endDate: string) {
+    await press("New season");
+    await type(field("Name in Finnish"), "Kesä");
+    await type(field("Name in English"), "Summer");
+    await pressDays(SEASON_DAYS, startDate, endDate);
+    await submit();
+  }
+
+  it("opens at once while the list of seasons is loading, empty", async () => {
+    instead = (request) => request.method === "GET" && request.path === "/api/admin/seasons" ? new Promise(() => {}) : undefined;
+    await open();
+    await press("New season");
+    expect(dialogText()).toContain("Name in Finnish");
+    expect(dialog()!.querySelector("[role=radiogroup]")).toBeNull();
+  });
+
+  it("sends the same season again after no answer, and says what an unknown result and a conflict mean", async () => {
+    options = [option("blue")];
+    await open();
+    await nameSummer("2027-06-01", "2027-06-30");
+    expect(dialog()!.querySelector("p.sr-only[role=status]")!.textContent).toBe("Step 2 of 3: Berries");
+    await submit();
+    instead = refuse("UNAVAILABLE", { correlationId: "c-1" }, 503);
+    await press("Save for later");
+    expect(dialogText()).toContain("It is not known if this was saved.");
+    expect(dialogText()).toContain("The shop did not answer. Trying again is safe. (Reference: c-1)");
+    expect(dialogText()).not.toContain("Nothing was saved.");
+    // Back and forward again keeps the ID the form made.
+    await press("Back");
+    await submit();
+    instead = refuse("IDEMPOTENCY_CONFLICT", { message: "This form already saved a season with other details." });
+    await press("Save for later");
+    expect(dialogText()).toContain("A season from this form is already saved.");
+    instead = saves;
+    await press("Save for later");
+    const posts = writes().map(({ body }) => body);
+    expect(posts).toHaveLength(3);
+    expect(posts[1]).toEqual(posts[0]);
+    expect(posts[2]).toEqual(posts[0]);
+    expect(toast()).toBe("Summer saved for later. Customers see nothing yet.");
+  });
+
+  it("closes as started when Start selling finds the season already on sale after a lost answer", async () => {
+    options = [option("blue")];
+    await open();
+    await nameSummer("2027-06-01", "2027-06-30");
+    await tick("blue");
+    await type(field("Litres per day", row("blue")), "10");
+    await submit();
+    instead = (request) => request.method === "PATCH" ? { status: 503, body: { code: "UNAVAILABLE", message: "The database did not answer." } } : saves(request);
+    await press("Start selling");
+    // Somebody else changed it: not started, so it says why.
+    shown = { season: { ...summer, status: "UPCOMING" }, assignments: [] };
+    instead = (request) => request.method === "PATCH" ? { status: 409, body: { code: "STALE_VERSION", message: "Changed" } } : undefined;
+    await press("Start selling");
+    expect(dialogText()).toContain("is saved for later, but it did not start.");
+    // The first start went through after all.
+    shown = { season: { ...summer, status: "ACTIVE" }, assignments: [] };
+    await press("Start selling");
+    expect(dialog()).toBeNull();
+    expect(toast()).toBe("Summer started");
+  });
+
+  it("moves a copied harvest by calendar year, also from 29 February, and to fit shorter season days", async () => {
+    const winter = { ...summer, id: "w1", nameFi: "Talvi 2028", nameEn: "Winter 2028", startDate: "2028-01-01", endDate: "2028-03-31", status: "COMPLETED" as const };
+    list = [{ ...listed("w1"), ...winter }];
+    shown = { season: winter, assignments: [berry("blue", { startDate: "2028-02-10", endDate: "2028-02-29" })] };
+    options = [option("blue")];
+    await open();
+    await press("New season");
+    expect(chosenIn(calendar(SEASON_DAYS))).toBe("1 Jan – 31 Mar 2029");
+    await submit();
+    expect(nameOf(row("blue").querySelector("button[aria-expanded]")!)).toBe("blue, days 10 Feb – 28 Feb");
+    expect(shownText(row("blue"))).not.toContain("moved");
+    await press("Back");
+    await pressDays(SEASON_DAYS, "2029-01-01", "2029-02-20");
+    await submit();
+    expect(shownText(row("blue"))).toContain("Its days were moved to fit the season.");
+    await submit();
+    instead = saves;
+    await press("Save for later");
+    expect((writes()[0].body!.products as object[])[0]).toMatchObject({ productId: "blue", startDate: "2029-02-10", endDate: "2029-02-20" });
+  });
+
+  it("gives litres from today on in a season that began, and none to a berry whose days have passed", async () => {
+    options = [option("blue"), option("rasp")];
+    await open({ today: "2027-06-10" });
+    await nameSummer("2027-06-03", "2027-06-30");
+    await tick("blue");
+    await type(field("Litres per day", row("blue")), "10");
+    await tick("rasp");
+    await press("rasp, days 3 Jun – 30 Jun");
+    await pressDays("rasp days", "2027-06-03", "2027-06-08");
+    await type(field("Litres per day", row("rasp")), "10");
+    await submit();
+    expect(shownText(row("rasp"))).toContain("These days have passed, so they get no litres.");
+    await type(field("Litres per day", row("rasp")), "");
+    await submit();
+    instead = saves;
+    await press("Start selling");
+    const [blue, rasp] = writes()[0].body!.products as Array<{ litres?: { dates: string[] } }>;
+    expect([blue.litres!.dates[0], blue.litres!.dates.length, rasp.litres]).toEqual(["2027-06-10", 21, undefined]);
+  });
+
+  it("opens the copy link of a berry with the season and the berry ticked", async () => {
+    options = [option("blue"), option("straw")];
+    await openSeason([berry("blue")], { season: { status: "COMPLETED" }, query: "?open=s1&form=copy&berry=straw" });
+    expect(window.location.search).toBe("?open=s1");
+    expect(field("Copy Summer 2027").checked).toBe(true);
+    await submit();
+    expect(["blue", "straw"].map((name) => field(name).checked)).toEqual([true, true]);
+  });
+
+  it("asks before closing with changes, and copies a chosen season from its own menu", async () => {
+    await openSeason([berry("blue")], { season: { status: "COMPLETED" } });
+    await pick("Summer 2027", "Copy to next year");
+    expect(field("Copy Summer 2027").checked).toBe(true);
+    await press("Close");
+    expect(dialog()).toBeNull();
+    await pick("Summer 2027", "Copy to next year");
+    await type(field("Name in English"), "Summer next");
+    await press("Close");
+    expect(text()).toContain("Leave without saving?");
+  });
 });

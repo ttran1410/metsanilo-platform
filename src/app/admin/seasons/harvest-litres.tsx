@@ -17,11 +17,14 @@ const CHOICES = {
 } as const satisfies Record<string, { label: string; weekdays: number[] }>;
 export type LitresValues = { litres: string; on: keyof typeof CHOICES };
 export const NO_LITRES: LitresValues = { litres: "", on: "ALL" };
+/** "every day", or the weekdays such as "Mon–Fri". */
+export const weekdaysText = (on: LitresValues["on"]) => on === "ALL" ? "every day" : CHOICES[on].label;
 
 /** Days where orders without a harvest already hold litres. */
 export type LegacyReservations = Awaited<ReturnType<typeof listSeasonProductOptions>>[number]["legacyReservations"];
 
-const count = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
+/** Days, as "1 day" or "3 days". */
+export const count = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
 
 type LitresPlan = HarvestLitres & { /** Its days that have passed; they get no litres. */ passed: number; /** Why these days cannot get litres. */ problem?: string };
 

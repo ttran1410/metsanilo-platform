@@ -32,6 +32,18 @@ export function addCalendarYears(date: string, years: number) {
 }
 
 /**
+ * Moves a harvest's days along with its season, from a season that started on `from` to one that starts on `to`. A season on
+ * the same calendar day of another year keeps its harvests' calendar days too, across leap years (#736); otherwise every
+ * day moves by as many days as the season's first day.
+ */
+export function harvestDayMover(from: string, to: string) {
+  const years = Number(to.slice(0, 4)) - Number(from.slice(0, 4));
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+  const sameDay = addCalendarYears(from, years) === to;
+  return (date: string) => sameDay ? addCalendarYears(date, years) : addCalendarDays(date, days);
+}
+
+/**
  * Picks the storefront's suggested fulfillment date from sorted business dates:
  * the first date from tomorrow on, else today, else the earliest. `today` is the
  * shop's business date, so every server and browser suggests the same date.

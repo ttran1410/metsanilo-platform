@@ -4,18 +4,18 @@ import {
   archiveSharedSeason,
   assignProductsToSeason,
   cloneSharedSeason,
-  createSharedSeason,
   deleteSharedSeason,
   getSharedSeason,
   listProductHarvests,
+  listProductOptions,
   listSeasonProductOptions,
   listSharedSeasons,
   setSharedSeasonStatus,
   toHarvestAssignment,
   toSharedSeason,
   updateSharedSeason,
-  type SharedSeasonInput,
 } from "./shared-seasons";
+import { createSeasonWithHarvests, type SeasonSetupInput } from "./season-setup";
 import { sellHarvestAgain, type SellAgainInput } from "./sell-again";
 import { applySeasonReconciliation, countOrdersToReview, previewSeasonReconciliation } from "./season-reconciliation";
 import { DomainError } from "./errors";
@@ -81,8 +81,9 @@ export function getAdminSharedSeason(database: Database, context: AdminSeasonCon
   return getSharedSeason(database, seasonId, options);
 }
 
-export async function createAdminSharedSeason(database: Database, context: AdminSeasonContext, input: SharedSeasonInput) {
-  return toSharedSeason(await createSharedSeason(database, input, actorId(context)));
+/** A new season, with the berries and litres of the guided setup (#830). */
+export function createAdminSharedSeason(database: Database, context: AdminSeasonContext, input: SeasonSetupInput) {
+  return createSeasonWithHarvests(database, input, actorId(context));
 }
 
 export function cloneAdminSharedSeason(database: Database, context: AdminSeasonContext, sourceSeasonId: string, input: Parameters<typeof cloneSharedSeason>[2]) {
@@ -110,6 +111,12 @@ export function deleteAdminSharedSeason(database: Database, context: AdminSeason
 export function listAdminSeasonProductOptions(database: Database, context: AdminSeasonContext, seasonId: string, options: Parameters<typeof listSeasonProductOptions>[2]) {
   assertAdminActionContext(context);
   return listSeasonProductOptions(database, seasonId, options);
+}
+
+/** The products a season that is not saved yet can take, by its days (#830). */
+export function listAdminProductOptions(database: Database, context: AdminSeasonContext, range: { startDate: string; endDate: string }, options: Parameters<typeof listProductOptions>[2]) {
+  assertAdminActionContext(context);
+  return listProductOptions(database, range, options);
 }
 
 export async function assignAdminProductsToSeason(database: Database, context: AdminSeasonContext, seasonId: string, items: Parameters<typeof assignProductsToSeason>[2]) {

@@ -22,6 +22,7 @@ import {
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonTotals, type SharedSeason,
 } from "./season-model";
 import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, SalePeriodMarks, SalePeriodsKey, seasonState, sellsOnSomeDays, startHarvestLabel, StateBadge } from "./season-parts";
+import { SeasonSetupDialog } from "./season-setup";
 
 export type SeasonAccess = { canManage: boolean; canPlanCapacity: boolean; canLinkOrders: boolean; moduleAccess: AdminModuleAccess };
 
@@ -182,7 +183,12 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
       await saveSeason(dialog.season, dialog.harvests, values, moves);
       succeed(`${values.nameEn} saved${moves.length > 0 ? `, with new days for ${berries(moves.length)}` : ""}`);
     }} />}
-    {dialog?.kind === "duplicate" && <DuplicateSeasonDialog name={name} completed={completed} initial={{ ...seasonFormValues(season), startDate: nextYear(season.startDate), endDate: nextYear(season.endDate) }} onClose={close} onSave={async (values) => {
+    {dialog?.kind === "duplicate" && enforced && <SeasonSetupDialog source={season} startsWith="copy" canPlanLitres={canPlanCapacity} today={today} onClose={close} onDone={(id, message) => {
+      close();
+      if (message) showAdminToast(message);
+      onOpen(id);
+    }} />}
+    {dialog?.kind === "duplicate" && !enforced && <DuplicateSeasonDialog name={name} completed={completed} initial={{ ...seasonFormValues(season), startDate: nextYear(season.startDate), endDate: nextYear(season.endDate) }} onClose={close} onSave={async (values) => {
       const made = await sendNamed<{ season: SharedSeason }>("", "POST", { action: "clone", sourceSeasonId: season.id, ...values });
       succeed(`${values.nameEn} created`);
       onOpen(made.season.id);

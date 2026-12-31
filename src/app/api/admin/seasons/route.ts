@@ -1,7 +1,7 @@
-import { executeAdminRoute, parseJson } from "../module";
+import { assertAdminPermission, executeAdminRoute, parseJson } from "../module";
 import { hasUserPermission } from "@/domain/access";
 import { cloneAdminSharedSeason, createAdminSharedSeason, listAdminSharedSeasons } from "@/domain/admin-season-actions";
-import { cloneSharedSeasonSchema, createSharedSeasonSchema, parseWith } from "./schema";
+import { cloneSharedSeasonSchema, parseWith, seasonSetupSchema } from "./schema";
 
 export const runtime = "nodejs";
 
@@ -13,7 +13,10 @@ export async function GET(request: Request) {
   });
 }
 
-/** Creates a season, or with `action: "clone"` copies one's configuration into a new UPCOMING season. */
+/**
+ * Creates a season, from the guided setup with its berries and their litres in one transaction (#830), or with
+ * `action: "clone"` copies one's configuration into a new UPCOMING season. Litres also need `availability.write`.
+ */
 export async function POST(request: Request) {
   return executeAdminRoute(request, {
     permission: "catalog.product.write",
@@ -23,7 +26,10 @@ export async function POST(request: Request) {
       const isClone = typeof payload === "object" && payload !== null && (payload as { action?: unknown }).action === "clone";
       return isClone
         ? { kind: "clone" as const, input: parseWith(cloneSharedSeasonSchema, payload) }
-        : { kind: "create" as const, input: parseWith(createSharedSeasonSchema, payload) };
+        : { kind: "create" as const, input: parseWith(seasonSetupSchema, payload) };
+    },
+    authorize: async (command, { context }) => {
+      if (command.kind === "create" && command.input.products?.some(({ litres }) => litres)) await assertAdminPermission(context, "availability.write");
     },
     run: async (command, { database, context: { actor, shop } }) => {
       const context = { actor, shop: { id: shop.shopId } };
