@@ -89,6 +89,9 @@ if (typeof window !== "undefined") {
   window.addEventListener("click", () => { returningTo = undefined; }, true);
 }
 
+/** Whether Back to the entry that is open now returns to where it was scrolled. */
+const restoreScroll = (mode: ScrollRestoration) => { window.history.scrollRestoration = mode; };
+
 /** The link to the other language calls this, so the reservation goes on from the same step. */
 export const keepStepForOtherLanguage = () => { changingLanguage = true; };
 export const forgetReservationForTests = () => { kept = returningTo = undefined; changingLanguage = false; };
@@ -207,7 +210,11 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     // With the berry, so the step is the same after loading the page again, and for whoever gets the link.
     const address = step === "berry" || !productId ? undefined : `?product=${encodeURIComponent(productId)}&package=${encodeURIComponent(packageId)}${step === "wait" && forNewDays ? "&wait=new" : ""}`;
     // Later, because Next.js adds what it needs to each entry only after the first effects. Without that, Back loads the page again.
-    const timer = window.setTimeout(() => window.history.replaceState({ reserveStep: step, reserveDepth: depth } satisfies Entry, "", address), 0);
+    const timer = window.setTimeout(() => {
+      window.history.replaceState({ reserveStep: step, reserveDepth: depth } satisfies Entry, "", address);
+      // `open` turned it off. On again, so somebody who looks at another page and comes back keeps the place.
+      restoreScroll("auto");
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [step, depth, productId, packageId, forNewDays]);
 
@@ -226,6 +233,8 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
 
   /** The steps a person goes forward to, each with its entry in the history. */
   function open(next: Exclude<ReservationStep, "sent" | "waiting">, patch: Partial<State> = {}) {
+    // Back to this step starts at its top, with the message: else the browser scrolls down to where it was left (#1371).
+    restoreScroll("manual");
     window.history.pushState({ reserveStep: next, reserveDepth: depth + 1 } satisfies Entry, "");
     goTo.current = "heading";
     update({ changing: false, changed: false, ...patch, step: next, depth: depth + 1 });
