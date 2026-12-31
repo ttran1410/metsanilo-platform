@@ -1067,7 +1067,7 @@ describe("a past order", () => {
     await openPast();
     await choose("Handover", "Delivery");
     await type("City", "Ulvila");
-    await type("Delivery fee", "0");
+    await type("Fee €", "0");
     await submit();
     expect(sent[0].body).toMatchObject({ fulfillmentMethod: "DELIVERY", city: "Ulvila" });
   });
