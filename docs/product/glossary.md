@@ -103,6 +103,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Marketing consent | Opt-in status `NOT_CONSENTED`, `CONSENTED`, `REVOKED` with source and actor. |
 | Contact confirmation | Staff record that contact details were verified; expires after 12 months. |
 | Retention hold | Date until which a customer cannot be anonymized, by staff or by a retention run. |
+| Data end | The last day a customer's personal data is kept, worked out from orders, messages, the day the profile was added, a contact confirmation and a hold ([retention](customers.md#retention-and-anonymization)). |
 | Anonymization | Irreversible replacement of a customer's personal data on the profile and its reviews. |
 | Verified buyer | Review backed by a linked order or customer; `verificationType` `DIGITAL_ORDER`, `HISTORICAL_MATCH`, `STAFF_MANUAL`, or `UNVERIFIED`. |
 | Rating rollup | Shop-level approved-review average and count (`shops.ratingAvg`, `reviewCount`). |

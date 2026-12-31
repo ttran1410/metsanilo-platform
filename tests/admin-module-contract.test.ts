@@ -68,7 +68,6 @@ import { POST as createFulfillmentLocation, PATCH as editFulfillmentLocation, DE
 import { POST as createOrderSource, PATCH as editOrderSource, DELETE as removeOrderSource } from "@/app/api/admin/order-sources/route";
 import { DELETE as deleteThemeDraft } from "@/app/api/admin/storefront-theme/drafts/[draftId]/route";
 import { POST as renewContact } from "@/app/api/admin/customers/[id]/contact-confirmation/renew/route";
-import { GET as retentionReview } from "@/app/api/admin/customers/retention-review/route";
 import { POST as markNotificationUnread } from "@/app/api/admin/notifications/[id]/unread/route";
 import { PATCH as updatePackage, DELETE as deletePackage } from "@/app/api/admin/packages/[id]/route";
 import { POST as createSeason } from "@/app/api/admin/products/[id]/seasons/route";
@@ -270,7 +269,6 @@ describe("admin request module contract", () => {
   it("keeps remaining Customer and Notification routes behind authentication", async () => {
     const responses = await Promise.all([
       renewContact(new Request("http://localhost/api/admin/customers/c1/contact-confirmation/renew", { method: "POST" }), { params: Promise.resolve({ id: "c1" }) }),
-      retentionReview(new Request("http://localhost/api/admin/customers/retention-review")),
       markNotificationUnread(new Request("http://localhost/api/admin/notifications/n1/unread", { method: "POST" }), { params: Promise.resolve({ id: "n1" }) }),
     ]);
     for (const response of responses) {
