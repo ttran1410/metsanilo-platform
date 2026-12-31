@@ -204,6 +204,14 @@ describe("the steps of an order", () => {
     expect(off.step === "day" && off.wait).toBeUndefined();
   });
 
+  it("takes a weekday with any ending in an open reservation (#1211)", () => {
+    for (const word of ["keskiviikko", "keskiviikkona", "keskiviikoksi", "keskiviikolle"]) {
+      const { order } = say({ question: word, draft: { productId: "mu", volumeMl: 10_000 } }).answer;
+      expect(order?.notes, word).toMatchObject([{ kind: "day", date: "2027-08-04" }]);
+    }
+    for (const word of ["torstaiksi", "torstaille"]) expect(say({ question: word, draft: { productId: "mu", volumeMl: 10_000 } }).answer.order, word).toMatchObject({ step: "method", draft: { date: THURSDAY } });
+  });
+
   it("checks a finished draft again, so litres that somebody took keep everything else", () => {
     const taken = [berry("mu", "Bilberry", { dates: [day(THURSDAY, 0), day(SATURDAY, 20_000)] })];
     expect(say({ draft: FULL }, { products: taken }).answer.order).toMatchObject({ step: "day", draft: { productId: "mu", volumeMl: 10_000, method: "PICKUP", missedDate: THURSDAY }, days: [{ date: SATURDAY }] });

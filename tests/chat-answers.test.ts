@@ -9,7 +9,10 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { availability, harvestSeasons, packages, products, seasons, shopPaymentMethods, shops } from "@/db/schema";
 import { answerQuestion, type ChatAnswer } from "@/domain/chat";
 import { buildAnswer } from "@/domain/chat/answer";
-import { berryWords, matchQuestion, type Match } from "@/domain/chat/match";
+import { berryWords, knowsWord, matchQuestion, type Match } from "@/domain/chat/match";
+import { readNumbers } from "@/domain/chat/read-numbers";
+import { readShop } from "@/domain/chat/shop";
+import { TOPICS } from "@/domain/chat/words";
 import { paymentText } from "@/domain/payment-method-names";
 import { setPaymentMethod } from "@/domain/payment-methods";
 import { shopDays, type HomeProduct } from "@/domain/storefront-offer";
@@ -54,7 +57,27 @@ const BERRIES = [["mu", "Mustikka", "Bilberry"], ["pu", "Puolukka", "Lingonberry
 const TUESDAY = "2027-08-03";
 const reached = (match: Match) => match.kind === "topic" ? match.key : match.kind;
 
+/** Every weekday, with the endings customers use. "Keskiviikko" loses a k in most of them (#1211). */
+const FINNISH_DAYS: [string, string[]][] = [
+  ["2027-08-08", ["sunnuntai", "sunnuntaina", "sunnuntaiksi", "sunnuntaille", "sunnuntain", "sunnuntaista", "sunnuntaita"]],
+  ["2027-08-09", ["maanantai", "maanantaina", "maanantaiksi", "maanantaille", "maanantain", "maanantaista", "maanantaita"]],
+  ["2027-08-03", ["tiistai", "tiistaina", "tiistaiksi", "tiistaille", "tiistain", "tiistaista", "tiistaita"]],
+  ["2027-08-04", ["keskiviikko", "keskiviikkona", "keskiviikoksi", "keskiviikolle", "keskiviikon", "keskiviikosta", "keskiviikkoa"]],
+  ["2027-08-05", ["torstai", "torstaina", "torstaiksi", "torstaille", "torstain", "torstaista", "torstaita"]],
+  ["2027-08-06", ["perjantai", "perjantaina", "perjantaiksi", "perjantaille", "perjantain", "perjantaista", "perjantaita"]],
+  ["2027-08-07", ["lauantai", "lauantaina", "lauantaiksi", "lauantaille", "lauantain", "lauantaista", "lauantaita"]],
+];
+
 describe("a typed question finds its topic", () => {
+  it.each(FINNISH_DAYS)("knows the weekday of %s with every ending", (date, forms) => {
+    for (const form of forms) {
+      expect(matchQuestion(`Onko mustikkaa ${form}?`, BERRIES, TUESDAY), form).toMatchObject({ kind: "topic", key: "days", productId: "mu", date });
+      expect(readNumbers(`10 litraa ${form}`, TUESDAY), form).toEqual({ amountMl: 10_000, amountUnclear: false, day: date, dayUnclear: false });
+      // "Before Wednesday" names a day that the customer does not mean.
+      expect(readNumbers(`ennen ${form}`, TUESDAY).dayUnclear, form).toBe(true);
+      expect(knowsWord(form, BERRIES), form).toBe(true);
+    }
+  });
   it.each(SENTENCES)("%s → %s", (question, topic) => {
     expect(reached(matchQuestion(question, BERRIES, TUESDAY))).toBe(topic);
   });
@@ -222,6 +245,25 @@ describe("the answer comes from the shop's data", () => {
     for (const question of ["Do you have strawberries?", "How do I order?", "Can I take many buckets?", "Which berries are there now?", "bilberry"]) {
       const answer = await ask("en", question);
       expect([texts(answer).includes("Online reservations are paused. Reservations already made do not change. Call or text us and we will help."), answer.staff], question).toEqual([true, true]);
+    }
+  });
+
+  it("never says or leads to \"Available\" while the shop is paused, whatever is asked or pressed (#1211)", async () => {
+    await database.update(shops).set({ active: false, waitingListVisible: true, chatOrdersEnabled: true });
+    const season = await ask("en", "When does the season start?");
+    // When a harvest starts is still true.
+    expect([texts(season), season.staff]).toEqual([["Online reservations are paused. Reservations already made do not change. Call or text us and we will help.", "Lingonberry: the harvest starts on 20 July."], true]);
+    expect(texts(await ask("fi", "Milloin mustikkakausi alkaa?"))).toEqual(["Verkkovaraukset ovat tauolla. Jo tehdyt varaukset eivät muutu. Soita tai laita viesti, niin autamme."]);
+    const facts: Parameters<typeof buildAnswer>[1] = { ...(await readShop(database, "en")).facts, orders: true };
+    expect(facts.paused).toBe(true);
+    const matches: Match[] = [
+      ...TOPICS.flatMap(({ key }): Match[] => [undefined, "blue", "lingon", "rasp"].map((productId) => ({ kind: "topic", key, productId, found: [] }))),
+      ...["blue", "lingon", "rasp"].map((productId): Match => ({ kind: "berry", productId, found: [] })),
+      ...(["none", "careful", "person", "off", "other", "hello", "thanks"] as const).map((kind): Match => ({ kind, found: [] })),
+    ];
+    for (const match of matches) {
+      const { blocks, next } = buildAnswer(match, facts);
+      expect([blocks.filter(({ kind }) => kind === "berries" || kind === "days"), next.filter(({ kind }) => kind !== "topic")], JSON.stringify(match)).toEqual([[], []]);
     }
   });
 

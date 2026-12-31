@@ -68,7 +68,8 @@
 .sato-contact { margin-top: 1.125rem; padding: 1rem; border-radius: var(--sato-radius); background: var(--sato-muted); }
 .sato .sato-contact h2 { margin: 0 0 .75rem; font-family: var(--sato-text); font-size: 1.1875rem; font-weight: 700; letter-spacing: 0; }
 .sato-contact-buttons { display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; }
-.sato-contact-buttons span { white-space: nowrap; }
+/* The buttons fill the row here, so the number stays on one line at 320 px, and with large text it goes under "Call". */
+@media (max-width: 59.99rem) { .sato .sato-contact-buttons .sato-button { flex-wrap: wrap; align-content: center; gap: 0 .4em; padding-inline: .25rem; } }
 .sato-plain { padding-block: 1.25rem 2.5rem; }
 .sato-days p + .sato-day-buttons { margin-top: .75rem; }
 .sato-step > .sr-only + .sato-note { margin-top: 1rem; }
@@ -467,7 +468,7 @@
   .sato-label { letter-spacing: 0; }
   .sato-intro h1 { font-size: 1.875rem; }
   .sato .sato-story > .sato-quote, .sato .sato-summary-card h1 { font-size: 1.375rem; }
-  .sato :is(.sato-smaller li > *, .sato-contact-buttons span) { white-space: normal; }
+  .sato .sato-smaller li > * { white-space: normal; }
   .sato-bucket-field { grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; gap: .375rem; }
   .sato .sato-month button { width: 2.25rem; }
   .sato-month { font-size: 1.125rem; }
