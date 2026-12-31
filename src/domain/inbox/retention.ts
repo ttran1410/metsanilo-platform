@@ -1,8 +1,11 @@
-import { and, eq, inArray, isNotNull, lt, ne, notExists, notInArray } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, lt, ne, notExists, notInArray } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { channelContacts, conversationOrders, conversationReads, conversations, customerIdentityKeys, customers, messages } from "@/db/schema";
+import { assertAdminActionContext, type AdminActionContext } from "../admin-action-context";
 import { mobileClaimHash } from "../customer-identity";
-import { holdActive, oldestKeptMessageTime } from "./conversations";
+import { DomainError } from "../errors";
+import { shopToday } from "../shop-time";
+import { audit, holdActive, loadConversation, oldestKeptMessageTime } from "./conversations";
 import { forgetAskedMessages, forgetConversationLinks } from "./waiting-link";
 
 /**
@@ -48,6 +51,29 @@ export async function eraseConversationsOf(tx: Transaction, shopId: string, cust
   }).map(({ id }) => id);
   const linked = await tx.select({ id: channelContacts.id }).from(channelContacts).where(and(eq(channelContacts.shopId, shopId), eq(channelContacts.customerId, customerId)));
   return deleteContacts(tx, shopId, [...linked.map(({ id }) => id), ...theirs]);
+}
+
+/**
+ * Staff delete a conversation for good (#1202): its messages, marks and order links, and the contact, so a block ends too,
+ * as when the visitor clears their browser. Places in line stay, without the link; the customer and orders stay. Refused
+ * while the linked customer has a hold, as erasing the customer is.
+ */
+export async function deleteConversation(database: Database, context: AdminActionContext, id: string, input: { expectedVersion: number; reason: string }) {
+  assertAdminActionContext(context);
+  const shopId = context.shop.id;
+  const reason = input.reason.trim();
+  if (reason.length < 2 || reason.length > 500) throw new DomainError("VALIDATION_ERROR", "Write why, in 2 to 500 characters", 422, { reason: "LENGTH" });
+  return database.transaction(async (tx) => {
+    const { conversation, contact } = await loadConversation(tx, shopId, id);
+    if (conversation.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Somebody else changed this conversation. Reload and try again.", 409);
+    if (contact.customerId) {
+      const [held] = await tx.select({ id: customers.id }).from(customers)
+        .where(and(eq(customers.shopId, shopId), eq(customers.id, contact.customerId), gt(customers.retentionHoldUntil, await shopToday(tx, shopId))));
+      if (held) throw new DomainError("CUSTOMER_RETENTION_HOLD_ACTIVE", "This customer has a retention hold. Release the hold before deleting.", 409);
+    }
+    await deleteContacts(tx, shopId, [contact.id]);
+    await audit(tx, shopId, context.actor.id, "conversation.deleted", id, { contactId: contact.id, ...(contact.customerId && { customerId: contact.customerId }), reason }, new Date().toISOString());
+  });
 }
 
 /** Before the duplicate is deleted: its conversations follow the customer who stays. */

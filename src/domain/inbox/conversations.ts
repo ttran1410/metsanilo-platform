@@ -1,21 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, not, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/db/client";
 import { auditEntries, channelAccounts, channelContacts, conversationReads, conversations, customers, messages, users } from "@/db/schema";
-import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { env } from "@/lib/env";
 import { addCalendarMonths, instantInTimezone } from "@/lib/format";
 import { listUserPermissions } from "../access";
 import { assertAdminActionContext, type AdminActionContext } from "../admin-action-context";
 import { resolveCustomerIdentity } from "../customer-identity";
-import { nameFits } from "../customer-search";
 import { DomainError } from "../errors";
 import { normalizeMobile } from "../order-input";
 import { shopCountry } from "../shop-location";
-import { shopTimezone, shopToday } from "../shop-time";
+import { shopTimezone } from "../shop-time";
 import { withoutFields } from "../without-fields";
-import { ANSWER_NOT_SEEN_MINUTES, MESSAGE_MAX_LENGTH, MESSAGES_KEPT_MONTHS, type InboxView } from "./inbox-values";
+import { MESSAGE_MAX_LENGTH, MESSAGES_KEPT_MONTHS } from "./inbox-values";
 
 /**
  * The inbox (#1201): one function per event changes a conversation, always in one transaction, so the screen never sets
@@ -43,7 +41,7 @@ const channelNotAvailable = () => new DomainError("CHANNEL_NOT_AVAILABLE", "This
 const keyConflict = () => new DomainError("IDEMPOTENCY_CONFLICT", "Idempotency key already used with different data", 409);
 
 /** The test channel is refused in production, and also on a preview deployment, which runs as production. */
-const isProduction = () => process.env.NODE_ENV === "production";
+export const isProduction = () => process.env.NODE_ENV === "production";
 
 function readBody(body: string | null | undefined, required: boolean) {
   const text = body?.trim() ?? "";
@@ -57,18 +55,18 @@ function readKey(key: string) {
   return key;
 }
 
-function audit(tx: Pick<Database, "insert">, shopId: string, actor: string, action: string, conversationId: string, details: Record<string, unknown>, createdAt: string) {
+export function audit(tx: Pick<Database, "insert">, shopId: string, actor: string, action: string, conversationId: string, details: Record<string, unknown>, createdAt: string) {
   // IDs only: never the text, the name or the number, because the audit log is kept longer than the messages.
   return tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action, entityType: "conversation", entityId: conversationId, detailsJson: JSON.stringify(details), createdAt });
 }
 
 /** `messages` under another name, for a subquery that compares two messages. */
-const messagesAs = (name: string) => sql`${messages} as ${sql.identifier(name)}`;
+export const messagesAs = (name: string) => sql`${messages} as ${sql.identifier(name)}`;
 
 /** A reply that went out, or a phone call that staff wrote down. */
-const isAnswer = (message: MessageColumns = messages) => sql`((${message.direction} = 'OUT' and ${message.status} != 'FAILED') or ${message.type} = 'CALL')`;
+export const isAnswer = (message: MessageColumns = messages) => sql`((${message.direction} = 'OUT' and ${message.status} != 'FAILED') or ${message.type} = 'CALL')`;
 /** `column` came after the message with this time and ID. Messenger can deliver an old message late, so arrival counts. */
-const cameAfter = (column: MessageColumns, createdAt: unknown, id: unknown) => sql`(${column.createdAt}, ${column.id}) > (${createdAt}, ${id})`;
+export const cameAfter = (column: MessageColumns, createdAt: unknown, id: unknown) => sql`(${column.createdAt}, ${column.id}) > (${createdAt}, ${id})`;
 
 async function webChatAccount(tx: Transaction, shopId: string, provider: "OWN" | "FAKE", now: string) {
   if (provider === "FAKE" && isProduction()) throw channelNotAvailable();
@@ -149,7 +147,7 @@ export async function receiveCustomerMessage(database: Database, input: Customer
 }
 
 /** The conversation, its contact and its channel, read in this shop only. */
-async function loadConversation(tx: Pick<Database, "select">, shopId: string, id: string) {
+export async function loadConversation(tx: Pick<Database, "select">, shopId: string, id: string) {
   const [found] = await tx.select({ conversation: conversations, contact: channelContacts, account: channelAccounts }).from(conversations)
     .innerJoin(channelContacts, eq(channelContacts.id, conversations.contactId))
     .innerJoin(channelAccounts, eq(channelAccounts.id, channelContacts.channelAccountId))
@@ -228,14 +226,15 @@ export async function writeNote(database: Database, context: AdminActionContext,
   const body = readBody(input.body, input.kind === "NOTE");
   const idempotencyKey = readKey(input.idempotencyKey);
   return database.transaction(async (tx) => {
-    const { conversation, account } = await loadConversation(tx, shopId, id);
+    const { conversation, contact, account } = await loadConversation(tx, shopId, id);
     const prior = await repeated(tx, shopId, id, idempotencyKey, (message) => message.type === input.kind && message.body === body && message.actor === me);
     if (prior) return { message: shownMessage(prior), conversation: shownConversation(conversation) };
     const now = new Date().toISOString();
     const [message] = await tx.insert(messages).values({
       id: randomUUID(), shopId, conversationId: id, channelAccountId: account.id, direction: "INTERNAL", type: input.kind, body, idempotencyKey, actor: me, status: "SENT", sentAt: now, createdAt: now,
     }).returning();
-    if (input.kind === "NOTE") {
+    // A call to a blocked visitor is kept, but the conversation stays closed: nobody could answer it.
+    if (input.kind === "NOTE" || contact.blockedAt) {
       // Only the preview moves, so a note never makes a colleague's change fail.
       const [updated] = await tx.update(conversations).set({ lastMessageAt: now, lastMessageId: message.id, updatedAt: now }).where(and(eq(conversations.id, id), eq(conversations.shopId, shopId))).returning();
       return { message: shownMessage(message), conversation: shownConversation(updated) };
@@ -274,6 +273,8 @@ export async function snoozeConversation(database: Database, context: AdminActio
   if (Number.isNaN(until.getTime()) || until <= now) throw new DomainError("VALIDATION_ERROR", "Choose a time later than now", 422, { until: "IN_THE_PAST" });
   return database.transaction(async (tx) => {
     const before = await current(tx, context.shop.id, id, input.expectedVersion);
+    // When the time came it would open as waiting, and nobody could answer.
+    if ((await loadConversation(tx, context.shop.id, id)).contact.blockedAt) throw new DomainError("CONTACT_BLOCKED", "Unblock the visitor first", 409);
     return shownConversation(await write(tx, before, {
       status: "SNOOZED", snoozedUntil: until.toISOString(), waitingSince: null, closedAt: null, closedBy: null, assignedUserId: before.assignedUserId ?? context.actor.id,
     }, now.toISOString()));
@@ -318,6 +319,8 @@ export async function reopenConversation(database: Database, context: AdminActio
   return database.transaction(async (tx) => {
     const before = await current(tx, context.shop.id, id, input.expectedVersion);
     if (before.status === "OPEN") return shownConversation(before);
+    const { contact } = await loadConversation(tx, context.shop.id, id);
+    if (contact.blockedAt) throw new DomainError("CONTACT_BLOCKED", "Unblock the visitor first", 409);
     const now = new Date().toISOString();
     const updated = await write(tx, before, { status: "OPEN", waitingSince: await waitingSinceFromMessages(tx, before), snoozedUntil: null, closedAt: null, closedBy: null }, now);
     if (before.status === "CLOSED") await audit(tx, context.shop.id, context.actor.id, "conversation.reopened", id, {}, now);
@@ -365,7 +368,7 @@ export async function markUnread(database: Database, context: AdminActionContext
 }
 
 /** Conversations set for later whose time has come are open again, waiting since that time. Runs when the list is read. */
-async function wakeSnoozed(database: Database, shopId: string, now: string) {
+export async function wakeSnoozed(database: Database, shopId: string, now: string) {
   const due = and(eq(conversations.shopId, shopId), eq(conversations.status, "SNOOZED"), lte(conversations.snoozedUntil, now));
   // The menu asks often, so nothing is written when nothing is due.
   if (!(await database.$count(conversations, due))) return;
@@ -380,103 +383,6 @@ export async function oldestKeptMessageTime(reader: Reader, shopId: string, toda
 
 /** A customer whose hold has not ended keeps their messages. */
 export const holdActive = (today: string) => sql`${customers.retentionHoldUntil} is not null and ${customers.retentionHoldUntil} > ${today}`;
-
-/** The conversations staff see, with a count for each view and the reader's own number of new messages. */
-export async function listConversations(database: Database, context: AdminActionContext, query: AdminListQuery, view: InboxView = "needs_reply", now = new Date()) {
-  assertAdminActionContext(context);
-  const shopId = context.shop.id;
-  const me = context.actor.id;
-  await wakeSnoozed(database, shopId, now.toISOString());
-  const today = await shopToday(database, shopId, now);
-  const keptFrom = await oldestKeptMessageTime(database, shopId, today);
-  const notSeenBefore = new Date(now.getTime() - ANSWER_NOT_SEEN_MINUTES * 60_000).toISOString();
-
-  const lastOut = alias(messages, "last_out");
-  const later = alias(messages, "later_answer");
-  const answer = alias(messages, "answer");
-  const mark = alias(messages, "mark");
-  const unseenAnswer = sql`exists (select 1 from ${messagesAs("last_out")} where ${lastOut.conversationId} = ${conversations.id} and ${lastOut.direction} = 'OUT'
-    and ${lastOut.status} not in ('READ', 'FAILED') and ${lastOut.createdAt} <= ${notSeenBefore}
-    and not exists (select 1 from ${messagesAs("later_answer")} where ${later.conversationId} = ${conversations.id} and (${later.direction} = 'OUT' or ${later.type} = 'CALL') and ${cameAfter(later, lastOut.createdAt, lastOut.id)}))`;
-  /** A website answer that nobody has seen in 10 minutes shows under Needs reply, not Answered. */
-  const answerNotSeen = and(eq(conversations.status, "OPEN"), isNull(conversations.waitingSince), eq(channelAccounts.channel, "WEB_CHAT"), unseenAnswer)!;
-  const views: Record<InboxView, SQL> = {
-    needs_reply: and(eq(conversations.status, "OPEN"), or(isNotNull(conversations.waitingSince), answerNotSeen))!,
-    mine: and(eq(conversations.assignedUserId, me), ne(conversations.status, "CLOSED"))!,
-    answered: and(eq(conversations.status, "OPEN"), isNull(conversations.waitingSince), not(answerNotSeen))!,
-    later: eq(conversations.status, "SNOOZED"),
-    closed: eq(conversations.status, "CLOSED"),
-    all: isNull(channelContacts.blockedAt),
-  };
-  const shown = and(eq(conversations.shopId, shopId), or(sql`${conversations.lastMessageAt} >= ${keptFrom}`, holdActive(today)));
-
-  const sum = (condition: SQL) => sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.mapWith(Number);
-  const [summary] = await database.select({
-    needs_reply: sum(views.needs_reply), mine: sum(views.mine), answered: sum(views.answered), later: sum(views.later), closed: sum(views.closed), all: sum(views.all),
-  }).from(conversations)
-    .innerJoin(channelContacts, eq(channelContacts.id, conversations.contactId))
-    .innerJoin(channelAccounts, eq(channelAccounts.id, channelContacts.channelAccountId))
-    .leftJoin(customers, eq(customers.id, channelContacts.customerId))
-    .where(shown);
-
-  const total = summary[view];
-  const page = Math.min(query.page, Math.max(1, Math.ceil(total / query.pageSize)));
-  const effective = { ...query, page, offset: (page - 1) * query.pageSize };
-  const lastAnswerAt = sql`(select max(${answer.createdAt}) from ${messagesAs("answer")} where ${answer.conversationId} = ${conversations.id} and ${isAnswer(answer)})`;
-  const markedAt = sql`(select ${mark.createdAt} from ${conversationReads} inner join ${messagesAs("mark")} on ${mark.id} = ${conversationReads.lastReadMessageId}
-    where ${conversationReads.conversationId} = ${conversations.id} and ${conversationReads.userId} = ${me})`;
-  const unread = sql<number>`case when ${conversations.status} = 'CLOSED' then 0 else (select count(*) from ${messages} where ${messages.conversationId} = ${conversations.id}
-    and ${messages.direction} = 'IN' and ${messages.createdAt} > coalesce(${lastAnswerAt}, '') and ${messages.createdAt} > coalesce(${markedAt}, '')) end`.mapWith(Number);
-  const assignee = alias(users, "assignee");
-  const rows = await database.select({
-    conversation: conversations, contact: channelContacts, channel: channelAccounts.channel,
-    customer: { id: customers.id, name: customers.name },
-    assignee: { id: assignee.id, name: assignee.displayName },
-    preview: { type: messages.type, body: messages.body, direction: messages.direction },
-    unread, answerNotSeen: sql<number>`case when ${answerNotSeen} then 1 else 0 end`.mapWith(Number),
-  }).from(conversations)
-    .innerJoin(channelContacts, eq(channelContacts.id, conversations.contactId))
-    .innerJoin(channelAccounts, eq(channelAccounts.id, channelContacts.channelAccountId))
-    .leftJoin(customers, eq(customers.id, channelContacts.customerId))
-    .leftJoin(assignee, eq(assignee.id, conversations.assignedUserId))
-    .leftJoin(messages, eq(messages.id, conversations.lastMessageId))
-    .where(and(shown, views[view]))
-    // The person who has waited longest comes first; elsewhere the newest.
-    .orderBy(...(view === "needs_reply" ? [asc(sql`coalesce(${conversations.waitingSince}, ${conversations.lastMessageAt})`)] : [desc(conversations.lastMessageAt)]), asc(conversations.id))
-    .limit(query.pageSize).offset(effective.offset);
-
-  const items = rows.map((row) => ({
-    id: row.conversation.id,
-    version: row.conversation.version,
-    channel: row.channel,
-    /** The customer's name, else what the visitor typed. */
-    name: row.customer?.name ?? row.contact.displayName,
-    preview: row.preview && { kind: row.preview.type, text: row.preview.body?.slice(0, 200) ?? null, from: row.preview.direction === "IN" ? "CUSTOMER" as const : row.preview.direction === "OUT" ? "STAFF" as const : "NOTE" as const },
-    status: row.conversation.status,
-    waitingSince: row.conversation.waitingSince,
-    snoozedUntil: row.conversation.snoozedUntil,
-    lastMessageAt: row.conversation.lastMessageAt,
-    assignee: row.assignee?.id ? { id: row.assignee.id, name: row.assignee.name } : null,
-    /** New to the reader: customer messages after their own mark and after the last answer. */
-    unread: row.unread,
-    answerNotSeen: row.answerNotSeen === 1,
-    customerLink: {
-      status: row.contact.linkStatus,
-      customerId: row.contact.customerId,
-      /** False while only the system linked it: staff must still ask who is writing (#1176). */
-      checked: row.contact.linkedBy !== null && row.contact.linkedBy !== "system",
-      /** Whether the name the visitor typed fits the saved customer's. Null without both. */
-      nameFits: row.customer?.name && row.contact.displayName ? nameFits(row.contact.displayName, row.customer.name) : null,
-    },
-  }));
-  return { ...paged(items, total, effective), summary };
-}
-
-/** For the menu: people who wait for a reply, never the number of new messages. */
-export async function countNeedingReply(database: Database, context: AdminActionContext, now = new Date()) {
-  const { summary } = await listConversations(database, context, { q: "", page: 1, pageSize: 1, offset: 0 }, "needs_reply", now);
-  return summary.needs_reply;
-}
 
 /**
  * The last day each customer was in touch: a customer message, a reply or a written-down call. A note does not count.

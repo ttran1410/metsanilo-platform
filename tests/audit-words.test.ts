@@ -18,7 +18,7 @@ describe("titles", () => {
   it("has a title for every action the code writes", () => {
     const files = ["src/domain", "src/lib"].flatMap((folder) => readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts")).map((name) => readFileSync(join(folder, name), "utf8")));
     // Both `action: "a.b"` with its variants on one line, and helpers that take the action as an argument.
-    const written = files.flatMap((text) => text.split("\n").filter((line) => /\baction:|[aA]udit\w*\(/.test(line)).flatMap((line) => [...line.matchAll(/"((?:order|capacity|availability|sold_out|product|package|media|season|harvest_season|customer|review|theme|shop|payment_method|settings|user|notification|automation|auth|data|waiting_list|conversation|message)\.[a-z_]+(?:\.[a-z_]+)?)"/g)].map(([, name]) => name)));
+    const written = files.flatMap((text) => text.split("\n").filter((line) => /\baction:|[aA]udit\w*\(/.test(line)).flatMap((line) => [...line.matchAll(/"((?:order|capacity|availability|sold_out|product|package|media|season|harvest_season|customer|review|theme|shop|payment_method|settings|user|notification|automation|auth|data|waiting_list|conversation|contact|message)\.[a-z_]+(?:\.[a-z_]+)?)"/g)].map(([, name]) => name)));
     expect(written).toEqual(expect.arrayContaining(["order.created", "season.cloned", "settings.order_source.created", "customer.profile_updated", "user.suspended", "data.cleaned_up"]));
     const permissions = readFileSync("src/lib/permissions.ts", "utf8");
     expect([...new Set(written)].filter((name) => !AUDIT_ACTION_TITLES[name] && !permissions.includes(`"${name}"`))).toEqual([]);
