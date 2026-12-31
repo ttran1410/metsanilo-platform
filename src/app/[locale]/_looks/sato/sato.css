@@ -263,6 +263,16 @@
 .sato-sent li { padding-left: 1rem; border-left: 3px solid var(--sato-brand); overflow-wrap: break-word; }
 .sato-sent > .sato-button { margin-top: 1.5rem; }
 
+/* The page of one order (#1218) */
+.sato-order { max-width: 38.75rem; }
+.sato-order .sato-receipt { margin-top: 1.25rem; }
+.sato-order dl > div + div { margin-top: .625rem; }
+.sato-order dt { color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato-order dd { font-weight: 700; overflow-wrap: break-word; }
+.sato-order .sato-receipt > p { margin-top: .625rem; }
+.sato-order-number { white-space: nowrap; user-select: all; }
+.sato-order .sato-contact { margin-top: 1.75rem; }
+
 /* How to reserve, reviews, about us */
 .sato-card { padding: 1.25rem; border: 1px solid var(--sato-line); border-radius: 1.25rem; background: var(--sato-surface); box-shadow: 0 6px 18px rgb(23 32 27 / 5%); }
 .sato-box { padding: 1rem 1.25rem; border: 1px solid var(--sato-line); border-radius: 1.25rem; background: var(--sato-muted); }

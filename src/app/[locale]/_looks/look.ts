@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import type { Locale } from "@/lib/format";
+import type { OrderParts } from "../_shop/order-page";
 import type { PickerParts } from "../_shop/picker-sign-up";
 import type { HomeData, InfoData, PickerData, ReserveData, ReviewsData, ShopInfo, WriteReviewData } from "../_shop/load";
 
@@ -30,6 +31,8 @@ export type Look = {
   legal: LegalParts;
   /** Become a picker (#1186): the page and its form are shared, so a look gives only its frame and class names, as for `legal`. */
   picker: { Page: ComponentType<Themed & PickerData & { children: ReactNode }>; parts: PickerParts };
+  /** The page of one order (#1218): shared as well, so a look gives its frame and class names. `otherLanguage` is the same page in the other language. */
+  order: { Page: ComponentType<Themed & { locale: Locale; shop: ShopInfo; today: string; otherLanguage: string; children: ReactNode }>; parts: OrderParts };
   /** Without a `locale` for an address outside the Finnish and English shop, and without a `shop` when it could not be read. */
   NotFoundPage: ComponentType<Themed & { locale?: Locale; shop?: ShopInfo; today?: string }>;
   NoShopPage: ComponentType<Themed & { locale: Locale }>;

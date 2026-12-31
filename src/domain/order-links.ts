@@ -55,6 +55,8 @@ export type OrderLinkPage =
     publicReference: string;
     productName: { fi: string; en: string }; packageLabel: { fi: string; en: string }; quantity: number; volumeMl: number;
     fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY";
+    /** The day the customer got the berries. Null before that. */
+    handedOverOn: string | null;
   };
 type ReviewForm = "NOT_YET" | "FORM" | "SENT" | "HIDDEN";
 
@@ -187,6 +189,7 @@ export async function readOrderLink(database: LinkDatabase, token: PrivateLinkTo
     firstName: order.customerName.trim().split(/\s+/)[0], shortName: shortName(order.customerName), publicReference: order.publicReference,
     productName: { fi: order.productNameFi, en: order.productNameEn }, packageLabel: { fi: order.packageLabelFi, en: order.packageLabelEn },
     quantity: order.quantity, volumeMl: order.volumeMl, fulfillmentDate: order.fulfillmentDate, fulfillmentMethod: order.fulfillmentMethod,
+    handedOverOn: isHandedOver(order) ? handoverDay(order, row.shop.timezone) : null,
   };
 }
 

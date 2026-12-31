@@ -618,3 +618,39 @@
 .classic-picker-actions { display: grid; gap: .75rem; margin-top: 1.5rem; }
 .classic-picker-contact { margin-top: 2rem; padding: 1rem; border-radius: 1rem; background: var(--store-primary-soft); }
 .classic-picker-contact h2 { margin: 0 0 .75rem; font-size: 1.1875rem; font-weight: 800; }
+
+/* The page of one order (#1218), shared with the new looks. Text 19 px, nothing under 17, everything to press from 48 px. */
+.classic-order { max-width: 40rem; padding-block: 1.5rem 3rem; font-size: 1.1875rem; line-height: 1.5; }
+.classic-order h1 { margin: .5rem 0 .75rem; font-family: var(--font-serif, Georgia, serif); font-size: clamp(2rem, 6vw, 2.5rem); font-weight: 600; line-height: 1.1; outline: none; overflow-wrap: break-word; }
+.classic-order p { margin: 0; }
+.classic-order-lead { color: var(--store-muted); }
+.classic-order :is(.classic-order-facts, .classic-order-contact) { margin-top: 1.25rem; padding: 1rem; border-radius: 1rem; background: var(--store-primary-soft); }
+.classic-order .classic-order-contact { margin-top: 2rem; }
+.classic-order-facts dl { margin: 0; }
+.classic-order-facts :is(div + div, dl + p) { margin-top: .625rem; }
+.classic-order-facts dt { font-size: 1.0625rem; }
+.classic-order-facts dd { margin: 0; font-weight: 800; overflow-wrap: break-word; }
+.classic-order-number { white-space: nowrap; user-select: all; }
+.classic-order-contact h2 { margin: 0 0 .75rem; font-size: 1.1875rem; font-weight: 800; }
+.classic-order-buttons { display: grid; gap: .75rem; }
+.classic-order .classic-order-button { width: 100%; min-height: 3.75rem; font-size: 1.25rem; }
+.classic-order-buttons span { white-space: nowrap; }
+.classic-order-button[aria-disabled] { opacity: .7; cursor: default; }
+.classic-order-form { margin-top: 1.5rem; }
+.classic-order-field { min-width: 0; margin: 1.25rem 0 0; padding: 0; border: 0; }
+.classic-order-label { display: block; padding: 0; font-weight: 800; }
+.classic-order-help { color: var(--store-muted); font-size: 1.0625rem; }
+.classic-order-error { color: var(--form-control-error-border); font-weight: 800; }
+.classic-order-field > :is(input, textarea), .classic-order-fixed-name { display: block; width: 100%; min-height: 3.625rem; margin-top: .375rem; padding: .625rem .875rem; border: 1.5px solid var(--store-control-border); border-radius: .75rem; background: var(--store-surface); color: var(--store-ink); font-size: 1.25rem; }
+.classic-order .classic-order-fixed-name { margin-top: .375rem; border-style: dashed; }
+.classic-order-wrong > :is(input, textarea), .classic-order-wrong.classic-order-rating > label { border: 2px solid var(--form-control-error-border); }
+.classic-order-rating > label { display: flex; min-height: 3.625rem; align-items: center; gap: .75rem; margin-top: .5rem; padding: .5rem .875rem; border: 1.5px solid var(--store-control-border); border-radius: .75rem; background: var(--store-surface); cursor: pointer; }
+.classic-order-rating > label:has(input:checked) { border: 2px solid var(--forest); }
+.classic-order-rating input { flex: none; width: 1.625rem; height: 1.625rem; margin: 0; accent-color: var(--forest); }
+.classic-order-check { display: flex; min-height: 3rem; align-items: center; gap: .75rem; margin-top: .875rem; cursor: pointer; }
+.classic-order-check input { flex: none; width: 1.875rem; height: 1.875rem; margin: 0; accent-color: var(--forest); }
+.classic-order .classic-order-permission { margin-block: 1.375rem 1.125rem; }
+.classic-order-refusal { margin-bottom: 1.125rem; padding: .875rem 1.125rem; border-left: 4px solid var(--form-control-error-border); background: var(--store-primary-soft); }
+.classic-order-refusal strong { display: block; font-size: 1.25rem; }
+.classic-order .classic-order-privacy { margin-top: .5rem; }
+.classic-order-privacy a { display: inline-flex; min-height: 3rem; align-items: center; color: var(--forest); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }

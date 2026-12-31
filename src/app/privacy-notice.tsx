@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ORDER_LINK_MONTHS } from "@/domain/order-links";
 import { formatPhone } from "@/domain/phone-number";
 import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS } from "@/domain/picker-values";
@@ -15,6 +16,8 @@ type Part = {
   updated: string;
   /** One more paragraph while the shop counts visits (#1252). */
   whileCounting?: Record<Locale, string>;
+  /** One more paragraph while customers can open the page of their order (#1218). */
+  whileOrderPages?: Record<Locale, string>;
   /** A paragraph after the facts, always shown. */
   more?: Record<Locale, string>;
   text: Record<Locale, { heading: string; /** What we handle, why and how long, for a part about one use of data. */ facts?: { what: string; why: string; time: string }; paragraphs?: string[] }>;
@@ -27,6 +30,10 @@ type Part = {
 const parts: Part[] = [
   {
     updated: "2026-12-31",
+    whileOrderPages: {
+      fi: `Varauksellasi voi olla oma sivu, joka avataan yksityisellä linkillä. Sivulla näkyvät etunimesi, sukunimesi ensimmäinen kirjain, marjat, päivä ja varausnumero. Jokainen, jolla on linkki, voi avata sivun. Linkki lakkaa toimimasta ${ORDER_LINK_MONTHS} kuukautta sen jälkeen, kun varaus on päättynyt tai kun viimeksi pyysimme arvostelua.`,
+      en: `Your reservation can have its own page, which opens with a private link. The page shows your first name, the first letter of your last name, the berries, the day and the reservation number. Anybody who has the link can open the page. The link stops working ${ORDER_LINK_MONTHS} months after the reservation has ended or after we last asked for a review.`,
+    },
     text: {
       fi: {
         heading: "Varaukset",
@@ -222,7 +229,7 @@ const labels = {
   en: { title: "Privacy notice", who: "Who handles your data", what: "What", why: "Why", time: "How long", cookies: "Cookies" },
 } satisfies Record<Locale, Record<string, string>>;
 
-export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, shop, today, businessName, businessId, countsVisits }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string; businessName?: string | null; businessId?: string | null; countsVisits?: boolean }) {
+export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, shop, today, businessName, businessId, countsVisits, orderPages }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string; businessName?: string | null; businessId?: string | null; countsVisits?: boolean; orderPages?: boolean }) {
   const phone = shop?.contactPhone;
   const fi = locale === "fi";
   const t = labels[locale];
@@ -237,13 +244,14 @@ export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section
         <p>{fi ? `Rekisterinpitäjä on ${company}.` : `The data controller is ${company}.`}</p>
         <p>{fi ? "Kysy tiedoistasi tai pyydä ne itsellesi:" : "Ask about your data or request it:"} <a className={legalLink} href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>{phone && <> {fi ? "tai" : "or"} <a className={`${legalLink} whitespace-nowrap`} href={`tel:${phone}`}>{formatPhone(phone)}</a></>}</p>
       </LegalSection>
-      {parts.map(({ text, whileCounting, more }, index) => {
+      {parts.map(({ text, whileCounting, whileOrderPages, more }, index) => {
         const { heading, facts, paragraphs } = text[locale];
         return (
           <LegalSection key={heading} id={partId(index)} heading={heading}>
             {facts && <dl className="space-y-3">{(["what", "why", "time"] as const).map((fact) => <div key={fact}><dt className="font-bold">{t[fact]}</dt><dd>{facts[fact]}</dd></div>)}</dl>}
             {paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
             {more && <p>{more[locale]}</p>}
+            {orderPages && whileOrderPages && <p>{whileOrderPages[locale]}</p>}
             {countsVisits && whileCounting && <p>{whileCounting[locale]}</p>}
           </LegalSection>
         );

@@ -188,6 +188,23 @@ describe("the waiting list in the shop (#1196)", () => {
   });
 });
 
+describe("the customer's order page (#1218)", () => {
+  it("is off until somebody turns it on, audited, for this shop only", async () => {
+    const loaded = await (await getShopSettings(new Request("http://localhost/api/admin/shop-settings", { headers: { cookie } }))).json();
+    expect(loaded.data.orderPageVisible).toBe(false);
+    expect(await (await save({ orderPageVisible: true, expected: { orderPageVisible: false } })).json()).toMatchObject({ data: { orderPageVisible: true } });
+    expect(await stored()).toMatchObject({ orderPageVisible: true });
+    expect((await database.query.shops.findFirst({ where: eq(shops.id, "shop-other") }))!.orderPageVisible).toBe(false);
+    const [entry] = await audits();
+    expect(entry.actor).toBe("admin");
+    expect(JSON.parse(entry.detailsJson)).toMatchObject({ before: { orderPageVisible: false }, after: { orderPageVisible: true } });
+
+    expect((await save({ orderPageVisible: false, expected: { orderPageVisible: false } })).status).toBe(409);
+    expect((await save({ orderPageVisible: "yes" })).status).toBe(422);
+    expect(await stored()).toMatchObject({ orderPageVisible: true });
+  });
+});
+
 describe("where the shop is (#1157)", () => {
   const FINLAND = { country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki" };
   const SWEDEN = { country: "SE", usualCity: "Umeå", timezone: "Europe/Stockholm" };

@@ -142,7 +142,7 @@ beforeEach(() => {
   phone = false; clock = 0; writes = []; reads = []; instead = {};
   replace.mockReset();
   refresh.mockReset();
-  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, pickersVisible: false, waitingListVisible: false, visitCountingEnabled: false, chatEnabled: false, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
+  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, pickersVisible: false, waitingListVisible: false, orderPageVisible: false, visitCountingEnabled: false, chatEnabled: false, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
   lists = {
     methods: ["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"].map((method) => ({ method, enabled: method === "CASH", instructionsFi: null, instructionsEn: null, updatedAt: "default" })),
     places: [["market", "Market", "PICKUP", true], ["station", "Station", "PICKUP", false], ["farm", "Farm", "DELIVERY_ORIGIN", true]].map(([id, nameEn, kind, isDefault]) => ({ id, type: kind, nameFi: "Paikka", nameEn, address: "Tie 1, Pori", instructionsFi: "", instructionsEn: "", active: true, isDefault, updatedAt: "loaded" })),
@@ -1006,6 +1006,20 @@ describe("sections", () => {
     expect(text()).toContain(note);
     await press("Save changes");
     expect(shop).toMatchObject({ waitingListVisible: false, pickersVisible: false });
+  });
+
+  it("turns the customer's order page on, and off with a note about the links that were sent (#1218)", async () => {
+    await open("storefront");
+    const box = () => [...container.querySelectorAll("label")].find((label) => label.textContent === "Customers can follow their order")!.querySelector("input")!;
+    expect(box().checked).toBe(false);
+    await act(async () => box().click());
+    await press("Save changes");
+    expect(shop).toMatchObject({ orderPageVisible: true });
+    expect(text()).not.toContain("Nothing is deleted");
+    await act(async () => box().click());
+    expect(text()).toContain("Nothing is deleted: turn it on again, and every link works again.");
+    await press("Save changes");
+    expect(shop).toMatchObject({ orderPageVisible: false });
   });
 
   it("opens one section at a time on a phone, with the switch and the save bar", async () => {

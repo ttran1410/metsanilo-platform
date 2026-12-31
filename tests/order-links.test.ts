@@ -362,7 +362,7 @@ describe("privacy", () => {
     const { secret } = await make("one");
     expect(await page(secret)).toEqual({
       state: "OPEN", stage: "READY", review: "NOT_YET", firstName: "Aino", shortName: "Aino E.", publicReference: "R-ONE",
-      productName: { fi: "Mustikka", en: "Blueberry" }, packageLabel: { fi: "10 litraa", en: "10 litres" }, quantity: 2, volumeMl: 20000, fulfillmentDate: "2026-08-19", fulfillmentMethod: "DELIVERY",
+      productName: { fi: "Mustikka", en: "Blueberry" }, packageLabel: { fi: "10 litraa", en: "10 litres" }, quantity: 2, volumeMl: 20000, fulfillmentDate: "2026-08-19", fulfillmentMethod: "DELIVERY", handedOverOn: null,
     });
   });
 
