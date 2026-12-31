@@ -609,6 +609,22 @@ describe("an answer the customer has not seen (#1205)", () => {
     expect(control("I called")).toBeUndefined();
   });
 
+  it("says the chat is too old to open, not that the customer ended it, and still takes a note or a call (#1360)", async () => {
+    Object.assign(find("mikko").detail, { reply: { allowed: false, reason: "TOO_OLD" } });
+    await open("?open=mikko");
+    expect(text()).toContain("The customer still waits for an answer.");
+    expect(text()).toContain("This chat is too old for the customer to open.");
+    expect(text()).not.toContain("ended the chat");
+    expect(document.querySelector(".ui-inbox-composer textarea")).toBeNull();
+    unseen({ reply: { allowed: false, reason: "TOO_OLD" } });
+    await wait(5_100);
+    expect(text()).toContain("The answer was not seen.");
+    for (const kind of ["Note", "Call"]) {
+      await act(async () => [...document.querySelectorAll<HTMLElement>(".ui-inbox-composer label")].find((label) => shownText(label) === kind)!.click());
+      expect(box().readOnly).toBe(false);
+    }
+  });
+
   it("shows no buttons to somebody who may only read, or for a blocked visitor", async () => {
     canReply = false;
     unseen({ reply: { allowed: false, reason: "NO_PERMISSION" } });

@@ -6,7 +6,7 @@ import { orderMoment } from "../orders/list/order-presentation";
 import { AdminButton } from "../ui/admin-controls";
 import { Composer, type Attempts } from "./composer";
 import { shownName, type Me } from "./inbox-presentation";
-import { loadEarlier, markConversation, type Message, type OpenConversation } from "./inbox-requests";
+import { closedToVisitor, loadEarlier, markConversation, type Message, type OpenConversation } from "./inbox-requests";
 import { NotSeenNote } from "./not-seen-note";
 import { WaitingEvent } from "./waiting-card";
 
@@ -84,7 +84,7 @@ export function Conversation({ open, me, visible, attempts, failure, onReload }:
     onReload();
   }
   /** Nothing written here reaches the customer now, and nobody has called or texted. */
-  const unreached = (detail.reply.allowed || detail.reply.reason !== "NO_PERMISSION") && !detail.blocked && (detail.answerNotSeen || (!detail.reply.allowed && detail.reply.reason === "ENDED" && detail.waitingSince !== null));
+  const unreached = (detail.reply.allowed || detail.reply.reason !== "NO_PERMISSION") && !detail.blocked && (detail.answerNotSeen || (closedToVisitor(detail.reply) && detail.waitingSince !== null));
   const last = list.at(-1);
   // Only what is really on the screen counts as seen. The answer to the next refresh takes "1 new" off the row.
   const newest = page.items[0]?.id;

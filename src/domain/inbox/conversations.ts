@@ -118,8 +118,17 @@ export type MessageMeta = { asked?: AskedBot[]; madeCustomer?: string; via?: "TE
 export const visitorKeyWorks = (lastInboundAt: string | null, now: Date) => lastInboundAt !== null && Date.parse(lastInboundAt) > now.getTime() - VISITOR_KEY_DAYS * 86_400_000;
 export const conversationEnded = () => new DomainError("CONVERSATION_ENDED", "This chat has ended here. Start a new one.", 404);
 
-/** The visitor ended the website chat on their device, so nothing written here can reach them any more. */
-export const endedByVisitor = (account: Pick<typeof channelAccounts.$inferSelect, "channel">, contact: Pick<typeof channelContacts.$inferSelect, "externalId">) => account.channel === "WEB_CHAT" && contact.externalId === null;
+/**
+ * Why nothing written here can reach the visitor of the website chat any more: they ended it on their device, or their key
+ * is too old to open it (#1360). Null while they can still read an answer.
+ */
+export function chatClosedToVisitor({ account, contact, conversation }: {
+  account: Pick<typeof channelAccounts.$inferSelect, "channel">; contact: Pick<typeof channelContacts.$inferSelect, "externalId">; conversation: Pick<ConversationRow, "lastInboundAt">;
+}, now: Date) {
+  if (account.channel !== "WEB_CHAT") return null;
+  if (contact.externalId === null) return "ENDED" as const;
+  return visitorKeyWorks(conversation.lastInboundAt, now) ? null : "TOO_OLD" as const;
+}
 
 /** A customer writes in the website chat. The same key twice stores the message once. */
 export async function receiveCustomerMessage(database: Database, input: CustomerMessage) {
@@ -216,10 +225,11 @@ export async function sendReply(database: Database, context: AdminActionContext,
   const body = readBody(input.body, true);
   const idempotencyKey = readKey(input.idempotencyKey);
   return database.transaction(async (tx) => {
-    const { conversation, contact, account } = await loadConversation(tx, shopId, id);
+    const found = await loadConversation(tx, shopId, id);
+    const { conversation, contact, account } = found;
     const prior = await repeated(tx, shopId, id, idempotencyKey, (message) => message.direction === "OUT" && message.body === body && message.actor === me);
     if (prior) return { message: shownMessage(prior), conversation: shownConversation(conversation) };
-    if (account.status !== "CONNECTED" || (account.provider === "FAKE" && isProduction()) || endedByVisitor(account, contact)) throw channelNotAvailable();
+    if (account.status !== "CONNECTED" || (account.provider === "FAKE" && isProduction()) || chatClosedToVisitor(found, new Date())) throw channelNotAvailable();
     if (contact.blockedAt) throw new DomainError("CONTACT_BLOCKED", "This contact is blocked", 409);
     if (!input.sendAnyway) {
       const seen = await tx.query.messages.findFirst({ where: and(eq(messages.shopId, shopId), eq(messages.conversationId, id), eq(messages.id, input.lastSeenMessageId ?? "")) });

@@ -355,7 +355,7 @@ Example of sending:
 | `REPLY_WINDOW_CLOSED` | 409 | Free text after the window |
 | `CONVERSATION_MOVED_ON` | 409 | Somebody replied after `lastSeenMessageId` |
 | `CONTACT_BLOCKED` | 409 | Sending to a blocked contact |
-| `CHANNEL_NOT_AVAILABLE` | 409 | Paused, not connected or in error, or the customer ended the website chat on their device |
+| `CHANNEL_NOT_AVAILABLE` | 409 | Paused, not connected or in error, the customer ended the website chat on their device, or last wrote in it more than 30 days ago |
 | `ATTACHMENT_NOT_ALLOWED` | 422 | Wrong type or too large |
 
 A provider’s refusal is not an API error: the message is saved, and the answer carries `status: "FAILED"`.

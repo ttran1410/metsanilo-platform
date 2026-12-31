@@ -10,6 +10,8 @@ export type InboxList = Shown["list"];
 export type InboxRow = InboxList["items"][number];
 export type OpenConversation = NonNullable<Shown["conversation"]>;
 export type ConversationDetail = OpenConversation["detail"];
+/** No answer written here reaches the customer any more: they ended the chat, or it is too old for them to open (#1360). */
+export const closedToVisitor = (reply: ConversationDetail["reply"]) => !reply.allowed && (reply.reason === "ENDED" || reply.reason === "TOO_OLD");
 export type MessagePage = Awaited<ReturnType<typeof listMessages>>;
 export type Message = MessagePage["items"][number];
 

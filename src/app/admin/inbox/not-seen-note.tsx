@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Clock, Phone } from "lucide-react";
 import { AdminButton, AdminButtonLink } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
-import { inboxFailure, isUnknown, saveNote, type ConversationDetail, type InboxFailure, type Message } from "./inbox-requests";
+import { closedToVisitor, inboxFailure, isUnknown, saveNote, type ConversationDetail, type InboxFailure, type Message } from "./inbox-requests";
 
 /** The answer does not reach the customer in the chat, so staff call or text, and write down that they did (#1205). */
 export function NotSeenNote({ detail, sender, onSaved, onReload }: { detail: ConversationDetail; /** The person's own name, for the message on the screen. */ sender: string; onSaved: (message: Message) => void; onReload: () => void }) {
@@ -14,8 +14,7 @@ export function NotSeenNote({ detail, sender, onSaved, onReload }: { detail: Con
   const keys = useRef<Partial<Record<"CALL" | "TEXT", string>>>({});
   const running = useRef(false);
   const { phone } = detail.contact;
-  const ended = !detail.reply.allowed && detail.reply.reason === "ENDED";
-  const text = !ended ? <><strong>10 minutes have passed.</strong> The answer is not seen yet. Call, or send it as a text message from your phone.</>
+  const text = !closedToVisitor(detail.reply) ? <><strong>10 minutes have passed.</strong> The answer is not seen yet. Call, or send it as a text message from your phone.</>
     : detail.answerNotSeen ? <><strong>The answer was not seen.</strong> Call, or send it as a text message from your phone.</>
       : <><strong>The customer still waits for an answer.</strong> Call, or send a text message from your phone.</>;
 
