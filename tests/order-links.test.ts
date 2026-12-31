@@ -16,7 +16,7 @@ import { anonymizeCustomer, mergeCustomers } from "@/domain/customers";
 import { customerLinks, getOrMakeOrderLink, readOrderLink, turnOffOrderLink } from "@/domain/order-links";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { deleteManagerOrder } from "@/domain/orders";
-import { deleteReview, moderateReview } from "@/domain/reviews";
+import { createPublicReview, deleteReview, moderateReview } from "@/domain/reviews";
 import { resetEnvForTests } from "@/lib/env";
 import type { Role } from "@/lib/permissions";
 import { PrivateLinkToken } from "@/lib/private-link";
@@ -65,8 +65,8 @@ const secretOf = async (orderId: string) => (await database.query.orderLinks.fin
 const make = async (orderId: string, askForReview = false) => { const made = await getOrMakeOrderLink(database, { orderId, askForReview, actor: "boss", access }); return { ...made, secret: await secretOf(orderId) }; };
 const linkOf = async (orderId: string) => (await customerLinks(database, [orderId], access)).get(orderId)!;
 const page = (secret: string) => readOrderLink(database, PrivateLinkToken.read(secret));
-const send = async (linkToken: unknown, more: object = {}) => {
-  const response = await reviewRoute(new Request("http://localhost/api/public/reviews", { method: "POST", body: JSON.stringify({ linkToken, displayName: "Aino E.", rating: 5, reviewText: "Hyviä ja puhtaita marjoja.", publicationAcknowledgement: true, locale: "fi", ...more }) }));
+const send = async (linkToken: unknown, more: object = {}, address?: string) => {
+  const response = await reviewRoute(new Request("http://localhost/api/public/reviews", { method: "POST", headers: address ? { "x-forwarded-for": address } : {}, body: JSON.stringify({ linkToken, displayName: "Aino E.", rating: 5, reviewText: "Hyviä ja puhtaita marjoja.", publicationAcknowledgement: true, locale: "fi", ...more }) }));
   const body = await response.json();
   return { status: response.status, code: body.code as string | undefined, id: body.data?.id as string, body };
 };
@@ -165,6 +165,12 @@ describe("sending the review", () => {
     expect((await send(secret)).status).toBe(201);
   });
 
+  it("counts each connection for itself", async () => {
+    for (let sent = 0; sent < 10; sent += 1) expect((await send(undefined, {}, "192.0.2.1")).status).toBe(201);
+    expect((await send(undefined, {}, "192.0.2.1")).status).toBe(429);
+    expect((await send(undefined, {}, "192.0.2.2")).status).toBe(201);
+  });
+
   it("refuses a request that is too large", async () => {
     expect(await send(undefined, { contact: "x".repeat(20_000) })).toMatchObject({ status: 413, code: "PAYLOAD_TOO_LARGE" });
   });
@@ -237,9 +243,9 @@ describe("the last day", () => {
     await lasts("one", "2026-11-21T22:00:00.000Z");
   });
 
-  it("is three months after the planned day when nobody got the berries", async () => {
+  it.each(["NO_SHOW", "CANCELLED", "CUSTOMER_DECLINED", "CANCELLED_BY_CUSTOMER", "REJECTED"] as const)("is three months after the planned day of an order that is %s", async (status) => {
     at("2026-08-01T09:00:00.000Z");
-    await order("missed", { status: "NO_SHOW", completedAt: "2026-08-25T10:00:00.000Z" });
+    await order("missed", { status, completedAt: "2026-08-25T10:00:00.000Z" });
     await make("missed");
     await lasts("missed", "2026-11-19T22:00:00.000Z");
   });
@@ -254,11 +260,34 @@ describe("the last day", () => {
     await lasts("one", "2027-06-10T21:00:00.000Z");
   });
 
+  it("takes the day staff made it or asked from the shop's clock", async () => {
+    await order("made");
+    await order("asked");
+    // Half past midnight on the next day in Helsinki.
+    at("2027-03-10T22:30:00.000Z");
+    expect((await make("made")).link).toMatchObject({ endsAt: "2027-06-11T21:00:00.000Z" });
+    at("2027-03-12T22:30:00.000Z");
+    expect((await make("asked", true)).link).toMatchObject({ endsAt: "2027-06-13T21:00:00.000Z" });
+    expect((await make("made", true)).link).toMatchObject({ endsAt: "2027-06-13T21:00:00.000Z" });
+  });
+
   it("is three months after the link was made for an old order (owner, 31 December 2026)", async () => {
     await order("past", { historicalEntry: true, fulfillmentDate: "2025-07-10", completedAt: "2025-07-10T10:00:00.000Z" });
     expect((await make("past")).link).toMatchObject({ state: "OPEN", endsAt: "2026-12-01T22:00:00.000Z" });
     await lasts("past", "2026-12-01T22:00:00.000Z");
   });
+});
+
+// The driver for database files keeps its lock after a refused start, so a real wait cannot be tested here.
+it.each(["make", "turn off", "send"])("tries again when the database is busy (%s)", async (what) => {
+  await order("one");
+  const { secret } = await make("one");
+  if (what === "make") await turnOffOrderLink(database, { orderId: "one", actor: "boss", access });
+  const transaction = vi.spyOn(database, "transaction").mockRejectedValueOnce(Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" }));
+  if (what === "make") expect((await getOrMakeOrderLink(database, { orderId: "one", askForReview: false, actor: "boss", access })).link.state).toBe("OPEN");
+  if (what === "turn off") expect((await turnOffOrderLink(database, { orderId: "one", actor: "boss", access })).link.state).toBe("NONE");
+  if (what === "send") expect(await createPublicReview(database, { linkToken: secret, displayName: "Aino E.", rating: 5, originalText: "Good and clean berries", publicationAcknowledgement: true, locale: "en" })).toMatchObject({ status: "PENDING" });
+  expect(transaction).toHaveBeenCalledTimes(2);
 });
 
 describe("a link that does not work", () => {
@@ -393,6 +422,15 @@ describe("the calls for staff", () => {
     expect((await ask(cookie)).data.link.path).toMatch(/^\/en\/order\/[0-9a-f]{32}$/);
   });
 
+  it("give everybody the one link when staff press at the same moment", async () => {
+    const { cookie } = await signIn("STAFF");
+    const answers = await Promise.all([ask(cookie), ask(cookie), ask(cookie)]);
+    const path = `/fi/order/${await secretOf("one")}`;
+    expect(answers.map(({ status, data }) => [status, data?.link.path])).toEqual([[200, path], [200, path], [200, path]]);
+    expect((await Promise.all([turnOff(cookie), turnOff(cookie)])).map(({ status }) => status)).toEqual([200, 200]);
+    expect((await audits()).map(({ action }) => action)).toEqual(["order.link_created", "order.link_turned_off"]);
+  });
+
   it("refuse somebody who is signed out or lacks a permission, also for an order that does not exist", async () => {
     const reader = await signIn("STAFF", { "orders.update": false });
     const noReviews = await signIn("STAFF", { "reviews.create": false });
@@ -443,6 +481,11 @@ describe("the calls for staff", () => {
     const seen = await read(boss.cookie);
     expect(seen.order).toMatchObject({ link: { state: "OPEN", path }, review: { rating: 5, status: "PENDING" }, cannotAsk: "HAS_REVIEW" });
     expect(seen.customer).toEqual({ one: seen.order, two: { link: { state: "NONE" }, review: null, cannotAsk: null } });
+
+    const noReviews = await signIn("STAFF", { "reviews.read": false });
+    for (const answer of [(await read(noReviews.cookie)).order, (await ask(noReviews.cookie)).data]) expect(answer).toMatchObject({ link: { path }, review: null });
+    const noUpdate = await signIn("STAFF", { "orders.update": false });
+    expect((await read(noUpdate.cookie)).order).toMatchObject({ link: { state: "OPEN", path: null }, review: { rating: 5 } });
 
     const reader = await signIn("STAFF", { "orders.update": false, "reviews.read": false });
     const redacted = await read(reader.cookie);

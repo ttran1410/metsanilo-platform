@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { inspect } from "node:util";
-import { addCalendarMonths, instantInTimezone, subtractCalendarDays } from "@/lib/format";
+import { addCalendarDays } from "@/lib/calendar-date";
+import { addCalendarMonths, instantInTimezone } from "@/lib/format";
 
 /**
  * A private link: an address with a secret in it, for somebody without an account (ADR-0028). Whoever has the address may
@@ -55,5 +56,5 @@ export class PrivateLinkToken {
 /** The moment a link stops: the end of the day that is `months` after the last of `days`, by the shop's clock. */
 export function privateLinkEnd(days: [string, ...string[]], months: number, timezone: string) {
   const lastDay = addCalendarMonths(days.toSorted().at(-1)!, months);
-  return instantInTimezone(subtractCalendarDays(lastDay, -1), "00:00", timezone);
+  return instantInTimezone(addCalendarDays(lastDay, 1), "00:00", timezone);
 }

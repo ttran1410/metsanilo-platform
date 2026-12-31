@@ -9,6 +9,7 @@ import { shortName } from "@/lib/short-name";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
 import { isClosedOrderStatus, type OrderStatus } from "./order-transitions";
+import { withBusyRetry } from "./payment-retry";
 import { handoverDay, isHandedOver, reviewsOfOrders } from "./review-matching";
 
 /**
@@ -29,13 +30,12 @@ export type CustomerLink = {
     /** `path` is null without `orders.update`. `endsAt` is null as long as the order is open. */
     | { state: "OPEN"; path: string | null; endsAt: string | null; reviewAskedAt: string | null }
     | { state: "ENDED"; endedAt: string };
-  /** Null without `reviews.read`. */
-  review: OrderReview | null;
+  /** Null when the order has no review that counts, and without `reviews.read`. */
+  review: LinkedOrder["review"];
   /** Null when staff may ask for a review now. */
   cannotAsk: CannotAsk | null;
 };
 export type LinkAccess = { canUpdate: boolean; canReadReviews: boolean };
-type OrderReview = ReturnType<Awaited<ReturnType<typeof reviewsOfOrders>>["get"]> & object;
 
 type Stage = "RECEIVED" | "CONFIRMED" | "READY" | "ON_THE_WAY" | "HANDED_OVER" | "CANCELLED" | "NOT_PICKED_UP";
 const STAGES: Record<OrderStatus, Stage> = {
@@ -142,7 +142,7 @@ export async function createOrderLink(tx: Transaction, { orderId, publicReferenc
 
 /** Gives staff the order's link, and makes it when there is none. Asking for a review opens the form and starts the months again. Safe to repeat. */
 export async function getOrMakeOrderLink(database: Database, { orderId, askForReview, actor, access }: { orderId: string; askForReview: boolean; actor: string; access: LinkAccess }, now = new Date()) {
-  return database.transaction(async (tx) => {
+  return withBusyRetry(() => database.transaction(async (tx) => {
     const row = await loadOrder(tx, orderId);
     const why = whyNotAsk(row);
     if (why && (askForReview || NO_LINK.includes(why))) {
@@ -156,18 +156,18 @@ export async function getOrMakeOrderLink(database: Database, { orderId, askForRe
       await audit(tx, "order.review_asked", { orderId, publicReference, actor, now });
     }
     return customerLink(await loadOrder(tx, orderId), access, now);
-  });
+  }));
 }
 
 /** The address stops at once, and staff can make a new one. Safe to repeat. */
 export async function turnOffOrderLink(database: Database, { orderId, actor, access }: { orderId: string; actor: string; access: LinkAccess }, now = new Date()) {
-  return database.transaction(async (tx) => {
+  return withBusyRetry(() => database.transaction(async (tx) => {
     const row = await loadOrder(tx, orderId);
     if (!row.link) return customerLink(row, access, now);
     await forgetOrderLink(tx, env().SHOP_ID, orderId);
     await audit(tx, "order.link_turned_off", { orderId, publicReference: row.order.publicReference, actor, now });
     return customerLink({ ...row, link: null }, access, now);
-  });
+  }));
 }
 
 /** The database deletes the link with its order too, but it is not proven that Turso does (#738). */
