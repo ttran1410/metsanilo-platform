@@ -10,7 +10,7 @@ import { shortDay } from "../orders/form/order-form-parts";
 import { orderLitres, type ProductLabel } from "../orders/list/order-presentation";
 import { AdminConfirmDialog } from "../presentation";
 import { useAdminListData } from "../shared/use-admin-list";
-import { waitingDaysPath, waitingPeople, whoWaits, type WaitingDay } from "../waiting-list/waiting-list-requests";
+import { waitingDaysPath, waitingPeople, whoWaits, type WaitingDays } from "../waiting-list/waiting-list-requests";
 import { useLeavingPage } from "../shared/use-leaving-page";
 import { checkAdminConnection } from "../ui/admin-connection-bar";
 import { AdminButton, AdminButtonLink, AdminIconButton, AdminProductName } from "../ui/admin-controls";
@@ -44,7 +44,7 @@ export function Availability({ products, today, permissions }: { products: Produ
   const { data, failure: loadFailure, reload, retry } = useAdminListData<AvailabilityData>(`/api/admin/availability?startDate=${week}&days=7`, "availability", "Availability");
   const dates = Array.from({ length: 7 }, (_, index) => subtractCalendarDays(week, -index));
   // Only a reader of the waiting list sees who waits. Without its answer the week shows as before.
-  const waitingList = useAdminListData<{ days: WaitingDay[] }>(permissions.canReadWaitingList ? waitingDaysPath(dates[0], dates[6]) : null, "waiting-days", "The waiting list");
+  const waitingList = useAdminListData<WaitingDays>(permissions.canReadWaitingList ? waitingDaysPath(dates[0], dates[6]) : null, "waiting-days", "The waiting list");
   const waitingOn = (productId: string, on: string) => waitingList.data?.days.find((item) => item.productId === productId && item.date === on);
 
   const berries: Berry[] = data ? products.flatMap((label) => {
@@ -221,7 +221,7 @@ export function Availability({ products, today, permissions }: { products: Produ
     berry: { id: berry.id, name: berry.nameEn, color: berry.color }, day, today, permissions: day.canChange ? permissions : { ...permissions, canManage: false, canClose: false, canOverrideCutoff: false }, litres, error, changed, saving: saving !== null, failure: note,
     onLitres: (typed) => setDraft({ cell, litres: typed }), onStep: step, stepsWait: saving !== null && !stepping, stepState: stepping && saving && !saving.after ? "saving" : savedStep === cell && !changed ? "saved" : null,
     onSave: save, onDiscard: forget, onClosing: () => { if (isClosed) go({ reopen: true }); else setClosing(true); }, onCutoff: setCutoff, onDay: openDay,
-    waiting: waitingOn(berry.id, date),
+    waiting: waitingOn(berry.id, date), inLine: waitingList.data?.waiting.find(({ productId }) => productId === berry.id)?.people,
   } : null;
 
   const heading = <AdminHeading>{phone && planOpen ? "Plan many days" : "Availability"}</AdminHeading>;

@@ -434,6 +434,15 @@ describe("who waits for a day (#1197)", () => {
     phone = true;
     await open("", reader);
     expect(text(".ui-avail-berries")).toContain("30 L reserved of 100 L. Waiting: 2 people, 30 L");
+
+    // Nobody waits for this day, but somebody does for the berry (#1209).
+    waiting = [];
+    inLine = 1;
+    await open("", reader);
+    await act(async () => document.querySelector<HTMLElement>(".ui-avail-berries button")!.click());
+    await settle();
+    expect(dialog()).toContain("1 person is waiting.");
+    expect(control("See who")!.getAttribute("href")).toBe("/admin/waiting-list?view=waiting&productId=blue");
   });
 
   it("says after a save who on the list can get the litres now, and leads to them", async () => {

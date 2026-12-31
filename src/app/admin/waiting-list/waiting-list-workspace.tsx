@@ -94,7 +94,7 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
   const columns: Array<AdminListColumn<Place>> = [
     { id: "name", label: "Customer", width: "26%", cell: (item) => <><strong>{item.name}</strong><small>{formatPhone(item.phone)}</small></> },
     { id: "berries", label: "Berries", wide: true, cell: (item) => <PlaceBerries place={item} products={products} /> },
-    { id: "day", label: view === "to_contact" ? "Free on" : "Day", width: "14%", cell: (item) => item.suggestedDate ? <>{placeDay(item)}<small>Suggested day</small></> : placeDay(item) },
+    { id: "day", label: view === "to_contact" ? "Free on" : "Day", width: "14%", cell: (item) => item.suggestedDate ? <>{placeDay(item)}<small className="ui-waiting-suggested">Suggested day</small></> : placeDay(item) },
     view === "contacted" ? { id: "how", label: "How", width: "14%", cell: (item) => item.askedVia ? VIA[item.askedVia as AskedVia] : "–" }
       : view === "archive" ? { id: "deletes", label: "Deleted on", width: "14%", cell: (item) => item.deletesOn ? orderDay(item.deletesOn, { names: false }) : "–" }
       : { id: "place", label: "In line", width: "10%", cell: (item) => item.place ? ordinal(item.place) : "–" },

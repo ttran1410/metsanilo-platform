@@ -43,6 +43,7 @@ export async function whoCanGetThem(productId: string, date: string) {
   }
 }
 
+export const inLineText = (people: number) => people === 1 ? "1 person is waiting" : `${people} people are waiting`;
 /** `days` allows this many in one request. */
 const MOST_DAYS = 62;
 /**
@@ -57,7 +58,7 @@ export async function whoWaits(productIds: string[], from: string, to: string) {
     const people = waiting.reduce((sum, berry) => productIds.includes(berry.productId) ? sum + berry.people : sum, 0);
     const toContact = days.reduce((sum, day) => productIds.includes(day.productId) ? sum + day.toContact : sum, 0);
     if (!people) return null;
-    const text = [people > toContact && (people === 1 ? "1 person is waiting" : `${people} people are waiting`), toContact > 0 && canGetThem(toContact)].filter(Boolean).join(". ");
+    const text = [people > toContact && inLineText(people), toContact > 0 && canGetThem(toContact)].filter(Boolean).join(". ");
     return { text, next: { label: "See who", href: waitingHref({ productId: only, toContact }) } };
   } catch {
     return null;
