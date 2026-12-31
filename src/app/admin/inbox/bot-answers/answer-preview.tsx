@@ -6,7 +6,7 @@ import type { AdminQueryFailure } from "../../shared/admin-query-result";
 import { AnswerBadge, answerName, helpedShare, missingLanguages, Say, sourceOf } from "./bot-presentation";
 import type { AnswerDetail, AnswerItem, BotFailure } from "./bot-requests";
 
-const Part = ({ title, children }: { title: string; children: ReactNode }) => <section className="ui-bot-part"><h3>{title}</h3>{children}</section>;
+const Part = ({ title, children }: { title: ReactNode; children: ReactNode }) => <section className="ui-bot-part"><h3>{title}</h3>{children}</section>;
 
 /** One answer beside the list: where it comes from, what customers read in both languages, and the words that lead to it. */
 export function AnswerPreview({ answer, detail, detailFailure, canManage, menu, failure, saving, onEdit, onTurn, onRetry, onClose }: {
@@ -25,7 +25,8 @@ export function AnswerPreview({ answer, detail, detailFailure, canManage, menu, 
   onClose: () => void;
 }) {
   const { kind, key, enabled, question, words, knownWords } = answer;
-  const example = key === "days" || key === "berry";
+  // Out of season both say only that, without a berry.
+  const example = (key === "days" || key === "berry") && detail?.shown.en.some((block) => block.kind !== "text");
   const say = (locale: "fi" | "en") => answer.missing.includes(locale) && !answer.answer[locale] ? <p>Not written yet.</p>
     : detail ? <Say blocks={detail.shown[locale]} locale={locale} /> : !detailFailure && <i className="ui-list-shape" aria-hidden="true" />;
   return <AdminListPreview id={key} title={answerName(answer)} badge={<AnswerBadge answer={answer} />} menu={menu} onClose={onClose}
@@ -37,11 +38,11 @@ export function AnswerPreview({ answer, detail, detailFailure, canManage, menu, 
     {kind === "live" ? <p>Built from <strong>{sourceOf(answer)}</strong>. Change the facts there{enabled && " and the bot says the new ones at once"}.</p>
       : kind === "off" ? <p>The bot says that it does not answer this, and names what it can help with.</p>
       : enabled && !answer.missing.length && <p>The bot says this text as it is.</p>}
-    {answer.missing.length > 0 ? <p>The bot does not use it yet: the {missingLanguages(answer)} text is missing.</p>
+    {answer.missing.length > 0 ? <p>The bot does not use it yet. The question or the answer is missing in {missingLanguages(answer)}.</p>
       : !enabled && <p>It is turned off. The bot says that it cannot answer this, and offers a person.</p>}
     {example && <p className="ui-field-hint">The customer reads about the berry they ask for. This is one of them.</p>}
     {detailFailure && <AdminNote kind="blocking-error" title="What customers read did not load." text="Try again." supportId={detailFailure.correlationId} action={<AdminButton size="small" onClick={onRetry}>Try again</AdminButton>} />}
-    <Part title={question.fi ? `In Finnish: ${question.fi}` : "In Finnish"}>{say("fi")}</Part>
+    <Part title={question.fi ? <>In Finnish: <span lang="fi">{question.fi}</span></> : "In Finnish"}>{say("fi")}</Part>
     <Part title="In English">{say("en")}</Part>
     <Part title="Words that lead here">
       {key === "berry" ? <p>The name of a berry of the shop, without another question.</p> : <p>{knownWords.join(", ") || (words.length ? "" : "No words yet.")}</p>}

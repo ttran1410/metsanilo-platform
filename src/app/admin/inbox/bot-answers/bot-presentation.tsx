@@ -59,6 +59,8 @@ export const buttonLabel = (button: ChatButton, locale: Locale) => button.kind !
 /** A day is found as "2027-08-07". */
 export const foundWord = (word: string, locale: Locale) => /^\d{4}-\d{2}-\d{2}$/.test(word) ? shortDay(word, locale) : word;
 
+export const times = (count: number) => `${count} ${count === 1 ? "time" : "times"}`;
+
 /** "a, b" in the field, and the words again. */
 export const wordsText = (words: string[]) => words.join(", ");
 export const readWordsText = (text: string) => text.split(/[,\n]/).map((word) => word.trim()).filter(Boolean);

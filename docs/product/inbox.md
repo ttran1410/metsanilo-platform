@@ -168,11 +168,11 @@ The routes are listed in [technical.md](../design/inbox-chat-waiting-list/techni
 What the [website chat](../design/inbox-chat-waiting-list/chatbot.md#how-staff-improve-it) answers, and the questions it did not know. Everybody with `inbox.read` can look and try a question. Changing needs `inbox.manage`; the page says so to the others. It works also while the chat is off, and Settings, Website chat has a button to it.
 
 - **The list** has all answers at once, at most some tens: All, From shop data, Texts, Turned off and Not understood. It shows where the answer comes from, how often it was asked in 30 days and how many said that it helped. Search and pages work in the browser.
-- **The preview** shows what customers read now in both languages, and the words that lead there. The shop's facts have a name of the place to change them, such as Products.
+- **The preview** shows what customers read now in both languages, or would read when the answer is turned off, and the words that lead there. The shop's facts have a name of the place to change them, such as Products.
 - **Edit.** A live answer has only an extra sentence after the facts. Questions that come with the program cannot be changed; only the shop's own can. When only one language changed, the form says to check the other.
 - **A colleague saved first.** What was typed stays, theirs stands under a field that both changed, and the next save goes on top of it.
 - **New answer.** It can be saved unfinished when "The bot uses this answer" is not ticked. The list then says which language is missing. The key of the form makes sure that another try after a lost answer makes no second one.
 - **Turn off.** The bot still recognises the question, says that it cannot answer and offers a person.
 - **More** has "Use the original text" for a changed text, and "Delete" for an own answer. Both ask first.
-- **Not understood.** Choose the answer that fits and the words that decide, or write a new answer, or ignore the question. All three delete it. A new answer shows the customer's question only to read, so it is not saved again by accident. When the question still leads elsewhere after teaching, a note says where.
+- **Not understood.** Choose the answer that fits and the words that decide, or write a new answer, or ignore the question. All three delete it. A new answer shows the customer's question only to read, so it is not saved again by accident. When the question still leads elsewhere after teaching, a note says where. A change that fails after the person opened something else says so above the list.
 - **Try a question** shows the answer in Finnish or English, the words that found it and the buttons under it. Nothing is counted or kept.

@@ -41,7 +41,9 @@ export function botFailure(error: unknown, title: string): BotFailure {
     FORBIDDEN: "You no longer have the right to do this. Ask an admin.",
     UNAUTHORIZED: "You are signed out. Sign in again.",
   }[error.code] ?? error.message;
-  return { title, text, code: error.code, fields: error.fieldErrors };
+  // One wrong word of many is named "words.3", and they share a field.
+  const fields = error.fieldErrors && Object.fromEntries(Object.entries(error.fieldErrors).map(([name, wrong]) => [name.split(".")[0], wrong]));
+  return { title, text, code: error.code, fields };
 }
 /** Who changed what since the dialog opened. */
 export const whoChanged = (conflict: SettingsConflict) => conflictText(conflict, FIELD_NAMES, "this answer");

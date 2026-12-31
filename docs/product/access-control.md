@@ -53,7 +53,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 | Orders and payments | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date`, `.season_link`, `waiting_list.read`, `.write` ([waiting list](waiting-list.md)) |
 | Availability | `availability.read`, `.write`, `.sold_out`, `.cutoff.override`, `delivery.override` |
 | Customers | `customers.read`, `.write`, `.identity.resolve`, `.anonymize`, `.retention.manage`, `.consent.write` |
-| Inbox | `inbox.read`, `.reply`, `.manage` (block visitors, delete conversations) ([inbox](inbox.md)) |
+| Inbox | `inbox.read`, `.reply`, `.manage` (block visitors, delete conversations, change the bot's answers) ([inbox](inbox.md)) |
 | Pickers | `pickers.read`, `pickers.manage` (including obtaining or replacing a team member's private link), `picking.read` (see trips), `picking.write` (write an answer by phone, record litres), `picking.pay` (see what the shop owes, pay, cancel a record, download the list for the accountant, delete old purchases) ([pickers](pickers.md#litres-and-payments-1191)) |
 | Products and photos | `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.read`, `media.write` |
 | Reviews and storefront | `reviews.read`, `.create`, `.moderate`, `.feature`, `.visibility`, `theme.manage` |

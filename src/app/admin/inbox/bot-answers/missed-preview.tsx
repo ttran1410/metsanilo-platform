@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { AdminButton, AdminField, AdminSelect } from "../../ui/admin-controls";
 import { AdminListPreview } from "../../ui/admin-list";
 import { AdminNote } from "../../ui/admin-messages";
-import { answerName, readWordsText, wordsText } from "./bot-presentation";
+import { answerName, readWordsText, times, wordsText } from "./bot-presentation";
 import { botFailure, ignoreQuestion, teachBot, type AnswerItem, type BotFailure, type MissedQuestion } from "./bot-requests";
 
 /** "lahjakort*" finds "lahjakortteja". */
@@ -18,7 +18,8 @@ export function MissedPreview({ question, answers, canManage, onTaught, onIgnore
   onTaught: (answer: AnswerItem, outcome: { reached: string | null; taught: boolean }) => void;
   onIgnored: () => void;
   onNew: () => void;
-  onFailed: () => void;
+  /** The person may have opened another question meanwhile. */
+  onFailed: (failure: BotFailure) => void;
   onClose: () => void;
 }) {
   const [key, setKey] = useState("");
@@ -47,18 +48,18 @@ export function MissedPreview({ question, answers, canManage, onTaught, onIgnore
     } catch (error) {
       const refused = botFailure(error, action === "IGNORE" ? "Not removed." : "Not saved.");
       if (refused.fields) refuse(refused.fields); else setFailure(refused);
-      onFailed();
+      onFailed(refused);
     }
     setRunning(null);
   }
 
-  return <AdminListPreview id={question.id} title={question.text} onClose={onClose} actions={canManage && <>
+  return <AdminListPreview id={question.id} title={question.text} titleLang={question.language} onClose={onClose} actions={canManage && <>
     <AdminButton kind="main" saving={running === "TEACH"} disabled={running === "IGNORE"} onClick={() => void run("TEACH")}>Save</AdminButton>
     <AdminButton disabled={running !== null} onClick={onNew}>New answer</AdminButton>
     <AdminButton kind="quiet" disabled={running === "TEACH"} aria-busy={running === "IGNORE" || undefined} onClick={() => void run("IGNORE")}>Ignore</AdminButton>
   </>}>
     {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} supportId={failure.supportId} />}
-    <p className="ui-bot-asked">Asked {question.count} {question.count === 1 ? "time" : "times"}. Phone numbers and emails are removed, and the question is deleted after 30 days.</p>
+    <p className="ui-bot-asked">Asked {times(question.count)}. Phone numbers and emails are removed, and the question is deleted after 30 days.</p>
     {canManage && <div ref={body} className="ui-bot-form">
       <AdminField label="Which answer fits?" error={errors.key}>{(control) => <AdminSelect {...control} value={key} onChange={(event) => { setKey(event.target.value); corrected("key"); }}>
         <option value="">Choose an answer</option>

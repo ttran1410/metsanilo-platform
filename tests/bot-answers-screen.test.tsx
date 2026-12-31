@@ -119,6 +119,50 @@ describe("Bot answers (#1206)", () => {
     expect(document.querySelector(".ui-dialog")).toBeNull();
   });
 
+  it("keeps the text still while it is saved, and takes an earlier try whose answer was lost as saved", async () => {
+    await open("?open=clean");
+    await press("Edit");
+    await type("Answer in Finnish", "Puhdistamme ne.");
+    instead["PATCH topics/clean"] = async () => {
+      // Saved, but the answer never comes.
+      Object.assign(answers[1], { version: 2, answer: { fi: "Puhdistamme ne.", en: "Yes." } });
+      expect(field("Answer in Finnish").readOnly).toBe(true);
+      throw new TypeError("offline");
+    };
+    await press("Save");
+    expect(text(".ui-dialog")).toContain("We could not reach the shop.");
+    expect(field("Answer in Finnish").readOnly).toBe(false);
+    await press("Save");
+    expect(document.querySelector(".ui-dialog")).toBeNull();
+    expect(text(".ui-toast-region")).toContain("Saved.");
+  });
+
+  it("says that turning off failed also when another answer is open by then", async () => {
+    await open("?open=clean");
+    let refuse = () => {};
+    instead["PATCH topics/clean"] = () => new Promise((done) => { refuse = () => done(Response.json({ code: "FORBIDDEN", message: "No" }, { status: 403 })); });
+    await press("Turn off");
+    await act(async () => document.querySelector<HTMLElement>('[data-row="price"]')!.click());
+    refuse();
+    await settle();
+    expect(text(".ui-list-preview")).not.toContain("Not turned off.");
+    expect(text("main")).toContain("Not turned off. “Are the berries cleaned?”: You no longer have the right to do this.");
+  });
+
+  it("leaves another question open, with its words, when the first one is gone", async () => {
+    missed.push({ ...missed[0], id: "m2", text: "saako koiran tuoda", words: ["koiran"] });
+    await open("?view=missed&open=m1");
+    let answerNow = () => {};
+    instead["POST unknown-questions/m1"] = () => new Promise((done) => { answerNow = () => { missed = missed.slice(1); done(data({ reached: null, taught: true })); }; });
+    await press("Ignore");
+    await act(async () => document.querySelector<HTMLElement>('[data-row="m2"]')!.click());
+    await type("Words to save", "koira*");
+    answerNow();
+    await settle();
+    expect(text(".ui-list-preview h2")).toBe("saako koiran tuoda");
+    expect(field("Words to save").value).toBe("koira*");
+  });
+
   it("offers no field for the facts of a live answer", async () => {
     await open("?open=price");
     await press("Edit");
@@ -155,13 +199,14 @@ describe("Bot answers (#1206)", () => {
     expect(text("main")).toContain("The question still leads to “What do the berries cost?”.");
     await press("Open the answer");
     expect(text(".ui-list-preview")).toContain("Are the berries cleaned?");
+    expect(document.activeElement).toBe(document.querySelector(".ui-list-preview h2"));
   });
 
   it("does not turn on an answer with a language missing", async () => {
     await open("?open=custom:gift");
     await press("Turn on");
     expect(writes).toEqual([]);
-    expect(text(".ui-list-preview")).toContain("The English answer is missing.");
+    expect(text(".ui-list-preview")).toContain("The question or the answer is missing in English.");
   });
 
   it("only shows the answers and questions to somebody who may not change them", async () => {

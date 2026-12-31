@@ -54,6 +54,8 @@ export function AnswerDialog({ answer, missed, onSaved, onChangedElsewhere, onCl
     if (!latest) return setFailure(refused);
     const now = draftOf(latest);
     const changedHere = (name: keyof Draft) => !same(name, draft, before);
+    // An earlier try was saved and only its answer was lost.
+    if ((Object.keys(draft) as Array<keyof Draft>).every((name) => !changedHere(name) || same(name, now, draft))) return onSaved(latest);
     const both = TEXTS.filter((name) => changedHere(name) && !same(name, now, before) && !same(name, now, draft));
     setDraft({ ...now, ...Object.fromEntries((Object.keys(draft) as Array<keyof Draft>).filter(changedHere).map((name) => [name, draft[name]])) });
     setTheirs({ who: refused.conflict!.updatedBy ?? "Somebody else", values: Object.fromEntries(both.map((name) => [name, now[name]])) });
@@ -73,6 +75,7 @@ export function AnswerDialog({ answer, missed, onSaved, onChangedElsewhere, onCl
     } catch (error) {
       const refused = botFailure(error, "Not saved.");
       if (refused.conflict) await takeLatest(refused);
+      else if (!base && !refused.code) setFailure({ ...refused, text: "It is not known if the answer was saved. Your text is still here, and trying again saves it only once." });
       else {
         const fields = refused.fields ?? {};
         const count = Object.keys(fields).length;
@@ -92,8 +95,8 @@ export function AnswerDialog({ answer, missed, onSaved, onChangedElsewhere, onCl
   const language = (locale: Locale) => {
     const [question, text] = locale === "fi" ? ["questionFi", "answerFi"] as const : ["questionEn", "answerEn"] as const;
     return <div>
-      {kind === "own" && <AdminField label={`Question in ${LANGUAGE[locale]}`} hint={underField(question)} error={errors[question]}>{(control) => <input {...control} lang={locale} autoComplete="off" value={draft[question]} onChange={(event) => set({ [question]: event.target.value })} />}</AdminField>}
-      <AdminField label={kind === "live" ? `Extra sentence in ${LANGUAGE[locale]}` : `Answer in ${LANGUAGE[locale]}`} hint={underField(text)} error={errors[text]}>{(control) => <textarea {...control} lang={locale} rows={kind === "live" ? 3 : 5} value={draft[text]} onChange={(event) => set({ [text]: event.target.value })} />}</AdminField>
+      {kind === "own" && <AdminField label={`Question in ${LANGUAGE[locale]}`} hint={underField(question)} error={errors[question]}>{(control) => <input {...control} readOnly={saving} lang={locale} autoComplete="off" value={draft[question]} onChange={(event) => set({ [question]: event.target.value })} />}</AdminField>}
+      <AdminField label={kind === "live" ? `Extra sentence in ${LANGUAGE[locale]}` : `Answer in ${LANGUAGE[locale]}`} hint={underField(text)} error={errors[text]}>{(control) => <textarea {...control} readOnly={saving} lang={locale} rows={kind === "live" ? 3 : 5} value={draft[text]} onChange={(event) => set({ [text]: event.target.value })} />}</AdminField>
     </div>;
   };
   // Both languages say the same, so a change in one alone is worth a second look.
@@ -112,8 +115,8 @@ export function AnswerDialog({ answer, missed, onSaved, onChangedElsewhere, onCl
       {kind === "live" && <p className="ui-field-hint">The sentence comes after the facts. Do not write prices, days or amounts here.</p>}
       {oneLanguage && <AdminNote kind="blocking-warning" text={`You changed only the ${LANGUAGE[only[0]]} text. Check that the ${LANGUAGE[other]} one says the same.`} />}
       {answer?.key !== "berry" && <AdminField label={kind === "own" ? "Words that lead here" : "More words that lead here"} error={errors.words}
-        hint={underField("words", `Put a comma between words. A star means any ending: puhd* finds puhdas and puhdistettu.${known ? ` The bot already knows: ${known}.` : ""}`)}>{(control) => <input {...control} autoComplete="off" autoCapitalize="none" spellCheck={false} value={draft.words} onChange={(event) => set({ words: event.target.value })} />}</AdminField>}
-      {kind !== "off" && <label className="ui-bot-check"><input type="checkbox" checked={draft.enabled} onChange={(event) => set({ enabled: event.target.checked })} /><span>The bot uses this answer</span></label>}
+        hint={underField("words", `Put a comma between words. A star means any ending: puhd* finds puhdas and puhdistettu.${known ? ` The bot already knows: ${known}.` : ""}`)}>{(control) => <input {...control} readOnly={saving} autoComplete="off" autoCapitalize="none" spellCheck={false} value={draft.words} onChange={(event) => set({ words: event.target.value })} />}</AdminField>}
+      {kind !== "off" && <label className="ui-bot-check"><input type="checkbox" disabled={saving} checked={draft.enabled} onChange={(event) => set({ enabled: event.target.checked })} /><span>The bot uses this answer</span></label>}
     </div>
   </AdminDialog>;
 }

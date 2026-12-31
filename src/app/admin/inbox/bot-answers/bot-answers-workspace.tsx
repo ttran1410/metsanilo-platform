@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileQuestion, MessageCircleQuestionMark, Plus } from "lucide-react";
 import { permissionLabel } from "@/lib/permissions";
 import { orderMoment } from "../../orders/list/order-presentation";
@@ -12,7 +12,7 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { AnswerDialog } from "./answer-dialog";
 import { AnswerPreview } from "./answer-preview";
-import { AnswerBadge, answerName, helpedShare, LANGUAGE, missingLanguages, sourceOf } from "./bot-presentation";
+import { AnswerBadge, answerName, helpedShare, LANGUAGE, missingLanguages, sourceOf, times } from "./bot-presentation";
 import { ANSWERS_PATH, answerPath, botFailure, MISSED_PATH, saveAnswer, type AnswerDetail, type AnswerItem, type BotFailure, type MissedQuestion } from "./bot-requests";
 import { DeleteAnswerDialog, OriginalDialog } from "./confirm-dialogs";
 import { MissedPreview } from "./missed-preview";
@@ -27,7 +27,8 @@ const IN_VIEW: Record<Exclude<View, "missed">, (answer: AnswerItem) => boolean> 
   all: () => true, live: ({ kind }) => kind === "live", text: ({ kind }) => kind === "text" || kind === "own", off: ({ enabled }) => !enabled,
 };
 const keyOf = ({ key }: AnswerItem) => key;
-const times = (count: number) => `${count} ${count === 1 ? "time" : "times"}`;
+/** What is open when an answer from the server arrives, which can be later than the click. */
+const openNow = () => new URLSearchParams(window.location.search).get("open");
 
 type Dialog = { kind: "EDIT" | "ORIGINAL" | "DELETE"; answer: AnswerItem } | { kind: "NEW"; missed?: MissedQuestion } | { kind: "TRY" };
 
@@ -37,7 +38,10 @@ export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
   const { view, open } = address;
   const answers = useAdminListData<{ items: AnswerItem[] }>(ANSWERS_PATH, "bot-answers", "The answers");
   const missed = useAdminListData<{ items: MissedQuestion[] }>(MISSED_PATH, "bot-missed", "The questions");
-  const allAnswers = answers.latest?.items ?? [];
+  /** Turned on or off here, until the list has it, so another click never sends an old version. */
+  const [turned, setTurned] = useState<Record<string, AnswerItem>>({});
+  const newest = (items: AnswerItem[]) => items.map((item) => (turned[item.key]?.version ?? 0) > item.version ? turned[item.key] : item);
+  const allAnswers = newest(answers.latest?.items ?? []);
   const openKey = view === "missed" ? "" : open;
   /** A new answer opens at once, before the list has it. */
   const [created, setCreated] = useState<AnswerDetail | null>(null);
@@ -46,35 +50,45 @@ export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
   const detail = useAdminListData<AnswerDetail>(answer ? answerPath(answer.key) : null, "bot-answer", "The answer");
   const question = view === "missed" ? missed.latest?.items.find(({ id }) => id === open) : undefined;
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [turning, setTurning] = useState("");
+  const [turning, setTurning] = useState<string[]>([]);
   const [failure, setFailure] = useState<(BotFailure & { key: string }) | null>(null);
-  /** A question that was taught and still leads elsewhere. It is gone from the list, so this says it until somebody closes it. */
-  const [notReached, setNotReached] = useState<{ key: string; text: string } | null>(null);
+  /** About a question or an answer that is not open any more, so it stays above the list until somebody closes it. */
+  const [note, setNote] = useState<{ title: string; text: string; supportId?: string; about: string; view: View } | null>(null);
+  const focusNext = useRef("");
+  useEffect(() => {
+    if (!focusNext.current || answer?.key !== focusNext.current) return;
+    focusNext.current = "";
+    document.querySelector<HTMLElement>(".ui-list-preview h2")?.focus();
+  }, [answer?.key]);
 
   function reload() { answers.reload(); missed.reload(); detail.reload(); window.dispatchEvent(new Event("metsanilo:inbox-updated")); }
   const close = () => { setFailure(null); change({ open: "" }); };
-  const showAnswer = (key: string) => { setFailure(null); change({ view: "all", q: "", open: key }); };
+  /** The button that led here goes away, so the focus moves to the answer. */
+  const showAnswer = (key: string) => { setFailure(null); focusNext.current = key; change({ view: "all", q: "", open: key }); };
 
   async function turn(target: AnswerItem) {
     const next = !target.enabled;
     const failed = next ? "Not turned on." : "Not turned off.";
     setFailure(null);
-    if (next && target.missing.length) return setFailure({ key: target.key, title: failed, text: `The ${missingLanguages(target)} answer is missing.` });
-    setTurning(target.key);
+    if (next && target.missing.length) return setFailure({ key: target.key, title: failed, text: `The question or the answer is missing in ${missingLanguages(target)}.` });
+    setTurning((keys) => [...keys, target.key]);
     try {
-      await saveAnswer(target, { enabled: next });
+      const saved = await saveAnswer(target, { enabled: next });
+      setTurned((current) => ({ ...current, [target.key]: saved }));
       showAdminToast(next ? "Turned on." : "Turned off. The bot offers a person instead.");
     } catch (error) {
       const refused = botFailure(error, failed);
-      setFailure({ ...refused, key: target.key, text: refused.fields ? Object.values(refused.fields).join(" ") : refused.text });
+      const text = refused.fields ? Object.values(refused.fields).join(" ") : refused.text;
+      if (openNow() === target.key) setFailure({ ...refused, key: target.key, text });
+      else setNote({ ...refused, text: `“${answerName(target)}”: ${text}`, about: target.key, view: "all" });
     }
-    setTurning("");
+    setTurning((keys) => keys.filter((key) => key !== target.key));
     reload();
   }
 
   const q = address.q.trim().toLowerCase();
-  const find = <Row,>(items: Row[] | undefined, words: (row: Row) => string[]) => items && items.filter((row) => !q || words(row).some((word) => word.toLowerCase().includes(q)));
-  const page = <Row,>(rows: Row[] | undefined) => ({ rows: rows?.slice((address.page - 1) * address.pageSize, address.page * address.pageSize) ?? null, total: rows?.length ?? 0 });
+  const find = <Row,>(items: Row[] | null | undefined, words: (row: Row) => string[]) => items && items.filter((row) => !q || words(row).some((word) => word.toLowerCase().includes(q)));
+  const page = <Row,>(rows: Row[] | null | undefined) => ({ rows: rows?.slice((address.page - 1) * address.pageSize, address.page * address.pageSize) ?? null, total: rows?.length ?? 0 });
   const counts = (["all", "live", "text", "off"] as const).map((id) => answers.latest ? allAnswers.filter(IN_VIEW[id]).length : undefined);
   const shared = {
     views: [
@@ -84,7 +98,8 @@ export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
     view, search: { label: "Question", value: address.q }, page: address.page, pageSize: address.pageSize, openId: open, onChange: (update: Parameters<typeof change>[0]) => { setFailure(null); change(update); },
     notice: <>
       {!canManage && <AdminNote kind="information" id="bot-answers-view-only" title="You can look, but not change the bot’s answers." text={`Ask an admin for the permission “${permissionLabel("inbox.manage")}”.`} />}
-      {notReached && <AdminNote kind="partial-failure" title="Saved, but not enough." text={notReached.text} action={<AdminButton size="small" onClick={() => { setNotReached(null); showAnswer(notReached.key); }}>Open the answer</AdminButton>} onClose={() => setNotReached(null)} />}
+      {note && <AdminNote kind="partial-failure" title={note.title} text={note.text} supportId={note.supportId} onClose={() => setNote(null)}
+        action={<AdminButton size="small" onClick={() => { setNote(null); if (note.view === "missed") change({ view: "missed", q: "", open: note.about }); else showAnswer(note.about); }}>Open the {note.view === "missed" ? "question" : "answer"}</AdminButton>} />}
     </>,
   };
 
@@ -116,21 +131,26 @@ export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
     {view === "missed"
       ? <AdminList<MissedQuestion, View, never> {...shared} {...page(find(missed.data?.items, ({ text }) => [text]))} one="question" many="questions" failure={missed.failure} onRetry={missed.retry} rowId={({ id }) => id} columns={missedColumns}
         phoneRow={({ text, language, count, lastAskedAt }) => <><strong lang={language}>{text}</strong><span>Asked {times(count)}, {orderMoment(lastAskedAt)}</span></>}
-        empty={{ title: "The bot understood everything", text: "Questions it does not know show up here.", done: true }}
-        preview={open && (question ? <MissedPreview key={question.id} question={question} answers={allAnswers} canManage={canManage} onClose={close} onFailed={reload} onNew={() => setDialog({ kind: "NEW", missed: question })}
-          onIgnored={() => { showAdminToast("Removed from the list."); close(); reload(); }}
+        empty={{ title: "No questions to go through", text: "Questions the bot does not know show up here.", done: true }}
+        preview={open && (question ? <MissedPreview key={question.id} question={question} answers={allAnswers} canManage={canManage} onClose={close} onNew={() => setDialog({ kind: "NEW", missed: question })}
+          onFailed={(refused) => {
+            if (openNow() !== question.id) setNote({ ...refused, text: `“${question.text}”: ${refused.fields ? Object.values(refused.fields).join(" ") : refused.text}`, about: question.id, view: "missed" });
+            reload();
+          }}
+          onIgnored={() => { showAdminToast("Removed from the list."); if (openNow() === question.id) close(); reload(); }}
           onTaught={(taught, outcome) => {
-            if (outcome.taught) showAdminToast(taught.enabled ? "Saved. The bot uses it from now on." : "Saved. The answer is turned off, so the bot offers a person.");
-            else setNotReached({ key: taught.key, text: `${outcome.reached ? `The question still leads to “${outcome.reached}”.` : "The bot still does not give this answer to the question."} Add another word.` });
-            close(); reload();
+            if (outcome.taught) showAdminToast(taught.enabled ? "Saved." : "Saved. The answer is turned off, so the bot offers a person.");
+            else setNote({ title: "Saved, but not enough.", about: taught.key, view: "all", text: `${outcome.reached ? `The question still leads to “${outcome.reached}”.` : "The bot still does not give this answer to the question."} Add another word.` });
+            if (openNow() === question.id) close();
+            reload();
           }} /> : missed.latest && gone("Somebody has already handled this question", "It is no longer in the list."))} />
-      : <AdminList<AnswerItem, View, never> {...shared} {...page(find(answers.data?.items.filter(IN_VIEW[view]), (item) => [item.question.fi, item.question.en, item.answer.fi, item.answer.en, ...item.words]))} one="answer" many="answers" failure={answers.failure} onRetry={answers.retry} rowId={keyOf} columns={answerColumns}
+      : <AdminList<AnswerItem, View, never> {...shared} {...page(find(answers.data && newest(answers.data.items).filter(IN_VIEW[view]), (item) => [item.question.fi, item.question.en, item.answer.fi, item.answer.en, ...item.words]))} one="answer" many="answers" failure={answers.failure} onRetry={answers.retry} rowId={keyOf} columns={answerColumns}
         phoneRow={(item) => <span className="ui-customer-phone-row ui-bot-phone-row">
           <span><span className="ui-customer-name"><strong>{answerName(item)}</strong></span><small>{sourceOf(item)}, asked {times(item.asked)}</small></span>
           <span><AnswerBadge answer={item} /></span>
         </span>}
         empty={{ title: "Nothing is turned off", text: "The bot uses every answer.", done: true }}
-        preview={open && (answer ? <AnswerPreview answer={answer} detail={detail.data} detailFailure={detail.failure} canManage={canManage} failure={failure?.key === answer.key ? failure : null} saving={turning === answer.key}
+        preview={open && (answer ? <AnswerPreview answer={answer} detail={detail.data} detailFailure={detail.failure} canManage={canManage} failure={failure?.key === answer.key ? failure : null} saving={turning.includes(answer.key)}
           menu={menuItems(answer).length > 0 && <AdminRowActionMenu compact="row" label={`More actions for ${answerName(answer)}`} items={menuItems(answer)} />}
           onEdit={() => setDialog({ kind: "EDIT", answer })} onTurn={() => void turn(answer)} onRetry={detail.retry} onClose={close} /> : answers.latest && gone("This answer does not exist", "It may have been deleted."))} />}
 
@@ -140,7 +160,7 @@ export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
         const isNew = dialog.kind === "NEW";
         setDialog(null);
         setFailure(null);
-        showAdminToast(saved.enabled ? "Saved. The bot uses it from now on." : "Saved. The bot does not use it yet.");
+        showAdminToast(saved.enabled ? "Saved." : "Saved. The bot does not use this answer.");
         if (isNew) { setCreated(saved); showAnswer(saved.key); }
         reload();
       }} />}
