@@ -4,6 +4,7 @@ import Image from "next/image";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import { formatEuros, formatLitres, formatStorefrontDate } from "@/lib/format";
+import { paymentText } from "@/domain/payment-method-names";
 import { copy } from "@/lib/i18n";
 import { canOrderProduct, canOrderVolume } from "../../_shop/catalog";
 import { customerValidationCopy } from "../../_shop/customer-form-validation";
@@ -14,7 +15,7 @@ import { PausedContactLink, PausedRefusal } from "./paused-notice";
 import { ReservationDatePicker } from "./reservation-date-picker";
 
 export function OrderForm(setup: ReservationSetup) {
-  const { locale, products, pickup, privacyNoticeUrl, contact, country, usualCity } = setup;
+  const { locale, products, pickup, privacyNoticeUrl, contact, country, usualCity, paymentMethods } = setup;
   const {
     closed, product, productId, changeProduct, selectedPackage, changePackage, quantity, changeQuantity,
     orderableDates, selectedDate, setDate, method, setMethod, subtotalCents, totalLitres,
@@ -60,6 +61,7 @@ export function OrderForm(setup: ReservationSetup) {
         <div className="p-4 rounded-xl bg-[var(--store-primary-soft)] border border-[var(--store-primary-soft-strong)] text-sm leading-relaxed text-[var(--store-ink)]">
           <strong className="block mb-1 text-[var(--forest)]">{locale === "fi" ? "Mitä tapahtuu seuraavaksi?" : "What happens next?"}</strong>
           <p>{t.pending}</p>
+          <p className="mt-2">{paymentText(paymentMethods, locale)}</p>
         </div>
 
         {receipt.pickup ? (
@@ -87,7 +89,7 @@ export function OrderForm(setup: ReservationSetup) {
       <form className="reservation-form" onSubmit={submit} onChange={handleFormChange} noValidate>
       <div className="reservation-fields">
       {contact.phone && <section className="message-booking-banner" aria-labelledby="message-booking-title"><div className="message-booking-copy"><span className="message-booking-kicker">{locale === "fi" ? "Nopea varaus" : "Quick booking"}</span><strong id="message-booking-title">{locale === "fi" ? "Varaa viestillä" : "Prefer to message us?"}</strong></div><div className="message-booking-actions"><a className="message-action" href={`sms:${smsNumber}`}><strong>SMS</strong><ArrowRight aria-hidden="true" /></a><a className="message-action message-action-whatsapp" href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer"><strong>WhatsApp</strong><ArrowRight aria-hidden="true" /></a></div></section>}
-        <div className="senior-trust-strip" role="note"><span><Check aria-hidden="true" /> {locale === "fi" ? "Poimittu ja toimitettu saman päivän aikana" : "Picked and delivered the same day"}</span><span><Check aria-hidden="true" /> {locale === "fi" ? "Ei ennakkomaksua" : "No prepayment"}</span></div>
+        <div className="senior-trust-strip" role="note"><span><Check aria-hidden="true" /> {locale === "fi" ? "Poimittu ja toimitettu saman päivän aikana" : "Picked and delivered the same day"}</span><span><Check aria-hidden="true" /> {paymentText(paymentMethods, locale)}</span></div>
         <p className="required-note">{customerValidationCopy[locale].requiredNote}</p>
         {error && <div ref={errorRef} className={`error form-error${error.paused ? " paused-refusal" : ""}`} role="alert" tabIndex={-1}>{error.paused ? <PausedRefusal locale={locale} phone={contact.phone} email={contact.email} /> : error.message}</div>}
         <fieldset className="form-step">

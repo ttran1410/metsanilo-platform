@@ -94,7 +94,7 @@ export function PaymentMethods({ form }: { form: SettingsForm }) {
   // As the boxes are ticked now, so staff see what customers will read before they save.
   const inUse = methods.filter(({ enabled }) => enabled).map(({ method }) => method);
   return <>
-    <Block title="What customers read" help="Made from the ways in use below.">
+    <Block title="What customers read" help="Made from the ways in use below. The chatbot, How it works, the confirmation and the reservation page all say the same.">
       <p className="ui-settings-reads" lang="fi">{paymentText(inUse, "fi")}</p><p className="ui-settings-reads" lang="en">{paymentText(inUse, "en")}</p>
     </Block>
     {methods.map((row) => {

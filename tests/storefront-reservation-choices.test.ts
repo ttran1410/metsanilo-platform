@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isBestPrice, mostBuckets, nextBucketDay, packageSizes, type HomeProduct } from "@/app/[locale]/_shop/catalog";
 import { calendarMonth, shopDays } from "@/app/[locale]/_shop/days";
-import { howToPayText, price, pricePerLitre, sizeText } from "@/app/[locale]/_shop/reservation-words";
+import { price, pricePerLitre, sizeText } from "@/app/[locale]/_shop/reservation-words";
 
 type Day = HomeProduct["dates"][number];
 const day = (date: string, litres: number, more: Partial<Day> = {}): Day => ({ date, remainingMl: litres * 1000, acceptsOrders: true, soldOut: false, ...more });
@@ -81,13 +81,6 @@ describe("days", () => {
 });
 
 describe("words", () => {
-  it("names the ways to pay that Settings has, without \"Other\"", () => {
-    expect(howToPayText(["CASH", "BANK_TRANSFER", "MOBILEPAY", "OTHER"], "fi")).toBe("Maksutapa: käteinen, tilisiirto tai MobilePay.");
-    expect(howToPayText(["CASH", "CARD"], "en")).toBe("How to pay: cash or card.");
-    expect(howToPayText(["OTHER"], "fi")).toBe("");
-    expect(howToPayText([], "en")).toBe("");
-  });
-
   it("shows cents only when there are some", () => {
     expect([4700, 450, 0].map((cents) => plain(price(cents, "fi")))).toEqual(["47 €", "4,50 €", "0 €"]);
     // The thousands of an English price look like cents.

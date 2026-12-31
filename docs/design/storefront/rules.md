@@ -76,7 +76,7 @@ A look may move, group or enlarge these, never leave one out.
 
 ## How to pay
 
-The words come from Payment methods in Settings, never from the code: "Maksutapa: käteinen, tilisiirto tai MobilePay." / "How to pay: cash, bank transfer or MobilePay." The names stand after a colon, so they need no Finnish endings. The same sentence is on How to reserve, under the send button and on the sent page. Nothing is paid beforehand.
+One sentence, made from Payment methods in Settings by `paymentText` (`src/domain/payment-method-names.ts`, #1198): "Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä, tilisiirrolla tai MobilePaylla, kun noudat marjat tai kun tuomme ne sinulle." / "You don’t need to pay anything in advance. You can pay in cash, by bank transfer or with MobilePay when you collect your berries or when we deliver them." Other is never named. Every look says it on How it works, under the send button and on the sent page, and the website chat says it too. A page says it once: no "No prepayment" or "You pay when you get the berries" beside it.
 
 ## Reviews
 

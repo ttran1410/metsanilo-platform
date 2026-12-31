@@ -23,7 +23,7 @@ export const copy = {
     deliveryPending: "Toimituksesta sovitaan erikseen",
     privacy: "Tietojasi käsitellään varauspyynnön käsittelyä ja toimitusta varten.",
     submit: "Lähetä varauspyyntö",
-    pending: "Varaus odottaa vahvistustamme. Sinua ei veloiteta ennen noutoa tai toimitusta.",
+    pending: "Varaus odottaa vahvistustamme.",
     productTotal: "Tuotteet yhteensä",
     deliveryFeePending: "Toimitusmaksusta sovitaan erikseen",
     excludesDeliveryFee: "Ei sisällä toimitusmaksua",

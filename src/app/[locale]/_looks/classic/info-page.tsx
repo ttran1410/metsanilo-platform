@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ChevronDown, Mail, MessageSquare, Phone, ShieldCheck } from "lucide-react";
+import { paymentText } from "@/domain/payment-method-names";
 import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import { isLocale, type Locale } from "@/lib/format";
 import { LocaleDocument } from "../../_shop/locale-document";
@@ -14,16 +15,16 @@ const navCopy = {
 
 const content = {
   fi: {
-    "how-it-works": { eyebrow: "Näin se toimii", title: "Miten varaus toimii", intro: "Metsänilo yhdistää Satakunnan metsien puhtaan sadon helppoon paikalliseen toimitukseen.", ctaTitle: "Valmis nauttimaan tuoreesta sadosta?", cta: "Varaa marjoja", steps: [["1", "Valitse marjat ja varaa", "Valitse marja, pakkauskoko ja nouto tai kotiinkuljetus."], ["2", "Saat vahvistusviestin", "Vahvistamme varauksesi WhatsAppilla, tekstiviestillä tai puhelimitse."], ["3", "Poimimme ja puhdistamme", "Oma poimijatiimimme poimii, puhdistaa ja pakkaa marjat saman päivän aikana."], ["4", "Nouda ja maksa", "Nouda sovittuna aikana tai vastaanota toimitus. Maksat vasta kun saat marjat."]] },
+    "how-it-works": { eyebrow: "Näin se toimii", title: "Miten varaus toimii", intro: "Metsänilo yhdistää Satakunnan metsien puhtaan sadon helppoon paikalliseen toimitukseen.", ctaTitle: "Valmis nauttimaan tuoreesta sadosta?", cta: "Varaa marjoja", steps: [["1", "Valitse marjat ja varaa", "Valitse marja, pakkauskoko ja nouto tai kotiinkuljetus."], ["2", "Saat vahvistusviestin", "Vahvistamme varauksesi WhatsAppilla, tekstiviestillä tai puhelimitse."], ["3", "Poimimme ja puhdistamme", "Oma poimijatiimimme poimii, puhdistaa ja pakkaa marjat saman päivän aikana."], ["4", "Nouda ja maksa", "Nouda sovittuna aikana tai vastaanota toimitus."]] },
     about: { eyebrow: "Meidän tarinamme", title: "METSÄNILO — Satakunnan luonto & sato", quote: "METSÄNILO syntyi halusta tuoda Satakunnan metsien tuoreet marjat suoraan pöytään — saman päivän aikana poimittuina ja toimitettuina.", body: "Oma poimijatiimimme lähtee joka päivä Satakunnan metsiin. Poimimme marjat, puhdistamme ja pakkaamme ne huolellisesti ja toimitamme ne saman päivän aikana, jotta tuoreus säilyy matkalla metsästä asiakkaalle.", values: [["100 % kotimainen", "Poimimme marjat Satakunnan lähimetsistä ja toimitamme ne saman päivän aikana."], ["Valmiiksi perattu", "Marjat puhdistetaan ja tarkistetaan käsin lehtien ja roskien poistamiseksi, valmiina tuoreena tai pakkaseen."], ["Rehti ja luotettava", "Hinnat ovat selkeät ja maksat vasta noudon tai toimituksen yhteydessä."]] },
   },
   en: {
-    "how-it-works": { eyebrow: "Simple steps", title: "How ordering works", intro: "METSÄNILO connects fresh forest berries with smooth local delivery in Satakunta.", ctaTitle: "Ready to enjoy fresh wild berries?", cta: "Reserve berries", steps: [["1", "Select berries & reserve", "Choose your berries, package size and pickup or local delivery."], ["2", "Get a confirmation message", "We confirm your reservation by WhatsApp, SMS or phone."], ["3", "Picked and cleaned the same day", "Our own picking team picks, cleans and packs the berries on the same day."], ["4", "Pickup and payment", "Collect your berries or receive delivery. Pay when you receive them."]] },
+    "how-it-works": { eyebrow: "Simple steps", title: "How ordering works", intro: "METSÄNILO connects fresh forest berries with smooth local delivery in Satakunta.", ctaTitle: "Ready to enjoy fresh wild berries?", cta: "Reserve berries", steps: [["1", "Select berries & reserve", "Choose your berries, package size and pickup or local delivery."], ["2", "Get a confirmation message", "We confirm your reservation by WhatsApp, SMS or phone."], ["3", "Picked and cleaned the same day", "Our own picking team picks, cleans and packs the berries on the same day."], ["4", "Pickup and payment", "Collect your berries or receive delivery."]] },
     about: { eyebrow: "Our story", title: "METSÄNILO — Satakunnan nature & harvest", quote: "METSÄNILO was born from a desire to bring fresh berries from Satakunta's forests straight to the table — picked and delivered on the very same day.", body: "Our own picking team heads into the forests of Satakunta every day. We pick, carefully clean and pack the berries, then deliver them on the same day so they stay fresh from the forest to your home.", values: [["100% Finnish harvest", "We pick from local forests in Satakunta and deliver on the same day."], ["Ready and cleaned", "Berries are cleaned and hand inspected, ready to enjoy fresh or freeze."], ["Fair and reliable", "Prices are clear and payment is made when you receive your berries."]] },
   },
 } as const;
 
-export const InfoPage: Look["InfoPage"] = ({ locale, kind, shop, theme }) => {
+export const InfoPage: Look["InfoPage"] = ({ locale, kind, shop, theme, paymentMethods }) => {
   const { contactEmail, contactPhone, reviewsVisible = true, howItWorksVisible = true, aboutUsVisible = true, logoUrl } = shop ?? {};
   const t = content[locale][kind];
   const nav = navCopy[locale];
@@ -73,8 +74,8 @@ export const InfoPage: Look["InfoPage"] = ({ locale, kind, shop, theme }) => {
           <section className="shell info-trust-banner" aria-label={locale === "fi" ? "Maksutiedot" : "Payment information"}>
             <span className="trust-badge-icon" aria-hidden="true"><ShieldCheck className="w-6 h-6 text-[var(--forest)]" /></span>
             <div className="trust-banner-copy">
-              <strong>{locale === "fi" ? "Ei ennakkomaksua" : "No prepayment"}</strong>
-              <span>{locale === "fi" ? "Maksat vasta kun saat marjat noudon tai toimituksen yhteydessä." : "You pay when you receive your berries at pickup or delivery."}</span>
+              <strong>{locale === "fi" ? "Miten voin maksaa?" : "How can I pay?"}</strong>
+              <span>{paymentText(paymentMethods, locale)}</span>
             </div>
           </section>
           <section className="shell info-grid" aria-label={t.title}>
@@ -88,13 +89,6 @@ export const InfoPage: Look["InfoPage"] = ({ locale, kind, shop, theme }) => {
           </section>
           <section className="shell info-faq" aria-labelledby="faq-title">
             <h2 id="faq-title">{locale === "fi" ? "Usein kysyttyä" : "Common questions"}</h2>
-            <details>
-              <summary>
-                <span>{locale === "fi" ? "Voinko maksaa käteisellä?" : "Can I pay with cash?"}</span>
-                <span className="faq-icon" aria-hidden="true"><ChevronDown /></span>
-              </summary>
-              <p>{locale === "fi" ? "Maksutavasta sovitaan noudon tai toimituksen yhteydessä." : "Payment is arranged at pickup or delivery."}</p>
-            </details>
             <details>
               <summary>
                 <span>{locale === "fi" ? "Mitä jos sää muuttaa poimintaa?" : "What if weather changes the harvest?"}</span>
