@@ -3,11 +3,12 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { db } from "@/db/client";
 import { getPublicCatalog, getStorefrontShop } from "@/domain/availability";
+import { listPaymentMethods } from "@/domain/payment-methods";
 import { findDefaultLocation, pickupDetails } from "@/domain/pickup-details";
 import { getReviewRollup, listFeaturedReviews, listPublishedReviews } from "@/domain/reviews";
 import { countryOf } from "@/domain/shop-location";
 import { isLocale, type Locale } from "@/lib/format";
-import { homeProducts, nextPickup, reserveProducts } from "./catalog";
+import { homeProducts, nextBucketDay, nextPickup, reserveProducts } from "./catalog";
 import { reserveNoticeText, resolveReserveSelection } from "./reserve-selection";
 import type { ReservationSetup } from "./use-reservation";
 
@@ -57,6 +58,9 @@ export async function loadHome(locale: Locale) {
     paused,
     products,
     nextPickup: paused ? undefined : nextPickup(products, today),
+    /** As the new looks count it: the first day with room for a bucket. */
+    nextBucketDay: paused ? undefined : nextBucketDay(products),
+    pickupName: pickupDetails(shop, await findDefaultLocation(db(), shop.id, "PICKUP"), locale).name,
     highlights: await loadHighlights(shop, locale),
   };
 }
@@ -81,6 +85,7 @@ export async function loadReserve(locale: Locale, query: { product?: string; pac
         country: countryOf(shop),
         usualCity: shop.usualCity,
         contact: { phone: shop.contactPhone, email: shop.contactEmail, hours: shop.contactHours },
+        paymentMethods: (await listPaymentMethods(db())).filter(({ enabled }) => enabled).map(({ method }) => method),
       }
     : undefined;
   return {

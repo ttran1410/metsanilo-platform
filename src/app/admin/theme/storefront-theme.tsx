@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { CircleAlert, CircleCheck, Info } from "lucide-react";
-import { appearanceName, defaultAppearance, newStorefrontLooks, sameAppearance, storefrontLook, type StorefrontAppearance, type StorefrontLookKey } from "@/domain/storefront-looks";
+import { appearanceName, defaultAppearance, isFinishedLook, newStorefrontLooks, sameAppearance, storefrontLook, type StorefrontAppearance, type StorefrontLookKey } from "@/domain/storefront-looks";
 import { checkAdminConnection } from "../ui/admin-connection-bar";
 import { AdminBadge, AdminButton } from "../ui/admin-controls";
 import { AdminListState, usePhone } from "../ui/admin-list";
@@ -133,14 +133,15 @@ export function StorefrontTheme({ view, access }: { view: "theme" | "history"; a
   const shown = choosing ?? draft ?? live;
   const looks = newStorefrontLooks();
   const themes = shown ? storefrontLook(shown.lookKey).themes : [];
-  const canPublish = draft !== null && choosing === null;
+  const ready = draft !== null && choosing === null;
+  const canPublish = ready && isFinishedLook(draft.lookKey);
   const publish = <AdminButton kind="main" aria-disabled={!canPublish || undefined} onClick={() => { if (canPublish) setQuestion({ kind: "publish", draftId: draft.id, appearance: draft }); }}>Publish</AdminButton>;
-  const tryOut = view === "theme" && shown && !sameAppearance(shown, live!) ? { ready: canPublish, onStart: () => void tryInShop() } : undefined;
+  const tryOut = view === "theme" && shown && !sameAppearance(shown, live!) ? { ready, onStart: () => void tryInShop() } : undefined;
   /** What a look shows when it is chosen: its last tried theme, the live one, or its first. */
   const inLook = (lookKey: StorefrontLookKey) => lastTried[lookKey] ?? (live?.lookKey === lookKey ? live : defaultAppearance(lookKey));
 
   return <main className="ui-theme" data-view={view}>
-    {view === "theme" && draft && !choosing && <div className="ui-theme-banner"><AdminNote kind="blocking-warning" title="Not published." text={`Customers still see ${liveName}.`} action={<AdminButton size="small" onClick={() => {
+    {view === "theme" && draft && !choosing && <div className="ui-theme-banner"><AdminNote kind="blocking-warning" title="Not published." text={`Customers still see ${liveName}.${isFinishedLook(draft.lookKey) ? "" : ` ${storefrontLook(draft.lookKey).name} is not finished, so you can try it but not publish it yet.`}`} action={<AdminButton size="small" onClick={() => {
       // The button goes away.
       (choices.current?.querySelector<HTMLElement>(`[value="${live!.lookKey}"], [value="${live!.themeKey}"]`) ?? choices.current)?.focus();
       void choose(live!);
@@ -154,7 +155,7 @@ export function StorefrontTheme({ view, access }: { view: "theme" | "history"; a
         : view === "theme" ? <Preview appearance={shown!} /> : <History state={state} onGoBack={(version) => setQuestion({ kind: "back", version })} />}
     </div>
     {view === "theme" && live && shown && <section ref={choices} tabIndex={-1} className="ui-theme-choice" aria-label={looks.length > 0 ? "Look and theme" : "Theme"}>
-      {looks.length > 0 && <Choices name="look" title="Choose a look" text="Pick one to see it here. Customers see it only after you publish." options={looks.map((lookKey) => ({ appearance: inLook(lookKey), name: storefrontLook(lookKey).name, about: storefrontLook(lookKey).about, live: lookKey === live.lookKey }))} isShown={({ lookKey }) => lookKey === shown.lookKey} onChoose={choose} />}
+      {looks.length > 0 && <Choices name="look" title="Choose a look" text="Pick one to see it here. Customers see it only after you publish." options={looks.map((lookKey) => ({ appearance: inLook(lookKey), name: storefrontLook(lookKey).name, about: storefrontLook(lookKey).about, live: lookKey === live.lookKey, unfinished: !isFinishedLook(lookKey) }))} isShown={({ lookKey }) => lookKey === shown.lookKey} onChoose={choose} />}
       {themes.length > 1 && <Choices name="theme" options={themes.map(({ key, name }) => { const appearance = { lookKey: shown.lookKey, themeKey: key }; return { appearance, name, live: sameAppearance(appearance, live) }; })} isShown={(appearance) => sameAppearance(appearance, shown)} onChoose={choose}
         {...looks.length === 0 ? { title: "Choose a theme", text: "Pick one to see it here. Customers see it only after you publish." } : { title: `Theme in ${shown.lookKey === "classic" ? BEFORE_REDESIGN.toLowerCase() : storefrontLook(shown.lookKey).name}`, text: "Only colours that suit this look are here." }} />}
     </section>}
@@ -168,25 +169,27 @@ export function StorefrontTheme({ view, access }: { view: "theme" | "history"; a
   </main>;
 }
 
+/** Not before a new look can be published: until then a theme in History is only an earlier theme. */
+const isRedesigned = () => newStorefrontLooks().some(isFinishedLook);
 /** The last line of History has its own name once there is a redesign. */
-const versionName = (version: ThemeVersion, state: ThemeState | null) => newStorefrontLooks().length > 0 && version.id === state?.beforeRedesign?.id ? BEFORE_REDESIGN : appearanceName(version);
+const versionName = (version: ThemeVersion, state: ThemeState | null) => isRedesigned() && version.id === state?.beforeRedesign?.id ? BEFORE_REDESIGN : appearanceName(version);
 
 function changedMeanwhile(now: ThemeState, reviewed: StorefrontAppearance) {
   if (now.draft && !sameAppearance(now.draft, reviewed)) return `Somebody chose ${appearanceName(now.draft)} meanwhile. Check it, or choose ${appearanceName(reviewed)} again.`;
   return now.draft ? null : `Somebody published or discarded the choice meanwhile. Customers see ${appearanceName(published(now))}.`;
 }
 
-type Option = { appearance: StorefrontAppearance; name: string; about?: string; live: boolean };
+type Option = { appearance: StorefrontAppearance; name: string; about?: string; live: boolean; unfinished?: boolean };
 
 function Choices({ name, title, text, options, isShown, onChoose }: { name: string; title: string; text: string; options: Option[]; isShown: (appearance: StorefrontAppearance) => boolean; onChoose: (appearance: StorefrontAppearance) => Promise<void> }) {
   const id = `${name}-choice-title`;
   return <>
     <header><h2 id={id}>{title}</h2><p>{text}</p></header>
-    <div role="radiogroup" aria-labelledby={id}>{options.map(({ appearance, name: label, about, live }) => {
+    <div role="radiogroup" aria-labelledby={id}>{options.map(({ appearance, name: label, about, live, unfinished }) => {
       const value = name === "look" ? appearance.lookKey : appearance.themeKey;
       return <label key={value}>
         <input type="radio" name={name} value={value} checked={isShown(appearance)} onChange={() => void onChoose(appearance)} />
-        <Swatch appearance={appearance} /><span><strong>{label}</strong>{about && <small>{about}</small>}</span>{live && <Live />}
+        <Swatch appearance={appearance} /><span><strong>{label}</strong>{about && <small>{about}</small>}</span>{live && <Live />}{unfinished && <AdminBadge icon={<Info aria-hidden="true" />}>Not finished</AdminBadge>}
       </label>;
     })}</div>
   </>;
@@ -216,7 +219,7 @@ function Preview({ appearance }: { appearance: StorefrontAppearance }) {
 function History({ state, onGoBack }: { state: ThemeState; onGoBack: (version: ThemeVersion) => void }) {
   const { versions, beforeRedesign } = state;
   const live = published(state);
-  const redesigned = newStorefrontLooks().length > 0;
+  const redesigned = isRedesigned();
   if (versions.length === 0 && !redesigned) return <AdminListState icon={<CircleCheck aria-hidden="true" />} title={`${appearanceName(live)} is the first theme`} text="When you publish another one, you can go back to this one here." />;
   const line = (version: ThemeVersion) => {
     const { id, status, publishedAt, publishedByName, updatedAt } = version;

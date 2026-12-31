@@ -6,18 +6,20 @@ export type StorefrontThemeKey = (typeof STOREFRONT_LOOKS)[StorefrontLookKey]["t
 /** Always both: a theme belongs to its look, and two looks can have a theme with the same key. */
 export type StorefrontAppearance = { lookKey: StorefrontLookKey; themeKey: StorefrontThemeKey };
 
-type Look = { name: string; about?: string; themes: ReadonlyArray<{ key: StorefrontThemeKey; name: string }> };
+type Look = { name: string; about?: string; unfinished?: true; themes: ReadonlyArray<{ key: StorefrontThemeKey; name: string }> };
 const LOOKS: Readonly<Record<StorefrontLookKey, Look>> = STOREFRONT_LOOKS;
 
 export const STOREFRONT_LOOK_KEYS = Object.keys(LOOKS) as StorefrontLookKey[];
 
 export const storefrontLook = (lookKey: StorefrontLookKey) => LOOKS[lookKey];
 
-/** The looks of the redesign that staff can choose. Empty until the first one is finished. */
+/** The looks of the redesign that staff can try, and publish when they are finished. */
 export const newStorefrontLooks = () => STOREFRONT_LOOK_KEYS.filter((key) => key !== "classic");
 
 /** `classic` can only get another theme while it is live; the way back to it is History. */
 export const canChooseLook = (lookKey: StorefrontLookKey, liveLook: StorefrontLookKey) => lookKey !== "classic" || liveLook === "classic";
+
+export const isFinishedLook = (lookKey: StorefrontLookKey) => !LOOKS[lookKey].unfinished;
 
 export function isStorefrontAppearance(value: { lookKey?: unknown; themeKey?: unknown }): value is StorefrontAppearance {
   const { lookKey, themeKey } = value;

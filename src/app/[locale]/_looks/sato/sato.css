@@ -1,0 +1,332 @@
+/* Sends this file through Tailwind's build step, which adds what older browsers need. */
+@reference "tailwindcss";
+
+/*
+ * The look "sato" (docs/design/storefront/sato/README.md). Sizes are in rem, so they follow the text size of the browser.
+ * Nothing is under 17 px (1.0625rem), and nothing to press under 48 px (3rem). 60rem is 960 px: a computer.
+ */
+.sato {
+  --sato-heading: "Iowan Old Style", Baskerville, Georgia, "Times New Roman", serif;
+  --sato-text: Avenir, "Avenir Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sato-radius: .75rem;
+  --sato-small: 1.0625rem;
+  --focus: #1c62bd;
+  --form-control-min-height: 3.625rem;
+  min-height: 100dvh; background: var(--sato-page); color: var(--sato-ink); font: 1.1875rem/1.5 var(--sato-text); font-variant-numeric: tabular-nums; overflow-wrap: break-word;
+}
+/* No color-mix(): the contrast test cannot compute it. "quiet" is the ink, a little lighter. */
+.sato[data-theme="forest-harvest"] {
+  --sato-page: #f7f7f2; --sato-surface: #ffffff; --sato-muted: #eef2ec; --sato-ink: #17201b; --sato-quiet: #363e39; --sato-line: #d8d5cd; --sato-edge: #5b645e;
+  --sato-button: #14532d; --sato-on-button: #ffffff; --sato-brand: #14532d; --sato-accent: #343a75; --sato-on-accent: #ffffff; --sato-footer: #10281d; --sato-on-footer: #eef3ee; --sato-error: #b42318; --sato-star: #8a5a00;
+}
+/* :where() counts for nothing, so one class is enough to change these. */
+.sato :where(h1, h2, h3) { margin: 0; font-family: var(--sato-heading); font-weight: 500; letter-spacing: -.035em; overflow-wrap: break-word; }
+.sato h1:focus { outline: 0; }
+.sato :where(p, ul, ol, fieldset, legend) { margin: 0; padding: 0; border: 0; list-style: none; }
+.sato :where(fieldset) { min-width: 0; }
+.sato :where(button) { cursor: pointer; color: inherit; }
+.sato [hidden] { display: none; }
+.sato-width { width: 100%; max-width: 67.5rem; margin-inline: auto; padding-inline: 1.25rem; }
+.sato-label { color: var(--sato-brand); font-size: var(--sato-small); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.sato-fine { margin-top: .75rem; color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato-fine p + p { margin-top: .75rem; }
+.sato .sato-link, .sato-help a, .sato-legal a { display: inline-flex; min-width: 3rem; min-height: 3rem; align-items: center; padding: 0; border: 0; background: none; color: var(--sato-brand); font-weight: 700; text-align: start; text-decoration: underline; text-underline-offset: 3px; }
+.sato .sato-button {
+  display: flex; min-height: 3.75rem; align-items: center; justify-content: center; gap: .4em; padding: .5rem 1.375rem; border: 2px solid var(--sato-button); border-radius: 99px;
+  background: var(--sato-button); color: var(--sato-on-button); font-size: 1.25rem; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none;
+}
+.sato .sato-button.sato-quiet { background: none; border-color: var(--sato-brand); color: var(--sato-brand); }
+.sato .sato-button:disabled { border-color: var(--sato-line); background: var(--sato-muted); color: var(--sato-quiet); cursor: not-allowed; }
+
+/* Top and bottom */
+.sato-header { padding-block: .625rem; border-bottom: 1px solid var(--sato-line); }
+.sato-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.sato-brand { display: flex; min-height: 3rem; min-width: 0; align-items: center; gap: .35rem; margin-right: auto; font-size: var(--sato-small); font-weight: 700; letter-spacing: .02em; text-decoration: none; }
+.sato-brand svg { width: 1.375rem; flex: none; fill: var(--sato-brand); }
+.sato-links { display: none; }
+.sato-language { display: inline-flex; min-height: 3rem; align-items: center; padding-inline: .25rem; font-weight: 500; text-decoration: none; }
+.sato .sato-menu-button { min-height: 3rem; padding: 0 .6875rem; border: 1px solid var(--sato-edge); border-radius: var(--sato-radius); background: var(--sato-surface); font-weight: 700; }
+.sato-menu { display: grid; flex: 1 0 100%; }
+.sato-menu a { display: flex; min-height: 3.25rem; align-items: center; border-top: 1px solid var(--sato-line); font-size: 1.3125rem; font-weight: 600; text-decoration: none; }
+:is(.sato-links, .sato-menu) a[aria-current] { text-decoration: underline; text-underline-offset: .35em; }
+.sato-footer { padding-block: 1.375rem 2rem; background: var(--sato-footer); color: var(--sato-on-footer); }
+.sato-footer > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.75rem; }
+.sato-footer strong { font-size: 1.3125rem; letter-spacing: .12em; }
+.sato-footer p { font-family: var(--sato-heading); }
+.sato-footer a { display: inline-flex; min-height: 3rem; align-items: center; font-weight: 700; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.sato-footer-contact { display: flex; flex-wrap: wrap; gap: .625rem; }
+.sato-footer-contact a { padding-inline: 1.125rem; border: 1px solid rgb(255 255 255 / 45%); border-radius: 99px; text-decoration: none; }
+.sato-footer nav { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 0 1.25rem; margin-top: .75rem; padding-top: .5rem; border-top: 1px solid rgb(255 255 255 / 20%); }
+.sato :is(.sato-header, .sato-footer) :focus-visible { outline-offset: 0; }
+.sato-footer { --focus: #9ec5ff; }
+
+/* Messages and contact */
+.sato-note { margin-bottom: 1.125rem; padding: .875rem 1.125rem; border-left: 4px solid var(--sato-brand); background: var(--sato-muted); }
+.sato-note strong { display: block; font-size: 1.25rem; }
+.sato-note-bad { border-color: var(--sato-error); }
+.sato-note-bad strong { color: var(--sato-error); }
+.sato-contact { margin-top: 1.125rem; padding: 1rem; border-radius: var(--sato-radius); background: var(--sato-muted); }
+.sato .sato-contact h2 { margin: 0 0 .75rem; font-family: var(--sato-text); font-size: 1.1875rem; font-weight: 700; letter-spacing: 0; }
+.sato-contact-buttons { display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; }
+.sato-contact-buttons span { white-space: nowrap; }
+.sato-top-note { padding-block: 1rem; background: var(--sato-muted); }
+.sato-help { margin-top: 1.125rem; padding-top: .75rem; border-top: 1px solid var(--sato-line); }
+.sato-help a { font-size: 1.3125rem; }
+.sato-legal { display: flex; flex-wrap: wrap; gap: 0 1.375rem; margin-top: .5rem; }
+
+/* Home */
+.sato-hero { display: flex; flex-direction: column; border-radius: 0 0 1.75rem 1.75rem; background: var(--sato-button); color: var(--sato-on-button); --focus: #ffffff; }
+.sato-hero-text { padding: 1.625rem 1.25rem 1.25rem; }
+.sato-hero h1 { font-size: 2.5rem; line-height: 1; letter-spacing: -.045em; }
+.sato-hero h1 + p { margin-top: .75rem; }
+.sato-hero .sato-label { margin-bottom: 1rem; color: inherit; }
+.sato-next { margin-top: .75rem; }
+.sato-hero-actions { display: grid; gap: .5rem; margin-top: 1.125rem; }
+.sato .sato-hero .sato-button { border-color: #ffffff; background: #ffffff; color: #14281e; }
+.sato .sato-hero-photo { position: relative; margin: 0 .625rem; padding-bottom: .625rem; }
+.sato-hero-photo > img { display: block; width: 100%; height: 10.625rem; border-radius: 1.125rem; object-fit: cover; }
+.sato .sato-computer { display: none; }
+.sato-promises { border-bottom: 1px solid var(--sato-line); }
+.sato-promises li { padding-block: 1rem; font: var(--sato-small) var(--sato-heading); }
+.sato-promises li + li { border-top: 1px solid var(--sato-line); }
+.sato-catalog { padding-block: 2.25rem .75rem; scroll-margin-top: 0; }
+.sato-catalog h2 { margin: .375rem 0 .625rem; font-size: 2.875rem; line-height: 1; }
+.sato-lead { max-width: 35rem; color: var(--sato-quiet); }
+.sato-berries { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+.sato-catalog .sato-berries { margin-block: 1.5rem; }
+.sato-berry { position: relative; padding: .5625rem; border: 1px solid var(--sato-line); border-radius: 1.375rem; background: var(--sato-surface); }
+.sato-photo { position: relative; }
+.sato-photo img, .sato-berry .sato-no-photo { display: block; width: 100%; height: 13.125rem; border-radius: 1rem; object-fit: cover; }
+.sato-berry-off .sato-photo img { filter: grayscale(.7); }
+.sato-no-photo { background: var(--sato-muted); color: var(--sato-brand); font-family: var(--sato-heading); font-size: 2.5rem; text-align: center; }
+.sato-berry .sato-no-photo { padding-top: 4.5rem; }
+.sato .sato-photo button { position: absolute; bottom: .75rem; left: .75rem; min-height: 3rem; max-width: calc(100% - 1.5rem); padding: .25rem 1rem; border: 0; border-radius: 99px; background: #ffffff; box-shadow: 0 1px 8px rgb(0 0 0 / 27%); color: #17201b; font-size: 1.125rem; font-weight: 700; line-height: 1.2; }
+.sato-more-photos { display: grid; gap: .625rem; margin-top: .625rem; }
+.sato-more-photos img { display: block; width: 100%; height: 15rem; border-radius: 1rem; object-fit: cover; }
+.sato-badge { position: absolute; top: 1.25rem; right: 1.25rem; padding: .0625rem .625rem; border-radius: 99px; background: var(--sato-button); color: var(--sato-on-button); font-size: var(--sato-small); font-weight: 700; }
+.sato-berry-off .sato-badge { background: var(--sato-accent); color: var(--sato-on-accent); }
+.sato-berry-text { padding: .875rem .75rem .5rem; }
+.sato-berry h3 { margin: .25rem 0; font-size: 2rem; line-height: 1.15; }
+.sato-description { color: var(--sato-quiet); line-height: 1.35; white-space: pre-line; }
+.sato-why { margin-top: .625rem; padding-top: .625rem; border-top: 1px solid var(--sato-line); }
+.sato-size { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .125rem .75rem; align-items: center; margin-top: .625rem; padding: .75rem .875rem; border: 1px solid var(--sato-edge); border-radius: .875rem; color: inherit; text-decoration: none; }
+.sato-size-name { display: grid; grid-row: 1 / 3; justify-items: start; color: var(--sato-quiet); font-size: var(--sato-small); line-height: 1.35; }
+.sato-size-name strong { color: var(--sato-ink); font-size: 1.4375rem; }
+.sato-size-name em { margin-block: .25rem .125rem; padding: .0625rem .5rem; border: 1.5px solid; border-radius: .5rem; color: var(--sato-brand); font-style: normal; font-weight: 700; }
+.sato-size-price { justify-self: end; color: var(--sato-brand); font: 600 1.4375rem var(--sato-heading); white-space: nowrap; }
+.sato-size-action { justify-self: end; color: var(--sato-brand); font-weight: 700; }
+.sato-size-off { border-style: dashed; border-color: var(--sato-line); }
+.sato-size-off .sato-size-action { color: var(--sato-quiet); }
+.sato-smaller { margin-top: .375rem; color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato-smaller ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.sato-smaller li > * { white-space: nowrap; }
+.sato-smaller li > span { display: inline-flex; min-height: 3rem; align-items: center; }
+.sato-clean { margin-top: .75rem; padding: .75rem .875rem; border-radius: var(--sato-radius); background: var(--sato-muted); font-size: var(--sato-small); text-align: center; }
+.sato-how { padding-block: 1.5rem; }
+.sato :is(.sato-how, .sato-reviews) h2 { font-size: 2rem; line-height: 1.1; }
+.sato-how ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; margin-top: 1.125rem; }
+.sato-how li { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: 1rem; }
+.sato-how li > span { display: grid; width: 3rem; height: 3rem; place-items: center; border-radius: 50%; background: var(--sato-button); color: var(--sato-on-button); font-size: 1.375rem; font-weight: 800; }
+.sato-stars { color: var(--sato-star); font-size: 1.3125rem; letter-spacing: .1em; }
+.sato-reviews { padding-block: 1.25rem 2.75rem; }
+.sato-reviews h2 { margin-block: .375rem; }
+.sato-reviews ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-block: 1rem 1.25rem; }
+.sato-reviews li { display: flex; flex-direction: column; padding: 1.25rem; border: 1px solid var(--sato-line); border-radius: 1.25rem; background: var(--sato-surface); box-shadow: 0 6px 18px rgb(23 32 27 / 5%); }
+.sato-reviews li > p { margin: .5rem 0 .875rem; font-size: 1.25rem; overflow-wrap: break-word; }
+.sato-reviews li > div { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .875rem; margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--sato-line); }
+.sato-reviews li > div > span { padding: .1875rem .75rem; border-radius: 99px; background: var(--sato-muted); color: var(--sato-brand); font-size: var(--sato-small); font-weight: 700; }
+
+/* The steps of the reservation */
+.sato-step { max-width: 40rem; padding-block: .375rem 2.5rem; }
+.sato-step-bar { display: flex; align-items: center; justify-content: space-between; color: var(--sato-quiet); }
+.sato-step h1 { margin: .25rem 0 1rem; color: var(--sato-brand); font-size: 2.5rem; line-height: 1.08; }
+.sato-step :is(h2, legend) { font-family: var(--sato-heading); font-size: 1.25rem; font-weight: 500; letter-spacing: -.035em; }
+.sato-step :is(.sato-buckets, .sato-days, .sato-method, .sato-only-one) { margin-top: 1.5rem; }
+.sato-step legend, .sato-days h2 { margin-bottom: .625rem; }
+.sato-next-step { width: 100%; margin-top: 1.5rem; }
+.sato-chosen { padding: .75rem 1rem; border-radius: var(--sato-radius); background: var(--sato-muted); }
+.sato-chosen > * { padding-block: .375rem; white-space: pre-line; }
+.sato-chosen > * + * { border-top: 1px solid var(--sato-line); }
+.sato .sato-chosen .sato-button { width: 100%; min-height: 3.375rem; margin-top: .375rem; }
+.sato-changed { display: block; color: var(--sato-brand); font-weight: 700; }
+.sato .sato-choice { min-height: 4.25rem; padding: .5rem .75rem; border: 1.5px solid var(--sato-edge); border-radius: var(--sato-radius); background: var(--sato-surface); text-align: start; line-height: 1.35; }
+.sato-choice strong { font-size: 1.25rem; }
+.sato-choice small { display: block; color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato .sato-choice[aria-pressed="true"] { border-color: var(--sato-brand); background: var(--sato-muted); box-shadow: inset 0 0 0 2px var(--sato-brand); }
+.sato .sato-choice:disabled { border: 1px dashed var(--sato-line); background: none; color: var(--sato-quiet); cursor: not-allowed; }
+.sato-choice:disabled strong { font-weight: 500; }
+
+.sato-berry-list { margin-top: .625rem; padding: .25rem .875rem .625rem; border: 2px solid var(--sato-brand); border-radius: var(--sato-radius); background: var(--sato-surface); }
+.sato-berry-list > li { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: .5rem .875rem; align-items: center; padding-block: .75rem; }
+.sato-berry-list > li + li { border-top: 1px solid var(--sato-line); }
+.sato-berry-list :is(img, .sato-no-photo) { width: 4rem; height: 3.125rem; border-radius: var(--sato-radius); object-fit: cover; }
+.sato-berry-list h2 { font-size: 1.4375rem; }
+.sato-berry-list :is(.sato-choice, .sato-smaller) { grid-column: 1 / -1; margin: 0; }
+.sato .sato-berry-list .sato-choice { display: flex; min-height: 4rem; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .75rem; }
+.sato-berry-list .sato-choice > span { font-size: 1.3125rem; white-space: nowrap; }
+.sato-berry-list .sato-choice small { flex-basis: 100%; }
+.sato-berry-list [aria-pressed="true"] > strong::after { content: " ✓"; }
+.sato-berry-list .sato-link[aria-pressed="true"]::before { content: "✓ "; white-space: pre; }
+
+.sato-bucket-buttons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; }
+.sato .sato-bucket-buttons .sato-choice { min-height: 3.75rem; padding: 0; font-size: 1.4375rem; font-weight: 700; text-align: center; }
+.sato .sato-bucket-buttons .sato-choice:last-child { min-height: 3.375rem; grid-column: 1 / -1; font-size: 1.25rem; }
+.sato-bucket-field { display: grid; max-width: 25rem; grid-template-columns: 3.75rem minmax(0, 1fr) 3.75rem; gap: .625rem; align-items: end; margin-top: .875rem; }
+.sato .sato-bucket-field :is(button, input) { width: 100%; height: 3.75rem; border: 1.5px solid var(--sato-edge); border-radius: var(--sato-radius); background: var(--sato-surface); color: inherit; }
+.sato .sato-bucket-field button { font-size: 1.75rem; }
+.sato .sato-bucket-field button:disabled { border-color: var(--sato-line); color: var(--sato-quiet); opacity: .45; cursor: default; }
+.sato-bucket-field label { display: grid; gap: .25rem; font-size: var(--sato-small); text-align: center; }
+.sato .sato-bucket-field input { font-size: 1.5rem; font-weight: 700; text-align: center; }
+.sato-bucket-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 .75rem; margin-top: .75rem; }
+.sato-bucket-total strong + strong { font-size: 1.5625rem; white-space: nowrap; }
+.sato .sato-buckets .sato-fine { margin-top: .125rem; }
+
+.sato-day-buttons, .sato-method > div:first-of-type { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
+.sato :is(.sato-day-buttons, .sato-method) .sato-choice { position: relative; padding-right: 2rem; }
+.sato-day-buttons strong { white-space: nowrap; }
+:is(.sato-day-buttons, .sato-method) .sato-choice[aria-pressed="true"]::after { content: "✓"; position: absolute; top: .5rem; right: .625rem; font-size: 1.25rem; font-weight: 700; }
+.sato-method > div:first-of-type { grid-template-columns: minmax(0, 1fr); }
+.sato .sato-method .sato-choice { display: block; }
+.sato-method .sato-choice svg { display: none; }
+.sato-place { margin-top: .75rem; padding: .875rem 1.125rem; border-radius: var(--sato-radius); background: var(--sato-muted); }
+.sato-place p { white-space: pre-line; overflow-wrap: break-word; }
+.sato-calendar { display: grid; max-width: 28.75rem; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .1875rem; text-align: center; }
+.sato-calendar > span { color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato-month { display: flex; min-height: 3.25rem; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .375rem; font-size: 1.25rem; }
+.sato-month strong:first-child { margin-inline: auto; }
+.sato .sato-calendar button { display: grid; min-width: 0; height: 3.25rem; place-items: center; padding: 0; border: 1.5px solid var(--sato-edge); border-radius: var(--sato-radius); background: var(--sato-surface); font-size: 1.1875rem; font-weight: 700; }
+.sato .sato-month button { width: 3.5rem; flex: none; }
+.sato .sato-month button:disabled { border-color: var(--sato-line); background: none; opacity: .45; cursor: default; }
+.sato .sato-calendar button[aria-pressed="true"] { border-color: var(--sato-brand); background: var(--sato-button); color: var(--sato-on-button); }
+.sato .sato-calendar .sato-crossed { border-color: transparent; background: none; color: var(--sato-quiet); font-weight: 400; text-decoration: line-through; }
+.sato .sato-calendar .sato-crossed[data-asked] { border: 2px dashed var(--sato-edge); }
+.sato-day-line { margin-top: .875rem; padding-left: .875rem; border-left: 3px solid var(--sato-line); }
+.sato-day-why { border-color: var(--sato-edge); }
+
+.sato-facts { margin-top: 1.625rem; border-top: 1px solid var(--sato-line); }
+.sato-facts ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; padding-top: 1.625rem; }
+.sato-facts li { position: relative; padding-left: 2.25rem; line-height: 1.35; }
+.sato-facts li::before { content: ""; position: absolute; top: .2em; left: .4rem; width: .45em; height: .85em; border: solid var(--sato-brand); border-width: 0 .15em .15em 0; transform: rotate(45deg); }
+.sato-facts .sato-score { margin-top: 1rem; }
+
+/* Name and phone */
+.sato-summary { margin-bottom: 1.125rem; }
+.sato-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; font-size: 1.25rem; }
+.sato-total span { font-size: var(--sato-small); }
+.sato-total strong:last-child { margin-left: auto; white-space: nowrap; }
+.sato-field { margin-top: 1rem; }
+.sato-field label { display: block; font-weight: 700; }
+.sato-field small { display: block; color: var(--sato-quiet); font-size: var(--sato-small); }
+.sato-error { color: var(--sato-error); font-weight: 700; }
+.sato .sato-field > :is(input, textarea), .sato .sato-field .sato-phone-box { width: 100%; min-height: 3.625rem; margin-top: .375rem; border: 1.5px solid var(--sato-edge); border-radius: var(--sato-radius); background: var(--sato-surface); color: var(--sato-ink); font-size: 1.25rem; }
+.sato .sato-field > :is(input, textarea) { display: block; padding: .625rem .875rem; }
+.sato .sato-field-wrong :is(input[aria-invalid], .sato-phone-box) { border: 2px solid var(--sato-error); }
+.sato .sato-field input::placeholder { color: var(--sato-quiet); opacity: 1; }
+.sato .phone-field {
+  --phone-pad: .75rem; --phone-line: var(--sato-line); --phone-edge: var(--sato-edge); --phone-soft: var(--sato-muted); --phone-hover: var(--sato-muted); --phone-panel: var(--sato-surface); --phone-focus: var(--focus);
+  --phone-radius: var(--sato-radius); --phone-quiet: var(--sato-quiet); --phone-small: var(--sato-small); --phone-text: 1.1875rem;
+  --phone-row: 3.125rem; --phone-list-height: 20rem; --phone-list-width: min(100%, 25rem); --phone-flag: 1.75rem;
+}
+.sato .phone-country:not(#_) { min-width: 3rem; font-weight: 700; }
+.sato-check { display: flex; min-height: 3rem; align-items: center; gap: .75rem; margin-top: .875rem; cursor: pointer; }
+.sato .sato-check input { width: 1.875rem; height: 1.875rem; margin: 0; accent-color: var(--sato-button); }
+.sato [role="alert"]:focus { outline: 0; }
+
+/* Sent */
+.sato-sent h1 { margin-top: 1.25rem; }
+.sato-sent h2 { margin: 1.625rem 0 .625rem; }
+.sato-receipt { padding: .75rem 1rem; border-radius: var(--sato-radius); background: var(--sato-muted); }
+.sato-number { display: block; font-size: min(1.875rem, 8.4vw); letter-spacing: .02em; line-height: 1.5; white-space: nowrap; user-select: all; }
+.sato-receipt-line { display: flex; align-items: center; justify-content: space-between; gap: .875rem; margin-top: .375rem; }
+.sato-receipt-line strong { white-space: nowrap; }
+.sato-sent ol { display: grid; gap: .875rem; }
+.sato-sent li { padding-left: 1rem; border-left: 3px solid var(--sato-brand); overflow-wrap: break-word; }
+.sato-sent > .sato-button { margin-top: 1.5rem; }
+
+/* Also a phone with large text, because rem in a media query is the text size of the browser. */
+@media (max-width: 21.875rem) {
+  .sato-header .sato-width { padding-inline: .75rem; }
+  .sato-bar { column-gap: .25rem; }
+  .sato-brand svg { display: none; }
+  .sato :is(h1, h2, h3) { hyphens: auto; }
+  .sato-bucket-buttons { gap: .375rem; }
+  .sato-day-buttons { grid-template-columns: minmax(0, 1fr); }
+  .sato .sato-button { padding-inline: .5rem; }
+}
+@media (max-width: 17rem) {
+  .sato :is(.sato-smaller li > *, .sato-contact-buttons span) { white-space: normal; }
+  .sato-bucket-field { grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; gap: .375rem; }
+  .sato .sato-month button { width: 2.25rem; }
+  .sato-month { font-size: 1.125rem; }
+  .sato-berry-list > li { grid-template-columns: minmax(0, 1fr); }
+  .sato .phone-field { --phone-flag: 1.25rem; --phone-pad: .375rem; }
+}
+/* A tablet has the layout of a phone, with room at the sides. */
+@media (min-width: 37.5rem) and (max-width: 59.99rem) {
+  .sato-width { max-width: 43.75rem; }
+}
+@media (min-width: 37.5rem) {
+  .sato-bucket-buttons { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(8.375rem, 1.9fr); }
+  .sato .sato-bucket-buttons .sato-choice:last-child { min-height: 3.75rem; grid-column: auto; }
+}
+@media (min-width: 60rem) {
+  .sato-width { padding-inline: 2rem; }
+  .sato .sato-button { width: auto; }
+  .sato .sato-computer { display: block; }
+  .sato .sato-phone, .sato .sato-menu-button, .sato .sato-menu { display: none; }
+  .sato-bar { flex-wrap: nowrap; gap: 1.125rem; }
+  .sato-brand { gap: .625rem; letter-spacing: .12em; }
+  .sato-brand svg { width: 2.125rem; }
+  .sato-links { display: flex; gap: 1.125rem; margin-right: auto; }
+  .sato-links a { display: inline-flex; min-height: 3rem; align-items: center; font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .sato-contact-buttons { display: flex; flex-wrap: wrap; }
+  .sato-top-note .sato-note { max-width: 40rem; }
+
+  .sato-hero { display: grid; grid-template-columns: 1.03fr .97fr; }
+  .sato-hero-text { align-self: center; padding: 3.25rem 3.5rem; }
+  .sato-hero h1 { font-size: 4rem; }
+  .sato .sato-chips.sato-computer { display: flex; flex-wrap: wrap; gap: .5625rem; margin-top: 1.25rem; }
+  .sato-chips li { padding: .5625rem .75rem; border: 1px solid rgb(255 255 255 / 36%); border-radius: .6875rem; font-size: var(--sato-small); }
+  .sato-chips .sato-chip-on { background: rgb(255 255 255 / 12%); }
+  .sato-chips i { color: #ffcc66; font-style: normal; }
+  .sato-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1.625rem; margin-top: 1.375rem; }
+  .sato .sato-hero-link.sato-computer { display: inline-flex; min-height: 3.375rem; align-items: center; font-weight: 700; text-decoration: none; }
+  .sato .sato-hero-photo { min-height: 30rem; margin: 1.375rem 1.375rem 1.375rem 0; padding: 0; }
+  .sato-hero-photo > img { position: absolute; inset: 0; height: 100%; }
+  .sato .sato-seal.sato-computer { position: absolute; top: 1.125rem; right: 1.125rem; display: grid; width: 8.75rem; height: 8.75rem; place-content: center; border-radius: 50%; background: var(--sato-accent); color: var(--sato-on-accent); font-size: var(--sato-small); line-height: 1.3; text-align: center; transform: rotate(6deg); }
+  .sato-seal strong { font: 500 1.4375rem/1.2 var(--sato-heading); }
+  .sato-strip { position: absolute; inset: auto 0 0; overflow: hidden; border-radius: 0 0 1.125rem 1.125rem; background: rgb(28 33 30 / 91%); color: #ffffff; font-size: var(--sato-small); }
+  .sato-strip p { padding: .5rem 1rem; border-bottom: 1px solid rgb(255 255 255 / 18%); }
+  .sato-strip ul { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .125rem 1.25rem; padding: .75rem 1rem; }
+
+  .sato-promises ul { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .sato-promises li { padding: 2.125rem 1.5rem; border: 0; border-left: 1px solid var(--sato-line); }
+  .sato-promises li + li { border-top: 0; }
+  .sato-catalog { padding-block: 3.625rem 1.25rem; }
+  .sato-catalog h2 { font-size: 4rem; }
+  .sato-berries { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.25rem; }
+  .sato-how { padding-block: 2.5rem; }
+  .sato :is(.sato-how, .sato-reviews) h2 { font-size: 2.375rem; }
+  .sato-how ol, .sato-reviews ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
+  .sato-reviews > .sato-button { display: inline-flex; }
+
+  .sato-step { max-width: 63.5rem; padding-top: 1.25rem; }
+  .sato-step h1 { font-size: 3.375rem; }
+  .sato-next-step { width: auto; min-width: 18.75rem; }
+  .sato .sato-chosen-berry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .125rem .875rem; align-items: center; }
+  .sato .sato-chosen .sato-button { width: auto; margin: 0; }
+  .sato-berry-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1.625rem; }
+  .sato-berry-list > li { align-content: start; }
+  .sato-berry-list > li + li { border-top: 0; }
+  .sato-buckets { max-width: 38.75rem; }
+  .sato-day-buttons, .sato-method > div:first-of-type { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sato-place { max-width: 40rem; }
+  .sato-facts ul { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.75rem; }
+  .sato-details { display: grid; grid-template-columns: minmax(0, 1fr) 23.125rem; gap: 0 4rem; }
+  .sato-details > :is(.sato-step-bar, h1) { grid-column: 1 / -1; }
+  .sato-summary { order: 2; }
+  .sato-summary .sato-berry-list { display: block; }
+  .sato-summary .sato-berry-list > li + li { border-top: 1px solid var(--sato-line); }
+  .sato-sent { max-width: 43.75rem; }
+  .sato-sent > .sato-button { width: fit-content; }
+}

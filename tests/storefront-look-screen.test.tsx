@@ -4,10 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-// Two looks that are not built yet: one with a single theme, one with two.
+// Looks that are not built yet: one with a single theme, one with two, and one that is not finished.
 vi.mock("@/domain/storefront-look-registry", async (importOriginal) => {
   const { STOREFRONT_LOOKS } = await importOriginal<typeof import("@/domain/storefront-look-registry")>();
-  return { STOREFRONT_LOOKS: { ...STOREFRONT_LOOKS, kirkas: { name: "Kirkas", about: "Clean and modern.", themes: [{ key: "metsa", name: "Metsä" }] }, avara: { name: "Avara", about: "Roomy.", themes: [{ key: "mustikka", name: "Mustikka" }, { key: "havu", name: "Havu" }] } } };
+  return { STOREFRONT_LOOKS: { classic: STOREFRONT_LOOKS.classic, kirkas: { name: "Kirkas", about: "Clean and modern.", themes: [{ key: "metsa", name: "Metsä" }] }, avara: { name: "Avara", about: "Roomy.", themes: [{ key: "mustikka", name: "Mustikka" }, { key: "havu", name: "Havu" }] }, ruutu: { name: "Ruutu", unfinished: true, themes: [{ key: "lakka", name: "Lakka" }] } } };
 });
 
 import { StorefrontTheme } from "@/app/admin/theme/storefront-theme";
@@ -59,7 +59,7 @@ const picture = () => document.querySelector("[role=img]")!.getAttribute("aria-l
 it("offers the finished looks, and the theme only where there is a choice", async () => {
   await open("theme", live("kirkas", "metsa"));
   expect(document.querySelector("nav a")!.textContent).toBe("Look and theme");
-  expect(radios("look")).toEqual(["kirkas*", "avara"]);
+  expect(radios("look")).toEqual(["kirkas*", "avara", "ruutu"]);
   expect(heads()).toEqual(["Choose a look"]);
   expect(radio("kirkas")!.closest("label")!.textContent).toBe("KirkasClean and modern.Live");
 
@@ -80,9 +80,23 @@ it("offers the finished looks, and the theme only where there is a choice", asyn
   expect(document.querySelector("[role=dialog]")!.textContent).toContain("Reservations already started are not lost.");
 });
 
+it("lets staff try a look that is not finished, but not publish it", async () => {
+  await open("theme", live("kirkas", "metsa"));
+  expect(radio("ruutu")!.closest("label")!.textContent).toBe("RuutuNot finished");
+  await click(radio("ruutu"));
+  expect(writes).toEqual(["PUT ruutu.lakka"]);
+  expect(picture()).toBe("The shop in Ruutu, Lakka");
+  expect(document.querySelector(".ui-theme-banner")!.textContent).toContain("Ruutu is not finished, so you can try it but not publish it yet.");
+  expect(button("Publish")!.getAttribute("aria-disabled")).toBe("true");
+  await click(button("Publish"));
+  expect(document.querySelector("[role=dialog]")).toBeNull();
+  await click(button("Try in the shop"));
+  expect(writes.at(-1)).toBe("POST /try");
+});
+
 it("keeps the themes of the shop before the redesign while it is live, but never lists it as a look", async () => {
   await open("theme", live("classic", "nordic-ink"));
-  expect(radios("look")).toEqual(["kirkas", "avara"]);
+  expect(radios("look")).toEqual(["kirkas", "avara", "ruutu"]);
   expect(heads()).toEqual(["Choose a look", "Theme in the shop before the redesign"]);
   expect(radios("theme")).toEqual(["forest-harvest", "nordic-ink*", "berry-season", "arctic-mist", "midnight-spruce"]);
   await click(radio("kirkas"));
