@@ -3,11 +3,12 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { db } from "@/db/client";
 import { getPublicCatalog, getStorefrontShop } from "@/domain/availability";
+import { DomainError } from "@/domain/errors";
 import { listPaymentMethods } from "@/domain/payment-methods";
 import { findDefaultLocation, pickupDetails } from "@/domain/pickup-details";
 import { getReviewRollup, listFeaturedReviews, listPublishedReviews } from "@/domain/reviews";
 import { countryOf } from "@/domain/shop-location";
-import { isLocale, type Locale } from "@/lib/format";
+import { isLocale, todayInTimezone, type Locale } from "@/lib/format";
 import { homeProducts, nextBucketDay, nextPickup, reserveProducts } from "./catalog";
 import { reserveNoticeText, resolveReserveSelection } from "./reserve-selection";
 import type { ReservationSetup } from "./use-reservation";
@@ -28,7 +29,10 @@ export async function loadShopInfo() {
 }
 
 /** Next.js draws the not-found pages with every page, so a failed read must not break the page itself: they show the first colours then. */
-export const shopForNotFound = () => loadShopInfo().catch(() => undefined);
+export const shopForNotFound = async () => {
+  const shop = await storefrontShop().catch(() => undefined);
+  return shop && { shop: shopInfo(shop), today: todayInTimezone(shop.timezone) };
+};
 
 export function pageLocale(value: string): Locale {
   if (!isLocale(value)) notFound();
@@ -56,6 +60,8 @@ export async function loadHome(locale: Locale) {
     shopName: locale === "fi" ? shop.nameFi : shop.nameEn,
     today,
     paused,
+    /** The last season has ended, and none is active or upcoming. */
+    seasonOver: catalog.seasonOver,
     products,
     nextPickup: paused ? undefined : nextPickup(products, today),
     /** As the new looks count it: the first day with room for a bucket. */
@@ -94,9 +100,19 @@ export async function loadReserve(locale: Locale, query: { product?: string; pac
     today,
     /** Missing while the shop has paused its web reservations. */
     reservation,
+    seasonOver: catalog.seasonOver,
+    notice,
     noticeText: reserveNoticeText(notice, locale),
     highlights: await loadHighlights(shop, locale),
   };
+}
+
+/** The berries of the reservation page as they are now. Refused when that page shows none: no shop, or a pause. */
+export async function loadReservableProducts(locale: Locale) {
+  const catalog = await getPublicCatalog(db());
+  if (!catalog) throw new DomainError("NOT_FOUND", "Shop is not configured", 404);
+  if (!catalog.shop.active) throw new DomainError("SHOP_PAUSED", "The web shop is paused", 409);
+  return reserveProducts(catalog, locale);
 }
 
 /** Nothing when the shop hides its reviews. */

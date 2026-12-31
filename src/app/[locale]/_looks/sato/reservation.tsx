@@ -3,6 +3,7 @@
 import { useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { price, pricePerLitre, reservationWords, shortDay, sizeText } from "../../_shop/reservation-words";
+import type { ReserveNotice } from "../../_shop/reserve-selection";
 import type { ReservationSetup } from "../../_shop/use-reservation";
 import { useReservationSteps, type ReservationSteps } from "../../_shop/use-reservation-steps";
 import { BerryList } from "./berry-list";
@@ -14,21 +15,24 @@ import { SentStep } from "./sent-step";
 export type StepProps = { setup: ReservationSetup; steps: ReservationSteps };
 
 /** The reservation, one question at a time. `children` is what stands under the day step. */
-export function Reservation({ setup, noticeText, footer, children }: { setup: ReservationSetup; noticeText: string; footer: ReactNode; children: ReactNode }) {
+export function Reservation({ setup, notice, footer, children }: { setup: ReservationSetup; notice?: ReserveNotice; footer: ReactNode; children: ReactNode }) {
   const pageRef = useRef<HTMLDivElement>(null);
   const steps = useReservationSteps(setup, pageRef);
   const { locale } = setup;
   const t = reservationWords[locale];
   const { step } = steps;
+  const linkNote = notice && !steps.date && !steps.lost && <div role="status"><Note {...t.notices[notice]} /></div>;
   if (step === "sent") return <div ref={pageRef}><SentStep setup={setup} steps={steps} />{footer}</div>;
   return <div ref={pageRef}><main className={`sato-width sato-step${step === "details" ? " sato-details" : ""}`}>
     <div className="sato-step-bar">
       {steps.canGoBack ? <button type="button" className="sato-link" onClick={steps.goBack}>{t.back}</button> : <Link className="sato-link" href={`/${locale}`} prefetch={false}>{t.back}</Link>}
       <span>{t.step(steps.stepNumber)}</span>
     </div>
+    {step === "berry" && linkNote}
     <h1 tabIndex={-1}>{step === "berry" ? t.berryTitle : step === "day" ? t.dayTitle : t.detailsTitle}</h1>
     {step === "details" ? <DetailsStep setup={setup} steps={steps} /> : <>
-      {noticeText && !steps.date && <div role="status"><Note text={noticeText} /></div>}
+      {step === "day" && linkNote}
+      {step === "berry" && <LostNote setup={setup} steps={steps} />}
       {step === "berry" ? <BerryList setup={setup} steps={steps} /> : <DayStep setup={setup} steps={steps} />}
       <HelpLine locale={locale} contact={setup.contact} />
       {step === "day" && <div className="sato-facts">{children}</div>}
@@ -56,6 +60,8 @@ export function ChosenBerry({ setup, steps, quiet = false, children }: StepProps
   </>;
 }
 
-/** Said where the day is asked again. */
-export const NoRoomNote = ({ setup: { locale }, steps }: StepProps) => <div role="alert">{steps.lostDate && <Note bad title={reservationWords[locale].noRoom(shortDay(steps.lostDate, locale))} text={reservationWords[locale].noRoomHelp} />}</div>;
-
+/** Said where the day, or the berry, is asked again. */
+export function LostNote({ setup: { locale }, steps: { lost } }: StepProps) {
+  const words = lost && reservationWords[locale].lost[lost.why];
+  return <div role="alert">{words && <Note bad title={words.title(shortDay(lost.date, locale))} text={words.text} />}</div>;
+}

@@ -69,6 +69,12 @@
 .sato .sato-contact h2 { margin: 0 0 .75rem; font-family: var(--sato-text); font-size: 1.1875rem; font-weight: 700; letter-spacing: 0; }
 .sato-contact-buttons { display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; }
 .sato-contact-buttons span { white-space: nowrap; }
+.sato-not-found { padding-block: 1.25rem 2.5rem; }
+.sato-not-found p { color: var(--sato-quiet); }
+.sato-days p + .sato-day-buttons { margin-top: .75rem; }
+.sato-step > .sr-only + .sato-note { margin-top: 1rem; }
+.sato-not-found h1 { margin-bottom: .75rem; color: var(--sato-brand); font-size: 2.5rem; line-height: 1.08; }
+.sato .sato-not-found > .sato-button { margin-block: 2rem 1.125rem; }
 .sato-top-note { padding-block: 1rem; background: var(--sato-muted); }
 .sato-help { margin-top: 1.125rem; padding-top: .75rem; border-top: 1px solid var(--sato-line); }
 .sato-help a { font-size: 1.3125rem; }
@@ -279,7 +285,12 @@
   .sato-links { display: flex; gap: 1.125rem; margin-right: auto; }
   .sato-links a { display: inline-flex; min-height: 3rem; align-items: center; font-weight: 500; text-decoration: none; white-space: nowrap; }
   .sato-contact-buttons { display: flex; flex-wrap: wrap; }
-  .sato-top-note .sato-note { max-width: 40rem; }
+  .sato-top-note > div { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+  .sato-top-note .sato-note { max-width: 40rem; margin-bottom: 0; }
+  .sato-top-note .sato-contact-buttons { flex: none; }
+  .sato-not-found { padding-block: 2.5rem; }
+  .sato-not-found h1 { font-size: 3.375rem; }
+  .sato .sato-not-found > .sato-button { width: fit-content; }
 
   .sato-hero { display: grid; grid-template-columns: 1.03fr .97fr; }
   .sato-hero-text { align-self: center; padding: 3.25rem 3.5rem; }

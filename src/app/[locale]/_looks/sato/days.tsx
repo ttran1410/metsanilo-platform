@@ -11,11 +11,12 @@ import type { StepProps } from "./reservation";
 export function Days({ setup, steps }: StepProps) {
   const { locale } = setup;
   const t = reservationWords[locale];
-  const { days, date, setDate } = steps;
+  const { days, date, setDate, noDays } = steps;
   const litres = (day: ShopDay) => formatLitres(day.remainingMl, locale);
   return <section className="sato-days" aria-labelledby="days-title">
     <h2 id="days-title">{t.days}</h2>
-    {days.length === 0 ? <p>{t.noDays}</p>
+    {noDays && <p>{t.noDays}</p>}
+    {days.length === 0 ? null
       : days.length > DAY_BUTTONS_LIMIT ? <Calendar setup={setup} steps={steps} />
       : <div className="sato-day-buttons">{days.map((day) => <button key={day.date} type="button" className="sato-choice" aria-pressed={day.date === date} disabled={!!day.reason} onClick={() => setDate(day.date)}>
         <strong>{shortDay(day.date, locale)}</strong><small>{day.reason === "full" ? t.full : day.reason === "few" ? t.only(litres(day)) : day.reason === "closed" ? t.closed : t.left(litres(day))}</small>

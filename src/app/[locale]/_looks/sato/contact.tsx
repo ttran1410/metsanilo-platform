@@ -6,14 +6,14 @@ import { reservationWords } from "../../_shop/reservation-words";
 type Contact = { phone: string; email: string };
 
 /** Call first, then the messages. An email when the shop has no phone number, and nothing without either. */
-export function ContactButtons({ locale, phone, email, main = false }: Contact & { locale: Locale; /** The first one is what to do now. */ main?: boolean }) {
+function ContactButtons({ locale, phone, email, main = false }: Contact & { locale: Locale; /** Under a message of the shop: call is what to do now, and one button for a message is enough. */ main?: boolean }) {
   const t = reservationWords[locale];
   const first = `sato-button${main ? "" : " sato-quiet"}`;
   if (!phone) return email ? <div className="sato-contact-buttons"><a className={first} href={`mailto:${email}`}>{t.email1}</a></div> : null;
   return <div className="sato-contact-buttons">
     <a className={first} href={`tel:${phone}`}>{t.call} <span>{formatPhone(phone)}</span></a>
-    <a className="sato-button sato-quiet" href={`sms:${phone}`}>{t.text}</a>
-    <a className="sato-button sato-quiet" href={`https://wa.me/${phoneDigits(phone)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+    <a className="sato-button sato-quiet" href={`sms:${phone}`}>{main ? t.message1 : t.text}</a>
+    {!main && <a className="sato-button sato-quiet" href={`https://wa.me/${phoneDigits(phone)}`} target="_blank" rel="noreferrer">WhatsApp</a>}
   </div>;
 }
 
@@ -48,4 +48,15 @@ export function Note({ title, text, bad = false }: { title?: string; text: strin
 export function PausedNote({ locale, contact, notSent = false }: { locale: Locale; contact: Contact; notSent?: boolean }) {
   const t = reservationWords[locale];
   return <><Note title={t.pausedTitle} text={`${notSent ? t.notSent : t.pausedText}${contact.phone ? ` ${t.weHelp}` : contact.email ? ` ${t.weHelpByEmail}` : ""}`} bad={notSent} /><ContactButtons locale={locale} {...contact} main /></>;
+}
+
+export function SeasonOverNote({ locale, contact }: { locale: Locale; contact: Contact }) {
+  const t = reservationWords[locale];
+  return <><Note title={t.seasonOver} text={t.seasonOverText} /><ContactButtons locale={locale} {...contact} main /></>;
+}
+
+/** The reservation may be with the shop already, so sending another one is not the next step. */
+export function ReceivedNote({ locale, contact }: { locale: Locale; contact: Contact }) {
+  const t = reservationWords[locale];
+  return <><Note bad title={t.received} text={contact.phone || !contact.email ? t.receivedText : t.receivedByEmail} /><ContactButtons locale={locale} {...contact} main /></>;
 }

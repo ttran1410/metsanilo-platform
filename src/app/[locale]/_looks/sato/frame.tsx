@@ -31,7 +31,7 @@ function Links({ shop, locale, current }: { shop: ShopInfo; locale: Locale; curr
 }
 
 /** The top of a page and its colours. `current` is the page itself in the menu. */
-export function Frame({ shop, locale, theme, current, children }: { shop: ShopInfo; locale: Locale; theme: string; current: PageKey; children: ReactNode }) {
+export function Frame({ shop, locale, theme, current, children }: { shop: ShopInfo; locale: Locale; theme: string; current?: PageKey; children: ReactNode }) {
   return <div className="sato" data-theme={theme}>
     <LocaleDocument locale={locale} />
     <header className="sato-header">
