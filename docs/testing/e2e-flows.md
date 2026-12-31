@@ -97,7 +97,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 5 | Manager | The closed day | same | `409 DATE_CLOSED` with the reason; no **Take this order anyway** |
 | 6 | Staff | New order → **Record a past order** → **Record order** | `POST /orders/historical` | `H-` reference; no litres reserved |
 
-**Variations:** each of the six channels; save details to the profile; paused harvest with override → refused.
+**Variations:** each of the six channels; save details to the profile; a saved number with another name → **Who is ordering?** before the order saves; paused harvest with override → refused.
 
 ## E2E-05 Open and pause a season
 

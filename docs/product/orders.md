@@ -8,6 +8,7 @@ code:
   - src/app/phone-field.tsx
   - src/app/country-list.tsx
   - src/domain/order-intake.ts
+  - src/domain/order-customer.ts
   - src/domain/pickup-details.ts
   - src/domain/orders.ts
   - src/domain/order-deletion.ts
@@ -53,7 +54,7 @@ An order reserves one package × quantity of one product for a fulfillment date,
 | Channel | Endpoint | Permission | Initial status | Capacity |
 | --- | --- | --- | --- | --- |
 | Public | `POST /api/public/orders` (body ≤ 16 KB) | none | `NEW` | reserved |
-| External (staff) | `POST /api/admin/orders/external` | `orders.create`; `CONFIRMED` also `orders.transition` | `NEW` or `CONFIRMED` | reserved |
+| External (staff) | `POST /api/admin/orders/external` | `orders.create`; `CONFIRMED` also `orders.transition`; [some answers](#who-is-ordering-srcdomainorder-customerts-1176) also `customers.write` | `NEW` or `CONFIRMED` | reserved |
 | Historical | `POST /api/admin/orders/historical` | `orders.create` | `PICKED_UP` or `DELIVERED` | none |
 
 Rules (`src/domain/order-intake.ts`):
@@ -217,7 +218,7 @@ An order keeps its reservation context for life ([ADR-0021](../decisions/0021-sh
 - A payment is optional and follows the ordinary rules (#754): `orders.payment.write` on top of `orders.create` (`403`), positive cents, an enabled method (`PAYMENT_METHOD_DISABLED`), at most the total with the fee (`PAYMENT_EXCEEDS_TOTAL`). It is saved with the order in one transaction and writes its own `order.payment_recorded` audit; a refusal writes nothing. The form offers only enabled methods (#926). Without the permission it records the order as **Not paid** and says why.
 - In the form, the amount follows the calculated total until staff edit it. After that the typed amount is sent exactly, with a decimal comma or point. An empty, zero, negative or unreadable amount, or one above the total, shows an error on the field and sends nothing (#815).
 - Reference prefix `H-`, `seasonId = null`, no capacity reservation, `historicalEntry = true`, audit `order.historical_created`. Past availability is never changed; reports include the order in its original period.
-- Ambiguous identity has no review step: staff with `customers.identity.resolve` choose one of the matched profiles; anything else returns `CUSTOMER_IDENTITY_AMBIGUOUS`. The order is linked only; profiles and snapshot are unchanged.
+- When the details point to somebody else, staff answer [who got the order](#who-is-ordering-srcdomainorder-customerts-1176) before it is saved. A past order never changes a profile's contact details; the answer "they share the number" adds a second name.
 
 ## Season links (`src/domain/season-reconciliation.ts`, #486)
 
@@ -240,10 +241,33 @@ A reviewed season link (`orders.reportingAssignmentId`) says which harvest seaso
 - `POST /api/admin/seasons/reconciliation/apply` takes a `reason` and 1–25 `choices` with the reviewed order and harvest season versions; `assignmentId: null` removes a link. It saves all or nothing: any change since the review is `STALE_VERSION`. An order that already has the requested link is skipped, so a retry is safe. Each change audits `order.season_link_changed` with the previous and new link.
 - Changing a linked order's product or date removes the link and records it as `removedReportingAssignmentId` in `order.updated`.
 
+## Who is ordering (`src/domain/order-customer.ts`, #1176)
+
+New order and Record a past order ask one question at a time when the details point to somebody else: first who owns the detail, then the name, then what differs from the profile. A detail is a phone number, email or Facebook name. A Facebook name that is not a numeric ID counts only when the order has no phone or email.
+
+| Situation | Answers |
+| --- | --- |
+| The detail belongs to a customer and the name does not fit | The customer; they share it (`SHARED`); new owner of it (`NEW_OWNER`, new orders only) |
+| Several customers have the detail | One of them |
+| Chosen customer, and the detail belongs to another one | Use the other one; put the saved detail back, or remove this one |
+| Chosen customer, and the name does not fit | The customer's name; `SHARED`; somebody else |
+| Chosen customer, another detail than saved (new orders only) | Save it (`SAVE`); only for this order (`ONCE`); put the saved one back |
+| The same full name is a customer with other details, or the same Facebook name with a name that fits | That customer; a new customer (`NEW_CUSTOMER`). Several such customers each get a button |
+
+- A name fits when each of its words starts a word of the customer's name or of one second name. A detail whose owner's name fits, or with no name written, goes to the owner without a question. The same-name question needs a first name and a surname.
+- `SHARED` adds the written name as a second name (2–120 characters; at most 20, else `422` `TOO_MANY_NAMES`).
+- `NEW_OWNER` takes the detail off the old customer, also one that came with a joined profile (#715), and creates a new one, in the order's transaction. The old customer may be left without contact details; old orders stay.
+- `POST /api/admin/orders/external` and `/orders/historical` take `customerAnswers`. Without the answer that is needed, or when that customer changed since, they save nothing and return `409 CUSTOMER_QUESTION_OPEN` with `detail.question`.
+- `POST /api/admin/orders/external/customer` (`orders.create`) returns that question, or an offer to fill in the customer the order would go to, and saves nothing.
+- `SHARED`, `NEW_OWNER` and `SAVE` need `customers.write` (`403`). Without it the form offers only the other answers.
+- A question names the customers it is about, with how many orders they have, to everybody who may create orders. Without `customers.read` it shows no saved detail, and there is no offer.
+- Choosing between two customers needs no `customers.identity.resolve`.
+- Choosing another customer, or none, forgets the answers given before.
+- The order's audit entry keeps the answers in `customerAnswers`, with IDs and field names only.
+
 ## Customer identity review
 
-- Intake matches all identifiers in the shop (see [customers.md](customers.md)). An unresolved public or new external order keeps its snapshot and reservation, has `customerId = null`, and gets a `PENDING` row in `order_customer_identity_reviews`.
-- An external order created directly as `CONFIRMED` with ambiguous identity is refused (`CUSTOMER_IDENTITY_AMBIGUOUS`).
+- Intake matches all identifiers in the shop (see [customers.md](customers.md)). An unclear website order keeps its snapshot and reservation, has `customerId = null`, and gets a `PENDING` row in `order_customer_identity_reviews`. Staff orders never wait here: staff answer [who is ordering](#who-is-ordering-srcdomainorder-customerts-1176) before saving.
 - Resolution (`POST /orders/{id}/customer-identity`, `customers.identity.resolve`) needs the order version and a reason; it sets the link and audits without rewriting the snapshot or profiles. On the order page **Choose customer** takes the place of Confirm and [searches saved customers](customers.md#find-a-customer); users without the permission read which one is needed.
 
 ## Order page
@@ -315,9 +339,11 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 
 - While the web shop is paused, the new order form says so at the top and still saves (#928). Somebody who closes this note sees it again the next day, or at once after a new pause.
 - The customer comes first (#937). With `customers.read`, Phone, Name, Email and Facebook name [suggest saved customers](customers.md#suggestions-in-the-order-forms-srcdomaincustomer-searchts-1174), in a new order and a past one (#1174). In a new order the customer fills in the contact details, language, method and address, and what somebody already wrote stays. In a past order only empty fields and the one somebody searched from are filled in. `?customer=ID` opens the form with that customer filled in (#951).
+- [The question about the customer](#who-is-ordering-srcdomainorder-customerts-1176) stands below the name while staff type, and is announced to a screen reader. **Create order**, **Create and confirm**, **Record order** and a phone's **Next** move the focus to it until it is answered. Another name or detail asks again, and **Undo** takes back "new owner".
+- A chosen customer with second names has **Who is ordering?** (**Who got them?** in a past order), which sets the name on the order. On a phone, the check step of a new order shows **Saved under** when the name does not fit the customer's first name.
 - New order starts on the first berry, in the shop's order, that can be ordered today, with its default package or else one that fits what is left (#1151). When none can, it starts on the first berry. The berry is set once, when the litres arrive, and never after somebody chose berries, a package, an amount, a day or a price, took an exception, tried to save, or went past that step on a phone.
 - Every berry and each of seven days shows its litres left, or why the day takes no order (`external/days`). The summary answers for exactly the chosen berries and day (`external/check`). It asks again after each change and when somebody comes back to the page, and is green only after the server's answer to that question (#825, #920). A refusal disables saving; a slow or failed check says so and does not, because saving decides again.
-- **Create and confirm** needs `orders.transition`. An unclear customer refuses it, and the order can then be created without confirming.
+- **Create and confirm** needs `orders.transition`.
 - **Change price** needs `orders.pricing` and a reason. An agreed price belongs to the berries it was agreed for: after another berry, package or quantity the form shows both prices, and cannot be saved until somebody keeps the agreed one, with a reason, or uses the normal one (#933). Without the permission only the normal one is offered.
 - **Save to customer profile** (`customers.write`) starts on for a new order with a saved customer, and off for an edit.
 - One opened form has one idempotency key. After a lost answer, trying again returns the same order. If details were changed in between, the server refuses and the form says to find the order in Orders.
@@ -353,7 +379,7 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - `GET /api/admin/orders/external/check?productId=&packageId=&quantity=&fulfillmentDate=` (`orders.create`) returns `season`, `status`, `remainingMl` (`null` without planned capacity, 0 when staff closed the day), `refusal` and `overrideRefusal`. It decides with `resolveSale`, the rules saving uses, reserves nothing, and holds no customer details.
 - The same endpoint with `orderId` (`orders.update` instead) answers for a change to that order (#920). Saving an edit follows other rules than a new order, so both use `planOrderChange` and `planReservation` in `src/domain/orders.ts`; the order's own litres count as free, and there is no closed-day override.
 - `GET /api/admin/orders/external/days?from=&days=` (1–14 days, 7 unless given; same permissions and `orderId`) returns `remainingMl` and `refusal` for every product on sale on each day (#947). `refusal` says why not even the product's smallest package can go there; `external/check` answers for the chosen package and quantity.
-- After staff create an order on a computer, the list opens with `?created=<id>&open=<id>`, the order in the preview, and a message that names the order, its date and a link, whatever the view and filters show (#824). The page looks the order up in this shop, shows the message once and removes `created` from the address; an unknown ID shows nothing. An order whose customer needs an identity review opens itself instead, so staff can resolve it; so does every new order on a phone, and every past order.
+- After staff create an order on a computer, the list opens with `?created=<id>&open=<id>`, the order in the preview, and a message that names the order, its date and a link, whatever the view and filters show (#824). The page looks the order up in this shop, shows the message once and removes `created` from the address; an unknown ID shows nothing. On a phone a new order opens itself instead, and so does every past order.
 - Season filter (#488): `sharedSeasonId` on the list and `/orders/queue` keeps orders that count towards that season, or towards none with `UNASSIGNED`. `seasonId` still means the harvest season an order was sold from. Product, harvest season and season filters narrow every view, including Needs attention, Unpaid and Identity review. In the list every filter is part of the address, and choosing a view clears them. `GET /api/admin/orders/filters` (`orders.read`) lists the seasons.
 - The packing slip loads every order of the day (from Packing, always today), or takes the selected orders or one packing card. The slip lists only open orders, so handed-over, refunded, cancelled, declined, rejected and no-show orders are left out; with none left it says **Nothing left to pack** and cannot be printed (#719). Export CSV exports every order that matches the current view, search and filters, across all pages and in the list's order (#701). Export selected ignores filters and exports exactly the selection.
 - Default sort `fulfillment DESC` (missing dates last), then `createdAt DESC`, Finnish customer name (case-insensitive, accent-distinct), source rank, `id ASC`. Sorting compares all matching rows before slicing. Sort state is not persisted.
