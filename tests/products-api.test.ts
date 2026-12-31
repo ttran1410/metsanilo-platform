@@ -159,7 +159,7 @@ describe("one product", () => {
     await database.insert(orders).values([order("other-product", { productId: "nophoto", packageId: "package-nophoto" }), order("other-shop", { shopId: "shop-other", productId: "foreign", packageId: "package-foreign" })]);
     await database.insert(availability).values([day("blue", "2027-07-13", { reservedMl: 3_000 }), day("blue", "2027-07-20", { reservedMl: 1_000 }), day("blue", "2027-07-21"), day("blue", "2027-07-19", { acceptsOrders: false })]);
     const { data } = await detail("blue");
-    expect(data.impact).toEqual({ openOrders: 5, orders: ORDER_STATUSES.length, harvests: 0, plannedDays: 5, photos: 1, reviews: 0, waitingPlaces: 0 });
+    expect(data.impact).toEqual({ openOrders: 5, orders: ORDER_STATUSES.length, harvests: 0, plannedDays: 5, photos: 1, reviews: 0, waitingPlaces: 0, pickingTrips: 0 });
     // 15 L today and 19 L on the seventh day; the closed day sells nothing, yesterday and the eighth day are outside.
     expect(data.week).toEqual({ from: "2027-07-14", to: "2027-07-20", reservedMl: 6_000, leftMl: 34_000 });
   });

@@ -16,12 +16,16 @@ code:
   - src/app/[locale]/become-a-picker
   - src/app/[locale]/_shop/picker-sign-up.tsx
   - src/app/[locale]/_shop/picker-words.ts
+  - src/domain/picking-trips.ts
+  - src/domain/picking-trip-values.ts
+  - src/app/api/admin/picking-trips
+  - src/app/admin/pickers/trips
 last_verified: 2026-12-31
 ---
 
 # Pickers
 
-People who want to pick berries with the shop (#1182). Somebody signs up on the page "Become a picker" in the shop (#1186), and an admin or manager sees everybody who wants to pick, answers them, and adds a person who called (#1185). This is the first step of the [picker team plan](../design/pickers/plan.md). The private link, trips and purchases come in later issues.
+People who want to pick berries with the shop (#1182). Somebody signs up on the page "Become a picker" in the shop (#1186), and an admin or manager sees everybody who wants to pick, answers them, and adds a person who called (#1185). This is the first step of the [picker team plan](../design/pickers/plan.md). Trips are built (#1189). The private link and purchases come in later issues.
 
 ## Who sees it
 
@@ -106,7 +110,7 @@ Days are the shop's days, counted like customers (`addCalendarMonths`): kept on 
 
 - To readers with `pickers.manage`, the list shows a yellow note in All, To decide and Not now: "**2 applications are older than 12 months.** The privacy notice says that they are deleted." When some of them were in the team it says "3 pickers are past the time in the privacy notice." It is a warning that can wait ([rules](../design/admin-redesign/rules.md#messages)): it can be closed and comes back the next day. The picture has no close button.
 - See and delete lists the names with the day they were added, last answered, signed up again or left the team (`reason`: `ADDED`, `ANSWERED`, `SIGNED_UP_AGAIN`, `LEFT_TEAM`). Delete for good sends the pickers shown with their versions. The server decides again in one transaction and deletes only those still old. If any of them changed meanwhile, for example joined the team, it deletes nothing and answers `STALE_VERSION`.
-- Until trips and purchases exist, nobody has anything that must be kept, so old pickers are deleted. #1190 and #1191 change this: see [technical design](../design/pickers/technical.md#deleting-old-pickers).
+- Until purchases exist, nobody has anything that must be kept, so old pickers are deleted, with their answers to trips. #1190 and #1191 change this: see [technical design](../design/pickers/technical.md#deleting-old-pickers).
 
 ## Screen (`/admin/pickers`)
 
@@ -165,6 +169,37 @@ What the shop usually pays a picker for one litre of each berry, by the two qual
 | `PUT /api/admin/picker-prices/levels` | `pickers.manage` | The changed texts, and `expected` with the texts that were loaded. A text somebody else changed answers `STALE_VERSION` naming only that text |
 
 `picker_price.changed` (entity `picker_price`, the berry's ID, its English name, and `before` and `after` cents of the prices that changed) and `picker_levels.changed` (entity `picker_levels`, `before` and `after` of the texts that changed) are in the audit log's area Pickers, and price changes also in the Money view. Neither holds any picker's data.
+
+## Trips (#1189)
+
+Pickers, Trips (`/admin/pickers/trips`) plans a day of picking for one berry and shows who is coming. It works like Seasons: every trip in a list beside the open one, `?open=<id>` names it, and the phone shows the list as a row of chips.
+
+- **Who sees what.** `picking.read` opens the page and shows the trips, the names of the team and their answers, but never a phone number. `picking.write` writes a yes or a no that somebody said on the phone. `pickers.manage` makes, changes, prices and cancels trips, and copies the text for the group. Admin and Manager have all three; Staff get them only when an admin gives them. The menu shows Pickers to anybody with `pickers.read` or `picking.read`, with To decide and Trips as shortcuts; somebody with only `picking.read` goes straight to Trips.
+- **A trip** is a berry that is not archived, a day from today on, a start and an end (the end after the start), a meeting place (2 to 200 letters) and 1 to 99 places. It copies the usual prices when it is made, so changing them in Settings never touches it. Clean needs a price; Needs cleaning may be empty, which means only clean berries are bought. New trip fills in the usual prices of the berry and the meeting place of the latest trip, and pressing it twice makes one trip (idempotency key).
+- **Answers.** Coming and Asked again hold a place; Can't come does not. A yes is written with one statement that counts the places of the others, so two people can never take the last place. A full trip refuses the yes, and the page says "This trip is full. Add a place first, then write the answer." with Change the trip. An answer never raises the trip's version, so two people writing answers for two pickers do not refuse each other.
+- **Changes.** Another day, time or meeting place, or a lower price, asks everybody who said yes again in the same transaction: they become Asked again and keep their places. More places, or a higher price, asks nobody. Fewer places than are held is refused (`TOO_FEW_PLACES`, `fieldErrors.places`). The trip shows "Changed for this trip. Usually …" when its prices differ from the usual ones.
+- **Cancelled and past trips** cannot change and take no answers; their answers stay. The list hides trips before today behind "Show N past".
+- **Leaving the team.** The row stays and says "Not in the team". Their place stays held until somebody writes No by phone, which is all that can be written for them. The questions before Take out of the team and Delete say how many coming trips the person holds a place on. Deleting a picker deletes their answers.
+- **Copy a text for the group** puts the trip in Finnish and then English on the clipboard, for a group chat: the berry, day and time, meeting place, the prices, and the free places or "The trip is full". It has no names and no links.
+
+| Route | Permission | Does |
+|---|---|---|
+| `GET /api/admin/picking-trips` | `picking.read` | `items` (berry, colour, day, times, meeting place, places, status, `coming`, `askedAgain`) oldest first, and the shop's `today` |
+| `POST /api/admin/picking-trips` | `pickers.manage` | `productId`, `businessDate`, `startTime`, `endTime`, `meetingPlace`, `places`, `cleanCents`, `needsCleaningCents`, `idempotencyKey`. An archived berry answers `PRODUCT_ARCHIVED` |
+| `GET /api/admin/picking-trips/{id}` | `picking.read` | The trip, the usual prices now (`usual`), `today`, and `people`: the team and anybody with an answer, each with `inTeam`, `answer` and `byPhone` |
+| `PATCH /api/admin/picking-trips/{id}` | `pickers.manage` | `action`: `change` (day, times, place, places), `prices`, or `cancel`, each with `expectedVersion`. `change` and `prices` answer `askedAgain`, how many were asked again |
+| `PUT /api/admin/picking-trips/{id}/answers/{pickerId}` | `picking.write` | `answer` `COMING` or `NOT_COMING`, and `expectedVersion`, the trip's version the person saw |
+
+| Code | When |
+|---|---|
+| `TRIP_FULL` (409) | No place left for a yes |
+| `TOO_FEW_PLACES` (409) | Fewer places than people holding one |
+| `TRIP_CANCELLED`, `TRIP_PAST` (409) | The trip can no longer change or take answers |
+| `PICKER_NOT_IN_TEAM` (409) | A yes, or a first answer, for somebody out of the team |
+| `PRODUCT_ARCHIVED` (409) | A new trip for an archived berry |
+| `STALE_VERSION` (409) | The trip changed since it was read |
+
+`picking_trip.created`, `.changed` (`before`, `after` and `askedAgain`), `.prices_changed` (also in the Money view), `.cancelled` and `.answer_recorded` (picker ID, from, to and source; also in Personal data) are in the audit log's area Pickers, with picker IDs only, never a name or phone. A trip keeps its berry: `getProductUsage` counts trips, so a berry with a trip cannot be deleted, only archived.
 
 ## Release
 

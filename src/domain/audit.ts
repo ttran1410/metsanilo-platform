@@ -23,6 +23,8 @@ const DETAIL_PERMISSIONS: Readonly<Record<string, { access: keyof AuditAccess; p
   customer: { access: "customers", permission: "customers.read" },
   order: { access: "orders", permission: "orders.read" },
   picker: { access: "pickers", permission: "pickers.read" },
+  // An answer names a picker by ID (#1189).
+  picking_trip: { access: "pickers", permission: "pickers.read" },
   waiting_list_entry: { access: "waitingList", permission: "waiting_list.read" },
   conversation: { access: "inbox", permission: "inbox.read" },
 };
@@ -153,7 +155,7 @@ async function loadTargets(database: Database, shopId: string, access: AuditAcce
 /** What a record without a name of its own is called. */
 const ENTITY_NAMES: Readonly<Record<string, string>> = {
   order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review", picker: "Picker", waiting_list_entry: "Place in line", conversation: "Conversation",
-  picker_price: "Picker price", picker_levels: "Picker levels",
+  picker_price: "Picker price", picker_levels: "Picker levels", picking_trip: "Picking trip",
   shop: "Shop", storefront_theme: "Storefront theme", notification: "Notifications", automation_run: "Daily run", shop_payment_method: "Payment method",
   data_cleanup: "Storage times",
 };
@@ -164,6 +166,7 @@ function auditTarget(row: AuditRow, targets: Map<string, AuditTarget>, details: 
   const type = row.entityType.toLowerCase();
   // A cleanup has no record of its own. The times it followed are in Settings (#1194).
   if (type === "data_cleanup") return { label: ENTITY_NAMES[type], href: "/admin/settings?section=data" };
+  if (type === "picking_trip") return { label: ENTITY_NAMES[type], href: `/admin/pickers/trips?open=${encodeURIComponent(row.entityId)}` };
   if (type === "picker_levels") return { label: ENTITY_NAMES[type], href: "/admin/settings?section=pickerPrices" };
   if (type === "picker_price") return { label: typeof details.nameEn === "string" && details.nameEn ? details.nameEn : ENTITY_NAMES[type], href: "/admin/settings?section=pickerPrices" };
   if (type === "shop_payment_method") {
@@ -243,7 +246,7 @@ const AUDIT_CATEGORY_ENTITY_TYPES: Readonly<Record<Exclude<AuditCategory, "SYSTE
   ORDERS: ["order", "waiting_list_entry"],
   USERS: ["user", "permission", "role"],
   CUSTOMERS: ["customer", "conversation"],
-  PICKERS: ["picker", "picker_price", "picker_levels"],
+  PICKERS: ["picker", "picker_price", "picker_levels", "picking_trip"],
   AVAILABILITY: ["product", "availability", "package", "season", "harvest_season"],
 };
 

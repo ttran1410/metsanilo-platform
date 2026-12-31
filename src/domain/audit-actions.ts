@@ -93,6 +93,11 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "picker.answers_kept": "Kept the old answers of the picker",
   "picker_price.changed": "Changed the usual picker price",
   "picker_levels.changed": "Changed what the picker levels mean",
+  "picking_trip.created": "Planned a picking trip",
+  "picking_trip.changed": "Changed the picking trip",
+  "picking_trip.prices_changed": "Changed the prices of the picking trip",
+  "picking_trip.cancelled": "Cancelled the picking trip",
+  "picking_trip.answer_recorded": "Wrote an answer to the picking trip",
 
   "waiting_list.created": "Joined the waiting list",
   "waiting_list.updated": "Changed the place in line",
@@ -216,7 +221,7 @@ export function auditActionTitle(action: string, details?: Record<string, unknow
 export const AUDIT_VIEW_ACTIONS: Readonly<Record<Exclude<AuditView, "all">, readonly string[]>> = {
   money: [
     "order.pricing_updated", "order.delivery_fee_set", "order.payment_recorded", "order.refund_recorded",
-    "package.updated", "picker_price.changed", "payment_method.enabled", "payment_method.disabled", "payment_method.deleted",
+    "package.updated", "picker_price.changed", "picking_trip.prices_changed", "payment_method.enabled", "payment_method.disabled", "payment_method.deleted",
     "order.price_adjusted", "order.price_override", "order.refund",
   ],
   permissions: [
@@ -227,6 +232,7 @@ export const AUDIT_VIEW_ACTIONS: Readonly<Record<Exclude<AuditView, "all">, read
   ],
   personal: [
     ...Object.keys(AUDIT_ACTION_TITLES).filter((action) => action.startsWith("customer.") || action.startsWith("picker.") || action.startsWith("waiting_list.") || action.startsWith("conversation.") || action.startsWith("message.")),
+    "picking_trip.answer_recorded",
     "order.customer_identity_resolved", "order.customer_changed", "order.permanently_deleted", "order.deleted", "orders.export",
     "review.identity_linked", "review.publication_identity_changed", "review.deleted", "user.profile_updated",
     // Places in line and messages will be personal data (#1195, #1201).

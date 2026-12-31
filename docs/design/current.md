@@ -231,6 +231,8 @@ In `src/app/admin/customers/`, styled by `customers.css`; the page of one custom
 
 In `src/app/admin/pickers/`. It is built from the parts of Customers and imports `customers.css` for them; `pickers.css` holds only the Can come choices, the age question of the form and the list of names in the dialog for old pickers (`old-pickers.tsx`, #1187). [pickers.md](../product/pickers.md) says how it behaves.
 
+Trips (`trips/`, #1189) uses the layout, panel, figures and form dialogs of [Seasons](#seasons-954) and imports `seasons.css`; `trips.css` holds only the list of pickers on a trip. Stories are under Admin / Trips.
+
 ### Products (#952)
 
 In `src/app/admin/products/`, styled by `products.css`; the page of one product reuses the section menu, save area and messages of Settings (`settings.css`). Between 640 and 767 px, and up to 911 px with the menu open, that section menu stands above the cards, so they get the whole width (#1231). In a card under 480 px the table of packages leaves out the volume, as on a phone; what still does not fit scrolls inside `.ui-product-table`. [catalog-and-media.md](../product/catalog-and-media.md#screens-adminproducts-952) says how it behaves. `ProductMark` shows the product's colour on a tinted square. `LeaveDialog` (`src/app/admin/shared/leave-dialog.tsx`) asks before unsaved changes are lost; Settings and Users use it too. Its harvest panel uses the parts of [Seasons](#seasons-954). Stories are under Admin / Catalog.
