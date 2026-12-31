@@ -107,7 +107,8 @@ describe("receiving", () => {
     expect(await database.select().from(customers)).toEqual([expect.objectContaining({ ...saved, version: 1 })]);
     const rows = (await list(anna, "needs_reply")).items;
     expect(rows.map(({ name, customerLink }) => ({ name, customerLink }))).toEqual([
-      { name: "Aino Laine", customerLink: { status: "LINKED", customerId: "aino", checked: false, nameFits: false } },
+      // Nobody checked the link and the name does not fit, so the row keeps what was typed (#1203).
+      { name: "Pekka", customerLink: { status: "LINKED", customerId: "aino", checked: false, nameFits: false } },
       { name: "Aino Laine", customerLink: { status: "LINKED", customerId: "aino", checked: false, nameFits: true } },
     ]);
     expect((await database.select({ name: channelContacts.displayName }).from(channelContacts)).map(({ name }) => name).toSorted()).toEqual(["Aino Laine", "Pekka"]);
