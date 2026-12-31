@@ -38,6 +38,7 @@ async function readShop(database: Database, locale: Locale) {
     pickup: pickupDetails(shop, await findDefaultLocation(database, shop.id, "PICKUP"), locale),
     contact: { phone: shop.contactPhone, email: shop.contactEmail, hours: shop.contactHours },
     paymentMethods: (await listPaymentMethods(database)).filter(({ enabled }) => enabled).map(({ method }) => method),
+    waitingList: shop.waitingListVisible === true,
   };
   const berries = catalog.rows.map(({ product }) => product).filter((product, index, all) => all.findIndex((other) => other.id === product.id) === index).map(berryWords);
   return { shopId: shop.id, chatOn: shop.chatEnabled, today, facts, berries };

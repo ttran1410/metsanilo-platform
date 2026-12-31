@@ -36,12 +36,15 @@ export function resolveReserveSelection(
 
 /**
  * The berry and size of a link that has no free day, when one of its days can be waited for (#1196). The new looks open
- * its days instead of the notice, so a full day can be pressed; `classic` keeps the notice.
+ * its days instead of the notice, so a full day can be pressed; `classic` keeps the notice. `wait=DATE` (the chat, #1200)
+ * adds that day while it can still be waited for; a day that is free again, sold out by staff or past adds nothing.
  */
-export function waitableSelection(products: PublicProduct[], query: { product?: string; package?: string }) {
+export function waitableSelection(products: PublicProduct[], query: { product?: string; package?: string; wait?: string }) {
   const product = products.find((item) => item.id === query.product);
   const size = product && (query.package ? product.packages.find((item) => item.id === query.package) : packageSizes(product).main);
-  return product && size && shopDays(product, size.volumeMl).some((day) => day.canWait) ? { productId: product.id, packageId: size.id } : undefined;
+  const days = product && size ? shopDays(product, size.volumeMl) : [];
+  if (!product || !size || !days.some((day) => day.canWait)) return undefined;
+  return { productId: product.id, packageId: size.id, ...days.some((day) => day.date === query.wait && day.canWait) ? { date: query.wait } : {} };
 }
 
 /** The words of `classic`. The new looks have theirs in `reservation-words.ts`. */

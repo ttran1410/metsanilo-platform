@@ -51,7 +51,8 @@ export function WaitStep({ setup, steps }: StepProps) {
       {!stops && <button type="submit" className="sato-button sato-next-step" aria-disabled={steps.sending || undefined}>{steps.sending ? shared.sending : problem === "no answer" ? t.sendAgain : t.send}</button>}
       <p className="sato-fine">{t.small}</p>
       <p className="sato-legal"><LegalLinks locale={locale} /></p>
-      <HelpLine locale={locale} contact={contact} />
+      {/* "Send my number" stays in sight: the chat is a line here, not a bar over it (#1200). */}
+      <HelpLine locale={locale} contact={contact} chat />
     </form>
   </>;
 }

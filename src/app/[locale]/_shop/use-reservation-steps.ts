@@ -115,12 +115,15 @@ const withRefusedDay = (products: PublicProduct[], productId: string, date: stri
 
 function start(setup: ReservationSetup): State {
   const { usualCity, idempotencyKey } = setup;
-  const initialProductId = setup.initialProductId || setup.waitFor?.productId;
-  const initialPackageId = setup.initialProductId ? setup.initialPackageId : setup.waitFor?.packageId;
+  // A link to the waiting list form of a day, such as the chat's "Tell me if Friday frees up" (#1200). Back goes to its days.
+  const wish = setup.waitFor?.date ? setup.waitFor : undefined;
+  const initialProductId = wish?.productId || setup.initialProductId || setup.waitFor?.productId;
+  const initialPackageId = wish ? wish.packageId : setup.initialProductId ? setup.initialPackageId : setup.waitFor?.packageId;
   const products = productsOf(setup, kept);
   const product = products.find((item) => item.id === initialProductId);
   const fresh: State = {
-    step: product ? "day" : "berry", depth: 0,
+    step: product ? (wish ? "wait" : "day") : "berry", depth: 0,
+    ...product && wish?.date ? { wait: { date: wish.date } } : {},
     productId: product?.id ?? "",
     packageId: product ? initialPackageId ?? firstPackage(product)?.id ?? "" : "",
     buckets: 1, lowered: false, date: "", changing: false, changed: false, method: "PICKUP",

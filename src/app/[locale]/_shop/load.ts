@@ -106,12 +106,13 @@ export async function loadHome(locale: Locale) {
 }
 
 /** Nothing when the shop is not configured. */
-export async function loadReserve(locale: Locale, query: { product?: string; package?: string; notice?: string }) {
+export async function loadReserve(locale: Locale, query: { product?: string; package?: string; notice?: string; wait?: string }) {
   const catalog = await getPublicCatalog(db());
   if (!catalog) return undefined;
   const { shop, today } = catalog;
   const products = reserveProducts(catalog, locale);
   const { initialProductId, initialPackageId, notice } = resolveReserveSelection(products, query);
+  const waitable = shop.waitingListVisible === true ? waitableSelection(products, query) : undefined;
   const reservation: ReservationSetup | undefined = shop.active
     ? {
         locale,
@@ -127,7 +128,7 @@ export async function loadReserve(locale: Locale, query: { product?: string; pac
         contact: { phone: shop.contactPhone, email: shop.contactEmail, hours: shop.contactHours },
         paymentMethods: await paymentMethodsOn(),
         waitingList: shop.waitingListVisible === true,
-        waitFor: shop.waitingListVisible === true && notice === "sold-out" ? waitableSelection(products, query) : undefined,
+        waitFor: waitable && (notice === "sold-out" || waitable.date) ? waitable : undefined,
       }
     : undefined;
   return {

@@ -216,6 +216,18 @@ describe("the window (#1200)", () => {
     expect(document.activeElement).not.toBe(opener());
   });
 
+  it("words the waiting list button in the page's language and links to the form of that day (#1196)", async () => {
+    reply = (url) => Response.json({ data: url.includes("/start") ? START : { ...PAY, next: [{ kind: "wait", productId: "blue", packageId: "blue-10", date: "2027-08-06" }] } });
+    await draw({ locale: "fi" });
+    await openChat();
+    await press("Ask pay");
+    const link = button("Ilmoita minulle, jos perjantai 6.8. vapautuu")!;
+    expect(link.getAttribute("href")).toBe("/fi/reserve?product=blue&package=blue-10&wait=2027-08-06");
+    link.addEventListener("click", (event) => event.preventDefault());
+    await act(async () => link.click());
+    expect(dialog()!.open).toBe(false);
+  });
+
   it("gives the heading the focus for a link to the page the customer is on, also when only the query changes", async () => {
     const heading = () => document.querySelector("main h1");
     const follow = async (name: string) => {
