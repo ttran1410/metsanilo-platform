@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localizeServerFieldErrors, validateReservationFields } from "@/app/[locale]/order-form-validation";
+import { localizeServerFieldErrors, validateReservationFields } from "@/app/[locale]/_shop/order-form-validation";
 import { normalizeMobile, normalizePostcode } from "@/domain/order-input";
 import { phoneProblemText } from "@/app/phone-text";
 

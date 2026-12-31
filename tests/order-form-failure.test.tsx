@@ -2,7 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OrderForm, type PublicProduct } from "@/app/[locale]/order-form";
+import { OrderForm } from "@/app/[locale]/_looks/classic/order-form";
+import type { PublicProduct } from "@/app/[locale]/_shop/catalog";
 import type { Locale } from "@/lib/format";
 
 const berry: PublicProduct = {

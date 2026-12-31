@@ -1,0 +1,113 @@
+import { randomUUID } from "node:crypto";
+import { cache } from "react";
+import { notFound } from "next/navigation";
+import { db } from "@/db/client";
+import { getPublicCatalog, getStorefrontShop } from "@/domain/availability";
+import { findDefaultLocation, pickupDetails } from "@/domain/pickup-details";
+import { getReviewRollup, listFeaturedReviews, listPublishedReviews } from "@/domain/reviews";
+import { countryOf } from "@/domain/shop-location";
+import { isLocale, type Locale } from "@/lib/format";
+import { homeProducts, nextPickup, reserveProducts } from "./catalog";
+import { reserveNoticeText, resolveReserveSelection } from "./reserve-selection";
+import type { ReservationSetup } from "./use-reservation";
+
+/** The shop as every page shows it, read once for each request. */
+export const storefrontShop = cache(async () => getStorefrontShop(db()));
+
+type StorefrontShop = NonNullable<Awaited<ReturnType<typeof storefrontShop>>>;
+export type ShopInfo = Pick<StorefrontShop, "contactPhone" | "contactEmail" | "logoUrl" | "storefrontTheme" | "reviewsVisible" | "howItWorksVisible" | "aboutUsVisible">;
+
+/** Only what a look may show, so the rest of the shop's settings cannot reach a browser. */
+const shopInfo = ({ contactPhone, contactEmail, logoUrl, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible }: ShopInfo): ShopInfo => ({ contactPhone, contactEmail, logoUrl, storefrontTheme, reviewsVisible, howItWorksVisible, aboutUsVisible });
+
+/** Nothing when the shop is not configured. */
+export async function loadShopInfo() {
+  const shop = await storefrontShop();
+  return shop && shopInfo(shop);
+}
+
+/** Next.js draws the not-found pages with every page, so a failed read must not break the page itself: they show the first colours then. */
+export const shopForNotFound = () => loadShopInfo().catch(() => undefined);
+
+export function pageLocale(value: string): Locale {
+  if (!isLocale(value)) notFound();
+  return value;
+}
+
+/** The chosen reviews for the home and reservation pages. Nothing while the shop hides its reviews or has chosen none. */
+async function loadHighlights(shop: ShopInfo, locale: Locale) {
+  const reviews = shop.reviewsVisible ? await listFeaturedReviews(db(), 3, locale) : [];
+  if (reviews.length === 0) return undefined;
+  const { ratingAvg, reviewCount } = await getReviewRollup(db());
+  return { reviews, ratingAvg, reviewCount };
+}
+
+/** Nothing when the shop is not configured. */
+export async function loadHome(locale: Locale) {
+  const catalog = await getPublicCatalog(db());
+  if (!catalog) return undefined;
+  const { shop, today } = catalog;
+  const paused = !shop.active;
+  const products = homeProducts(catalog, locale);
+  return {
+    locale,
+    shop: shopInfo(shop),
+    shopName: locale === "fi" ? shop.nameFi : shop.nameEn,
+    today,
+    paused,
+    products,
+    nextPickup: paused ? undefined : nextPickup(products, today),
+    highlights: await loadHighlights(shop, locale),
+  };
+}
+
+/** Nothing when the shop is not configured. */
+export async function loadReserve(locale: Locale, query: { product?: string; package?: string; notice?: string }) {
+  const catalog = await getPublicCatalog(db());
+  if (!catalog) return undefined;
+  const { shop, today } = catalog;
+  const products = reserveProducts(catalog, locale);
+  const { initialProductId, initialPackageId, notice } = resolveReserveSelection(products, query);
+  const reservation: ReservationSetup | undefined = shop.active
+    ? {
+        locale,
+        products,
+        initialProductId,
+        initialPackageId,
+        today,
+        idempotencyKey: randomUUID(),
+        privacyNoticeUrl: locale === "fi" ? "/fi/tietosuoja" : "/en/privacy",
+        pickup: pickupDetails(shop, await findDefaultLocation(db(), shop.id, "PICKUP"), locale),
+        country: countryOf(shop),
+        usualCity: shop.usualCity,
+        contact: { phone: shop.contactPhone, email: shop.contactEmail, hours: shop.contactHours },
+      }
+    : undefined;
+  return {
+    locale,
+    shop: shopInfo(shop),
+    today,
+    /** Missing while the shop has paused its web reservations. */
+    reservation,
+    noticeText: reserveNoticeText(notice, locale),
+    highlights: await loadHighlights(shop, locale),
+  };
+}
+
+/** Nothing when the shop hides its reviews. */
+export async function loadReviews(locale: Locale) {
+  const shop = await storefrontShop();
+  if (!shop?.reviewsVisible) return undefined;
+  const published = await listPublishedReviews(db(), { locale });
+  return {
+    locale,
+    shop: shopInfo(shop),
+    timezone: shop.timezone,
+    reviews: Array.isArray(published) ? published : published.items,
+    rollup: await getReviewRollup(db()),
+  };
+}
+
+export type HomeData = NonNullable<Awaited<ReturnType<typeof loadHome>>>;
+export type ReserveData = NonNullable<Awaited<ReturnType<typeof loadReserve>>>;
+export type ReviewsData = NonNullable<Awaited<ReturnType<typeof loadReviews>>>;

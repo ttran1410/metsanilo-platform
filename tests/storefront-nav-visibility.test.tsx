@@ -9,7 +9,8 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import ShopPage from "@/app/[locale]/page";
-import { OrderForm } from "@/app/[locale]/order-form";
+import { classic } from "@/app/[locale]/_looks/classic";
+import { OrderForm } from "@/app/[locale]/_looks/classic/order-form";
 import ReservePage from "@/app/[locale]/reserve/page";
 import ReviewsPage from "@/app/[locale]/reviews/page";
 import HowItWorksPage from "@/app/[locale]/how-it-works/page";
@@ -70,6 +71,8 @@ it("gives the reservation form the shop's country and usual city (#1172)", async
     const find = (node: unknown): Record<string, unknown> | undefined => {
       if (Array.isArray(node)) return node.map(find).find(Boolean);
       const { type, props } = (node ?? {}) as { type?: unknown; props?: Record<string, unknown> };
+      // The page of the look is a component of its own, so look inside it.
+      if (type === classic.ReservePage) return find((classic.ReservePage as (props: unknown) => unknown)(props));
       return type === OrderForm ? props : props && find(props.children);
     };
     return find(await pages.reserve());

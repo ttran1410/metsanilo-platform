@@ -2,7 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { OrderForm, type PublicProduct } from "@/app/[locale]/order-form";
+import { OrderForm } from "@/app/[locale]/_looks/classic/order-form";
+import type { PublicProduct } from "@/app/[locale]/_shop/catalog";
 import type { Locale } from "@/lib/format";
 
 /** 5 L fits on the first day. 10 L fits on no open day: the only day with enough litres takes no orders. */

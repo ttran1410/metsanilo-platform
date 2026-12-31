@@ -1,219 +1,29 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
-import type { OrderReceipt } from "@/domain/orders";
-import { formatPhone, phoneDigits, readPhone, type PhoneCountry } from "@/domain/phone-number";
-import { formatEuros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
+import { formatPhone, phoneDigits } from "@/domain/phone-number";
+import { formatEuros, formatLitres, formatStorefrontDate } from "@/lib/format";
 import { copy } from "@/lib/i18n";
-import { suggestedFulfillmentDate } from "@/lib/calendar-date";
-import { CustomerFieldError, customerValidationCopy, focusFirstCustomerFieldError } from "./customer-form-validation";
-import { localizeServerFieldErrors, validateReservationFields, type ReservationField } from "./order-form-validation";
-import { CustomerAddressFields } from "@/app/customer-address-fields";
+import { canOrderProduct, canOrderVolume } from "../../_shop/catalog";
+import { customerValidationCopy } from "../../_shop/customer-form-validation";
+import { useReservation, type ReservationSetup } from "../../_shop/use-reservation";
+import { CustomerAddressFields } from "./customer-address-fields";
+import { CustomerFieldError } from "./field-error";
 import { PausedContactLink, PausedRefusal } from "./paused-notice";
 import { ReservationDatePicker } from "./reservation-date-picker";
 
-export type PublicProduct = {
-  id: string;
-  name: string;
-  description: string;
-  availableFrom?: string;
-  availableThrough?: string;
-  media: Array<{ id: string; url: string; alt: string; isPrimary: boolean }>;
-  packages: Array<{ id: string; label: string; volumeMl: number; priceCents: number; isDefault?: boolean; sortOrder?: number }>;
-  dates: Array<{ date: string; remainingMl: number; acceptsOrders: boolean; soldOut: boolean }>;
-};
-
-type Pickup = { name: string; address: string; instructions: string; time: string };
-type Contact = { phone: string; email: string; hours: string };
-
-/** What the customer can do after a refusal, by server code. The server's own message can be meant for staff. */
-const refusalCopy = {
-  fi: {
-    SAME_DAY_CUTOFF: "Saman päivän varaukset ovat sulkeutuneet. Valitse toinen päivä.",
-    SOLD_OUT: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
-    CAPACITY_CHANGED: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
-    DATE_CLOSED: "Tätä päivää ei voi enää varata. Valitse toinen päivä tai marja, tai ota meihin yhteyttä.",
-    IDEMPOTENCY_CONFLICT: "Olemme ehkä jo saaneet varauksesi. Ota meihin yhteyttä ennen kuin lähetät uuden pyynnön.",
-  },
-  en: {
-    SAME_DAY_CUTOFF: "Same-day reservations are closed. Please choose another date.",
-    SOLD_OUT: "There is no longer enough capacity for this date. Please choose another date.",
-    CAPACITY_CHANGED: "There is no longer enough capacity for this date. Please choose another date.",
-    DATE_CLOSED: "This date can no longer be reserved. Please choose another date or berry, or contact us.",
-    IDEMPOTENCY_CONFLICT: "We may already have your reservation. Please contact us before you send another request.",
-  },
-} satisfies Record<Locale, Record<string, string>>;
-
-export function OrderForm({
-  locale,
-  products,
-  pickup,
-  idempotencyKey: initialIdempotencyKey,
-  privacyNoticeUrl,
-  contact,
-  country,
-  usualCity,
-  initialProductId,
-  initialPackageId,
-  today,
-}: {
-  locale: Locale;
-  products: PublicProduct[];
-  pickup: Pickup;
-  idempotencyKey: string;
-  privacyNoticeUrl?: string;
-  contact: Contact;
-  /** The country of a phone number without a code. */
-  country: PhoneCountry;
-  /** Filled in for a home delivery; empty for none. */
-  usualCity: string;
-  initialProductId?: string;
-  initialPackageId?: string;
-  /** The shop's business date (`YYYY-MM-DD`), so date defaults do not depend on the browser clock. */
-  today: string;
-}) {
+export function OrderForm(setup: ReservationSetup) {
+  const { locale, products, pickup, privacyNoticeUrl, contact, country, usualCity } = setup;
+  const {
+    closed, product, productId, changeProduct, selectedPackage, changePackage, quantity, changeQuantity,
+    orderableDates, selectedDate, setDate, method, setMethod, subtotalCents, totalLitres,
+    submit, submitting, handleFormChange, error, errorRef, fieldErrors, receipt, receiptHeadingRef,
+  } = useReservation(setup);
   const t = copy[locale];
   const smsNumber = contact.phone.replace(/[^+\d]/g, "");
   const whatsappNumber = phoneDigits(contact.phone);
-  const isPackageOrderable = (item: PublicProduct, volumeMl: number) => item.dates.some((day) => day.acceptsOrders && !day.soldOut && day.remainingMl >= volumeMl);
-  const orderableProducts = products.filter((item) => item.packages.some((pkg) => isPackageOrderable(item, pkg.volumeMl)));
-  const resolvedInitialProductId = initialProductId && orderableProducts.some((item) => item.id === initialProductId) ? initialProductId : (orderableProducts[0]?.id ?? "");
-  const [productId, setProductId] = useState(resolvedInitialProductId);
-  const product = products.find((item) => item.id === productId);
-  const availablePackages = product?.packages.filter((item) => isPackageOrderable(product, item.volumeMl)) ?? [];
-  const defaultPackage = availablePackages.find((item) => item.isDefault && item.volumeMl === 10000) ?? availablePackages.find((item) => item.isDefault) ?? availablePackages.find((item) => item.volumeMl === 10000) ?? availablePackages.slice().sort((a, b) => b.volumeMl - a.volumeMl)[0];
-  const [packageId, setPackageId] = useState(initialPackageId && availablePackages.some((item) => item.id === initialPackageId) ? initialPackageId : (defaultPackage?.id ?? ""));
-  const selectedPackage = availablePackages.find((item) => item.id === packageId) ?? defaultPackage;
-  const [quantity, setQuantity] = useState(1);
-  const [date, setDate] = useState("");
-  const [method, setMethod] = useState<"PICKUP" | "DELIVERY">("PICKUP");
-  const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
-  const [submitting, setSubmitting] = useState(false);
-  /** `reveal` moves to the message; with a wrong field the form moves there instead. `paused`: the web shop takes no orders, so sending again cannot work. */
-  const [error, setError] = useState<{ message: string; reveal: boolean; paused?: boolean }>();
-  const errorRef = useRef<HTMLDivElement>(null);
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<ReservationField, string>>>({});
-  const [receipt, setReceipt] = useState<OrderReceipt>();
-  const receiptHeadingRef = useRef<HTMLHeadingElement>(null);
-
-  // The submit bar is far below the message (#729) and the confirmation (#918).
-  useEffect(() => {
-    const target = receipt ? receiptHeadingRef.current : error?.reveal ? errorRef.current : null;
-    target?.scrollIntoView({ block: "center" });
-    target?.focus({ preventScroll: true });
-  }, [error, receipt]);
-
-  const subtotalCents = (selectedPackage?.priceCents ?? 0) * quantity;
-  const totalLitres = ((selectedPackage?.volumeMl ?? 0) * quantity) / 1000;
-
-  const orderableDates = useMemo(
-    () => product?.dates.filter((item) => item.acceptsOrders && !item.soldOut && item.remainingMl >= (selectedPackage?.volumeMl ?? Infinity) * quantity) ?? [],
-    [product, selectedPackage, quantity],
-  );
-  const defaultDate = suggestedFulfillmentDate(orderableDates.map((item) => item.date), today) ?? "";
-  const selectedDate = date && orderableDates.some((item) => item.date === date) ? date : defaultDate;
   const selectedDateLabel = selectedDate ? formatStorefrontDate(selectedDate, locale) : (locale === "fi" ? "päivä valitsematta" : "date not selected");
-
-  function changeProduct(nextId: string) {
-    const next = products.find((item) => item.id === nextId);
-    setProductId(nextId);
-    const packages = next?.packages.filter((item) => isPackageOrderable(next, item.volumeMl)) ?? [];
-    const nextPackage = packages.find((item) => item.isDefault) ?? packages.find((item) => item.volumeMl === 10000) ?? packages.slice().sort((a, b) => b.volumeMl - a.volumeMl)[0];
-    setPackageId(nextPackage?.id ?? "");
-    setQuantity(1);
-    setDate("");
-  }
-
-  function clearFieldError(field: string) {
-    if (!(field in fieldErrors)) return;
-    setFieldErrors((current) => {
-      const next = { ...current };
-      delete next[field as ReservationField];
-      return next;
-    });
-  }
-
-  function handleFormChange(event: React.FormEvent<HTMLFormElement>) {
-    const target = event.target;
-    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
-      clearFieldError(target.name);
-    }
-  }
-
-  function showFieldErrors(nextErrors: Partial<Record<ReservationField, string>>, form: HTMLFormElement) {
-    setFieldErrors(nextErrors);
-    focusFirstCustomerFieldError(form, nextErrors);
-  }
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!product || !selectedPackage || !selectedDate || !orderableDates.some((item) => item.date === selectedDate)) return;
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    const mobile = String(values.get("mobile") ?? "");
-    const validationErrors = validateReservationFields({
-      productId,
-      packageId: selectedPackage?.id ?? "",
-      fulfillmentDate: selectedDate,
-      fulfillmentMethod: method,
-      customerName: String(values.get("customerName") ?? ""),
-      mobile,
-      email: String(values.get("email") ?? ""),
-      streetAddress: String(values.get("streetAddress") ?? ""),
-      postalCode: String(values.get("postalCode") ?? ""),
-      city: String(values.get("city") ?? ""),
-    }, locale, country);
-
-    if (Object.keys(validationErrors).length > 0) {
-      setError({ message: customerValidationCopy[locale].checkHighlighted, reveal: false });
-      showFieldErrors(validationErrors, form);
-      return;
-    }
-
-    setSubmitting(true);
-    setError(undefined);
-    setFieldErrors({});
-    const payload = {
-      locale,
-      productId,
-      packageId: selectedPackage?.id,
-      quantity,
-      fulfillmentDate: selectedDate,
-      fulfillmentMethod: method,
-      customerName: values.get("customerName"),
-      // With its code, so it stays the same number when the shop has moved since this page was opened.
-      mobile: readPhone(mobile, country).saved,
-      email: values.get("email"),
-      streetAddress: method === "DELIVERY" ? values.get("streetAddress") : undefined,
-      postalCode: method === "DELIVERY" ? values.get("postalCode") : undefined,
-      city: method === "DELIVERY" ? values.get("city") : undefined,
-      notes: values.get("notes"),
-      marketingConsent: values.get("marketingConsent") === "true",
-      idempotencyKey,
-    };
-    try {
-      const response = await fetch("/api/public/orders", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const body = await response.json();
-      if (!response.ok) {
-        const serverErrors = localizeServerFieldErrors(body.fieldErrors, locale, country);
-        setError({ message: (refusalCopy[locale] as Record<string, string>)[body.code] ?? t.error, reveal: Object.keys(serverErrors).length === 0, paused: body.code === "SHOP_PAUSED" });
-        showFieldErrors(serverErrors, form);
-        return;
-      }
-      setReceipt(body.data);
-      setIdempotencyKey(crypto.randomUUID());
-    } catch {
-      setError({ message: t.error, reveal: true });
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   if (receipt) {
     return (
@@ -270,7 +80,7 @@ export function OrderForm({
     );
   }
 
-  if (orderableProducts.length === 0) return <div className="card mt-6" role="status"><strong>{t.closed}</strong><p>{locale === "fi" ? "Verkkovaraukset ovat tällä hetkellä suljettu. Ota yhteyttä, niin kerromme saatavuudesta." : "Online reservations are currently closed. Contact us for availability."}</p>{contact.phone && <p><a href={`tel:${smsNumber}`}>{formatPhone(contact.phone)}</a></p>}{contact.email && <p><a href={`mailto:${contact.email}`}>{contact.email}</a></p>}</div>;
+  if (closed) return <div className="card mt-6" role="status"><strong>{t.closed}</strong><p>{locale === "fi" ? "Verkkovaraukset ovat tällä hetkellä suljettu. Ota yhteyttä, niin kerromme saatavuudesta." : "Online reservations are currently closed. Contact us for availability."}</p>{contact.phone && <p><a href={`tel:${smsNumber}`}>{formatPhone(contact.phone)}</a></p>}{contact.email && <p><a href={`mailto:${contact.email}`}>{contact.email}</a></p>}</div>;
 
   return (
     <>
@@ -286,7 +96,7 @@ export function OrderForm({
         <div className="selection-label" id="product-selection-label">{locale === "fi" ? "Tuote" : "Product"}</div>
         <div className={`reserve-product-grid${fieldErrors.productId ? " field-invalid" : ""}`} role="radiogroup" aria-labelledby="product-selection-label" data-field="productId" aria-invalid={Boolean(fieldErrors.productId)} aria-describedby={fieldErrors.productId ? "productId-error" : undefined}>
           {products.map((item) => {
-            const available = item.packages.some((pkg) => item.dates.some((dateItem) => dateItem.acceptsOrders && !dateItem.soldOut && dateItem.remainingMl >= pkg.volumeMl));
+            const available = canOrderProduct(item);
             return <label className={`reserve-product-card${item.id === productId ? " selected" : ""}${available ? "" : " unavailable"}`} key={item.id}><input type="radio" name="productId" value={item.id} checked={item.id === productId} onChange={() => changeProduct(item.id)} disabled={!available} required aria-describedby={fieldErrors.productId ? "productId-error" : undefined} /><span className="reserve-product-image">{item.media[0] ? <Image src={item.media[0].url} alt="" width={240} height={180} unoptimized /> : <span aria-hidden="true">M</span>}</span><span className="reserve-product-card-copy"><strong>{item.name}</strong><small className="whitespace-pre-line">{item.description?.trim() || (locale === "fi" ? "Satakunnan kauden sato" : "Seasonal harvest from Satakunta")}</small></span><span className={`availability-badge reserve-product-status${available ? "" : " unavailable"}`}>{available ? (locale === "fi" ? "Saatavilla" : "Available") : (locale === "fi" ? "Ei saatavilla" : "Unavailable")}</span><span className="selection-check" aria-hidden="true"><Check /></span></label>;
           })}
           {Array.from({ length: Math.max(0, 3 - products.length) }).map((_, index) => <div className="reserve-product-card reserve-coming-soon" aria-disabled="true" key={`coming-soon-${index}`}><span className="reserve-product-image"><Plus aria-hidden="true" /></span><span className="reserve-product-card-copy"><strong>{locale === "fi" ? "Tulossa pian" : "Coming soon"}</strong><small>{locale === "fi" ? "Uusi kauden sato lisätään pian." : "Another seasonal harvest will be added soon."}</small></span><span className="availability-badge reserve-product-status coming-soon-status">{locale === "fi" ? "Tulossa pian" : "Coming soon"}</span></div>)}
@@ -299,9 +109,9 @@ export function OrderForm({
           {product?.packages.map((item) => {
             const litres = item.volumeMl / 1000;
             const unitPriceCents = litres > 0 ? Math.round(item.priceCents / litres) : item.priceCents;
-            const orderable = isPackageOrderable(product, item.volumeMl);
+            const orderable = canOrderVolume(product, item.volumeMl);
             return <label className={`selection-card package-selection-card${item.id === selectedPackage?.id ? " selected" : ""}${orderable ? "" : " unavailable"}`} key={item.id}>
-              <input type="radio" name="packageId" value={item.id} checked={item.id === selectedPackage?.id} onChange={() => { setPackageId(item.id); setQuantity(1); setDate(""); }} disabled={!orderable} required aria-describedby={fieldErrors.packageId ? "packageId-error" : undefined} />
+              <input type="radio" name="packageId" value={item.id} checked={item.id === selectedPackage?.id} onChange={() => changePackage(item.id)} disabled={!orderable} required aria-describedby={fieldErrors.packageId ? "packageId-error" : undefined} />
               <span className="selection-card-copy"><strong>{item.label}</strong><small>{formatLitres(item.volumeMl, locale)} l · {formatEuros(unitPriceCents, locale)}/{locale === "fi" ? "l" : "L"}</small>{!orderable && <span className="selection-card-status">{locale === "fi" ? "Ei riittävästi litroja jäljellä" : "Not enough litres left"}</span>}</span>
               <strong className="selection-price">{formatEuros(item.priceCents, locale)}</strong>
               <span className="selection-check" aria-hidden="true"><Check /></span>
@@ -313,7 +123,7 @@ export function OrderForm({
         {selectedPackage?.volumeMl === 10000 && (
           <label className="field">
             <span>{locale === "fi" ? "Määrä" : "Quantity"}</span>
-            <div className="quantity-control"><button className="stepper" type="button" aria-label={locale === "fi" ? "Vähennä määrää" : "Decrease quantity"} onClick={() => setQuantity(Math.max(1, quantity - 1))}><Minus aria-hidden="true" /></button><input type="number" name="quantity" min={1} max={100} step={1} value={quantity} onChange={(event) => setQuantity(Math.max(1, Math.min(100, Number(event.target.value) || 1)))} required /><button className="stepper" type="button" aria-label={locale === "fi" ? "Lisää määrää" : "Increase quantity"} onClick={() => setQuantity(Math.min(100, quantity + 1))}><Plus aria-hidden="true" /></button></div>
+            <div className="quantity-control"><button className="stepper" type="button" aria-label={locale === "fi" ? "Vähennä määrää" : "Decrease quantity"} onClick={() => changeQuantity(quantity - 1)}><Minus aria-hidden="true" /></button><input type="number" name="quantity" min={1} max={100} step={1} value={quantity} onChange={(event) => changeQuantity(Number(event.target.value))} required /><button className="stepper" type="button" aria-label={locale === "fi" ? "Lisää määrää" : "Increase quantity"} onClick={() => changeQuantity(quantity + 1)}><Plus aria-hidden="true" /></button></div>
             <small>{locale === "fi" ? "10 litran pakkaukselle voit valita määrän." : "Quantity can be selected for the 10 litre package."}</small>
           </label>
         )}

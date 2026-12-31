@@ -3,6 +3,9 @@ status: current
 area: design
 code:
   - src/app/globals.css
+  - src/app/[locale]/_looks
+  - src/app/[locale]/_shop
+  - src/domain/storefront-looks.ts
   - src/app/admin/route-frame.tsx
   - src/app/admin/[...missing]
   - src/app/admin/error.tsx
@@ -55,7 +58,7 @@ The admin follows the rules in [admin-redesign/](admin-redesign/README.md). The 
 
 | Concern | What the code uses |
 |---|---|
-| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~880 lines: tokens, storefront, forms and a few general admin rules). Admin screens have their own CSS file beside their code, and the shared parts are in `src/app/admin/ui/` |
+| Styling | Tailwind v4 (`@import "tailwindcss"`) plus one global stylesheet, `src/app/globals.css` (~180 lines: tokens, forms and a few general admin rules). The shop's styles are in the folder of its look, `src/app/[locale]/_looks/classic/`: `themes.css` (colours) and `classic.css`, loaded only on shop pages ([rules](storefront/rules.md#building-a-look)). Admin screens have their own CSS file beside their code, and the shared parts are in `src/app/admin/ui/` |
 | Fonts | The admin uses Inter through `next/font` (`ui/admin-font.ts`), fetched only when one is on the page. Everything else uses no web fonts: `--sans` = system stack (`-apple-system … Inter … Arial`); `--serif` = `"Iowan Old Style", Baskerville, Georgia, …` used for storefront display headings and some Admin state headings |
 | Icons | `lucide-react` |
 | Components | Plain React; no component library. Admin primitives in `src/app/admin/ui/` and `src/app/admin/presentation.tsx` |
@@ -66,7 +69,7 @@ The admin follows the rules in [admin-redesign/](admin-redesign/README.md). The 
 | Root | Where set | Notes |
 |---|---|---|
 | `:root` | `globals.css` top | Legacy palette, semantic colours, form tokens, fonts, plus both `--ops-*` and `--admin-*` sets |
-| `.storefront[data-theme="<key>"]` | `src/app/[locale]/page.tsx`, `reserve/page.tsx`, `reviews/page.tsx`, `info-page.tsx`, `src/app/legal-page.tsx` (published theme via `resolveStorefrontTheme`); `not-found.tsx` hard-codes `forest-harvest` | Sets `--store-*` and overrides the legacy palette per theme |
+| `.storefront[data-theme="<key>"]` | Every shop page, also the two not-found pages: `showLook` gives it the published theme, from `storefrontAppearance` in `src/domain/storefront-looks.ts` | Sets `--store-*` and overrides the legacy palette per theme |
 | `.admin-app[data-theme="operations"]` | `src/app/admin/route-frame.tsx` (`AdminRouteFrame`) | `data-theme="operations"` has no CSS selector of its own; styling hangs off `.admin-app` |
 | `.ui-theme-preview.storefront[data-theme]`, `.ui-theme-swatch.storefront[data-theme]` | `src/app/admin/theme/storefront-theme.tsx` | Preview and colour samples of a storefront theme in Admin, with the real theme variables |
 
@@ -91,11 +94,11 @@ Rules for new code: use `--store-*` on storefront surfaces, and `--ui-*` in Admi
 - Base `body` size `1.0625rem`, system sans.
 - Storefront display/section headings, prices, summary totals: `--serif`.
 - Admin headings are mostly sans (`.admin-app section > h2`), with serif on state panels.
-- 12 `text-transform: uppercase` rules remain in `globals.css`, none of them for the admin. Sentence case is the rule for new UI; see below.
+- 12 `text-transform: uppercase` rules remain in `_looks/classic/classic.css`, none in `globals.css`. Sentence case is the rule for new UI; see below.
 
 ## Storefront themes
 
-Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled by `.storefront[data-theme=…]` in `globals.css`, labelled in `src/app/admin/theme/theme-requests.ts` (`THEME_NAMES`).
+Defined in `src/domain/storefront-themes.ts` (`STOREFRONT_THEME_KEYS`), styled by `.storefront[data-theme=…]` in `src/app/[locale]/_looks/classic/themes.css`, labelled in `src/app/admin/theme/theme-requests.ts` (`THEME_NAMES`).
 
 | Key | Label | Canvas | Brand (`--forest`) | Accent (`--berry`) |
 |---|---|---|---|---|
@@ -273,9 +276,13 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 
 | Area | Files |
 |---|---|
-| Pages | `src/app/[locale]/page.tsx` (home, includes `.harvest-band`), `reserve/`, `reviews/`, `about/`, `how-it-works/`, `info-page.tsx`, `not-found.tsx` |
-| Reservation form | `src/app/[locale]/order-form.tsx`, `order-form-validation.ts`, `customer-form-validation.tsx`, `reservation-date-picker.tsx`, `src/app/customer-address-fields.tsx` |
-| Other | `product-gallery.tsx`, `mobile-nav.tsx`, `paused-notice.tsx` (home, reserve and a refused form while the web shop is paused), `review-form.tsx`, `locale-document.tsx`; `src/app/privacy-notice.tsx` and `src/app/cookies-page.tsx`, both in `src/app/legal-page.tsx` |
+| Routes | `src/app/[locale]/page.tsx`, `reserve/`, `reviews/`, `about/`, `how-it-works/`, `not-found.tsx`; `src/app/fi/`, `src/app/en/` and `src/app/not-found.tsx`. They load the data and draw it with `showLook` |
+| Look and theme | `src/app/[locale]/_looks/`: `look.ts` (what a look must draw), `show-look.tsx`, `look-styles.tsx`; the choice is in `src/domain/storefront-looks.ts` |
+| Shared by all looks | `src/app/[locale]/_shop/`: `load.ts`, `catalog.ts`, `use-reservation.ts`, `reserve-selection.ts`, `order-form-validation.ts`, `customer-form-validation.ts`, `review-form-validation.ts`, `locale-document.tsx` |
+| Pages of `classic` | `_looks/classic/`: `home-page.tsx` (includes `.harvest-band`), `reserve-page.tsx`, `reviews-page.tsx`, `info-page.tsx`, `legal-page.tsx`, `not-found-page.tsx`, `no-shop-page.tsx` |
+| Reservation form of `classic` | `_looks/classic/`: `order-form.tsx`, `reservation-date-picker.tsx`, `customer-address-fields.tsx`, `field-error.tsx` |
+| Other parts of `classic` | `_looks/classic/`: `product-gallery.tsx`, `mobile-nav.tsx`, `paused-notice.tsx` (home, reserve and a refused form while the web shop is paused), `review-form.tsx`, `reviews-hub.tsx`, `review-modal.tsx`, `highlight-reviews.tsx` |
+| Text of the privacy notice and Cookies | `src/app/privacy-notice.tsx`, `src/app/cookies-page.tsx`; the look gives the frame |
 | Copy and formatting | `src/lib/i18n.ts` (fi/en strings), `src/lib/format.ts` |
 
 ## Storybook
@@ -318,7 +325,7 @@ Admin pages treat missing permissions the same way (#455).
 - Semantic colour is always paired with text (and an icon or shape where useful). Never communicate state by hue alone. `AdminBadge` already does this.
 - Don't create muted text by putting `opacity` on a container; use a muted colour token on the text.
 - New interface icons come from `lucide-react`. No emoji, text arrows or CSS-drawn icons in chrome; customer-authored emoji stays as content. Icon-only buttons need an accessible name.
-- Honour `prefers-reduced-motion` (two blocks exist in `globals.css`); animate transform/opacity only.
+- Honour `prefers-reduced-motion` (see `globals.css` and `_looks/classic/classic.css`); animate transform/opacity only.
 
 ### Accessibility baseline (WCAG 2.2 AA target)
 
@@ -358,5 +365,5 @@ In `src/app/admin/reports/`, styled by `reports.css`. [reports-and-dashboard.md]
 
 - `--ops-*` and `--admin-*` duplicate each other with different values; move what still uses them to `--ui-*`.
 - `admin-row-action-menu.tsx` uses inline SVG icons instead of Lucide.
-- Home hero copy (`src/app/[locale]/page.tsx`) says "Tilaa … / Order …", which conflicts with reservation-request wording.
+- Home hero copy (`_looks/classic/home-page.tsx`) says "Tilaa … / Order …", which conflicts with reservation-request wording.
 - Storybook has no a11y addon and no storefront stories.

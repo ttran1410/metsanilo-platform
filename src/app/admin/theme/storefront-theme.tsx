@@ -12,6 +12,7 @@ import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminDialog } from "../presentation";
 import { StorefrontTabs, type StorefrontAccess } from "./storefront-tabs";
 import { discardDraft, goBackTo, loadThemes, publishDraft, refusal, saveDraft, THEME_NAMES, themeMoment, type ThemeState, type ThemeVersion } from "./theme-requests";
+import "../../[locale]/_looks/classic/themes.css";
 import "../settings/settings.css";
 
 type Question = { kind: "publish"; draftId: string; themeKey: StorefrontThemeKey } | { kind: "back"; version: ThemeVersion };
