@@ -2,6 +2,7 @@
 
 import type { InputHTMLAttributes, ReactNode } from "react";
 import { ExternalLink, Image as ImageIcon, MapPin, Palette, Plus, Trash2 } from "lucide-react";
+import { paymentText } from "@/domain/payment-method-names";
 import { REFUND_WINDOW_DAYS } from "@/domain/refund-window";
 import { BROWSER_STORAGE } from "@/lib/browser-storage";
 import { permissionLabel } from "@/lib/permissions";
@@ -89,12 +90,20 @@ export function Places({ form, onAdd, onDelete }: { form: SettingsForm; onAdd: (
 }
 
 export function PaymentMethods({ form }: { form: SettingsForm }) {
-  return form.state.draft.methods!.map((row) => {
-    const at = { form, part: "methods" as const, row };
-    return <Block key={row.method} title={methodName(row.method)} aside={<InUse {...at} field="enabled" />}>
-      <TextField {...at} field="instructionsFi" label="Finnish note to customers" optional /><TextField {...at} field="instructionsEn" label="English note to customers" optional />
-    </Block>;
-  });
+  const methods = form.state.draft.methods!;
+  // As the boxes are ticked now, so staff see what customers will read before they save.
+  const inUse = methods.filter(({ enabled }) => enabled).map(({ method }) => method);
+  return <>
+    <Block title="What customers read" help="Made from the ways in use below.">
+      <p className="ui-settings-reads" lang="fi">{paymentText(inUse, "fi")}</p><p className="ui-settings-reads" lang="en">{paymentText(inUse, "en")}</p>
+    </Block>
+    {methods.map((row) => {
+      const at = { form, part: "methods" as const, row };
+      return <Block key={row.method} title={methodName(row.method)} help={row.method === "OTHER" ? "For staff only. Customers do not read about it." : undefined} aside={<InUse {...at} field="enabled" />}>
+        <TextField {...at} field="instructionsFi" label="Finnish note to customers" optional /><TextField {...at} field="instructionsEn" label="English note to customers" optional />
+      </Block>;
+    })}
+  </>;
 }
 
 export function OrderSources({ form, onAdd, onDelete }: { form: SettingsForm; onAdd: () => void; onDelete: (source: Source) => void }) {
