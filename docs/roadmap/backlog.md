@@ -28,7 +28,7 @@ last_verified: 2026-12-31
 - **Pickup time overrides by weekday or date, and active dates for each location.** Today there is one `shops.pickup_time`. Placeholder permissions: `pickup.read`, `pickup.write`.
 - **Google driving-distance delivery pricing.** 5 km by shortest driving route, a free-delivery litre threshold, and a local fee. When anything is unclear, fall back to "Delivery to be agreed". Blockers: Google billing, EEA terms, processor agreement, credential approval; business values (Q11). Placeholder permissions: `delivery.read`, `delivery.write`. Current behavior: [orders](../product/orders.md#pricing-and-totals).
 - **Postal zones and route optimisation.**
-- **Staff picking entries and picker earnings.** Trips, litres, two quality levels with their own price, and payment. Designed and approved with the page above: #1182. Blockers: the accountant's answers. Placeholder permissions: `picking.read`, `picking.write`.
+- **Staff picking entries and picker earnings.** Litres, two quality levels with their own price, and payment. Designed and approved with the page above: #1182. Trips are built (#1189, `picking.read`, `picking.write`). Blockers: the accountant's answers.
 - **Restrict order hard-delete to test or draft orders.** Needs a test/draft classification. Source: ADR-0016, Q2.
 - **Shared season follow-ups.** [Delivery and acceptance checks](shared-seasons.md) under #476 cover #755, #756, #758 and #759. See [current behavior](../product/availability.md#shared-season-api) and [ADR-0021](../decisions/0021-shared-season-ordering-policy.md).
 
@@ -49,14 +49,13 @@ last_verified: 2026-12-31
 
 ## Reviews
 
-- **Private order link (#1214).** The customer follows the order and reviews it on one private page. Planned: [../design/private-order-link/](../design/private-order-link/README.md).
+- **Private order link (#1214).** The customer follows the order and reviews it on one private page. The base is built ([orders](../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217)); the page, the staff card and the link at reservation are not (#1218–#1221). Plan: [../design/private-order-link/](../design/private-order-link/README.md).
 - **“Added by the shop” on reviews that staff wrote down.** Not before 200 reviews or 3 seasons (owner, 2026-12-30).
 - **Edit a review's display text.** Placeholder permission: `reviews.edit_display`. Source: ADR-0014.
 - **Publication confirmation step.** Placeholder permissions: `reviews.confirm_publication`, `reviews.write`. Source: ADR-0014.
 
 ## Reporting and finance
 
-- **Visits report.** The totals are [counted](../product/overview.md#visit-counts-1252), but no screen shows them. Source: [#1253](https://github.com/ttran1410/metsanilo-platform/issues/1253).
 - **Expenses, suppliers, external purchases, quality rates.** Blockers: authoritative source records, approval controls.
 - **Invoice and order summary PDFs.** Blockers: seller and VAT legal fields, numbering, correction rules (Q7). Placeholder permissions: `invoices.read`, `invoices.issue`, `invoices.download`.
 - **Weekly financial statement, VAT report, PDF report export, accounting integration.** Blockers: Q7, accounting advice.
@@ -73,7 +72,7 @@ last_verified: 2026-12-31
 - **MFA (enrollment, challenge, recovery).** Source: ADR-0003.
 - **User invitations and password recovery.** Today, admins set temporary passwords. Blockers: identity policy (Q10).
 - **Admin UI in Finnish and Vietnamese.** Admin is English only.
-- **Rate limiting on public endpoints** (order, review submission). The shared limit exists ([request limits](../architecture/system.md#request-limits), #1194); these two routes do not use it yet.
+- **Rate limiting on order submission.** The shared limit exists ([request limits](../architecture/system.md#request-limits), #1194); `POST /api/public/orders` does not use it yet.
 - **Customer consent read view.** Placeholder permission: `customers.consent.read`.
 - **Package read permission.** Placeholder permission: `catalog.package.read`.
 

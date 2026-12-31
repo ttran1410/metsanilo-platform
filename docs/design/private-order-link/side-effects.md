@@ -37,7 +37,8 @@ Found by reading the code of `main` at `3fb5c00f` on 30 December 2026. Tick a ro
 | Erasing a customer leaves their contact in a review without a buyer | The contact goes, also from a review that two customers could have written | #1216 |
 | A content creator ties a review to an order by typing its number | Only people who may read orders and customers choose a buyer | #1216 |
 | The filter "Buyer" in Reviews reads a saved value | For a waiting review it is worked out | #1216 |
-| Reviews, "Came through" and its filter know two sources | A third one: the order's link. The list of values in `src/app/api/admin/reviews/route.ts` grows | #1217 |
+| Reviews, "Came through" and its filter know two sources | "Came through" shows "Order link", and `GET /api/admin/reviews?source=ORDER_LINK` finds them | #1217 |
+| The public review call has no limit | 16 KB, and 10 an hour from one connection, open form and links together | #1217 |
 | Add a review (window and `POST /api/admin/reviews`) | The same window also opens from an order, already filled in | #1219 |
 | Settings, Storefront, Pages | One more tick, off at first | #1218 |
 | `orders.read` without `reviews.read` | The card shows the state, but not the stars | #1219 |
@@ -51,7 +52,7 @@ Found by reading the code of `main` at `3fb5c00f` on 30 December 2026. Tick a ro
 | "How do I cancel?" on the new How to reserve page | Gets one more sentence when #1221 is live |
 | Website chat and inbox (#1192) | After #1210 the chat shows this link for its own order. The order is still New: staff contact the customer. Ready texts of #1204 and the messages here must use the same words |
 | Waiting list (#1192) | "I can't come" does not free the litres. They come free, and the list is told, when staff cancel |
-| A picker's own page (#1190) | Needs the same kind of link. Whichever is first makes the shared part |
+| A picker's own page (#1190) | Needs the same kind of link. The shared part is `src/lib/private-link.ts` |
 | Customer suggestions (#1173, #1178) | When an order moves to another customer, its review moves too |
 | Cookies and visit counting | The order page is never counted, and sets no cookie |
 | Privacy notice (#730) | One sentence about the page, and one about the review |

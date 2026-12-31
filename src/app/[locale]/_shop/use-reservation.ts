@@ -29,6 +29,10 @@ export type ReservationSetup = {
   paymentMethods: PaymentMethod[];
   /** The shop's business date (`YYYY-MM-DD`), so date defaults do not depend on the browser clock. */
   today: string;
+  /** "Waiting list" is on in Settings: a full day offers it. Only the new looks show it; `classic` gets no new features (#1196). */
+  waitingList?: boolean;
+  /** The link asked for a berry without free days, and one of its days can be waited for: the new looks open its days. */
+  waitFor?: { productId: string; packageId: string };
 };
 
 /**

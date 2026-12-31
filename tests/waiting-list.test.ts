@@ -7,15 +7,19 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST as ORDER } from "@/app/api/admin/orders/external/route";
 import { DELETE, GET as GET_ONE, PATCH } from "@/app/api/admin/waiting-list/[id]/route";
 import { GET as OTHER_DAYS } from "@/app/api/admin/waiting-list/[id]/other-days/route";
+import { GET as DAYS } from "@/app/api/admin/waiting-list/days/route";
 import { GET, POST } from "@/app/api/admin/waiting-list/route";
 import { POST as JOIN } from "@/app/api/public/waiting-list/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, customers, orders, packages, products, shops, waitingListEntries } from "@/db/schema";
+import { auditEntries, availability, customers, harvestSeasons, notifications, orders, packages, products, seasons, shops, waitingListEntries } from "@/db/schema";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { getAuditSeverity } from "@/domain/audit";
+import { updateAvailability } from "@/domain/availability";
 import { anonymizeCustomer, createCustomer } from "@/domain/customers";
+import { getDashboard } from "@/domain/dashboard";
 import { cleanUpOldData } from "@/domain/data-cleanup";
-import { submitOrder } from "@/domain/orders";
+import { listNotifications } from "@/domain/notifications";
+import { submitOrder, transitionOrder } from "@/domain/orders";
 import { deletePackage, deleteProduct } from "@/domain/products";
 import { resetEnvForTests } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
@@ -139,6 +143,29 @@ describe("who may wait: a full day, decided on the server", () => {
     expect(added).toMatchObject({ status: 201, body: { data: { view: "waiting", dayOpen: true } } });
     await freeLitres(NONE_LEFT, 5000);
     expect((await list("?view=to_contact")).body.data.items.map(({ id }: { id: string }) => id)).toEqual([added.body.data.id]);
+  });
+
+  it("refuses customers when the season is over, by the product's dates and by the shared seasons (#1196)", async () => {
+    await database.update(products).set({ availableThrough: "2099-08-01" }).where(eq(products.id, "blue"));
+    expect(await joinList(kaisa)).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    await database.update(products).set({ availableThrough: "2099-12-31" }).where(eq(products.id, "blue"));
+
+    const now = new Date().toISOString();
+    await database.insert(seasons).values({ id: "summer", shopId: "shop-main", nameFi: "Kesä", nameEn: "Summer", startDate: "2099-06-01", endDate: "2099-08-31", status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.insert(harvestSeasons).values({ id: "blue-august", shopId: "shop-main", productId: "blue", sharedSeasonId: "summer", nameFi: "Mustikka", nameEn: "Bilberry", startDate: "2099-08-01", endDate: "2099-08-31", status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.update(availability).set({ seasonId: "blue-august" }).where(eq(availability.id, `blue-${NONE_LEFT}`));
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    try {
+      expect(await joinList(kaisa)).toMatchObject({ status: 201 });
+      await database.update(harvestSeasons).set({ status: "COMPLETED" }).where(eq(harvestSeasons.id, "blue-august"));
+      await database.update(seasons).set({ status: "COMPLETED" }).where(eq(seasons.id, "summer"));
+      expect(await joinList({ ...kaisa, phone: "040 555 0102" })).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    } finally {
+      delete process.env.SHARED_SEASONS_ENFORCED;
+      resetEnvForTests();
+    }
+    expect(await places()).toHaveLength(1);
   });
 
   it("is closed to customers until the shop turns it on", async () => {
@@ -452,5 +479,80 @@ describe("what the admin screen reads (#1197)", () => {
     expect(await menuCount()).toBe(1);
     const without = await getAdminNavigationSummary(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } }, { orders: false, notifications: false, reviews: false, duplicates: false, products: false, pickers: false, waitingList: true });
     expect(without).not.toHaveProperty("waitingListToContactCount");
+  });
+});
+
+describe("when litres come free for somebody in line (#1197)", () => {
+  /** ROOM holds 5 L, all of it taken by one order, and Kaisa waits for 5 L. */
+  async function fullDay() {
+    await database.update(availability).set({ capacityMl: 5000, reservedMl: 0 }).where(eq(availability.id, `blue-${ROOM}`));
+    await webOrder(ROOM, "full");
+    const [order] = await database.select().from(orders).where(eq(orders.fulfillmentDate, ROOM));
+    const place = (await add({ ...kaisa, fulfillmentDate: ROOM })).body.data;
+    return { order, place };
+  }
+  const alerts = () => database.select().from(notifications).where(eq(notifications.category, "WAITING_LIST_FREE"));
+
+  it("rings the bell once, without the name or number, when a cancel frees the litres, and not again when more come free", async () => {
+    const { order } = await fullDay();
+    expect(await alerts()).toEqual([]);
+    await transitionOrder(database, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Customer called", actor: "admin" });
+    const [alert] = await alerts();
+    expect(alert).toMatchObject({ title: "Litres free for the waiting list", body: "1 person on the waiting list can get bilberry for Thu 13 Aug." });
+    expect(JSON.stringify(alert)).not.toMatch(/Kaisa|555/);
+    const [day] = await database.select().from(availability).where(eq(availability.id, `blue-${ROOM}`));
+    await updateAvailability(database, { id: day.id, operation: "CAPACITY", capacityMl: 10000, expectedVersion: day.version, actor: "admin" });
+    expect(await alerts()).toHaveLength(1);
+  });
+
+  it("rings when more litres are planned, and shows the bell and the dashboard rows only to a reader of the list", async () => {
+    const { place } = await fullDay();
+    const [day] = await database.select().from(availability).where(eq(availability.id, `blue-${ROOM}`));
+    await updateAvailability(database, { id: day.id, operation: "CAPACITY", capacityMl: 10000, expectedVersion: day.version, actor: "admin" });
+    expect(await alerts()).toHaveLength(1);
+    const bell = async (canReadWaitingList: boolean) => (await listNotifications(database, { state: "ALL" }, { actorId: "admin", canReadWaitingList })).items.map(({ category }) => category);
+    expect(await bell(true)).toContain("WAITING_LIST_FREE");
+    expect(await bell(false)).not.toContain("WAITING_LIST_FREE");
+
+    const access = { canReadOrders: true, canReadPayments: true };
+    expect((await getDashboard(database, { ...access, canReadWaitingList: true })).waitingList).toEqual([{ id: place.id, name: "Kaisa Esimerkki", productId: "blue", productNameEn: "Bilberry", wantedMl: 5000, fulfillmentDate: ROOM }]);
+    expect(await getDashboard(database, access)).not.toHaveProperty("waitingList");
+  });
+
+  it("alerts for the wish a customer sent from the shop, and only for its corrected form (#1196)", async () => {
+    await database.update(availability).set({ capacityMl: 5000, reservedMl: 0 }).where(eq(availability.id, `blue-${ROOM}`));
+    await webOrder(ROOM, "full");
+    const [order] = await database.select().from(orders).where(eq(orders.fulfillmentDate, ROOM));
+    expect((await joinList({ ...kaisa, fulfillmentDate: ROOM })).status).toBe(201);
+    // The same number, berry and day again: 10 L now, so the freed 5 L fit nobody.
+    expect((await joinList({ ...kaisa, fulfillmentDate: ROOM, phone: "+358 40 555 0101", packageId: "ten" })).status).toBe(201);
+    const [place] = await places();
+    expect(await places()).toHaveLength(1);
+    await transitionOrder(database, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Customer called", actor: "admin" });
+    expect(await alerts()).toEqual([]);
+    const days = async () => (await answer(await DAYS(new Request(`${base}/days?from=${ROOM}&to=${ROOM}`, { headers: { cookie: cookies.staff } })))).body.data.days;
+    expect(await days()).toEqual([expect.objectContaining({ people: 1, wantedMl: 10000, toContact: 0, freeMl: 5000 })]);
+
+    const [day] = await database.select().from(availability).where(eq(availability.id, `blue-${ROOM}`));
+    await updateAvailability(database, { id: day.id, operation: "CAPACITY", capacityMl: 10000, expectedVersion: day.version, actor: "admin" });
+    expect((await alerts()).map(({ body }) => body)).toEqual(["1 person on the waiting list can get bilberry for Thu 13 Aug."]);
+    expect(await days()).toEqual([expect.objectContaining({ people: 1, wantedMl: 10000, toContact: 1, freeMl: 10000 })]);
+    expect((await getDashboard(database, { canReadOrders: true, canReadPayments: true, canReadWaitingList: true })).waitingList).toEqual([{ id: place.id, name: "Kaisa Esimerkki", productId: "blue", productNameEn: "Bilberry", wantedMl: 10000, fulfillmentDate: ROOM }]);
+  });
+
+  it("tells Availability who waits on each day, and refuses no session, no right and a wrong range", async () => {
+    const days = async (query: string, cookie = cookies.staff) => answer(await DAYS(new Request(`${base}/days?${query}`, { headers: { cookie } })));
+    await fullDay();
+    expect((await add({ ...kaisa, fulfillmentDate: ROOM, packageId: "ten", name: "Timo Esimerkki", phone: "040 555 0102" })).status).toBe(201);
+    await database.update(availability).set({ reservedMl: 0 }).where(eq(availability.id, `blue-${ROOM}`));
+    // 5 L free: Timo's 10 L do not fit, Kaisa's 5 L do.
+    expect(await days(`from=${ROOM}&to=${ROOM}`)).toMatchObject({ status: 200, body: { data: { days: [{ productId: "blue", date: ROOM, people: 2, wantedMl: 15000, toContact: 1, freeMl: 5000 }] } } });
+    expect((await days(`from=${NONE_LEFT}&to=${FIVE_LEFT}`)).body.data).toEqual({ days: [] });
+    expect((await days(`from=${ROOM}&to=${ROOM}&productId=staff-only`)).body.data).toEqual({ days: [] });
+    expect((await days(`from=${ROOM}&to=${ROOM}`, "")).status).toBe(401);
+    expect((await days(`from=${ROOM}&to=${ROOM}`, cookies.content)).status).toBe(403);
+    expect((await days(`from=${ROOM}&to=${NONE_LEFT}`)).status).toBe(422);
+    expect((await days(`from=2099-01-01&to=2099-03-15`)).status).toBe(422);
+    expect((await days("from=tomorrow&to=2099-01-01")).status).toBe(422);
   });
 });

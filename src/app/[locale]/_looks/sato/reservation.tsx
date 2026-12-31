@@ -11,11 +11,15 @@ import { HelpLine, LegalLinks, Note } from "./contact";
 import { DayStep } from "./day-step";
 import { DetailsStep } from "./details-step";
 import { SentStep } from "./sent-step";
+import { WaitingStep, WaitStep } from "./wait-step";
+import { waitingWords, wishDay } from "../../_shop/waiting-words";
 
 export type StepProps = { setup: ReservationSetup; steps: ReservationSteps };
 
 /** The reservation, one question at a time. `children` is what stands under the day step. */
-export function Reservation({ setup, notice, footer, children }: { setup: ReservationSetup; notice?: ReserveNotice; footer: ReactNode; children: ReactNode }) {
+export function Reservation({ setup, notice: linkNotice, footer, children }: { setup: ReservationSetup; notice?: ReserveNotice; footer: ReactNode; children: ReactNode }) {
+  // A full berry that can be waited for opens its days instead of saying that it is sold out (#1196).
+  const notice = setup.waitFor ? undefined : linkNotice;
   const pageRef = useRef<HTMLDivElement>(null);
   const steps = useReservationSteps(setup, pageRef);
   const { locale } = setup;
@@ -23,14 +27,17 @@ export function Reservation({ setup, notice, footer, children }: { setup: Reserv
   const { step } = steps;
   const linkNote = notice && !steps.date && !steps.lost && <div role="status"><Note {...t.notices[notice]} /></div>;
   if (step === "sent") return <div ref={pageRef}><SentStep setup={setup} steps={steps} />{footer}</div>;
-  return <div ref={pageRef}><main className={`sato-width sato-step${step === "details" ? " sato-details" : ""}`}>
+  if (step === "waiting") return <div ref={pageRef}><WaitingStep setup={setup} steps={steps} />{footer}</div>;
+  const form = step === "details" || step === "wait";
+  return <div ref={pageRef}><main className={`sato-width sato-step${form ? " sato-details" : ""}`}>
     <div className="sato-step-bar">
       {steps.canGoBack ? <button type="button" className="sato-link" onClick={steps.goBack}>{t.back}</button> : <Link className="sato-link" href={`/${locale}`} prefetch={false}>{t.back}</Link>}
-      <span>{t.step(steps.stepNumber)}</span>
+      {/* The waiting list is not a step of the reservation. */}
+      {step !== "wait" && <span>{t.step(steps.stepNumber)}</span>}
     </div>
     {step === "berry" && linkNote}
-    <h1 tabIndex={-1}>{step === "berry" ? t.berryTitle : step === "day" ? t.dayTitle : t.detailsTitle}</h1>
-    {step === "details" ? <DetailsStep setup={setup} steps={steps} /> : <>
+    <h1 tabIndex={-1}>{step === "berry" ? t.berryTitle : step === "day" ? t.dayTitle : step === "wait" && steps.wait ? waitingWords[locale].title(wishDay(steps.wait.date, locale)) : t.detailsTitle}</h1>
+    {step === "details" ? <DetailsStep setup={setup} steps={steps} /> : step === "wait" ? <WaitStep setup={setup} steps={steps} /> : <>
       {step === "day" && linkNote}
       {step === "berry" && <LostNote setup={setup} steps={steps} />}
       {step === "berry" ? <BerryList setup={setup} steps={steps} /> : <DayStep setup={setup} steps={steps} />}

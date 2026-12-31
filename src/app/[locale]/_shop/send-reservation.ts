@@ -51,3 +51,22 @@ export async function sendReservation(payload: { idempotencyKey: string } & Reco
     return {};
   }
 }
+
+/** `ok` is the same answer for every number (#1196). Without `ok` and `code` the shop did not answer. */
+type WaitAnswer = { ok: true; code?: undefined; fieldErrors?: undefined } | { ok?: undefined; code?: string; fieldErrors?: Record<string, string> };
+
+/** Joins the waiting list of a full day. The same `idempotencyKey` never saves twice. */
+export async function sendWaitingWish(payload: { idempotencyKey: string } & Record<string, unknown>): Promise<WaitAnswer> {
+  try {
+    const response = await fetch("/api/public/waiting-list", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (response.ok) return { ok: true };
+    const body = await response.json();
+    return { code: body.code, fieldErrors: body.fieldErrors };
+  } catch {
+    return {};
+  }
+}

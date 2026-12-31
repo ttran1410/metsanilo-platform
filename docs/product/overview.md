@@ -66,7 +66,7 @@ While the web shop is paused, the home and reserve pages keep their menu, review
 
 #### Visit counts (#1252)
 
-While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-getput-apiadminshop-settings) (off by default), each opening of a shop page adds one to a total in `page_visit_counts`. No screen shows the totals yet (#1253). Why: [ADR-0027](../decisions/0027-count-visits-as-daily-totals.md).
+While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-getput-apiadminshop-settings) (off by default), each opening of a shop page adds one to a total in `page_visit_counts`. The [Visits report](reports-and-dashboard.md#visits-1253) shows the totals. Why: [ADR-0027](../decisions/0027-count-visits-as-daily-totals.md).
 
 | Rule | Behavior |
 | --- | --- |
@@ -106,7 +106,7 @@ While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-
 
 | Group | Notes |
 | --- | --- |
-| `/api/public/orders`, `/api/public/reviews` | Unauthenticated submission |
+| `/api/public/orders`, `/api/public/reviews` | Unauthenticated submission. Reviews have a request limit and also take the token of a [private link](orders.md#the-customers-private-link-srcdomainorder-linksts-1217) |
 | `/api/public/waiting-list`, `/api/public/picker-applications` | Unauthenticated submission from the shop's own pages only, with a request limit ([waiting list](waiting-list.md), [pickers](pickers.md)) |
 | `/api/public/catalog` | Unauthenticated, read-only: what the reserve page shows ([public catalog](catalog-and-media.md)) |
 | `/api/auth/better/*`, `/api/auth/session`, `/api/auth/change-password` | Better Auth sign-in and session |
@@ -117,12 +117,12 @@ While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-
 
 | Doc | Covers |
 | --- | --- |
-| [orders.md](orders.md) | Intake, idempotency, pricing, payments, refunds, lifecycle, batches, historical orders, identity review |
+| [orders.md](orders.md) | Intake, idempotency, pricing, payments, refunds, lifecycle, batches, historical orders, identity review, the private link of an order |
 | [availability.md](availability.md) | Capacity, seasons, resolver, sold-out, cutoff, planning |
 | [catalog-and-media.md](catalog-and-media.md) | Products, packages, product copy, media |
 | [customers.md](customers.md) | Identity matching, merge, consent, retention, anonymization |
 | [pickers.md](pickers.md) | People who want to pick with the shop: list, statuses, note, adding by hand, and the usual picker prices |
-| [waiting-list.md](waiting-list.md) | Places in line for a full day: rules, first in line, API. No screen yet |
+| [waiting-list.md](waiting-list.md) | Places in line for a full day: the shop's form, rules, first in line, the list for staff, API |
 | [inbox.md](inbox.md) | Conversations with customers: rights, the rule for each event, new and needs reply, storage. No API or screen yet |
 | [reviews.md](reviews.md) | Submission, moderation, verification, rollup |
 | [access-control.md](access-control.md) | Roles, permissions, overrides, UI rule, sessions, audit log |

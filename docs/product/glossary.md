@@ -36,7 +36,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | **Season** for the shop-wide period, **harvest** for one product's dates in it | "season" for both | In code and API, `seasonId` on orders and days is the **harvest** ID. The season's ID is `sharedSeasonId`. A harvest is also called harvest season or assignment (`assignmentId`) |
 | **Closed** (or frozen) for a day staff closed, **full** for a day without litres | "sold out" for both | A closed day answers `DATE_CLOSED`, a full day `SOLD_OUT` |
 | **Reserved**, **ordered**, **fulfilled** litres | "sold" | Reserved: held on a day. Ordered: all orders that were not cancelled, rejected or no-show. Fulfilled: handed over |
-| **Fulfillment date** for the handover day | "order date" | Reports use the fulfillment date, not the day the order was made |
+| **Fulfillment date** for the handover day | "order date" | Reports use the fulfillment date, not the day the order was made. The [Visits report](reports-and-dashboard.md#visits-1253) is the exception |
 | **Cancel** an order, **archive** it, **delete** it | "remove" | Cancel ends it and gives litres back. Archive only hides a closed order. Delete erases it |
 | **Pause** a harvest or season, **freeze** a day, **pause the web shop** | "close" or "stop" | Three different actions with different rights |
 | **Payment status** and **order status** | "status" | An order can be Delivered and unpaid |
@@ -71,6 +71,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Fulfillment method | `PICKUP` or `DELIVERY`. |
 | Fulfillment date | Business date the order is handed over (`fulfillmentDate`). |
 | Order snapshot | Customer, product, package, price, and location facts copied onto the order at creation. |
+| Private link | An address with a secret that opens one order's page without an account, at most one per order (`order_links`; [orders](orders.md#the-customers-private-link-srcdomainorder-linksts-1217)). |
 | Order source | Channel the order came from (`orderSource`): defaults `WEBSITE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `PHONE`, `OTHER`; `WEBSITE` is the core source every shop always has. `MANUAL` and `HISTORICAL` are kinds of order entry, not sources. |
 | Item subtotal | Package price × quantity, or an agreed price (`itemSubtotalCents`). |
 | Delivery fee | Fee for a delivery order (`deliveryFeeCents`); `null` means pending. Pickup orders store `0`. |
@@ -95,7 +96,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Picker | A person who picks berries with the shop's team and may sell the berries that pass the quality check to the shop (`pickers`). Never a user and never a customer, even when the same person is both ([pickers](pickers.md)). Statuses: New, Called, In the team, Not now. |
 | Quality level | Clean (Puhdistetut) or Needs cleaning (Puhdistamattomat): how the shop judges a picker's berries. Spoiled berries are not bought. What each means is written in Settings, Picker prices ([pickers](pickers.md#picker-prices-1188)). |
 | Usual picker price | What the shop usually pays a picker for one litre of a berry at each quality level, in Settings (`picker_prices`, #1188). Only the starting value of a trip ([pickers](pickers.md#picker-prices-1188)). |
-| Trip | A planned day of picking for one berry, with a meeting place, places and its own copy of the usual prices for the two quality levels. Not built yet ([plan](../design/pickers/plan.md), #1189). |
+| Trip | A planned day of picking for one berry, with a meeting place, places and its own copy of the usual prices for the two quality levels (`picking_trips`, #1189). People in the team answer Coming or Can't come; a changed day, time, place or lower price asks them again ([pickers](pickers.md#trips-1189)). |
 | Purchase | Berries the shop buys from one picker after the quality check: litres and price for each level, kept with the price of that day. Not built yet ([plan](../design/pickers/plan.md#buying-berries), #1191). Not an order. |
 | Possible duplicate | A profile that shares a phone, email or Facebook profile with another one that staff did not decide to keep apart (`customer_distinct_pairs`). |
 | Identity key | Hashed normalized phone, email, or Facebook ID that resolves to one customer (`customer_identity_keys`). |
@@ -109,6 +110,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Audit entry | Append-only record of actor, action, entity, details (`audit_entries`). |
 | Automation run | Operator-started job that moves today's confirmed orders to picking and creates reminders. |
 | Opening | One time a shop page is opened and counted. The totals are openings, not people ([visit counts](overview.md#visit-counts-1252)). |
+| Web shop reservation | An order that the customer made in the web shop. An order that staff add is not one, also with the source Website. |
 | Look | The layout, fonts and shapes of the shop, one folder each: `classic`, called "The shop before the redesign", and `sato`. |
 | Unfinished look | A look that staff can try but not publish. |
 | Theme | The colours of a look. Each look has its own. |
@@ -188,6 +190,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | `403` | Signed in, not allowed |
 | `404` | Not found, or not in this shop |
 | `409` | Valid request, but a rule or a newer change stops it |
+| `410` | The private link has ended |
 | `413`, `422` | Too large; wrong input |
 | `429` | Too many requests from one connection. Try again later |
 | `500` | A bug. Always report it |
@@ -203,6 +206,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Product | `DUPLICATE_PRODUCT`, `PRODUCT_IN_USE`, `PRODUCT_WINDOW_CONFLICT`, `PRODUCT_DATES_MANAGED` (harvests set the dates), `DEFAULT_PACKAGE_REQUIRED`, `PACKAGE_IN_USE`, `MEDIA_LIMIT`, `PRIMARY_MEDIA_REQUIRED` |
 | Customer, review | `CUSTOMER_ALREADY_EXISTS`, `CUSTOMER_IDENTITY_AMBIGUOUS`, `CUSTOMER_IDENTITY_PENDING`, `CUSTOMER_MERGE_REVIEW_REQUIRED`, `CONFLICT_REVIEW` (records do not match), `CUSTOMER_RETENTION_HOLD_ACTIVE` and `CUSTOMER_HAS_OPEN_ORDERS` (cannot anonymize yet), `IDENTITY_REVIEW_NOT_PENDING`, `IDENTITY_REVIEW_BUSY`, `STALE_CONSENT`, `ORDER_NOT_HANDED_OVER` and `ORDER_ALREADY_REVIEWED` (the order cannot verify this review), `REVIEW_BUYER_CHANGED` (another order, or none, is found now) |
 | Picker | `PICKER_PHONE_TAKEN` (another picker has the number; `detail.pickerId`) |
+| Private link | `ORDER_LINK_NOT_FOUND`, `ORDER_LINK_ENDED`, `ORDER_LINK_REVIEW_SENT`, `ORDER_PAGE_OFF`, `REVIEWS_HIDDEN`, `ORDER_REFUNDED`, `CUSTOMER_ERASED` |
 | Website chat | `CHAT_OFF` (`409`: staff turned the chat off in Settings, Website chat) |
 | Users | `PERMISSION_REVIEW_REQUIRED`; reason `PASSWORD_CHANGE_REQUIRED` |
 

@@ -8,7 +8,7 @@ code:
   - src/domain/admin-navigation-actions.ts
   - src/app/privacy-notice.tsx
   - src/lib/permissions.ts
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Side effects on what exists today
@@ -24,7 +24,7 @@ Planned, not built. Start with [README.md](README.md). On 30 December 2026 the p
 | Erasing and joining customers name each table by hand | Messages or a place in line could stay after an erase, or point to a customer who is gone | One place where new tables are added: **built**, `src/domain/customer-records.ts` | [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194) |
 | Permanent deletion needs a reason and an audit entry (ADR-0016) | "Delete now" would break that rule | A person gives a reason. The cleanup writes one entry with counts only | [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194), [#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197), [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204) |
 | Nothing runs on a schedule (ADR-0006) | "Deleted after 7 days" would not be true | Too old is never shown, and is deleted when staff open the dashboard, the list or the inbox. In a quiet winter the deletion itself can come later | [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194) |
-| The privacy notice has a part for each subject, none for the chat or the waiting list, and says "no automated decisions" | It would be wrong on the first day | New text with each part that goes live, after [#730](https://github.com/ttran1410/metsanilo-platform/issues/730), and read by somebody who knows the law | [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196), [#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208) |
+| The privacy notice has a part for each subject, none for the chat or the waiting list, and says "no automated decisions" | It would be wrong on the first day | New text with each part that goes live, after [#730](https://github.com/ttran1410/metsanilo-platform/issues/730), and read by somebody who knows the law. **Waiting list and request counts: written in #1196**; the chat waits for #1208 | [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196), [#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208) |
 | The admin has no export of one person's data | Somebody asks for a copy of their messages | Staff copy them from the conversation. An export stays an open question | [#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208) |
 
 ### Two people, one phone number
@@ -68,7 +68,7 @@ Planned, not built. Start with [README.md](README.md). On 30 December 2026 the p
 | What we found | What could go wrong | What we do | Issue |
 |---|---|---|---|
 | `classic` gets no new features, and it is what customers see until a new look is published | The button and the chat would not be seen | Both come with the new looks. After going back to classic they are gone for customers, and staff finish what is open | [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196), [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) |
-| A full day cannot be pressed today | No way to the waiting list | [#1141](https://github.com/ttran1410/metsanilo-platform/issues/1141) comes first | [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196) |
+| A full day could not be pressed | No way to the waiting list | **Built:** with the tick on, a day that can be waited for is pressable in the new looks | [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196) |
 | A paused shop still has its catalog, with `shop.active` false ([#917](https://github.com/ttran1410/metsanilo-platform/issues/917)) | The bot could offer berries that cannot be reserved | The bot checks `shop.active` first and says that reservations are paused | [#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199) |
 | Buttons are fixed at the bottom of a phone screen | The chat button could cover them | A line in the help box on reservation pages | [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) |
 | The payment text is written by hand in several places ([#927](https://github.com/ttran1410/metsanilo-platform/issues/927)) | The bot and the shop would say different things | One function makes the text, from Settings | [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198) |

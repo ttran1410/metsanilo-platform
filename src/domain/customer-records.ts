@@ -4,6 +4,7 @@ import { customerIdentityKeys, orderCustomerIdentityReviews, orders, reviews } f
 import { forgetDistinctPairs } from "./customer-duplicates";
 import { forgetSecondNames } from "./customer-second-names";
 import { eraseConversationsOf, joinConversations } from "./inbox/retention";
+import { forgetOrderLinksOf } from "./order-links";
 import { unlinkedReviewsAbout } from "./review-matching";
 import { forgetWaitingPlacesOf } from "./waiting-list";
 
@@ -29,6 +30,12 @@ const isCandidate = (customerId: string) => sql`exists (select 1 from json_each(
  * a customer only by number can match it. Put such a table before `customer_identity_keys`, which has the other numbers.
  */
 export const CUSTOMER_RECORDS = {
+  order_links: {
+    // The page behind a link shows the name on the order, so the link goes although the order stays (#1217).
+    erase: (tx, { shopId, customerId }) => forgetOrderLinksOf(tx, shopId, customerId),
+    // They follow their order.
+    join: async () => 0,
+  },
   orders: {
     // An order keeps its own name and contact details (ADR-0019) until #1267.
     erase: "KEPT",

@@ -191,7 +191,10 @@ function QuestionDialog({ question: { kind, picker }, onClose, onDone, onFailed 
     }
   }
   const note = failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.changed ? `${failure.changed} Close this and look again.` : failure.text} />;
+  // A place on a coming trip stays held when somebody leaves the team, so the question says it (#1189).
+  const trips = picker.comingTrips ?? 0;
+  const tripWords = `${trips} ${trips === 1 ? "trip" : "trips"}`;
   return kind === "delete"
-    ? <AdminConfirmDialog open title={`Delete ${picker.name} for good?`} description="The name, phone and message are deleted. This cannot be undone." confirmLabel="Delete for good" cancelLabel="Back" destructive onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>
-    : <AdminConfirmDialog open title={`Take ${picker.name} out of the team?`} description="They move to Not now. You can add them back later." confirmLabel="Take out" cancelLabel="Back" destructive onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>;
+    ? <AdminConfirmDialog open title={`Delete ${picker.name} for good?`} description={`The name, phone and message are deleted.${trips ? ` ${picker.name} is coming to ${tripWords}: those answers are deleted too, and the places become free.` : ""} This cannot be undone.`} confirmLabel="Delete for good" cancelLabel="Back" destructive onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>
+    : <AdminConfirmDialog open title={`Take ${picker.name} out of the team?`} description={`They move to Not now. You can add them back later.${trips ? ` ${picker.name} is coming to ${tripWords}. The places stay taken, marked Not in the team, until you write No by phone on each trip.` : ""}`} confirmLabel="Take out" cancelLabel="Back" destructive onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>;
 }

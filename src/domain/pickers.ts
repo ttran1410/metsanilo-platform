@@ -13,6 +13,7 @@ import { settingsConflict } from "./settings-conflict";
 import { shopCountry } from "./shop-location";
 import { shopTimezone } from "./shop-time";
 import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS, type PickerStatus, type PickerTime, type PickerView } from "./picker-values";
+import { countComingTrips, deleteTripAnswersOf } from "./picking-trips";
 import { matchesText } from "./text-search";
 import { withoutFields } from "./without-fields";
 
@@ -24,6 +25,8 @@ export type PickerAnswers = Pick<PickerRow, "name" | "town" | "weekdays" | "even
 export type Picker = Omit<PickerRow, "shopId" | "applicationKey" | "pendingAnswersJson"> & {
   /** A later sign-up from the same number, until staff use it or keep the old answers. */
   pendingAnswers: PickerAnswers | null;
+  /** Planned trips today or later that the person holds a place on (#1189). Only in reads. */
+  comingTrips?: number;
 };
 /** What a person in the admin writes about a picker. The mobile is as typed; the server reads it with the shop's country. */
 export type PickerDetails = Pick<Picker, "name" | "mobile" | "town" | "weekdays" | "evenings" | "weekends" | "hasCar" | "experience">;
@@ -117,14 +120,15 @@ export async function listPickers(database: Database, context: AdminActionContex
   }).from(pickers).where(eq(pickers.shopId, shopId));
   // Whether people can sign up in the shop. A value that cannot be read counts as off, as in the shop.
   const shop = await database.query.shops.findFirst({ columns: { pickersVisible: true }, where: eq(shops.id, shopId) });
-  return { ...paged(rows.map(shown), total, effective), summary, pageVisible: shop?.pickersVisible === true };
+  const coming = await countComingTrips(database, shopId, rows.map(({ id }) => id));
+  return { ...paged(rows.map((row) => ({ ...shown(row), comingTrips: coming.get(row.id) ?? 0 })), total, effective), summary, pageVisible: shop?.pickersVisible === true };
 }
 
 export async function getPicker(database: Database, context: AdminActionContext, id: string) {
   assertAdminActionContext(context);
   const row = await database.query.pickers.findFirst({ where: and(eq(pickers.id, id), eq(pickers.shopId, context.shop.id)) });
   if (!row) throw new DomainError("NOT_FOUND", "Picker not found", 404);
-  return shown(row);
+  return { ...shown(row), comingTrips: (await countComingTrips(database, context.shop.id, [id])).get(id) ?? 0 };
 }
 
 /** For the menu: people who wait for a yes or a no. */
@@ -321,10 +325,12 @@ export async function deleteOldPickers(database: Database, context: AdminActionC
     if (rows.some(({ id, version }) => seen.get(id) !== version)) throw new DomainError("STALE_VERSION", "Somebody changed one of these pickers. Look at the list again.", 409);
     const old = (await findOldPickers(tx, shopId, now)).filter(({ id }) => seen.has(id));
     if (!old.length) return { deleted: 0 };
+    // Their answers to trips go with them, also through the foreign key (#1189).
+    const answers = await deleteTripAnswersOf(tx, shopId, old.map(({ id }) => id));
     await tx.delete(pickers).where(and(eq(pickers.shopId, shopId), inArray(pickers.id, old.map(({ id }) => id))));
     const formerTeam = old.filter(({ reason }) => reason === "LEFT_TEAM").length;
     const entryId = randomUUID();
-    await tx.insert(auditEntries).values({ id: entryId, shopId, actor: context.actor.id, action: "picker.old_deleted", entityType: "picker", entityId: entryId, detailsJson: JSON.stringify({ count: old.length, applications: old.length - formerTeam, formerTeam }), createdAt: now.toISOString() });
+    await tx.insert(auditEntries).values({ id: entryId, shopId, actor: context.actor.id, action: "picker.old_deleted", entityType: "picker", entityId: entryId, detailsJson: JSON.stringify({ count: old.length, applications: old.length - formerTeam, formerTeam, tripAnswers: answers }), createdAt: now.toISOString() });
     return { deleted: old.length };
   });
 }
@@ -334,9 +340,11 @@ export async function deletePicker(database: Database, context: AdminActionConte
   assertAdminActionContext(context);
   return database.transaction(async (tx) => {
     const before = await current(tx, context, id, input);
+    // Their answers to trips go with them, and their places become free (#1189).
+    const answers = await deleteTripAnswersOf(tx, context.shop.id, [id]);
     const deleted = await tx.delete(pickers).where(and(eq(pickers.id, id), eq(pickers.shopId, context.shop.id), eq(pickers.version, before.version))).returning({ id: pickers.id });
     if (!deleted.length) throw new DomainError("STALE_VERSION", "This picker changed. Reload and try again.", 409);
-    await tx.insert(auditEntries).values(auditEntry(context, "picker.deleted", id, { status: before.status }, new Date().toISOString()));
+    await tx.insert(auditEntries).values(auditEntry(context, "picker.deleted", id, { status: before.status, tripAnswers: answers }, new Date().toISOString()));
     return { deleted: true, id };
   });
 }

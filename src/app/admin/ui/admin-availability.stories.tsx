@@ -58,7 +58,7 @@ const address = (query: Record<string, string>) => ({ nextjs: { appDirectory: tr
 const meta = {
   title: "Admin / Availability", component: Availability,
   parameters: { layout: "fullscreen", ...address({}) },
-  args: { products: berries, today, permissions: { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true, canReadProducts: true } },
+  args: { products: berries, today, permissions: { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true, canReadProducts: true, canReadWaitingList: false } },
   beforeEach: answer(),
   decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-shell-header" style={{ margin: 0 }}><div className="ui-header-row"><span id="ui-header-back" className="ui-header-back-step" /><h1 className="ui-header-title"><AdminHeadingSlot /></h1><div id="ui-header-actions" className="ui-header-actions" /></div></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
 } satisfies Meta<typeof Availability>;
@@ -78,8 +78,8 @@ export const PausedHarvest: Story = { parameters: address({ productId: "raspberr
 export const HarvestNotStarted: Story = { parameters: address({ productId: "raspberry" }), beforeEach: answer({ harvest: { berry: "raspberry", status: "UPCOMING" } }) };
 export const Plan: Story = { parameters: address({ plan: "1" }) };
 /** Staff may close a day, and no more. */
-export const CloseOnly: Story = { args: { permissions: { canManage: false, canClose: true, canOverrideCutoff: false, canReadOrders: true, canReadProducts: true } } };
-export const ViewOnly: Story = { args: { permissions: { canManage: false, canClose: false, canOverrideCutoff: false, canReadOrders: false, canReadProducts: false } } };
+export const CloseOnly: Story = { args: { permissions: { canManage: false, canClose: true, canOverrideCutoff: false, canReadOrders: true, canReadProducts: true, canReadWaitingList: false } } };
+export const ViewOnly: Story = { args: { permissions: { canManage: false, canClose: false, canOverrideCutoff: false, canReadOrders: false, canReadProducts: false, canReadWaitingList: false } } };
 export const NoBerries: Story = { args: { products: [] } };
 export const Loading: Story = { beforeEach: answer({ waits: true }) };
 export const DidNotLoad: Story = { beforeEach: answer({ fails: true }) };

@@ -204,6 +204,22 @@
 .sato .sato-calendar button[aria-pressed="true"] { border-color: var(--sato-brand); background: var(--sato-button); color: var(--sato-on-button); }
 .sato .sato-calendar .sato-crossed { border-color: transparent; background: none; color: var(--sato-quiet); font-weight: 400; text-decoration: line-through; }
 .sato .sato-calendar .sato-crossed[data-asked] { border: 2px dashed var(--sato-edge); }
+/* The waiting list (#1196): a full day that offers it looks full, and is outlined while its offer is open. */
+.sato .sato-day-buttons .sato-full-day { border-style: dashed; color: var(--sato-quiet); }
+.sato-day-buttons .sato-full-day strong { font-weight: 500; }
+.sato .sato-day-buttons .sato-full-day[aria-expanded="true"] { border: 2px solid var(--sato-edge); color: inherit; }
+.sato .sato-calendar .sato-full-day[aria-expanded="true"] { border: 2px solid var(--sato-edge); }
+.sato-wait-offer { margin-top: 1rem; }
+.sato-wait-offer .sato-note { margin-bottom: .75rem; }
+.sato .sato-wait-offer .sato-button { width: 100%; }
+/* The call buttons of a refusal stand above the note "This is not a reservation yet". */
+.sato-wait-problem .sato-contact-buttons { margin-bottom: 1.125rem; }
+.sato-wait-berry { display: inline-flex; min-height: 3rem; align-items: center; }
+.sato-wish { padding: .75rem 1rem; border-radius: var(--sato-radius); background: var(--sato-muted); }
+.sato-wish > * { padding-block: .375rem; }
+.sato-wish > * + * { border-top: 1px solid var(--sato-line); }
+.sato-receipt .sato-wish { padding: 0; margin-top: .375rem; }
+.sato-bucket-field output { display: flex; height: 3.75rem; align-items: center; justify-content: center; font-size: 1.25rem; font-weight: 700; }
 .sato-day-line { margin-top: .875rem; padding-left: .875rem; border-left: 3px solid var(--sato-line); }
 .sato-day-why { border-color: var(--sato-edge); }
 

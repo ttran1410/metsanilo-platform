@@ -9,7 +9,7 @@ import { AdminButton, AdminButtonLink } from "../ui/admin-controls";
 import { AdminListPreview } from "../ui/admin-list";
 import { AdminNote } from "../ui/admin-messages";
 import type { Place, PlaceFailure } from "./waiting-list-requests";
-import { firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, placeNote, SOURCE, type WaitingPermissions } from "./waiting-presentation";
+import { canPutBack, firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, placeNote, SOURCE, type WaitingPermissions } from "./waiting-presentation";
 
 const NOTE_ICONS = { needs: MessageSquare, information: Clock, blocked: Ban };
 
@@ -41,7 +41,7 @@ export function WaitingPreview({ place, products, permissions, menu, failure, bu
     view === "to_contact" ? <><AdminButton kind="main" icon={<MessageSquare aria-hidden="true" />} disabled={!!busy} onClick={onWrite}>Write</AdminButton>{makeOrder("second")}{archive}</>
     : view === "contacted" ? <>{makeOrder("main")}{place.noAnswerAt ? step("KEEP_WAITING", "Keep waiting") : step("NO_ANSWER", "No answer", permissions.canCreateOrders ? "second" : "main")}{archive}</>
     : view === "waiting" ? <><AdminButton icon={<CalendarDays aria-hidden="true" />} disabled={!!busy} onClick={onOffer}>Offer another day</AdminButton>{archive}</>
-    : <>{!place.orderId && step("PUT_BACK", "Put back")}<AdminButton kind="quiet" disabled={!!busy} onClick={onDelete}>Delete now</AdminButton></>
+    : <>{canPutBack(place) && step("PUT_BACK", "Put back")}<AdminButton kind="quiet" disabled={!!busy} onClick={onDelete}>Delete now</AdminButton></>
   );
   return (
     <AdminListPreview id={place.id} title={place.name} badge={<PlaceBadge place={place} />} menu={menu} onClose={onClose} actions={actions || undefined}>

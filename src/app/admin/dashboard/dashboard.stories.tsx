@@ -33,7 +33,7 @@ const data: Dashboard = {
   volume: { configuredMl: 560000, reservedMl: 230000, remainingMl: 330000, byProduct: stock.map(([productId, productName, remainingMl, configuredMl]) => ({ productId, productName, remainingMl, configuredMl })) },
   lookahead: [230, 85, 15, 40, 10, 65, 0].map((litres, day) => ({ date: subtractCalendarDays(today, -day), configuredMl: 560000, reservedMl: litres * 1000, remainingMl: 560000 - litres * 1000 })),
 };
-const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true };
+const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true, canReadWaitingList: true, canWriteWaitingList: true };
 
 const meta = {
   title: "Admin / Dashboard", component: AdminDashboard,

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { formatPhone } from "@/domain/phone-number";
 import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/customer-data-periods";
 import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS } from "@/domain/picker-values";
+import { ARCHIVE_DAYS } from "@/domain/waiting-list-values";
 import type { StorefrontThemeKey } from "@/domain/storefront-looks";
 import type { Locale } from "@/lib/format";
 import type { LegalParts } from "./[locale]/_looks/look";
@@ -14,6 +15,8 @@ type Part = {
   updated: string;
   /** One more paragraph while the shop counts visits (#1252). */
   whileCounting?: Record<Locale, string>;
+  /** A paragraph after the facts, always shown. */
+  more?: Record<Locale, string>;
   text: Record<Locale, { heading: string; /** What we handle, why and how long, for a part about one use of data. */ facts?: { what: string; why: string; time: string }; paragraphs?: string[] }>;
 };
 
@@ -86,30 +89,53 @@ const parts: Part[] = [
     },
   },
   {
-    // Pickers (#1187, #1186). The times are the rules of `findOldPickers` in src/domain/pickers.ts. The three sentences about the form were accepted by the owner on 31 December 2026. Shown also when the page about pickers is off.
+    // The waiting list (#1195, #1196). The owner accepted these words, and the request-count paragraph below, on 31 December 2026. Shown also while the shop's button is off, because staff add people who call. The time is
+    // `ARCHIVE_DAYS` after the place moves to the Archive; the cleanup deletes it when staff next open the dashboard or the list.
+    updated: "2026-12-31",
+    text: {
+      fi: {
+        heading: "Odotuslista",
+        facts: {
+          what: "Nimi, puhelinnumero ja toiveesi: marja, koko, määrä, päivä ja kieli. Lisäksi milloin ja miten otimme sinuun yhteyttä, ehdotimmeko toista päivää ja vastasitko.",
+          why: "Kerromme sinulle, jos toivomasi päivä vapautuu, tai ehdotamme toista päivää. Peruste on pyyntösi. Jos vastaat kyllä, teemme varauksen, ja sen tiedot säilyvät kuten muidenkin varausten. Tallennamme myös, kuka henkilökunnasta muutti jonopaikkaa ja milloin, ilman nimeäsi ja puhelinnumeroasi. Sen peruste on oikeutettu etumme pitää tiedot luotettavina.",
+          time: `Poistamme tiedot ${ARCHIVE_DAYS} päivän kuluttua siitä, kun paikkasi jonossa päättyi, tai pian sen jälkeen. Paikka päättyy, kun teemme varauksen, poistamme sinut jonosta tai toivomasi päivä menee ohi. Voit pyytää poistoa milloin vain. Tieto siitä, kuka henkilökunnasta muutti jonopaikkaa ja milloin, säilyy toistaiseksi. Varmuuskopiossa poistetut tiedot voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.`,
+        },
+      },
+      en: {
+        heading: "Waiting list",
+        facts: {
+          what: "Your name, phone number and your wish: berry, size, amount, day and language. Also when and how we contacted you, whether we suggested another day and whether you answered.",
+          why: "We tell you if the day you wanted frees up, or suggest another day. The basis is your request. If you answer yes, we make a reservation, and its details are kept like those of any reservation. We also store which staff member changed your place in line and when, without your name and phone number. The basis for that is our legitimate interest in keeping the data reliable.",
+          time: `We delete the details ${ARCHIVE_DAYS} days after your place in line ended, or soon after. It ends when we make a reservation, take you off the list, or the day you wanted passes. You can ask us to delete them at any time. The record of which staff member changed your place in line, and when, stays until further notice. A backup may keep deleted details for some time, until we destroy the backup.`,
+        },
+      },
+    },
+  },
+  {
+    // Pickers (#1187, #1186, #1189). The times are the rules of `findOldPickers` in src/domain/pickers.ts. The three sentences about the form, and the trips and answers (#1189), were accepted by the owner on 31 December 2026. Shown also when the page about pickers is off.
     updated: "2026-12-31",
     text: {
       fi: {
         heading: "Poimijat",
         facts: {
-          what: "Nimi, puhelinnumero, paikkakunta, milloin voit poimia, onko sinulla auto ja oletko poiminut ennen. Lomakkeelta tallennamme myös kielen ja viestin, jos kirjoitat sellaisen. Jos ilmoittaudut uudelleen samalla numerolla, säilytämme uudet vastauksesi, kunnes päätämme, otammeko ne käyttöön. Lisäksi tieto siitä, olemmeko soittaneet sinulle ja oletko poimijatiimissä, sekä henkilökunnan muistiinpanot. Kysymme, että olet 18-vuotias tai vanhempi ja asut Suomessa, mutta emme tallenna ikääsi. Emme kysy henkilötunnusta, tilinumeroa emmekä terveystietoja.",
+          what: "Nimi, puhelinnumero, paikkakunta, milloin voit poimia, onko sinulla auto ja oletko poiminut ennen. Lomakkeelta tallennamme myös kielen ja viestin, jos kirjoitat sellaisen. Jos ilmoittaudut uudelleen samalla numerolla, säilytämme uudet vastauksesi, kunnes päätämme, otammeko ne käyttöön. Lisäksi tieto siitä, olemmeko soittaneet sinulle ja oletko poimijatiimissä, sekä henkilökunnan muistiinpanot. Kysymme, että olet 18-vuotias tai vanhempi ja asut Suomessa, mutta emme tallenna ikääsi. Emme kysy henkilötunnusta, tilinumeroa emmekä terveystietoja. Tallennamme myös, mille poimintaretkille olet sanonut tulevasi ja mille et, sekä päivän, kellonajan, paikan ja hinnan, jotka hyväksyit.",
           why: "Otamme sinuun yhteyttä, päätämme, pääsetkö poimijatiimiimme, ja sovimme poimimisesta. Peruste on pyyntösi päästä poimijaksi ja sopimuksemme. Tallennamme myös, kuka henkilökunnasta muutti tietojasi ja milloin, ilman nimeäsi ja puhelinnumeroasi. Sen peruste on oikeutettu etumme pitää tiedot luotettavina.",
           time: `Jos et tule tiimiimme, poistamme tietosi, kun hakemuksestasi tai viimeisestä vastauksestamme on kulunut ${APPLICATION_KEPT_MONTHS} kuukautta. Jos ilmoittaudut uudelleen, ${APPLICATION_KEPT_MONTHS} kuukautta alkaa alusta. Jos olet ollut tiimissä, säilytämme tiedot niin kauan kuin olet tiimissä ja ${FORMER_TEAM_KEPT_MONTHS} kuukautta sen jälkeen. Järjestelmä muistuttaa meitä vanhoista tiedoista, ja henkilökunta poistaa ne. Varmuuskopiossa poistetut tiedot voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.`,
         },
         paragraphs: [
-          "Tietosi näkevät vain ne henkilökunnan jäsenet, joilla on oikeus poimijoihin, yleensä omistaja ja esihenkilöt. Muut poimijat ja asiakkaat eivät näe niitä.",
+          "Tietosi näkevät vain ne henkilökunnan jäsenet, joilla on oikeus poimijoihin, yleensä omistaja ja esihenkilöt. Lisäksi henkilökunnan jäsenet, joilla on oikeus retkiin, näkevät nimesi ja vastauksesi retkille, mutta eivät puhelinnumeroasi. Muut poimijat ja asiakkaat eivät näe niitä.",
           "Poimijan tiedot ovat erillään asiakastiedoista. Voit milloin vain pyytää nähdä, korjata tai poistaa tietosi. Jos olet myös asiakkaamme ja haluat, että poistamme kaikki tietosi, kerro, että tarkoitat molempia.",
         ],
       },
       en: {
         heading: "Pickers",
         facts: {
-          what: "Your name, phone number, town, when you can pick, whether you have a car and whether you have picked before. From the form we also store the language and your message, if you write one. If you sign up again with the same number, we keep your new answers until we decide whether to use them. Also whether we have called you and whether you are in the picking team, and notes by staff. We ask that you are 18 or over and live in Finland, but we do not store your age. We do not ask for your personal identity code, bank account or health information.",
+          what: "Your name, phone number, town, when you can pick, whether you have a car and whether you have picked before. From the form we also store the language and your message, if you write one. If you sign up again with the same number, we keep your new answers until we decide whether to use them. Also whether we have called you and whether you are in the picking team, and notes by staff. We ask that you are 18 or over and live in Finland, but we do not store your age. We do not ask for your personal identity code, bank account or health information. We also store which picking trips you said you are coming to and which not, and the day, time, place and price you accepted.",
           why: "We contact you, decide whether you join our picking team, and agree on the picking. The basis is your request to become a picker and our agreement. We also store which staff member changed your details and when, without your name and phone number. The basis for that is our legitimate interest in keeping the data reliable.",
           time: `If you do not join our team, we delete your details when ${APPLICATION_KEPT_MONTHS} months have passed since you applied or since our last answer to you. If you sign up again, the ${APPLICATION_KEPT_MONTHS} months start again. If you have been in the team, we keep the details while you are in the team and for ${FORMER_TEAM_KEPT_MONTHS} months after that. The system reminds us of old details, and staff delete them. A backup may keep deleted details for some time, until we destroy the backup.`,
         },
         paragraphs: [
-          "Only staff members who have access to pickers see your details, usually the owner and managers. Other pickers and customers do not see them.",
+          "Only staff members who have access to pickers see your details, usually the owner and managers. Staff members who have access to trips also see your name and your answers to trips, but not your phone number. Other pickers and customers do not see them.",
           "Picker details are kept apart from customer details. You can ask at any time to see, correct or delete your details. If you are also our customer and want us to delete all your data, tell us that you mean both.",
         ],
       },
@@ -117,6 +143,11 @@ const parts: Part[] = [
   },
   {
     updated: "2026-12-31",
+    // The request limits of the public forms (#1194, `src/domain/request-limits.ts`). Only the waiting list and the picker form count today.
+    more: {
+      fi: "Kun lähetät lomakkeen odotuslistalle tai poimijaksi, laskemme, montako lähetystä yhteydestäsi tulee, jotta voimme estää väärinkäytön. Emme tallenna IP-osoitetta, vaan siitä päivän avaimella tehdyn tunnisteen. Poistamme laskurit ja avaimen seuraavana päivänä tai pian sen jälkeen. Varmuuskopiossa ne voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.",
+      en: "When you send the waiting list or the picker form, we count how many sends come from your connection, so we can stop misuse. We do not store the IP address, only a code made from it with a key of that day. We delete the counts and the key the next day or soon after. A backup may keep them for some time, until we destroy the backup.",
+    },
     whileCounting: {
       fi: "Laskemme myös, montako kertaa sivumme avataan, mistä niille tullaan ja mitä marjaa varauslinkki koskee. Tallennamme vain päivän summat. Niistä ei näe, kuka sivun avasi, eikä niitä yhdistetä varauksiin.",
       en: "We also count how many times our pages are opened, where visits come from and which berry a reservation link is for. We save only the totals of each day. They do not show who opened a page, and they are not connected to reservations.",
@@ -206,12 +237,13 @@ export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section
         <p>{fi ? `Rekisterinpitäjä on ${company}.` : `The data controller is ${company}.`}</p>
         <p>{fi ? "Kysy tiedoistasi tai pyydä ne itsellesi:" : "Ask about your data or request it:"} <a className={legalLink} href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>{phone && <> {fi ? "tai" : "or"} <a className={`${legalLink} whitespace-nowrap`} href={`tel:${phone}`}>{formatPhone(phone)}</a></>}</p>
       </LegalSection>
-      {parts.map(({ text, whileCounting }, index) => {
+      {parts.map(({ text, whileCounting, more }, index) => {
         const { heading, facts, paragraphs } = text[locale];
         return (
           <LegalSection key={heading} id={partId(index)} heading={heading}>
             {facts && <dl className="space-y-3">{(["what", "why", "time"] as const).map((fact) => <div key={fact}><dt className="font-bold">{t[fact]}</dt><dd>{facts[fact]}</dd></div>)}</dl>}
             {paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            {more && <p>{more[locale]}</p>}
             {countsVisits && whileCounting && <p>{whileCounting[locale]}</p>}
           </LegalSection>
         );

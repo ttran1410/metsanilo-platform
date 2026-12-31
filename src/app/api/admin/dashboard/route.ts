@@ -12,6 +12,7 @@ export async function GET(request: Request) {
       return getDashboard(database, {
         canReadOrders: permissions.includes("orders.read"),
         canReadPayments: permissions.includes("orders.payment.read") || permissions.includes("orders.payment.write"),
+        canReadWaitingList: permissions.includes("waiting_list.read"),
       });
     },
   });

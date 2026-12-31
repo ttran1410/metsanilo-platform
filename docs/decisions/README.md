@@ -44,3 +44,4 @@ A decision records **why** the system works a certain way when there was a real 
 | [0025](0025-storage-times-for-messages-and-waiting-list.md) | Storage times for messages and places in line | accepted (partly built; legal check open: Q5) | customers |
 | [0026](0026-staff-try-a-look-with-a-cookie.md) | Staff try a look with a cookie of their own | accepted | settings |
 | [0027](0027-count-visits-as-daily-totals.md) | Visits are counted as daily totals, without cookies | accepted | reports |
+| [0028](0028-private-links.md) | Private links instead of accounts | accepted | orders |

@@ -1,5 +1,5 @@
 import type { Locale } from "@/lib/format";
-import { canOrderProduct, canOrderVolume, type PublicProduct } from "./catalog";
+import { canOrderProduct, canOrderVolume, packageSizes, shopDays, type PublicProduct } from "./catalog";
 
 /** Why the link did not open what it asks for. */
 export type ReserveNotice = "sold-out" | "invalid-selection" | "invalid-package";
@@ -32,6 +32,16 @@ export function resolveReserveSelection(
     : requestedPackage && !packageAvailable ? "sold-out"
     : query.notice !== undefined && Object.hasOwn(noticeText, query.notice) ? query.notice as ReserveNotice : undefined;
   return { initialProductId, initialPackageId, notice };
+}
+
+/**
+ * The berry and size of a link that has no free day, when one of its days can be waited for (#1196). The new looks open
+ * its days instead of the notice, so a full day can be pressed; `classic` keeps the notice.
+ */
+export function waitableSelection(products: PublicProduct[], query: { product?: string; package?: string }) {
+  const product = products.find((item) => item.id === query.product);
+  const size = product && (query.package ? product.packages.find((item) => item.id === query.package) : packageSizes(product).main);
+  return product && size && shopDays(product, size.volumeMl).some((day) => day.canWait) ? { productId: product.id, packageId: size.id } : undefined;
 }
 
 /** The words of `classic`. The new looks have theirs in `reservation-words.ts`. */

@@ -8,6 +8,8 @@ export const DASHBOARD_CAPABILITY_PERMISSIONS = {
   canTransitionOrders: "orders.transition",
   canUpdateOrders: "orders.update",
   canRecordPayment: "orders.payment.write",
+  canReadWaitingList: "waiting_list.read",
+  canWriteWaitingList: "waiting_list.write",
 } as const satisfies Record<string, Permission>;
 
 export type DashboardCapabilities = Readonly<Record<keyof typeof DASHBOARD_CAPABILITY_PERMISSIONS, boolean>>;

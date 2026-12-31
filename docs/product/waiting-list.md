@@ -5,15 +5,38 @@ code:
   - src/domain/waiting-list.ts
   - src/domain/waiting-list-values.ts
   - src/app/api/public/waiting-list
+  - src/app/[locale]/_shop/use-reservation-steps.ts
+  - src/app/[locale]/_shop/waiting-words.ts
+  - src/app/[locale]/_looks/sato/wait-step.tsx
+  - src/app/[locale]/_looks/sato/days.tsx
+  - src/app/privacy-notice.tsx
   - src/app/api/admin/waiting-list
   - src/app/api/admin/orders/external/route.ts
   - src/app/admin/waiting-list
+  - src/app/admin/dashboard/needs-you-now.tsx
+  - src/app/admin/availability
 last_verified: 2026-12-31
 ---
 
 # Waiting list
 
-People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Staff work through it at Orders, Waiting list (#1197). **Not built yet:** the button in the shop ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)), the dashboard row, the alert and the Availability panel (the rest of [#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197)), and the link to the inbox ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Customers join from a full day in the shop (#1196). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). **Not built yet:** the link to the inbox ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+
+## In the shop (#1196)
+
+Settings, Storefront, Pages has the tick **Waiting list** (`shops.waiting_list_visible`, off by default; only `true` turns it on). Turning it off shows a note of what else changes. While it is off the shop offers nothing and the public route answers `NOT_AVAILABLE`; staff still see everybody and add people who call.
+
+Every look except `classic` offers it, through the shared reservation (`_shop/use-reservation-steps.ts`, words in `_shop/waiting-words.ts`). A paused shop and a finished season show no reservation, so no offer, and the server refuses them too (`SHOP_PAUSED`, `DATE_CLOSED`).
+
+| Where | What the customer sees |
+|---|---|
+| Day step, a day that can be waited for | It takes orders, is not marked sold out (`markedSoldOut` in the public catalog) and has fewer litres than the wish: "full" or "only 8 l". With the tick on it can be pressed, without `aria-disabled`, and keeps the chosen day. Under the days: why, and "Tell me if Friday 6 Aug frees up". A day marked sold out still says "Full" and offers nothing. With the tick off the days are as before |
+| A berry whose every day is full | On the home page card and step 1, "Tell me when a day frees up" opens its days, when one can be waited for. The link's berry is kept (`waitFor` in the setup); `classic` keeps its sold-out notice |
+| The form | "This is not a reservation yet", name and phone with the reservation's checks and messages (a landline is accepted). When no day takes even one 10 l bucket it asks "How many buckets?" (1 to 100); other sizes are always 1. Its own idempotency key, kept for "Send again" |
+| Sent | "Your request has been sent", the wish, what happens next, and that one number waits for at most 5 days and a sixth is not added, the same for everybody |
+| Refusals | `DAY_HAS_ROOM`: back to the days with that day chosen and "Good news". `DATE_CLOSED`, `SAME_DAY_CUTOFF`: back to the days with the usual note. `429`: the shop's number first. `NOT_AVAILABLE`, `SHOP_PAUSED`, no answer and others: a note. Name and number are always kept |
+
+The deletion time is said as "7 days after the day you wanted, or soon after", because the cleanup runs when staff next open the dashboard or the list. The privacy notice has a part "Waiting list", and "When you open a page" says what the request counts of the public forms keep. The owner must accept these words before the release.
 
 ## Who sees it
 
@@ -71,11 +94,20 @@ The litres are read with the first size in the line that is still sold, so takin
 | Archive | Put back (not after an order), Delete now |
 
 - The preview shows litres wanted, free now and the place in line, one note for the state, who is before but wants more, and the request. A day that cannot be asked for says why (`dayClosedBecause`: sold out by hand, closed, or the berry or size not sold).
-- **Write** and **Offer another day** open a ready message in the person's language (`waitingMessage`). Offer another day names up to three days in the next two weeks that have enough litres now (`GET .../{id}/other-days`). Pressing Text message or WhatsApp opens the app and saves `ASKED` in the same click, with Undo (`KEEP_WAITING`). The link opens also when the save fails; the preview then says so. "Copy the message" saves nothing.
-- **More** has "Mark as asked by phone, by text message, by WhatsApp" for every number, Keep waiting, Copy phone number, and the Archive steps.
-- Two hours after a question without an answer, the note says: "Two hours have passed. Press “No answer”, and the next in line is asked." Nothing runs by itself (`noAnswerDue`, worked out on reading).
+- **Write** and **Offer another day** open a ready message in the person's language (`waitingMessage`). Offer another day names up to three days in the next two weeks that have enough litres now (`GET .../{id}/other-days`), and says the wanted day is still full only when it takes orders and has too few litres. Pressing Text message or WhatsApp opens the app and saves `ASKED` in the same click, with Undo (`KEEP_WAITING`) for somebody not contacted before; for anybody else Undo would also take back the first question, so there is none. The link opens also when the save fails; the preview then says so. "Copy the message" saves nothing.
+- **More** has "Mark as asked by phone, by text message, by WhatsApp" for every number (somebody already asked keeps what they were asked about), Keep waiting, Copy phone number, and the Archive steps.
+- Two hours after a question without an answer, the note says: "Two hours have passed. Press “No answer”, then write to the next in line." Nothing runs by itself (`noAnswerDue`, worked out on reading).
 - **Make the order** opens New order with `?waiting=ID` ([orders](orders.md)). Saving it closes the place.
-- **Archive** has Undo (Put back). **Delete now** asks for a reason and warns not to write names or numbers in it.
+- **Archive** has Undo (Put back). Put back shows only for a place staff archived, without an order, whose day has not passed. **Delete now** asks for a reason and warns not to write names or numbers in it.
+
+## When litres come free
+
+The people under To contact are the same everywhere: the menu number, the dashboard rows and the alert all use `waitingToContact`.
+
+- **The bell.** Inside the transaction that frees litres (an order cancelled, declined, rejected or a no-show; an order moved to another day or deleted; a day's litres raised, a day reopened or a plan applied), `noteFreedLitres` adds the notification `WAITING_LIST_FREE` when somebody on that berry and day is to be contacted now: "2 people on the waiting list can get bilberry for Fri 6 Aug." It holds no name or number. Its event key is made from the people, so the same people ring once however often the litres change; somebody new to contact rings again. Only people with `waiting_list.read` see it ([notifications](notifications-and-automation.md)).
+- **The dashboard.** Needs you now starts with one row per person to contact, "Free on 6 Aug" (or today, tomorrow), with Where "Waiting list", the name, the berries and **Write** (or **Open** without `waiting_list.write`), which opens the place. The rows need `waiting_list.read` only ([dashboard](reports-and-dashboard.md)).
+- **Availability.** A day with people waiting says "2 waiting" under its numbers, and on a phone "Waiting: 2 people, 30 L". The day panel has the line Waiting and **See who can get them** (to To contact, the main button) or **See who waits** (to Waiting) ([availability](availability.md)).
+- **The message after a change.** After litres are saved or a day reopened in Availability, and after an order is cancelled or deleted on its page, the message adds "1 person who waits can get them" with **See who**, when somebody can. It asks `GET .../days` for that berry and day; without an answer the message stays as it was.
 
 ## API
 
@@ -86,10 +118,11 @@ The litres are read with the first size in the line that is still sold, so takin
 | `POST /api/admin/waiting-list` | `waiting_list.write` | Add somebody who called or wrote, with `source` and `idempotencyKey` |
 | `GET /api/admin/waiting-list/{id}` | `waiting_list.read` | One place |
 | `GET /api/admin/waiting-list/{id}/other-days` | `waiting_list.read` | Days in the next 14 with enough litres for the wish now, besides its own day; none for a place in the Archive |
+| `GET /api/admin/waiting-list/days?from&to&productId` | `waiting_list.read` | Per berry and day with open places: `people`, `wantedMl`, `toContact` and `freeMl`. At most 62 days |
 | `PATCH /api/admin/waiting-list/{id}` | `waiting_list.write` | One action |
 | `DELETE /api/admin/waiting-list/{id}` | `waiting_list.write` | Delete now, from the Archive |
 
-The public route works only when `shops.waiting_list_visible` is on. It is off until Settings has its tick ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)); staff use the list either way. The route refuses another website and a request without `Origin` (`403`), a body over 16 KB (`413`), and more than 5 sends an hour from one connection (`429`, [request limits](../architecture/system.md#request-limits)).
+The public route works only when `shops.waiting_list_visible` is on: the tick "Waiting list" in Settings ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196)). Staff use the list either way. The route refuses another website and a request without `Origin` (`403`), a body over 16 KB (`413`), and more than 5 sends an hour from one connection (`429`, [request limits](../architecture/system.md#request-limits)).
 
 **Nobody can find out who waits.** The answer is the same for a new place, the same number again, a repeated key, another wish under a used key, and a sixth day. A sixth day and another wish under a used key are not saved. Staff get `409 TOO_MANY_PLACES` and `409 IDEMPOTENCY_CONFLICT` instead.
 

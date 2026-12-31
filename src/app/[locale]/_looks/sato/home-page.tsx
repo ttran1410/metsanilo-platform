@@ -29,7 +29,7 @@ const words = {
   },
 } satisfies Record<Locale, unknown>;
 
-export const HomePage: Look["HomePage"] = ({ locale, theme, shop, today, paused, seasonOver, products, nextBucketDay: next, pickupName, highlights }) => {
+export const HomePage: Look["HomePage"] = ({ locale, theme, shop, today, paused, seasonOver, products, nextBucketDay: next, pickupName, highlights, waitingList }) => {
   const t = words[locale];
   /** Nothing can be reserved online, so nothing leads to the reservation. */
   const over = seasonOver && !paused;
@@ -77,7 +77,7 @@ export const HomePage: Look["HomePage"] = ({ locale, theme, shop, today, paused,
         <h2 id="catalog-title">{paused ? t.pausedChoose : over ? t.sold : t.choose}</h2>
         {products.length > 0 ? <>
           {!over && <p className="sato-lead">{paused ? t.pausedText : t.chooseText}</p>}
-          <ul className="sato-berries">{products.map((product) => <BerryCard key={product.id} {...{ product: over ? { ...product, availableFrom: undefined, seasonEnded: true } : product, locale, today, paused, contact }} />)}</ul>
+          <ul className="sato-berries">{products.map((product) => <BerryCard key={product.id} {...{ product: over ? { ...product, availableFrom: undefined, seasonEnded: true } : product, locale, today, paused, contact, waitingList: waitingList && !over }} />)}</ul>
           {!shut && <p className="sato-lead">{t.needMore}</p>}
         </> : <p className="sato-lead">{reservationWords[locale].noDays}</p>}
         {!over && <ContactCard locale={locale} contact={contact} about="reserving" />}

@@ -25,7 +25,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | [design/storefront/](design/storefront/README.md) | The agreed new storefront: one folder per look, rules, how to go back | future |
 | [design/paused-shop/](design/paused-shop/README.md) | What customers see while the web shop is paused: decisions, words, pictures and prototype | current |
 | [design/inbox-chat-waiting-list/](design/inbox-chat-waiting-list/README.md) | The approved plan, prototype and pictures of the waiting list, website chat and inbox | future |
-| [design/private-order-link/](design/private-order-link/README.md) | One private link per order, from the reservation to the review: plan, pictures and prototype. Built so far: how a review finds its order | future |
+| [design/private-order-link/](design/private-order-link/README.md) | One private link per order, from the reservation to the review: plan, pictures and prototype. Built so far: how a review finds its order, and the base of the link | future |
 | [decisions/](decisions/README.md) | Lasting choices and why (ADRs) | current or historical |
 | [roadmap/](roadmap/backlog.md) | Features not built, open questions, future plans | future |
 | [release-notes/](release-notes/) | Notes the owner must read before the next release; deleted once released | current |

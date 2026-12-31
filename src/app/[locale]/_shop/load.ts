@@ -10,7 +10,7 @@ import { getReviewRollup, listFeaturedReviews, listPublishedReviews } from "@/do
 import { countryOf } from "@/domain/shop-location";
 import { isLocale, todayInTimezone, type Locale } from "@/lib/format";
 import { homeProducts, nextBucketDay, nextPickup, reserveProducts } from "./catalog";
-import { reserveNoticeText, resolveReserveSelection } from "./reserve-selection";
+import { reserveNoticeText, resolveReserveSelection, waitableSelection } from "./reserve-selection";
 import type { ReservationSetup } from "./use-reservation";
 
 /** The shop as every page shows it, read once for each request. */
@@ -99,6 +99,8 @@ export async function loadHome(locale: Locale) {
     /** As the new looks count it: the first day with room for a bucket. */
     nextBucketDay: paused ? undefined : nextBucketDay(products),
     pickupName: pickupDetails(shop, await findDefaultLocation(db(), shop.id, "PICKUP"), locale).name,
+    /** A berry whose days are all full offers the waiting list (#1196). Never while paused. */
+    waitingList: !paused && shop.waitingListVisible === true,
     highlights: await loadHighlights(shop, locale),
   };
 }
@@ -124,6 +126,8 @@ export async function loadReserve(locale: Locale, query: { product?: string; pac
         usualCity: shop.usualCity,
         contact: { phone: shop.contactPhone, email: shop.contactEmail, hours: shop.contactHours },
         paymentMethods: await paymentMethodsOn(),
+        waitingList: shop.waitingListVisible === true,
+        waitFor: shop.waitingListVisible === true && notice === "sold-out" ? waitableSelection(products, query) : undefined,
       }
     : undefined;
   return {

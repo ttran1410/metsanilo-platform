@@ -4,6 +4,7 @@ import type { Database } from "@/db/client";
 import { auditEntries, availability, harvestSeasons, mediaAttachments, mediaAssets, packages, products, seasons, shops } from "@/db/schema";
 import { DomainError } from "./errors";
 import { isHiddenOffSeason } from "./product-sales";
+import { noteFreedLitres } from "./waiting-list";
 import { env } from "@/lib/env";
 import { formatStorefrontDate, todayInTimezone } from "@/lib/format";
 import { isSupportedCalendarDate, isSupportedCalendarDateRange } from "@/lib/calendar-date";
@@ -463,6 +464,7 @@ export async function updateAvailability(
       )
       .run();
     if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Availability changed", 409);
+    await noteFreedLitres(tx, SHOP_ID, [{ productId: current.availability.productId, dates: [current.availability.businessDate] }]);
 
     const audits: (typeof auditEntries.$inferInsert)[] = [];
     if (input.operation === "CAPACITY") {
@@ -757,7 +759,11 @@ async function planAvailabilityInTransaction(tx: AvailabilityTransaction, prepar
 
 export async function planAvailability(database: Database, input: AvailabilityPlanInput) {
   const prepared = prepareAvailabilityPlan(input);
-  return database.transaction((tx) => planAvailabilityInTransaction(tx, prepared));
+  return database.transaction(async (tx) => {
+    const rows = await planAvailabilityInTransaction(tx, prepared);
+    await noteFreedLitres(tx, env().SHOP_ID, [{ productId: input.productId, dates: rows.map(({ businessDate }) => businessDate) }]);
+    return rows;
+  });
 }
 
 export async function planAvailabilityBatch(
@@ -788,6 +794,8 @@ export async function planAvailabilityBatch(
       const rows = await planAvailabilityInTransaction(tx, prepared);
       results.push({ productId: prepared.input.productId, rows });
     }
+    // One look at the waiting list for the whole batch, which keeps its database calls per product (#842).
+    await noteFreedLitres(tx, env().SHOP_ID, results.map(({ productId, rows }) => ({ productId, dates: rows.map(({ businessDate }) => businessDate) })));
     return results;
   });
 }

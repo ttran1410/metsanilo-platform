@@ -10,6 +10,7 @@ code:
   - src/domain/chat
   - src/app/api/public/chat
   - src/app/[locale]/_shop/use-chat.ts
+  - src/domain/visits-report.ts
 last_verified: 2026-12-31
 ---
 
@@ -127,6 +128,7 @@ An order from the chat makes a customer, or joins the one with that number, as w
 | Making the order | `POST /api/public/chat/orders` checks the switch and the limit, then calls `submitOrder` |
 | One order only | One `idempotencyKey` for each summary. A changed summary gets a new key |
 | Where it came from | The order source stays `WEBSITE`. A new empty-by-default column, `orders.entry_point`, holds `CHAT` |
+| Visits report | Must leave chat orders out. The chat uses `submitOrder`, so their history has the actor `public`, like a web shop reservation. #1210 adds the `entry_point` condition in `src/domain/visits-report.ts`, with a test |
 | Switch | Settings, Website chat, “Customers can reserve in the chat” |
 | Private link | Made together with the order, as in the reservation link plan. The answer to Confirm carries linkPath. The chat must wait for steps 2 and 4 of that plan. The live shop has no private link yet |
 | Same confirmation | The website and the chat use the same facts and texts, so they cannot say different things |

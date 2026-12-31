@@ -17,6 +17,8 @@ import { ReportsWorkspace } from "@/app/admin/reports/reports-workspace";
 import { invalidateAdminQuery } from "@/app/admin/shared/query-cache";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 
+import type { ReportData } from "@/app/admin/reports/report-model";
+
 type Access = Parameters<typeof ReportsWorkspace>[0];
 const options = {
   products: [{ id: "blue", nameEn: "Blueberry", color: "blue" }, { id: "ling", nameEn: "Lingonberry", color: "red" }],
@@ -31,6 +33,7 @@ let root: Root;
 let requests: URL[];
 let timeline: Entry[];
 let empty: boolean;
+let visits: Partial<NonNullable<ReportData["visits"]>>;
 /** The next answers for reports, before the usual one. */
 let answers: Array<() => Response | Promise<Response>>;
 let downloads: Array<{ name: string; text: Promise<string> }>;
@@ -52,7 +55,13 @@ async function server(input: RequestInfo | URL): Promise<Response> {
     capacity: { configuredMl: 90000, reservedMl: 30000, remainingMl: 60000, utilizationPercent: 33, rows: some(Array.from({ length: 130 }, (_, index) => ({ date: "2027-06-30", productId: `p${index}`, productName: `Berry ${index}`, configuredMl: 90000, reservedMl: 30000, remainingMl: 0, manualSoldOut: index === 0 }))) },
     payments: { recordedPaymentsCents: 5000, refundsCents: 1000, netCashCents: 4000, refundCount: 1, byMethod: some([{ method: "CASH", paymentsCents: 0, refundsCents: 1000 }, { method: "MOBILEPAY", paymentsCents: 5000, refundsCents: 0 }]), events: some([{ id: "e1", orderId: "o1", orderReference: "R-1", kind: "PAYMENT", method: "MOBILEPAY", amountCents: 5000, recordedAt: "2027-06-29T22:30:00.000Z" }, { id: "e2", orderId: "o1", orderReference: "R-1", kind: "REFUND", method: "CASH", amountCents: 1000, recordedAt: "2027-06-29T09:00:00.000Z" }]) },
     customers: { fulfilledCustomers: 1, repeatCustomers: 1, repeatRatePercent: 100, unlinkedOrders: 1, groups: some([{ key: "abcdef123456", orders: 3, litres: 30000, salesCents: 27000 }, { key: "unlinked", orders: 1, litres: 10000, salesCents: 6050 }]) },
-    ...(season ? {} : { comparison: { from: "2027-06-18", to: "2027-06-24", fulfilledSalesCents: 66100, fulfilledLitresMl: 40000, fulfilledOrders: 0, capacityUtilizationPercent: 32 } }),
+    visits: {
+      counting: true, firstDay: "2027-05-01", startedOn: "2027-05-01", lastDay: "2027-07-01", whole: true, openings: empty ? 0 : 356, reservePageOpenings: 84, reservations: 19, reservationsPer100: 23,
+      timeline: some([{ date: "2027-06-25", openings: 300 }, { date: "2027-06-27", openings: 56 }]),
+      byBerry: [{ productId: "blue", name: "Blueberry", openings: 67, reservations: 11 }, { productId: "ling", name: "Lingonberry", openings: 0, reservations: 8 }], withoutBerry: 17,
+      bySource: [{ source: "FACEBOOK", openings: 150 }, { source: "UNKNOWN", openings: 50 }], byPage: [{ page: "HOME", openings: 272 }, { page: "RESERVE", openings: 84 }], ...visits,
+    },
+    ...(season ? {} : { comparison: { from: "2027-06-18", to: "2027-06-24", fulfilledSalesCents: 66100, fulfilledLitresMl: 40000, fulfilledOrders: 0, capacityUtilizationPercent: 32, openings: 330, reservePageOpenings: 84, reservations: 20 } }),
   } });
 }
 
@@ -61,7 +70,7 @@ beforeEach(() => {
   Object.assign(HTMLElement.prototype, { showPopover: () => undefined, hidePopover: () => undefined });
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2027-07-01T09:00:00.000Z"));
-  requests = []; answers = []; downloads = []; empty = false;
+  requests = []; answers = []; downloads = []; empty = false; visits = {};
   timeline = [entry("2027-06-25", 20000, 10000), entry("2027-06-27", 10000)];
   window.history.replaceState(null, "", "/admin/reports");
   const push = window.history.pushState.bind(window.history);
@@ -84,7 +93,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const all: Access = { permissions: { sales: true, capacity: true, payments: true, customers: true }, moduleAccess: {} };
+const all: Access = { permissions: { sales: true, capacity: true, payments: true, customers: true, visits: true }, moduleAccess: {} };
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(20); });
 async function open(search = "", access = all) {
   window.history.replaceState(null, "", `/admin/reports?${search}`);
@@ -339,9 +348,70 @@ describe("the other reports", () => {
   });
 });
 
+describe("the visits report", () => {
+  const link = (name: string) => [...container.querySelectorAll("a")].find((item) => item.textContent === name);
+
+  it("shows openings by day, berry, source and page beside the reservations, and says what the numbers are", async () => {
+    await open("report=visits&productId=blue&method=PICKUP&source=WEBSITE");
+    // The other reports keep these filters; this one has none.
+    expect(asked()).toEqual({ report: "visits", from: "2027-06-25", to: "2027-07-01", groupBy: "day" });
+    expect(container.querySelectorAll(".ui-report-filters > *")).toHaveLength(1);
+    expect(figures()).toEqual({
+      "Page openings": "356 | +8% from 18 – 24 Jun", "Reservation page opened": "84 | Same as 18 – 24 Jun",
+      "Web shop reservations": "19 | −5% from 18 – 24 Jun", "Reservations per 100 openings": "23 | Reservation page",
+    });
+    expect(bars()).toEqual(["25 June: 300", "26 June: 0", "27 June: 56", "28 June: 0", "29 June: 0", "30 June: 0", "1 July: 0"]);
+    expect(rows("Reservation page openings and reservations by berry")).toEqual(["Blueberry | 67 | 11", "Lingonberry | 0 | 8", "No berry in the link | 17 | –", "Total | 84 | 19"]);
+    expect(rows("Visits from outside the shop by source")).toEqual(["Facebook | 150 | 75 %", "Unknown | 50 | 25 %"]);
+    expect(rows("Openings by page")).toEqual(["Home | 272", "Reserve | 84"]);
+    const about = container.querySelector(".ui-report-about")!.textContent;
+    for (const words of ["not people", "the day they were made", "does not know from which source"]) expect(about).toContain(words);
+    await press("Export CSV");
+    expect(downloads[0].name).toBe("metsanilo-visits-2027-06-25-2027-07-01.csv");
+    expect(document.body.textContent).toContain("downloaded, 356 page openings");
+  });
+
+  it("chooses only the period on a phone", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined } as unknown as MediaQueryList);
+    await open("report=visits&productId=blue");
+    expect(container.querySelector(".ui-report-all-filters")!.textContent).toBe("25 Jun – 1 Jul");
+    await act(async () => container.querySelector<HTMLElement>(".ui-report-all-filters")!.click());
+    expect([...document.querySelectorAll("[role=dialog] label")].map((label) => label.textContent)).not.toContain("Berry");
+    expect(document.querySelector("[role=dialog]")!.textContent).toContain("One bar for each");
+  });
+
+  it("says when counting started or stopped inside the period, and shows no number that would be wrong", async () => {
+    visits = { startedOn: "2027-06-27", whole: false, reservationsPer100: null };
+    await open("report=visits");
+    expect(container.textContent).toContain("Not every day of this period was counted. Counting was last started on 27 June.");
+    expect(figures()["Reservations per 100 openings"]).toEqual("– | Reservation page");
+
+    visits = { counting: false, lastDay: "2027-06-28", whole: false, reservationsPer100: null };
+    await open("report=visits&from=2027-06-24&to=2027-06-30");
+    expect(container.textContent).toContain("Visits are not counted now. The last ones were counted on 28 June.");
+    expect(link("Open Settings")!.getAttribute("href")).toBe("/admin/settings?section=storefront");
+  });
+
+  it("says why there is nothing, and leads to Settings only for those who may open it", async () => {
+    empty = true;
+    visits = { firstDay: "2027-06-27" };
+    await open("report=visits&from=2027-06-01&to=2027-06-07");
+    expect(container.textContent).toContain("No page openings were counted from 1 to 7 June. The first ones were counted on 27 June.");
+    expect(button("Export CSV")!.disabled).toBe(true);
+
+    visits = { counting: false, firstDay: null, lastDay: null };
+    await open("report=visits");
+    expect(container.textContent).toContain("Visits are not countedTurn on Count visits in Settings. Only later openings are counted.");
+    expect(link("Open Settings")).toBeDefined();
+    await open("report=visits&from=2027-06-02&to=2027-06-08", { ...all, moduleAccess: { settings: false } });
+    expect(container.textContent).toContain("An admin can turn on Count visits in Settings.");
+    expect(link("Open Settings")).toBeUndefined();
+  });
+});
+
 describe("access", () => {
   it("opens the first report a person may read when the address names another, and links nowhere they cannot go", async () => {
-    await open("report=sales", { permissions: { sales: false, capacity: true, payments: true, customers: false }, moduleAccess: { orders: false, availability: false } });
+    await open("report=sales", { permissions: { sales: false, capacity: true, payments: true, customers: false, visits: false }, moduleAccess: { orders: false, availability: false } });
     expect(asked().report).toBe("capacity");
     expect([...container.querySelectorAll(".ui-segment")].map((item) => item.textContent)).toEqual(["Capacity", "Payments"]);
     await tab("Payments");
@@ -354,7 +424,7 @@ describe("access", () => {
   });
 
   it("asks for nothing without a report to read", async () => {
-    await open("", { permissions: { sales: false, capacity: false, payments: false, customers: false } });
+    await open("", { permissions: { sales: false, capacity: false, payments: false, customers: false, visits: false } });
     expect(container.textContent).toContain("You cannot open Reports");
     expect(requests.filter(({ pathname }) => !pathname.endsWith("/filters"))).toEqual([]);
   });
