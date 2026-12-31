@@ -1,4 +1,5 @@
 import type { HarvestSale, SaleGap } from "@/domain/harvest-sale-state";
+import { soldOut } from "@/domain/sale-periods";
 import type { products } from "@/db/schema";
 import { addCalendarDays, addCalendarYears, isSupportedCalendarDate } from "@/lib/calendar-date";
 import { bilingualName, formatDateRange, formatLitres } from "@/lib/format";
@@ -46,6 +47,10 @@ export type SeasonAssignment = {
   effectiveStatus: SeasonStatus | "ARCHIVED" | "NO_SEASON";
   /** Whether customers can order it now, and every step still missing. */
   sale: HarvestSale;
+  /** The runs of its days with litres, where fewer than 7 days without litres do not end one (#1248). */
+  salePeriods: DateRange[];
+  /** Its days from today on that staff closed. Selling again leaves them closed. */
+  closedDays: string[];
   targetVolumeMl: number | null;
   notes: string | null;
   version: number;
@@ -103,6 +108,31 @@ export const productName = (assignment: SeasonAssignment) => assignment.product?
 export const formatRange = (range: DateRange) => formatDateRange(range, "en");
 /** 10 Jul – 31 Aug: the season says the year. */
 export const harvestDates = (range: DateRange) => shortRange(range.startDate, range.endDate);
+
+/** "A, B and C". */
+export const names = (items: string[]) => new Intl.ListFormat("en-GB").format(items);
+
+/** 1–20 Jul, or 28 Jul – 3 Aug across months. */
+const periodDates = ({ startDate, endDate }: DateRange) => startDate !== endDate && startDate.slice(0, 7) === endDate.slice(0, 7) ? `${Number(startDate.slice(8))}–${shortRange(endDate, endDate)}` : shortRange(startDate, endDate);
+
+/**
+ * Its days, "1 Jul – 31 Aug". Sold in two or three periods it is "Harvest 1 Jul – 30 Aug" with `onSale` "On sale 1–20 Jul and
+ * 10–30 Aug" under it, and in more "On sale in 4 periods" (#1248). `dates` writes the range.
+ */
+export function harvestSaleText(harvest: DateRange & Pick<SeasonAssignment, "salePeriods">, dates: (range: DateRange) => string) {
+  const { salePeriods } = harvest;
+  const onSale = salePeriods.length < 2 ? null : salePeriods.length > 3 ? `On sale in ${salePeriods.length} periods` : `On sale ${names(salePeriods.map(periodDates))}`;
+  return { dates: onSale ? `Harvest ${dates(harvest)}` : dates(harvest), onSale };
+}
+
+/**
+ * A harvest that sold and then ran out can be sold again, while its season is active and its last day has not passed
+ * (#1248). The server checks the same; the permissions are the caller's.
+ */
+export function canSellAgain(harvest: Pick<SeasonAssignment, "status" | "archivedAt" | "sale" | "usage">, season: Pick<SharedSeason, "status" | "archivedAt" | "endDate"> | null, today: string) {
+  return season !== null && season.status === "ACTIVE" && !season.archivedAt && season.endDate >= today
+    && harvest.status === "ACTIVE" && !harvest.archivedAt && Boolean(harvest.usage?.hasSales) && soldOut(harvest.sale);
+}
 
 /** Seasons can share a name, so a filter choice also shows the dates. */
 export const seasonOptionLabel = (season: SeasonOption) => `${bilingualName(season)} · ${formatRange(season)}`;

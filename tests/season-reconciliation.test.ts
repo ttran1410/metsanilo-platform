@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
@@ -13,6 +13,8 @@ import { GET as countRoute } from "@/app/api/admin/seasons/reconciliation/count/
 import { POST as applyRoute } from "@/app/api/admin/seasons/reconciliation/apply/route";
 import { createHistoricalOrder } from "@/domain/operations";
 import { transitionOrder, updateManagerOrder } from "@/domain/orders";
+import { sellHarvestAgain } from "@/domain/sell-again";
+import { countOrdersToReview, previewSeasonReconciliation } from "@/domain/season-reconciliation";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
 // #486: reviewed season links for orders, through the routes, on a disposable database per test.
@@ -336,6 +338,31 @@ describe("orders after a link", () => {
     await openLinkedOrder();
     await updateManagerOrder(database, { orderId: "open", expectedVersion: 2, actor, customerName: "New Name" });
     expect((await reload("open")).reportingAssignmentId).toBe("blue-july");
+  });
+});
+
+describe("selling a harvest again (#1248)", () => {
+  afterEach(() => { vi.useRealTimers(); delete process.env.SHARED_SEASONS_ENFORCED; resetEnvForTests(); });
+
+  it("keeps every order of the first days linked, unchanged and out of Review orders", async () => {
+    process.env.SHARED_SEASONS_ENFORCED = "true";
+    resetEnvForTests();
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-08-02T09:00:00Z") });
+    await database.insert(availability).values({ id: "july-10", shopId: SHOP, productId: "blueberry", seasonId: "blue-july", businessDate: "2027-07-10", capacityMl: 20_000, reservedMl: 2000, updatedAt: "2027-07-01" });
+    await insertOrder("handed-over", { seasonId: "blue-july", fulfillmentDate: "2027-07-10", volumeMl: 2000, finalTotalCents: 2400 });
+    await insertOrder("still-open", { seasonId: "blue-july", fulfillmentDate: "2027-07-31", status: "CONFIRMED" });
+    await insertOrder("linked", { reportingAssignmentId: "blue-july", fulfillmentDate: "2027-07-20" });
+    // The sign-in of this test's staff would have expired by August, so Review orders is read without its route.
+    const review = async () => ({ waiting: await countOrdersToReview(database), counts: (await previewSeasonReconciliation(database, { group: "SUGGESTED", page: 1 })).counts });
+    const before = { orders: await database.select().from(orders), july: await database.select().from(availability), review: await review() };
+
+    await sellHarvestAgain(database, "summer", "blueberry", { assignmentId: "blue-july", expectedVersion: 1, capacityMl: 10_000, dates: ["2027-08-10", "2027-08-20"] }, "admin");
+
+    expect(await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, "blue-july") })).toMatchObject({ startDate: "2027-07-01", endDate: "2027-08-20" });
+    expect(await database.select().from(orders)).toEqual(before.orders);
+    expect((await database.select().from(availability)).filter(({ businessDate }) => businessDate < "2027-08-01")).toEqual(before.july);
+    expect(await review()).toEqual(before.review);
+    expect(before.review.waiting).toEqual({ waiting: 0 });
   });
 });
 

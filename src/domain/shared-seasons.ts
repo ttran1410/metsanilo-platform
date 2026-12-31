@@ -8,6 +8,7 @@ import { listLegacyReservations } from "./availability";
 import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { loadHarvestSales } from "./harvest-sale-state";
+import { loadHarvestDays } from "./sell-again";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { assertHarvestLitres, insertSeasonHarvests, type SeasonProductInput } from "./harvest-litres";
 import { shopToday } from "./shop-time";
@@ -404,7 +405,7 @@ function seasonTotals(assignments: HarvestAssignmentRow[], capacityOf: Awaited<R
 }
 
 /**
- * One season with its products' harvest windows, each with its effective status, sale state and, for callers who may act on
+ * One season with its products' harvest windows, each with its effective status, sale state, selling periods and, for callers who may act on
  * it (`includeUsage`), what blocks closing or deleting it. `otherHarvests` hold days this one cannot use (R4).
  * Order metrics are included only when the caller may read orders and match the product season summary (`loadHarvestOrders`).
  */
@@ -418,11 +419,12 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
 
   const assignmentIds = assignments.map((row) => row.id);
   const productIds = assignments.map((row) => row.productId);
-  const [pauseReasonOf, capacityOf, ordersOf, saleOf, others] = await Promise.all([
+  const [pauseReasonOf, capacityOf, ordersOf, saleOf, daysOf, others] = await Promise.all([
     loadPauseReasons(database, [season, ...assignments]),
     loadHarvestCapacity(database, assignmentIds),
     options.includeOrderMetrics ? loadHarvestOrders(database, assignmentIds) : null,
     loadHarvestSales(database, assignments.map((harvest) => ({ harvest, season }))),
+    loadHarvestDays(database, assignments),
     // All of them, not only those that touch the season: its dates can move, and its harvests with them.
     assignments.length ? database.select({ harvest: harvestSeasons, season: seasons }).from(harvestSeasons)
       .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
@@ -443,6 +445,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
       product: productById.get(row.productId) ?? null,
       effectiveStatus: effectiveAssignmentStatus(row, season),
       sale: saleOf(row.id),
+      ...daysOf(row.id),
       pauseReason: pauseReasonOf(row.id),
       usage: usage && assignmentUsage(usage, row.id, options.includeOrderMetrics),
       otherHarvests: others.filter(({ harvest }) => harvest.productId === row.productId).map(({ harvest, season: parent }) => heldDays(harvest, parent)),
@@ -454,7 +457,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
   };
 }
 
-/** One product's harvest windows, newest first, each with its season (null when unmapped), effective status, sale state, pause reason and `usage`. */
+/** One product's harvest windows, newest first, each with its season (null when unmapped), effective status, sale state, selling periods, pause reason and `usage`. */
 export async function listProductHarvests(database: Database, productId: string, options: { includeUsage: boolean; includeOrderMetrics: boolean }) {
   const { SHOP_ID } = env();
   const product = await database.query.products.findFirst({ where: and(eq(products.id, productId), eq(products.shopId, SHOP_ID)), columns: { id: true } });
@@ -465,12 +468,13 @@ export async function listProductHarvests(database: Database, productId: string,
     .orderBy(desc(harvestSeasons.startDate), asc(harvestSeasons.id));
   const usage = options.includeUsage ? await loadAssignmentUsage(database, rows.map((row) => row.harvest.id)) : null;
   const pauseReasonOf = await loadPauseReasons(database, rows.flatMap(({ harvest, season }) => season ? [harvest, season] : [harvest]));
-  const saleOf = await loadHarvestSales(database, rows);
+  const [saleOf, daysOf] = await Promise.all([loadHarvestSales(database, rows), loadHarvestDays(database, rows.map(({ harvest }) => harvest))]);
   return rows.map(({ harvest, season }) => ({
     ...toHarvestAssignment(harvest),
     season: season && { ...toSharedSeason(season), pauseReason: pauseReasonOf(season.id) },
     effectiveStatus: effectiveAssignmentStatus(harvest, season ?? undefined),
     sale: saleOf(harvest.id),
+    ...daysOf(harvest.id),
     pauseReason: pauseReasonOf(harvest.id),
     usage: usage && assignmentUsage(usage, harvest.id, options.includeOrderMetrics),
   }));

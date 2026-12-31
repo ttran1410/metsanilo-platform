@@ -9,7 +9,7 @@ import { AdminDialog } from "../../ui/primitives";
 import { noFreeDay, wholeSeason } from "../../ui/calendar-limits";
 import { LitresFields, litresPayload, litresPlan, SoldTwiceNote, wrongLitres, type LegacyReservations } from "../../seasons/harvest-litres";
 import { ChangeSeasonDaysDialog, Check, FormDialog, HarvestDaysField, harvestPayload, newHarvest, TargetAndNote, useDialogForm, wrongHarvest, type SeasonChange } from "../../seasons/season-dialogs";
-import { harvestLimits, hasEnded, NO_DAYS, SALE_DATES_WARNING, seasonDates, sendSeasonCommand, withFittingDays, type HeldDays, type SeasonListItem } from "../../seasons/season-model";
+import { harvestLimits, hasEnded, names, NO_DAYS, SALE_DATES_WARNING, seasonDates, sendSeasonCommand, withFittingDays, type HeldDays, type SeasonListItem } from "../../seasons/season-model";
 import { seasonFormUrl } from "../../seasons/season-url";
 import type { ProductHarvest } from "./season-query";
 
@@ -23,8 +23,6 @@ function openSeasons(seasons: SeasonListItem[], today: string) {
   const rank = (season: SeasonListItem) => hasEnded(season, today) ? 2 : season.status === "ACTIVE" ? 0 : 1;
   return seasons.filter((season) => !season.archivedAt && season.status !== "COMPLETED").sort((a, b) => rank(a) - rank(b) || a.startDate.localeCompare(b.startDate));
 }
-
-const names = (items: string[]) => new Intl.ListFormat("en-GB").format(items);
 
 /** Plans one berry's harvest: in the season that can take it, or the way to one when none can (#1247). */
 export function PlanHarvestDialog({ harvests, onEdit, ...props }: Props & { harvests: ProductHarvest[]; onEdit: (harvest: ProductHarvest) => void }) {

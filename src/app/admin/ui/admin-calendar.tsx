@@ -7,7 +7,7 @@ import { formatStorefrontDate } from "@/lib/format";
 import { longDay as weekdayAndDate } from "../availability/day-model";
 import { AdminButton } from "./admin-controls";
 import { usePhone } from "./admin-list";
-import { calendarHint, dayProblem, pressDay, rangeWithYear, wholeSeason, type CalendarLimits, type DateRange } from "./calendar-limits";
+import { calendarHint, dayProblem, firstOpenDay, pressDay, rangeWithYear, wholeSeason, type CalendarLimits, type DateRange } from "./calendar-limits";
 import "./admin-calendar.css";
 
 const monthOf = (date: string) => date.slice(0, 7);
@@ -46,11 +46,11 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
   /** Opens the season's own days, for a day outside them. */
   onSeasonDays?: () => void;
 }) {
-  const { season, taken = [], kept } = limits;
+  const { season, taken = [], kept, past } = limits;
   const phone = usePhone();
   const root = useRef<HTMLDivElement>(null);
   const why = useRef<HTMLDivElement>(null);
-  const [day, setDay] = useState(value.startDate || season?.startDate || opensOn);
+  const [day, setDay] = useState(value.startDate || firstOpenDay(limits) || opensOn);
   const [month, setMonth] = useState(monthOf(day));
   /** The day or the end of the season somebody asked for last. Why it is refused follows the limits, so it goes when they grow. */
   const [asked, setAsked] = useState<{ day: string } | { end: "start" | "end" } | null>(null);
@@ -146,7 +146,7 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
         {calendarMonthWeeks(one).map((week, row) => <div key={row} role="row">{week.map((date, column) => date ? cell(date) : <span key={column} role="gridcell" />)}</div>)}
       </div>
     </div>)}</div>
-    <Legend season={season} taken={taken} kept={kept} />
+    <Legend season={season} taken={taken} kept={kept} past={past} />
     <div ref={why} className="ui-calendar-why" data-refused={refused ? true : undefined}>
       {refused ? <Info aria-hidden="true" /> : <CalendarDays aria-hidden="true" />}
       <p role="status">{refused?.text ?? calendarHint(value, limits)}</p>
@@ -160,9 +160,10 @@ export function AdminCalendar({ label, value, limits, opensOn = "2000-01-01", er
 }
 
 /** Only the kinds of day this calendar can show. */
-function Legend({ season, taken = [], kept }: CalendarLimits) {
+function Legend({ season, taken = [], kept, past }: CalendarLimits) {
   const kinds = [
     ...(season ? [["outside", "Outside the season"]] : []),
+    ...(past && firstOpenDay({ season, past }) === past ? [["past", "Already past"]] : []),
     ...(taken.some((range) => !season || (range.startDate <= season.endDate && range.endDate >= season.startDate)) ? [["taken", "Used by another season"]] : []),
     ...(kept ? [["kept", kept.first === kept.last ? "Has orders" : "Between days with orders"]] : []),
   ];

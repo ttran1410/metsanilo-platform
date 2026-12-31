@@ -38,7 +38,7 @@ let instead: (request: Sent) => Answer | Promise<Answer> | undefined;
 const summer: SharedSeason = { id: "s1", nameFi: "Kesä 2027", nameEn: "Summer 2027", startDate: "2027-06-01", endDate: "2027-08-31", status: "ACTIVE", notes: null, version: 4, archivedAt: null };
 const idle = { hasUnfinishedOrders: false, hasSales: false, hasOrders: false, orderCount: 0, plannedDays: 0, orderDays: null };
 const everything: SeasonAccess = { canManage: true, canPlanCapacity: true, canLinkOrders: false, moduleAccess: {} };
-const berry = (id: string, values: Partial<SeasonAssignment> = {}): SeasonAssignment => ({ id: `a-${id}`, productId: id, product: { id, nameFi: `${id}-fi`, nameEn: id, color: null }, startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, targetVolumeMl: null, notes: null, version: 2, archivedAt: null, usage: idle, ...values });
+const berry = (id: string, values: Partial<SeasonAssignment> = {}): SeasonAssignment => ({ id: `a-${id}`, productId: id, product: { id, nameFi: `${id}-fi`, nameEn: id, color: null }, startDate: "2027-07-01", endDate: "2027-07-31", status: "ACTIVE", effectiveStatus: "ACTIVE", sale: { state: "ON_SALE", missing: [] }, salePeriods: [], closedDays: [], targetVolumeMl: null, notes: null, version: 2, archivedAt: null, usage: idle, ...values });
 const upcoming = (id: string, missing: SeasonAssignment["sale"]["missing"] = []) => berry(id, { status: "UPCOMING", effectiveStatus: "UPCOMING", sale: { state: "SEASON_NOT_STARTED", missing: ["SEASON_NOT_STARTED", "HARVEST_NOT_STARTED", ...missing] } });
 const paused = (id: string, values: Partial<SeasonAssignment> = {}) => berry(id, { status: "PAUSED", effectiveStatus: "PAUSED", sale: { state: "HARVEST_PAUSED", missing: ["HARVEST_PAUSED"] }, ...values });
 const listed = (id: string, values: Partial<SeasonListItem> = {}): SeasonListItem => ({ ...summer, id, nameFi: `${id}-fi`, nameEn: id, productCount: 3, pausedCount: 0, progress: null, ...values });
@@ -1075,6 +1075,149 @@ describe("dates, links and progress", () => {
   it("never rounds up to a target that is not met, and moves a leap day to 28 February", () => {
     expect([targetProgress(2900, 10_000), targetProgress(9999, 10_000), targetProgress(10_000, 10_000), targetProgress(500, 0), targetProgress(500, null)]).toEqual(["29% of 10 L", "99% of 10 L", "100% of 10 L", "Target 0 L", "No target"]);
     expect([nextYear("2028-02-29"), nextYear("2027-12-31")]).toEqual(["2029-02-28", "2028-12-31"]);
+  });
+});
+
+describe("selling a berry again in the same harvest (#1248)", () => {
+  const AGAIN_DAYS = "New days to sell on";
+  const sold = { ...idle, hasSales: true, hasOrders: true, orderCount: 3 };
+  // Sold 1–20 July and finished; it is 2 August.
+  const ended = (values: Partial<SeasonAssignment> = {}) => berry("blue", { endDate: "2027-07-20", sale: { state: "ENDED", missing: [] }, usage: sold, salePeriods: [{ startDate: "2027-07-01", endDate: "2027-07-20" }], otherHarvests: [], ...values });
+  const timeline = () => document.querySelector(".ui-season-timeline");
+  const offersAgain = () => buttons(timeline()).includes("Sell again");
+  const bar = () => document.querySelector(".ui-season-bar-button")!;
+
+  it("is offered exactly for a harvest that sold and ran out, in an active season that has not ended", async () => {
+    const full = { sale: { state: "NO_OPEN_DAY" as const, missing: ["NO_OPEN_DAY" as const] }, endDate: "2027-08-20" };
+    const cases: Array<[string, SeasonAssignment, Parameters<typeof openSeason>[1], boolean]> = [
+      ["ended", ended(), {}, true],
+      ["full or closed on every day left", ended(full), {}, true],
+      ["without litres from today on", ended({ ...full, sale: { state: "NO_CAPACITY", missing: ["NO_CAPACITY"] } }), {}, true],
+      ["never sold", ended({ usage: idle }), {}, false],
+      ["still on sale", ended({ endDate: "2027-08-20", sale: { state: "ON_SALE", missing: [] } }), {}, false],
+      ["paused", ended({ status: "PAUSED" }), {}, false],
+      ["archived", ended({ archivedAt: "2027-07-30" }), {}, false],
+      ["in a paused season", ended(), { season: { status: "PAUSED" } }, false],
+      ["in a completed season", ended(), { season: { status: "COMPLETED" } }, false],
+      ["in a season whose last day passed", ended(), { season: { endDate: "2027-08-01" } }, false],
+      ["for staff who may not plan litres", ended(), { access: { canPlanCapacity: false } }, false],
+      ["for staff who may not change seasons", ended(), { access: { canManage: false } }, false],
+      ["before seasons control sales", ended(), { enforced: false }, false],
+    ];
+    for (const [situation, assignment, page, offered] of cases) {
+      await openSeason([assignment], { today: "2027-08-02", ...page });
+      expect(offersAgain(), situation).toBe(offered);
+    }
+  });
+
+  it("takes the place of Plan litres in the steps once the harvest sold, on a phone, where the row has no button", async () => {
+    const steps = () => buttons(document.querySelector(".ui-harvest-steps")).concat([...document.querySelectorAll(".ui-harvest-steps a")].map((link) => shownText(link)!));
+    const full = ended({ endDate: "2027-08-20", sale: { state: "NO_OPEN_DAY", missing: ["NO_OPEN_DAY"] } });
+    await openSeason([full], { today: "2027-08-02" });
+    await act(async () => bar().dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(steps()).toEqual([]);
+    expect(offersAgain()).toBe(true);
+    phone = true;
+    await openSeason([full], { today: "2027-08-02" });
+    await act(async () => document.querySelector(".ui-season-berry-card")!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(steps()).toEqual(["Sell again"]);
+    phone = false;
+    await openSeason([ended({ endDate: "2027-08-20", sale: { state: "NO_OPEN_DAY", missing: ["NO_OPEN_DAY"] }, usage: idle })], { today: "2027-08-02" });
+    await act(async () => bar().dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(steps()).toEqual(["Plan litres"]);
+  });
+
+  it("asks only for the new days and the litres, names the result, and saves once", async () => {
+    await openSeason([ended()], { today: "2027-08-02" });
+    await press("Sell again");
+    expect(dialog()!.querySelector("h2")!.textContent).toBe("Sell blue again");
+    expect(dialogText()).toContain("Sold 1 Jul – 20 Jul. Those days and their orders stay as they are.");
+    expect(saidIn(calendar(AGAIN_DAYS))).toBe("You can choose days from today, 2 August, to 31 August.");
+    await submit();
+    expect(errorOf(dayStop(AGAIN_DAYS))).toBe("Choose the new days first.");
+    expect(errorOf(field("Litres per day"))).toBe("Write how many litres you can sell each day.");
+    await pressDays(AGAIN_DAYS, "2027-08-01");
+    expect(saidIn(calendar(AGAIN_DAYS))).toBe("1 August has passed.");
+    await pressDays(AGAIN_DAYS, "2027-08-10", "2027-08-30");
+    await type(field("Litres per day"), "50");
+    expect(dialogText()).toMatch(/21 days, 1\s050 L in all/);
+    expect(dialogText()).toContain("It stays one harvest, now 1 Jul – 30 Aug. 21 Jul – 9 Aug stay closed, because there are no litres.");
+
+    let finish: (answer: Answer) => void = () => {};
+    instead = (request) => request.method === "PATCH" ? new Promise((resolve) => { finish = resolve; }) : undefined;
+    await submit();
+    expect(shownText(dialog()!.querySelector("button[type=submit]")!)).toBe("Saving…");
+    await submit();
+    expect(writes()).toEqual([{ path: "/api/admin/seasons/s1/products/blue", method: "PATCH", body: {
+      action: "sell_again", assignmentId: "a-blue", expectedVersion: 2, capacityMl: 50_000, dates: Array.from({ length: 21 }, (_, day) => `2027-08-${String(10 + day).padStart(2, "0")}`),
+    } }]);
+    await act(async () => finish({ body: { data: {} } }));
+    await settle();
+    expect(dialog()).toBeNull();
+    expect(toast()).toBe("blue is on sale again, 10 Aug – 30 Aug");
+  });
+
+  it("keeps the last day for days inside the harvest, names days staff closed, and cannot jump over another harvest", async () => {
+    await openSeason([ended({ endDate: "2027-08-20", sale: { state: "NO_CAPACITY", missing: ["NO_CAPACITY"] }, closedDays: ["2027-08-12", "2027-08-24"], otherHarvests: [{ startDate: "2027-08-22", endDate: "2027-08-25", seasonName: "Late" }] })], { today: "2027-08-02" });
+    await press("Sell again");
+    await pressDays(AGAIN_DAYS, "2027-08-26");
+    expect(saidIn(calendar(AGAIN_DAYS))).toBe("A harvest cannot jump over 22 Aug – 25 Aug. blue is in Late then.");
+    await pressDays(AGAIN_DAYS, "2027-08-10", "2027-08-15");
+    await type(field("Litres per day"), "20");
+    expect(dialogText()).toContain("It stays one harvest, now 1 Jul – 20 Aug. 21 Jul – 9 Aug stay closed, because there are no litres. 12 August stays closed, because staff closed it in Availability.");
+  });
+
+  it("names the days that get litres when weekdays leave out the chosen ends", async () => {
+    await openSeason([ended()], { today: "2027-08-02" });
+    await press("Sell again");
+    // Saturday 7 to Sunday 29 August, Mon–Fri: the litres go on 9–27 August.
+    await pressDays(AGAIN_DAYS, "2027-08-07", "2027-08-29");
+    await type(field("Litres per day"), "10");
+    await type(field("On"), "MON_FRI");
+    expect(dialogText()).toContain("It stays one harvest, now 1 Jul – 27 Aug. 21 Jul – 8 Aug stay closed, because there are no litres.");
+  });
+
+  it("keeps the first day of a harvest that has not started", async () => {
+    await openSeason([ended({ startDate: "2027-08-05", endDate: "2027-08-10", sale: { state: "NO_OPEN_DAY", missing: ["NO_OPEN_DAY"] }, salePeriods: [{ startDate: "2027-08-05", endDate: "2027-08-10" }] })], { today: "2027-08-02" });
+    await press("Sell again");
+    await pressDays(AGAIN_DAYS, "2027-08-03");
+    expect(saidIn(calendar(AGAIN_DAYS))).toBe("3 August is before the harvest, which keeps its first day, 5 August.");
+  });
+
+  it("keeps the form and what was typed when the server refuses", async () => {
+    await openSeason([ended()], { today: "2027-08-02" });
+    await press("Sell again");
+    await pressDays(AGAIN_DAYS, "2027-08-10", "2027-08-12");
+    await type(field("Litres per day"), "5");
+    instead = refuse("BELOW_RESERVED", { message: "Capacity for 10 August 2027 cannot be below reserved volume" });
+    await submit();
+    expect(dialogText()).toContain("Not saved. Capacity for 10 August 2027 cannot be below reserved volume");
+    expect(chosenIn(calendar(AGAIN_DAYS))).toBe("10 Aug – 12 Aug 2027");
+    expect(shownText(dialog()!.querySelector("button[type=submit]")!)).toBe("Sell on these days");
+  });
+
+  it("shows one harvest with its selling periods, in the bar and to screen readers", async () => {
+    const periods = (...ranges: Array<[string, string]>) => ranges.map(([startDate, endDate]) => ({ startDate, endDate }));
+    await openSeason([ended({ endDate: "2027-08-30", sale: { state: "ON_SALE", missing: [] }, salePeriods: periods(["2027-07-01", "2027-07-20"], ["2027-08-10", "2027-08-30"]) })], { today: "2027-08-02" });
+    expect(bar().getAttribute("aria-label")).toBe("blue, Harvest 1 Jul – 30 Aug, On sale 1–20 Jul and 10–30 Aug, No target");
+    expect(shownText(bar())).toBe("Harvest 1 Jul – 30 AugOn sale 1–20 Jul and 10–30 Aug");
+    expect(bar().querySelectorAll(".ui-season-period")).toHaveLength(2);
+    expect(text(".ui-season-key")).toBe("Selling period: days with litresNo litres: closed");
+    await openSeason([ended({ endDate: "2027-09-30", salePeriods: periods(["2027-06-01", "2027-06-02"], ["2027-07-01", "2027-07-02"], ["2027-08-01", "2027-08-02"], ["2027-09-01", "2027-09-30"]) })], { today: "2027-08-02", season: { endDate: "2027-09-30" } });
+    expect(bar().getAttribute("aria-label")).toBe("blue, Harvest 1 Jul – 30 Sept, On sale in 4 periods, No target");
+    // One period, as before; no key while every day has litres.
+    await openSeason([berry("blue", { salePeriods: periods(["2027-07-01", "2027-07-31"]) })]);
+    expect(bar().getAttribute("aria-label")).toBe("blue, 1 Jul – 31 Jul, No target");
+    expect(document.querySelector(".ui-season-key")).toBeNull();
+  });
+
+  it("puts Sell again first in the berry's menu on a phone", async () => {
+    phone = true;
+    await openSeason([ended()], { today: "2027-08-02" });
+    expect(offersAgain()).toBe(false);
+    expect((await offered("blue"))[0]).toBe("Sell again");
+    await pick("blue", "Sell again");
+    expect(dialog()!.querySelector("h2")!.textContent).toBe("Sell blue again");
   });
 });
 
