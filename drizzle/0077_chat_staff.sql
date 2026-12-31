@@ -1,0 +1,1 @@
+ALTER TABLE `shops` ADD `chat_staff_enabled` integer DEFAULT false NOT NULL;
