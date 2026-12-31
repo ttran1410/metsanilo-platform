@@ -4,16 +4,19 @@ import { useEffect, useRef, type FormEvent, type ReactNode, type RefObject } fro
 import Image from "next/image";
 import Link from "next/link";
 import type { ChatAnswer, ChatBlock, ChatButton as Button } from "@/domain/chat";
+import { ORDER_TRAIL_TOPIC } from "@/domain/inbox/inbox-values";
 import { formatPhone } from "@/domain/phone-number";
 import { formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 import { chatWords, type ChatWords } from "../../_shop/chat-words";
 import { closeChat, leaveChatForPage, restoreChatFocus, tookFocus, type ChatSetup } from "../../_shop/chat-place";
 import { price, pricePerLitre, shortDay } from "../../_shop/reservation-words";
-import { useChat, type ChatAsk, type ChatEntry } from "../../_shop/use-chat";
-import { showView, tookViewFocus, useAnswers, useConversation } from "../../_shop/use-conversation";
+import { chatOrderWords } from "../../_shop/chat-order-words";
+import { asksWho, useChat, type Chat, type ChatAsk, type ChatEntry } from "../../_shop/use-chat";
+import { showView, tookViewFocus, typeDraft, typeFirst, useAnswers, useConversation } from "../../_shop/use-conversation";
 import { newDaysLabel, waitingWords, wishDay } from "../../_shop/waiting-words";
+import { OrderStep, OrderWords, reserveHref, SentInChat, waitHref } from "./chat-order";
 import { StaffForm, StaffMessages } from "./chat-staff";
-import { ContactButtons } from "./contact";
+import { ContactButtons, ReceivedNote } from "./contact";
 
 /** Below 960 px the chat fills the screen and the page waits behind it; on a computer it is a panel beside the page. */
 const PHONE = "(max-width: 59.99rem)";
@@ -38,6 +41,14 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
   const promise = toStaff?.promise[locale] ?? "";
   /** Writing to staff is offered while it works: in the conversation, or in the form when there is none. */
   const write = (hasConversation ? staff.conversation.canWrite : country) ? () => showView(hasConversation ? "messages" : "form") : undefined;
+  /** From an order, with a message that the customer reads and sends. What they had written stays. */
+  const writeAbout = write && ((message: string) => {
+    const add = (before: string) => before.includes(message) ? before : [before.trim(), message].filter(Boolean).join("\n");
+    if (hasConversation) typeDraft(add(staff.draft));
+    else typeFirst({ message: add(staff.typed.message), phone: staff.typed.phone || chat.who.mobile, name: staff.typed.name || chat.who.customerName });
+    write();
+  });
+  const naming = !!chat.order && asksWho(chat.order);
   const view = staff.view === "messages" && hasConversation ? "messages" : staff.view === "form" && country ? "form" : "assistant";
   const { focus: viewFocus } = staff;
 
@@ -98,7 +109,7 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
     event.preventDefault();
     ask({ question: chat.typed });
   };
-  const lastAnswer = chat.entries.findLast((entry) => entry.kind === "answer")?.id;
+  const lastAnswer = chat.entries.findLast((entry) => entry.kind === "answer" || entry.kind === "sent")?.id;
 
   return <dialog ref={dialog} id="sato-chat" className="sato-chat" aria-labelledby="sato-chat-title" aria-describedby="sato-chat-greeting"
     onClose={() => closeChat()} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); closeChat(); } }}>
@@ -116,29 +127,40 @@ export function ChatWindow({ setup, open, focus }: { setup: ChatSetup; open: boo
     {view === "assistant" && <>
       <div ref={log} className="sato-chat-log" role="log" aria-live="polite" aria-relevant="additions">
         {chat.entries.map((entry, index) => <Entry key={entry.id} entry={entry} first={chat.entries.findIndex((item) => item.kind === "start") === index}
-          latest={entry.id === lastAnswer ? latest : undefined} t={t} locale={locale} contact={contact} ask={ask} write={write} rate={chat.rate} />)}
+          latest={entry.id === lastAnswer ? latest : undefined} t={t} locale={locale} contact={contact} ask={ask} write={write} writeAbout={writeAbout} chat={chat} rate={chat.rate} />)}
       </div>
-      <div role="alert" className="sato-chat-problem">{chat.problem && <Problem kind={chat.problem.kind} t={t} contact={contact} locale={locale} retry={chat.problem.start ? chat.retryStart : undefined} />}</div>
-      <form className="sato-chat-form" onSubmit={send}>
+      <div role="alert" className="sato-chat-problem">{chat.problem?.order ? <OrdersOff locale={locale} /> : chat.problem && <Problem kind={chat.problem.kind} t={t} contact={contact} locale={locale} retry={chat.problem.start ? chat.retryStart : undefined} />}</div>
+      {!naming && <form className="sato-chat-form" onSubmit={send}>
         <label htmlFor="sato-chat-question" className="sr-only">{t.question}</label>
         <input id="sato-chat-question" name="question" value={chat.typed} onChange={(event) => chat.setTyped(event.target.value)} placeholder={t.question} maxLength={500} autoComplete="off" enterKeyHint="send" aria-describedby="sato-chat-no-names" />
         <button type="submit" className="sato-button" aria-disabled={chat.sending || undefined}>{chat.sending ? t.sending : t.send}</button>
         <p id="sato-chat-no-names">{t.noNames}</p>
-      </form>
+      </form>}
       {write && <div className="sato-chat-end"><button type="button" className="sato-chat-link" onClick={write}>{t.write}</button></div>}
     </>}
   </dialog>;
 }
 
+/** Reservations in the chat were turned off while one was open. Its details stay on the screen. */
+const OrdersOff = ({ locale }: { locale: Locale }) => <div className="sato-note sato-note-bad">
+  <p>{chatOrderWords[locale].off}</p>
+  <Link className="sato-button sato-quiet" href={reserveHref(locale)} prefetch={false} onClick={leaveChatForPage}>{chatOrderWords[locale].page}</Link>
+</div>;
+
 /** The last ten questions with the topic each one reached, for staff. What the bot answered is not sent: the shop does not take it from a browser. */
-const askedBot = (entries: ChatEntry[]) => entries.flatMap((entry, index) => {
+const askedBot = (entries: ChatEntry[]) => entries.flatMap((entry, index): Array<{ question: string; topic: string | null }> => {
   const next = entries[index + 1];
-  return entry.kind === "me" && next?.kind === "answer" ? [{ question: entry.text.slice(0, 500), topic: next.answer.topic }] : [];
+  if (entry.kind !== "me" || next?.kind !== "answer") return [];
+  const { topic, order, blocks, orderStopped } = next.answer;
+  const before = entries.slice(0, index).findLast((item) => item.kind !== "me");
+  // Of a reservation only its first words (#1210): the presses after them say nothing to staff.
+  if ((order && !blocks.length) || orderStopped) return order && !(before?.kind === "answer" && before.answer.order) ? [{ question: entry.text.slice(0, 500), topic: ORDER_TRAIL_TOPIC }] : [];
+  return [{ question: entry.text.slice(0, 500), topic }];
 }).slice(-10);
 
 type EntryProps = { /** Opens the form or the conversation with staff. Missing while nobody can write to them. */ write?: () => void; t: ChatWords; locale: Locale; contact: { phone: string; email: string }; ask: (asked: ChatAsk) => void };
 
-function Entry({ entry, first, latest, rate, ...props }: EntryProps & { entry: ChatEntry; first: boolean; latest?: RefObject<HTMLDivElement | null>; rate: (id: number, helped: boolean) => void }) {
+function Entry({ entry, first, latest, rate, chat, writeAbout, ...props }: EntryProps & { chat: Chat; writeAbout?: (message: string) => void; entry: ChatEntry; first: boolean; latest?: RefObject<HTMLDivElement | null>; rate: (id: number, helped: boolean) => void }) {
   const { t, contact } = props;
   if (entry.kind === "me") return <p className="sato-chat-me"><span className="sr-only">{t.you}: </span>{entry.text}</p>;
   if (entry.kind === "start") {
@@ -150,10 +172,17 @@ function Entry({ entry, first, latest, rate, ...props }: EntryProps & { entry: C
       <Next buttons={questions} {...props} />
     </div>;
   }
+  if (entry.kind === "sent") return <div className="sato-chat-answer" ref={latest}>
+    <SentInChat sent={entry.sent} locale={entry.locale} another={chat.order ? undefined : () => props.ask({ draft: {}, label: chatOrderWords[entry.locale].another })} />
+  </div>;
   const { answer, helped } = entry;
+  const open = chat.order?.entry === entry.id ? chat.order : undefined;
   return <div className="sato-chat-answer" ref={latest}>
     <p className="sato-chat-who">{t.assistant}</p>
     {answer.blocks.map((block, index) => <Block key={index} block={block} t={t} locale={entry.locale} contact={contact} />)}
+    {answer.order && <OrderWords turn={answer.order} locale={entry.locale} lost={entry.lost} canWrite={!!props.write} open={!!open} />}
+    {open && <OrderStep chat={chat} order={open} contact={contact} write={writeAbout} />}
+    {answer.orderStopped && (entry.received ? <ReceivedNote locale={entry.locale} contact={contact} /> : <p>{chatOrderWords[entry.locale].stopped}</p>)}
     <Next buttons={answer.next} {...props} />
     {answer.staff && <Person {...props} />}
     {answer.askHelped && <Helped answer={answer} helped={helped} rate={(value) => rate(entry.id, value)} {...props} />}
@@ -170,19 +199,17 @@ function Person({ write, t, locale, contact }: EntryProps) {
 }
 
 /** The next steps. A link leaves the chat for the page, also on a computer, where the panel would cover it. */
-function Next({ buttons: all, locale, ask }: EntryProps & { buttons: Button[] }) {
-  // The window cannot make an order yet, and no shop has them on (#1210).
-  const buttons = all.filter((button) => button.kind !== "order");
+function Next({ buttons, locale, ask }: EntryProps & { buttons: Button[] }) {
   if (buttons.length === 0) return null;
-  const href = (button: Extract<Button, { kind: "link" }>) => button.page === "reserve" ? `/${locale}/reserve${button.productId ? `?product=${encodeURIComponent(button.productId)}` : ""}` : `/${locale}/${button.page === "how" ? "how-it-works" : "about"}`;
-  // The reservation opens the waiting list form for that day, or the day step when the day can no longer wait (#1196).
-  const waitHref = ({ productId, packageId, date }: Extract<Button, { kind: "wait" }>) => `/${locale}/reserve?product=${encodeURIComponent(productId)}&package=${encodeURIComponent(packageId)}&wait=${date ?? "new"}`;
+  const href = (button: Extract<Button, { kind: "link" }>) => button.page === "reserve" ? reserveHref(locale, button) : `/${locale}/${button.page === "how" ? "how-it-works" : "about"}`;
   return <ul className="sato-chat-next">
     {buttons.map((button) => <li key={button.kind === "wait" ? `wait-${button.date}` : `${button.kind}-${button.label}`}>
       {button.kind === "wait"
-        ? <Link className="sato-button" href={waitHref(button)} prefetch={false} onClick={leaveChatForPage}>{button.date ? waitingWords[locale].ask(wishDay(button.date, locale)) : newDaysLabel({ coming: !!button.coming }, locale)}</Link>
+        ? <Link className="sato-button" href={waitHref(locale, button)} prefetch={false} onClick={leaveChatForPage}>{button.date ? waitingWords[locale].ask(wishDay(button.date, locale)) : newDaysLabel({ coming: !!button.coming }, locale)}</Link>
         : button.kind === "link"
         ? <Link className="sato-button" href={href(button)} prefetch={false} onClick={leaveChatForPage}>{button.label}</Link>
+        : button.kind === "order"
+        ? <button type="button" className="sato-button" onClick={() => ask({ draft: button.draft, label: button.label })}>{button.label}</button>
         : <button type="button" className="sato-button sato-quiet" onClick={() => ask({ topic: button.topic, productId: button.productId, label: button.label })}>{button.label}</button>}
     </li>)}
   </ul>;

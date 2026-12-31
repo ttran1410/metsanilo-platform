@@ -142,7 +142,7 @@ beforeEach(() => {
   phone = false; clock = 0; writes = []; reads = []; instead = {};
   replace.mockReset();
   refresh.mockReset();
-  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, pickersVisible: false, waitingListVisible: false, orderPageVisible: false, visitCountingEnabled: false, chatEnabled: false, chatStaffEnabled: false, chatPromiseFi: "Vastaamme yleensä saman päivän aikana.", chatPromiseEn: "We usually answer the same day.", active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
+  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, pickersVisible: false, waitingListVisible: false, orderPageVisible: false, visitCountingEnabled: false, chatEnabled: false, chatStaffEnabled: false, chatOrdersEnabled: false, chatPromiseFi: "Vastaamme yleensä saman päivän aikana.", chatPromiseEn: "We usually answer the same day.", active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
   lists = {
     methods: ["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"].map((method) => ({ method, enabled: method === "CASH", instructionsFi: null, instructionsEn: null, updatedAt: "default" })),
     places: [["market", "Market", "PICKUP", true], ["station", "Station", "PICKUP", false], ["farm", "Farm", "DELIVERY_ORIGIN", true]].map(([id, nameEn, kind, isDefault]) => ({ id, type: kind, nameFi: "Paikka", nameEn, address: "Tie 1, Pori", instructionsFi: "", instructionsEn: "", active: true, isDefault, updatedAt: "loaded" })),
@@ -221,6 +221,7 @@ describe("one save button", () => {
   it("turns the website chat on with the rest of the shop's settings (#1199)", async () => {
     await open("chat");
     expect(field("Show the chat on the website").checked).toBe(false);
+    expect(text()).not.toContain("Customers can reserve in the chat");
     await check("Show the chat on the website");
     await press("Save changes");
     expect(writes).toEqual([{ method: "PUT", path: "shop-settings", body: { chatEnabled: true, expected: { chatEnabled: false } } }]);
@@ -240,6 +241,11 @@ describe("one save button", () => {
     expect(writes.at(-1)).toEqual({ method: "PUT", path: "shop-settings", body: {
       chatStaffEnabled: true, chatPromiseEn: "We answer in two days.", expected: { chatStaffEnabled: false, chatPromiseEn: "We usually answer the same day." },
     } });
+    // Reservations have their own box too (#1210).
+    await check("Customers can reserve in the chat");
+    await press("Save changes");
+    expect(writes.at(-1)!.body).toEqual({ chatOrdersEnabled: true, expected: { chatOrdersEnabled: false } });
+    expect(text(".ui-toast")).toBe("Reservations in the chat saved");
   });
 });
 

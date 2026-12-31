@@ -74,6 +74,10 @@ describe("shop settings saves", () => {
     // Messages to staff are a switch of their own (#1205).
     expect(await stored()).toMatchObject({ chatStaffEnabled: false });
     expect(await (await save({ chatStaffEnabled: true, expected: { chatStaffEnabled: false } })).json()).toMatchObject({ data: { chatEnabled: true, chatStaffEnabled: true } });
+    // So are reservations in the chat (#1210).
+    expect(await stored()).toMatchObject({ chatOrdersEnabled: false });
+    expect(await (await save({ chatOrdersEnabled: true, expected: { chatOrdersEnabled: false } })).json()).toMatchObject({ data: { chatStaffEnabled: true, chatOrdersEnabled: true } });
+    expect(await stored()).toMatchObject({ chatOrdersEnabled: true });
   });
 
   it("refuses a save of a field another session changed since it was loaded", async () => {

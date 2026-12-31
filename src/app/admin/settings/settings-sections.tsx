@@ -137,6 +137,9 @@ export function WebsiteChat({ form, canReadInbox }: { form: SettingsForm; canRea
     {at.row.chatEnabled && <Block title="Messages to staff" help="They come to the Inbox. After you turn this off, you can still answer the customers who have written.">
       <Check {...at} field="chatStaffEnabled">Customers can write to staff</Check>
     </Block>}
+    {at.row.chatEnabled && <Block title="Reservations in the chat" help="You confirm them like other website orders. The reservation page stays.">
+      <Check {...at} field="chatOrdersEnabled">Customers can reserve in the chat</Check>
+    </Block>}
     {/* From the tick on, before it is saved, so that nobody reads a promise that staff could not check. A wrong one stays in view. */}
     {((at.row.chatEnabled && at.row.chatStaffEnabled) || wrongPromise) && <Block title="When we answer" help="The customer sees this before and after writing to staff.">
       <TextField {...at} field="chatPromiseFi" label="Finnish" lang="fi" maxLength={120} /><TextField {...at} field="chatPromiseEn" label="English" lang="en" maxLength={120} />

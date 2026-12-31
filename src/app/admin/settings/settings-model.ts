@@ -14,7 +14,7 @@ import type { SettingsSection } from "./url-state";
 export type ShopSettings = {
   nameFi: string; nameEn: string; businessName: string; businessId: string; phone: string; email: string; hours: string;
   country: PhoneCountry; /** Empty for none. */ usualCity: string; timezone: string;
-  howItWorksVisible: boolean; aboutUsVisible: boolean; reviewsVisible: boolean; pickersVisible: boolean; waitingListVisible: boolean; orderPageVisible: boolean; visitCountingEnabled: boolean; chatEnabled: boolean; chatStaffEnabled: boolean; chatPromiseFi: string; chatPromiseEn: string; active: boolean;
+  howItWorksVisible: boolean; aboutUsVisible: boolean; reviewsVisible: boolean; pickersVisible: boolean; waitingListVisible: boolean; orderPageVisible: boolean; visitCountingEnabled: boolean; chatEnabled: boolean; chatStaffEnabled: boolean; chatOrdersEnabled: boolean; chatPromiseFi: string; chatPromiseEn: string; active: boolean;
   sameDayCutoffEnabled: boolean; sameDayCutoffTime: string; /** 0 is off. */ refundWindowDays: number;
   customerLevels: CustomerLevelRule;
 };
@@ -42,7 +42,7 @@ export function rowKey(part: SettingsPart, row: SettingsRows[SettingsPart]) {
 const FIELDS: { [Part in SettingsPart]: Partial<Record<keyof SettingsRows[Part], string>> } = {
   shop: {
     nameFi: "Name in Finnish", nameEn: "Name in English", businessName: "Legal name", businessId: "Business ID", phone: "Phone", email: "Email", hours: "Opening hours", country: "Country", usualCity: "Usual city", timezone: "Time zone", active: "Taking orders",
-    sameDayCutoffEnabled: "Orders for today", sameDayCutoffTime: "Last time for today", refundWindowDays: "Refund window", customerLevels: "Customer levels", howItWorksVisible: "How it works page", reviewsVisible: "Reviews page", aboutUsVisible: "About us page", pickersVisible: "Become a picker page", waitingListVisible: "Waiting list", orderPageVisible: "Customer’s order page", visitCountingEnabled: "Count visits", chatEnabled: "Chat on the website", chatStaffEnabled: "Messages to staff in the chat", chatPromiseFi: "When we answer, in Finnish", chatPromiseEn: "When we answer, in English",
+    sameDayCutoffEnabled: "Orders for today", sameDayCutoffTime: "Last time for today", refundWindowDays: "Refund window", customerLevels: "Customer levels", howItWorksVisible: "How it works page", reviewsVisible: "Reviews page", aboutUsVisible: "About us page", pickersVisible: "Become a picker page", waitingListVisible: "Waiting list", orderPageVisible: "Customer’s order page", visitCountingEnabled: "Count visits", chatEnabled: "Chat on the website", chatStaffEnabled: "Messages to staff in the chat", chatOrdersEnabled: "Reservations in the chat", chatPromiseFi: "When we answer, in Finnish", chatPromiseEn: "When we answer, in English",
   },
   methods: { enabled: "in use", instructionsFi: "Finnish note", instructionsEn: "English note" },
   places: { type: "kind", nameFi: "Name in Finnish", nameEn: "Name in English", address: "address", instructionsFi: "Finnish directions", instructionsEn: "English directions", active: "in use", isDefault: "default" },
@@ -51,7 +51,7 @@ const FIELDS: { [Part in SettingsPart]: Partial<Record<keyof SettingsRows[Part],
   pickerLevels: { cleanFi: "What is clean: Finnish", cleanEn: "What is clean: English", needsCleaningFi: "What needs cleaning: Finnish", needsCleaningEn: "What needs cleaning: English" },
 };
 const SHOP_SECTIONS: Partial<Record<keyof ShopSettings, SettingsSection>> = {
-  sameDayCutoffEnabled: "limits", sameDayCutoffTime: "limits", refundWindowDays: "limits", customerLevels: "levels", howItWorksVisible: "storefront", reviewsVisible: "storefront", aboutUsVisible: "storefront", pickersVisible: "storefront", waitingListVisible: "storefront", orderPageVisible: "storefront", visitCountingEnabled: "storefront", chatEnabled: "chat", chatStaffEnabled: "chat", chatPromiseFi: "chat", chatPromiseEn: "chat",
+  sameDayCutoffEnabled: "limits", sameDayCutoffTime: "limits", refundWindowDays: "limits", customerLevels: "levels", howItWorksVisible: "storefront", reviewsVisible: "storefront", aboutUsVisible: "storefront", pickersVisible: "storefront", waitingListVisible: "storefront", orderPageVisible: "storefront", visitCountingEnabled: "storefront", chatEnabled: "chat", chatStaffEnabled: "chat", chatOrdersEnabled: "chat", chatPromiseFi: "chat", chatPromiseEn: "chat",
 };
 const PART_SECTIONS: Record<SettingsPart, SettingsSection> = { shop: "identity", methods: "payments", places: "fulfillment", sources: "channels", prices: "pickerPrices", pickerLevels: "pickerPrices" };
 

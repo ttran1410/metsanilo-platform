@@ -1,4 +1,5 @@
 import type { PaymentMethod } from "../payment-methods";
+import type { PhoneCountry } from "../phone-number";
 import { availabilityStatus, canTakeSeveral, MOST_IN_ONE, orderableDays, packageSizes, shopDays, type HomeProduct } from "../storefront-offer";
 import type { ChatFacts } from "./answer";
 import type { OrderFacts } from "./order-words";
@@ -41,7 +42,7 @@ export type OrderTurn = {
   /** The first free days. `more`: the reservation page has others. `wait`: the missed day has a waiting list. */
   | { step: "day"; days: { date: string; remainingMl: number }[]; more: boolean; wait?: { productId: string; packageId: string; date: string } }
   | { step: "method"; pickup: ChatFacts["pickup"] }
-  | { step: "details"; pickup: ChatFacts["pickup"]; paymentMethods: PaymentMethod[] }
+  | { step: "details"; pickup: ChatFacts["pickup"]; paymentMethods: PaymentMethod[]; country: PhoneCountry; usualCity: string }
 );
 
 /** The most litres that a draft can hold. */
@@ -131,5 +132,5 @@ export function orderTurn(before: OrderDraft, facts: ChatFacts, read = NOTHING_R
       ...(facts.waitingList && missed?.canWait && packageId && { wait: { productId: product.id, packageId, date: missed.date } }),
     };
   }
-  return method ? { draft: draft(), notes, berry, step: "details", pickup: facts.pickup, paymentMethods: facts.paymentMethods } : { draft: draft(), notes, berry, step: "method", pickup: facts.pickup };
+  return method ? { draft: draft(), notes, berry, step: "details", pickup: facts.pickup, paymentMethods: facts.paymentMethods, country: facts.country, usualCity: facts.usualCity } : { draft: draft(), notes, berry, step: "method", pickup: facts.pickup };
 }

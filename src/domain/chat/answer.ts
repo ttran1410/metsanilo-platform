@@ -56,6 +56,9 @@ export type ChatFacts = {
   pickup: { name: string; address: string; instructions: string; time: string };
   contact: { phone: string; email: string; hours: string };
   paymentMethods: PaymentMethod[];
+  /** For the name form of a reservation (#1210): the country of a number without a code, and the city it fills in. */
+  country: PhoneCountry;
+  usualCity: string;
   /** Settings has the tick "Waiting list" (#1196). */
   waitingList: boolean;
   /** Answers offer "Reserve here" (#1210). */
@@ -101,7 +104,7 @@ export type ChatStart = {
   contact: { phone: string | null; email: string | null };
 };
 /** What the window shows first. */
-export type ChatOpening = ChatStart & { /** The country of a number without a code. Null while customers cannot write to staff (#1205). */ writeToStaff: { country: PhoneCountry; /** When staff usually answer, in both languages: the page may change language (#1206). */ promise: { fi: string; en: string } } | null };
+export type ChatOpening = ChatStart & { /** The country of a number without a code. Null while customers cannot write to staff (#1205). */ writeToStaff: { country: PhoneCountry; /** When staff usually answer, in both languages: the page may change language (#1206). */ promise: { fi: string; en: string } } | null; };
 
 const GREETING = {
   fi: "Hei! Olen automaattinen avustaja, en ihminen. Vastaan kysymyksiin marjoista, hinnoista, vapaista päivistä, noudosta ja maksamisesta.",

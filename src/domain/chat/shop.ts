@@ -29,6 +29,8 @@ export async function readShop(database: Database, locale: Locale) {
     pickup: pickupDetails(shop, await findDefaultLocation(database, shop.id, "PICKUP"), locale),
     contact: { phone: shop.contactPhone, email: shop.contactEmail, hours: shop.contactHours },
     paymentMethods: (await listPaymentMethods(database)).filter(({ enabled }) => enabled).map(({ method }) => method),
+    country: countryOf(shop),
+    usualCity: shop.usualCity,
     waitingList: shop.waitingListVisible === true,
     staffAnswers: new Map(staff.map((topic) => [topic.key, topic])),
   };
