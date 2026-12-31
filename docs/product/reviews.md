@@ -13,6 +13,12 @@ code:
   - src/app/[locale]/_looks/classic/reviews-hub.tsx
   - src/app/[locale]/_looks/classic/review-modal.tsx
   - src/app/[locale]/_looks/classic/highlight-reviews.tsx
+  - src/app/[locale]/_looks/sato/reviews-page.tsx
+  - src/app/[locale]/_looks/sato/reviews-list.tsx
+  - src/app/[locale]/_looks/sato/write-review.tsx
+  - src/app/[locale]/_shop/review-form.tsx
+  - src/app/[locale]/_shop/review-form-validation.ts
+  - src/app/[locale]/_shop/review-words.ts
 last_verified: 2026-12-31
 ---
 
@@ -43,7 +49,17 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 - Without an order, the contact matches a customer only through the shared CRM identity lookup ([customers.md](customers.md#identity-matching-srcdomaincustomer-identityts)): normalized phone or email, or a numeric Facebook ID. Names and other Facebook values never match. Anonymized profiles never match.
 - Conflicting profiles are never chosen: a public review stays unlinked for staff to link with **Link to a buyer**; manual import returns `CUSTOMER_IDENTITY_AMBIGUOUS`. A term matching nothing returns `NOT_FOUND` for manual import.
 - Verification: a linked order → `DIGITAL_ORDER`; a matched customer who has an order in this shop → `HISTORICAL_MATCH`; otherwise unverified. Staff may still set verification explicitly under the rules below.
-- A public reviewer with no matching profile gets a new one only with `crmConsent`. It is created through the shared identity rules (identity keys, so concurrent submissions share one profile), has no marketing consent, and does not make the review verified.
+- A review never creates a customer. A contact that matches nothing is kept with the review, which stays unlinked. `crmConsent` from an old page is ignored.
+- The public `POST` answers only `{ id, status }`, so it never tells whether an order or a customer was found.
+
+### The shop's form
+
+| Page | Rules |
+| --- | --- |
+| `classic`: popup on `/{locale}/reviews` | Five stars are chosen beforehand and the permission to publish is a ticked box (#748, #930). `/{locale}/reviews/write` redirects to the Reviews page |
+| Sato: `/{locale}/reviews/write`, the shared form `_shop/review-form.tsx` | No star is chosen beforehand. Sending is the permission, said above the button. **Publish without a name** replaces the name field, and the typed name is not sent. Contact is optional |
+
+The shared form checks only how the contact is written (order number, Facebook address or username, email, phone number), never whether it is found. A phone number is sent in its international form and an order number in capitals, as orders save them. The look gives the class names and what comes after sending; what was typed stays after a failure, with Back and with a change of language, until it is sent or the page is loaded again.
 
 ## Permissions
 
@@ -105,4 +121,5 @@ The detail (`GET /api/admin/reviews?id=`) also returns the linked customer and o
 - Rollup (`shops.ratingAvg`, `reviewCount`, `starDistributionJson`) counts only `APPROVED` reviews. With none, count and average are 0 and the storefront shows a localized empty state with no score or filled stars.
 - The home and reserve pages show up to 3 featured approved reviews with the published review count.
 - On every public page, a review with `verifiedBuyer` shows "Verified buyer" ("Vahvistettu ostaja"); any other review shows "Public review" ("Julkinen arvostelu"). Public counts never call reviews verified.
-- `shops.reviewsVisible = false` hides the Reviews page. This setting, the page's menu and footer links, and the shop's phone and email work the same while the web shop is paused (#1158).
+- Sato's Reviews page shows the average, how many gave each number of stars, and the reviews ten at a time, newest or highest first. The filter offers only stars that somebody gave. Under it stands: "Verified buyer means that we found the buyer's order. We have not checked who wrote the other reviews." / "Vahvistettu ostaja tarkoittaa, että löysimme ostajan tilauksen. Muiden arvostelujen kirjoittajia emme ole tarkistaneet."
+- `shops.reviewsVisible = false` hides the Reviews page and `/{locale}/reviews/write` (404). This setting, the page's menu and footer links, and the shop's phone and email work the same while the web shop is paused (#1158).

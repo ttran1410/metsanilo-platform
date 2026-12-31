@@ -8,7 +8,7 @@ code:
   - src/domain/order-intake.ts
   - src/app/api/admin/orders
   - src/app/api/public
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Private order link: technical design
@@ -156,10 +156,7 @@ POST /api/public/reviews
   "locale": "fi" }
 
 201
-{ "data": { "id": "…", "status": "PENDING",
-    "verifiedBuyer": true,
-    "verificationType": "DIGITAL_ORDER",
-    "isAnonymous": false }, "correlationId": "…" }
+{ "data": { "id": "…", "status": "PENDING" }, "correlationId": "…" }
 ```
 
 With a token the server ignores `contact` and `productId`. The order decides.

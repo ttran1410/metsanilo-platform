@@ -40,13 +40,18 @@ export function validateReview({ rating, text, name, withoutName, contact }: Rev
   return errors;
 }
 
-/** What is sent. A phone number goes in its international form, as orders save theirs. Without a name, what was typed as one stays in the browser. */
+/** The way orders save them, because the shop compares letter by letter: "040 555 0116" is "+358405550116", and "#r-1a2b" is "R-1A2B". */
+function savedContact(typed: string, country: PhoneCountry) {
+  if (ORDER_NUMBER.test(typed)) return typed.replace("#", "").toUpperCase();
+  return (PHONE.test(typed) && readPhone(typed, country).saved) || typed || undefined;
+}
+
+/** What is sent. Without a name, what was typed as one stays in the browser. */
 export function reviewPayload({ rating, text, name, withoutName, contact }: ReviewValues, locale: Locale, country: PhoneCountry) {
-  const typed = contact.trim();
   return {
     rating, reviewText: text.trim(), locale,
     ...withoutName ? { isAnonymous: true } : { displayName: name.trim() },
-    contact: (PHONE.test(typed) && readPhone(typed, country).saved) || typed || undefined,
+    contact: savedContact(contact.trim(), country),
     // Sending the review is the permission: the sentence above the button says so.
     publicationAcknowledgement: true,
   };

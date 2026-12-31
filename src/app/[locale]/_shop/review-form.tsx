@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import type { PhoneCountry } from "@/domain/phone-number";
 import type { Locale } from "@/lib/format";
@@ -11,14 +11,19 @@ import { reviewWords } from "./review-words";
 /** The class names of a look for the parts of the form. */
 export type ReviewFormStyles = Record<"form" | "rating" | "field" | "wrongField" | "label" | "help" | "error" | "fixedName" | "check" | "permission" | "button" | "refusal" | "privacy", string>;
 
+/** What was typed, for Back and for the same page in the other language. Only in this tab, and until it is sent or the page is loaded again. */
+let kept = emptyReview;
+export const forgetReviewForTests = () => { kept = emptyReview; };
+
 /** The review form of every new look (#1143). The look gives the styles and says what comes after sending. */
 export function ReviewForm({ locale, country, styles, onSent }: { locale: Locale; country: PhoneCountry; styles: ReviewFormStyles; onSent: () => void }) {
   const t = reviewWords[locale];
-  const [values, setValues] = useState(emptyReview);
+  const [values, setValues] = useState(kept);
   const [errors, setErrors] = useState<Partial<Record<ReviewField, string>>>({});
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState(false);
   const busy = useRef(false);
+  useEffect(() => { kept = values; }, [values]);
 
   function change<Name extends keyof ReviewValues>(name: Name, value: ReviewValues[Name]) {
     setValues((current) => ({ ...current, [name]: value }));
@@ -37,8 +42,9 @@ export function ReviewForm({ locale, country, styles, onSent }: { locale: Locale
     const sent = await fetch("/api/public/reviews", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(reviewPayload(values, locale, country)) }).then(({ ok }) => ok, () => false);
     busy.current = false;
     setSending(false);
-    if (sent) onSent();
-    else setRefused(true);
+    if (!sent) return setRefused(true);
+    kept = emptyReview;
+    onSent();
   }
 
   const id = (name: ReviewField, part?: "help" | "also" | "error") => `review-${name}${part ? `-${part}` : ""}`;

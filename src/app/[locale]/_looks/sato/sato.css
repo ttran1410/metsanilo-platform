@@ -224,7 +224,7 @@
 .sato-error { color: var(--sato-error); font-weight: 700; }
 .sato .sato-field > :is(input, textarea), .sato .sato-field .sato-phone-box { width: 100%; min-height: 3.625rem; margin-top: .375rem; border: 1.5px solid var(--sato-edge); border-radius: var(--sato-radius); background: var(--sato-surface); color: var(--sato-ink); font-size: 1.25rem; }
 .sato .sato-field > :is(input, textarea) { display: block; padding: .625rem .875rem; }
-.sato .sato-field-wrong :is(input[aria-invalid], .sato-phone-box) { border: 2px solid var(--sato-error); }
+.sato .sato-field-wrong :is(input[aria-invalid], textarea[aria-invalid], .sato-phone-box) { border: 2px solid var(--sato-error); }
 .sato .sato-field input::placeholder { color: var(--sato-quiet); opacity: 1; }
 .sato .phone-field {
   --phone-pad: .75rem; --phone-line: var(--sato-line); --phone-edge: var(--sato-edge); --phone-soft: var(--sato-muted); --phone-hover: var(--sato-muted); --phone-panel: var(--sato-surface); --phone-focus: var(--focus);

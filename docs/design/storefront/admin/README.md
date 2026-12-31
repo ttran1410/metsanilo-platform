@@ -32,7 +32,7 @@ Storefront has the tabs Look and theme, Brand and texts, Photos and History. Col
 - Choosing a look shows its default theme, or the last one tried. Only the look's own themes are offered; with one theme there is nothing to choose, so that part is not shown.
 - A choice is a draft. The preview changes, and a line says what customers still see. Discard removes it.
 - Publish asks once, then says what is live with Undo.
-- A version in History is a look and a theme together, with when and by whom. Once a new look can be published, "The shop before the redesign" is always the last line, with Go back.
+- A version in History is a look and a theme together, with when and by whom. "The shop before the redesign" is always the last line, with Go back when it is not live.
 - Only looks that are finished can be published.
 - Photos and History keep their addresses and permissions.
 - Brand and texts is built like Settings: what it is on the left, its fields on the right, one save button in the header, on a phone at the bottom.

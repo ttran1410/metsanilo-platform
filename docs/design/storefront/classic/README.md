@@ -15,5 +15,6 @@ Look key `classic`. It is the way back, not a new design: the pages and the rese
 - Its code is in `src/app/[locale]/_looks/classic/` ([#1139](https://github.com/ttran1410/metsanilo-platform/issues/1139)). The data loading, the form checks and the sending are shared with the other looks; its one-page form is `_shop/use-reservation.ts`, used by no other look: see [Building a look](../rules.md#building-a-look).
 - The code is its design. There are no pictures here, because the real shop shows real reviews.
 - It gets repairs for security, wrong orders, wrong prices and the paused-shop message (#917). It gets no new features.
-- In the admin it is called "The shop before the redesign". It is always the last line of History once a new look can be published, and is not offered under Look.
+- One exception to "unchanged": its review popup no longer offers the customer register, because a review never creates a customer (#1143). The popup still has five stars chosen beforehand and a ticked permission (#748, #930).
+- In the admin it is called "The shop before the redesign". It is always the last line of History, and is not offered under Look.
 - It is removed in its own issue, after the owner's yes.

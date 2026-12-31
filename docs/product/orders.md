@@ -113,7 +113,7 @@ New order, Past order, Edit order, the customer form and Settings have the same 
 
 ### Reservation in steps (#1141)
 
-The reservation of every look after `classic` (`src/app/[locale]/_shop/use-reservation-steps.ts`). Today only Sato draws it, and Sato cannot be published yet; `classic` keeps its one-page form. Design: [rules](../design/storefront/rules.md#the-reservation).
+The reservation of every look after `classic` (`src/app/[locale]/_shop/use-reservation-steps.ts`). Today only Sato draws it; `classic` keeps its one-page form. Design: [rules](../design/storefront/rules.md#the-reservation).
 
 - Steps: berry and size, day, details, sent. A link with a product opens the day step. Each step is one in the browser's history.
 - No day is chosen beforehand, and Continue is off until one is. Pickup is chosen beforehand.

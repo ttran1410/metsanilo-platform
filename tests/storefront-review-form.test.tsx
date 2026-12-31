@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WriteReview } from "@/app/[locale]/_looks/sato/write-review";
+import { forgetReviewForTests } from "@/app/[locale]/_shop/review-form";
 
 let root: Root;
 let sent: Array<Record<string, unknown>>;
@@ -20,6 +21,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
+  forgetReviewForTests();
   vi.restoreAllMocks();
 });
 
@@ -105,4 +107,17 @@ it("sends one review when the button is pressed twice", async () => {
   await send();
   expect(sent).toHaveLength(1);
   await act(async () => arrive());
+});
+
+it("keeps what was typed for the page in the other language, until it is sent", async () => {
+  const openAgain = (locale: "fi" | "en") => act(async () => root.render(<WriteReview key={crypto.randomUUID()} locale={locale} country="FI" />));
+  await complete();
+  await type("contact", "040 555 0199");
+  await openAgain("en");
+  expect(document.querySelector("h1")!.textContent).toBe("Write a review");
+  expect([field("text").value, field("name").value, field("contact").value, document.querySelector<HTMLInputElement>("input:checked")!.value]).toEqual(["Hyviä ja puhtaita marjoja.", "Aino E.", "040 555 0199", "4"]);
+  await send();
+  await openAgain("fi");
+  expect(document.querySelector("input:checked")).toBeNull();
+  expect([field("text").value, field("name").value, field("contact").value]).toEqual(["", "", ""]);
 });

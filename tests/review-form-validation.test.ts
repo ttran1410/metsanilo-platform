@@ -43,6 +43,11 @@ describe("what is sent", () => {
     expect(reviewPayload({ ...complete, contact: " 040 555 0116 " }, "fi", "FI")).toEqual({ rating: 4, reviewText: "Hyviä ja puhtaita marjoja.", locale: "fi", displayName: "Aino E.", contact: "+358405550116", publicationAcknowledgement: true });
   });
 
+  it("writes a reservation number as the shop saved it, so it is found", () => {
+    for (const contact of ["r-1a2b3c4d5e", "#R-1A2B3C4D5E"]) expect(reviewPayload({ ...complete, contact }, "fi", "FI").contact).toBe("R-1A2B3C4D5E");
+    expect(reviewPayload({ ...complete, contact: "aino@example.fi" }, "fi", "FI").contact).toBe("aino@example.fi");
+  });
+
   it("leaves out a typed name when it is published without one", () => {
     const sent = reviewPayload({ ...complete, withoutName: true }, "fi", "FI");
     expect(sent).toMatchObject({ isAnonymous: true });
