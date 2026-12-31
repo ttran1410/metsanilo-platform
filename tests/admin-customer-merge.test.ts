@@ -7,7 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { PATCH } from "@/app/api/admin/customers/[id]/route";
 import { POST as resolveCustomerIdentity } from "@/app/api/admin/customers/[id]/identity/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, customerIdentityKeys, customers, orderCustomerIdentityReviews, orders, reviews, packages, products, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, customerIdentityKeys, customers, orderCustomerIdentityReviews, orders, reviews, packages, products, shops, userPermissions } from "@/db/schema";
 import { lookupCustomerIdentity, resolveCustomerIdentity as resolveOrderCustomer } from "@/domain/customer-identity";
 import { anonymizeCustomer, createCustomer, findRetentionEligibleCustomers, mergeCustomers } from "@/domain/customers";
 import { resetEnvForTests } from "@/lib/env";
@@ -544,71 +544,80 @@ it("rolls back a note and its version if auditing fails", async () => {
   expect(await database.query.customers.findFirst({ where: eq(customers.id, "notes-rollback") })).toMatchObject({ notes: "Original", version: 1 });
 });
 
-it("lets identity resolvers record a historical order against a chosen conflicting profile", async () => {
-  const { POST: createHistorical } = await import("@/app/api/admin/orders/historical/route");
-  await insertCustomer("hist-phone", "Phone owner", "shop-main", null, "+358401234567");
-  await insertCustomer("hist-email", "Email owner", "shop-main");
-  await database.update(customers).set({ email: "owner@example.test" }).where(eq(customers.id, "hist-email"));
-  await insertCustomer("hist-other", "Unrelated profile", "shop-main", null, "+358409999999");
-  const staff = await provisionStaffWithPermissionOverrides("hist-staff", { "customers.identity.resolve": false });
-  const before = await database.select().from(customers);
-  function record(requestCookie: string, customerId?: string, contact: { mobile?: string; email?: string } = { mobile: "+358401234567", email: "owner@example.test" }) {
-    return createHistorical(new Request("http://localhost/api/admin/orders/historical", {
-      method: "POST",
-      headers: { cookie: requestCookie, "content-type": "application/json" },
-      body: JSON.stringify({
-        idempotencyKey: crypto.randomUUID(), productId: "product-main", packageId: "package-main", quantity: 1, fulfillmentDate: "2026-08-01", fulfillmentMethod: "PICKUP",
-        customerId, customerName: "Paper record", ...contact,
-        completedStatus: "PICKED_UP", completedAt: "2026-08-01T10:00:00.000Z", source: "PHONE", reason: "Paper ledger, phone confirmed",
-      }),
-    }));
-  }
+describe("who is ordering, over the API (#1176)", () => {
+  const contact = { customerName: "Phone owner", mobile: "+358401234567" };
+  const post = async (path: "external" | "historical" | "external/customer", requestCookie: string | null, body: unknown) => {
+    const { POST } = path === "external" ? await import("@/app/api/admin/orders/external/route") : path === "historical" ? await import("@/app/api/admin/orders/historical/route") : await import("@/app/api/admin/orders/external/customer/route");
+    const response = await POST(new Request(`http://localhost/api/admin/orders/${path}`, { method: "POST", headers: { ...(requestCookie && { cookie: requestCookie }), "content-type": "application/json" }, body: JSON.stringify(body) }));
+    return { status: response.status, body: await response.json() };
+  };
+  const record = (requestCookie: string, who: Record<string, unknown>) => post("historical", requestCookie, {
+    idempotencyKey: crypto.randomUUID(), productId: "product-main", packageId: "package-main", quantity: 1, fulfillmentDate: "2026-08-01", fulfillmentMethod: "PICKUP",
+    completedStatus: "PICKED_UP", completedAt: "2026-08-01T10:00:00.000Z", source: "PHONE", reason: "Paper ledger", ...contact, ...who,
+  });
+  const create = (requestCookie: string, who: Record<string, unknown>) => post("external", requestCookie, {
+    idempotencyKey: crypto.randomUUID(), productId: "product-main", packageId: "package-main", quantity: 1, fulfillmentDate: "2099-08-01", fulfillmentMethod: "PICKUP", source: "PHONE", status: "NEW", ...contact, ...who,
+  });
+  const check = (requestCookie: string | null, who: unknown) => post("external/customer", requestCookie, who);
 
-  const refusals = [
-    () => record(cookie),
-    () => record(staff, "hist-phone"),
-    () => record(cookie, "hist-other"),
-    () => record(cookie, "hist-other", { email: "owner@example.test" }),
-    () => record(staff, "hist-other", { email: "owner@example.test" }),
-  ];
-  const messages: string[] = [];
-  for (const attempt of refusals) {
-    const refused = await attempt();
-    expect(refused.status).toBe(409);
-    const body = await refused.json();
-    expect(body).toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS" });
-    messages.push(body.message);
-  }
-  expect(messages[0]).toMatch(/Choose the matching customer profile/);
-  expect(messages[1]).toMatch(/requires identity-resolution permission/);
-  expect(messages[2]).toMatch(/chosen profile doesn't match these details/);
-  expect(messages[3]).toMatch(/chosen profile doesn't match these details/);
-  expect(messages[4]).toMatch(/chosen profile doesn't match these details/);
-  expect(await database.select().from(orders)).toHaveLength(0);
+  it("lets everybody who may record an order choose between customers, and records which ones there were", async () => {
+    await insertCustomer("hist-phone", "Phone owner", "shop-main", null, contact.mobile);
+    await insertCustomer("hist-double", "Second owner", "shop-main", null, contact.mobile);
+    await insertCustomer("hist-email", "Email owner", "shop-main");
+    await database.update(customers).set({ email: "owner@example.test" }).where(eq(customers.id, "hist-email"));
+    const staff = await provisionStaffWithPermissionOverrides("hist-staff", { "customers.identity.resolve": false, "customers.write": false });
+    const before = await database.select().from(customers);
 
-  // A known phone with an email the profile doesn't have on file: the sole candidate can be chosen.
-  await database.update(customers).set({ email: "phone.owner@example.test" }).where(eq(customers.id, "hist-phone"));
-  const newEmail = { mobile: "+358401234567", email: "new.address@example.test" };
-  expect((await record(cookie, undefined, newEmail)).status).toBe(409);
-  const sole = await record(cookie, "hist-phone", newEmail);
-  expect(sole.status).toBe(201);
-  const { data: soleOrder } = await sole.json();
-  expect(soleOrder).toMatchObject({ customerId: "hist-phone", email: "new.address@example.test" });
-  const soleAudit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, soleOrder.id));
-  expect(JSON.parse(soleAudit[0].detailsJson!)).toMatchObject({ identityResolution: { customerId: "hist-phone", candidateIds: ["hist-phone"] } });
-  await database.delete(auditEntries);
-  await database.delete(orders);
-  await database.update(customers).set({ email: null }).where(eq(customers.id, "hist-phone"));
+    expect(await record(staff, {})).toMatchObject({ status: 409, body: { code: "CUSTOMER_QUESTION_OPEN", detail: { question: { kind: "CHOOSE", customers: [{ id: "hist-phone" }, { id: "hist-double" }] } } } });
+    expect(await record(staff, { customerId: "hist-phone", email: "owner@example.test" })).toMatchObject({ status: 409, body: { detail: { question: { kind: "OTHER_OWNER", field: "email", owner: { id: "hist-email" } } } } });
+    expect(await database.select().from(orders)).toHaveLength(0);
 
-  const recorded = await record(cookie, "hist-phone");
-  expect(recorded.status).toBe(201);
-  const { data: order } = await recorded.json();
-  expect(order).toMatchObject({ customerId: "hist-phone", mobile: "+358401234567", email: "owner@example.test" });
-  expect(await database.select().from(customers)).toEqual(before);
-  const audit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
-  expect(JSON.parse(audit[0].detailsJson!)).toMatchObject({
-    reason: "Paper ledger, phone confirmed",
-    identityResolution: { customerId: "hist-phone", candidateIds: expect.arrayContaining(["hist-phone", "hist-email"]) },
+    const { status, body: { data: order } } = await record(staff, { customerId: "hist-phone" });
+    expect(status).toBe(201);
+    expect(order).toMatchObject({ customerId: "hist-phone", mobile: contact.mobile });
+    expect(await database.select().from(customers)).toEqual(before);
+    const audit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+    expect(JSON.parse(audit[0].detailsJson!)).toMatchObject({ reason: "Paper ledger", identityResolution: { customerId: "hist-phone", candidateIds: expect.arrayContaining(["hist-phone", "hist-double"]) } });
+  });
+
+  it("asks the same question before anybody saves, and needs the right to create orders", async () => {
+    await insertCustomer("owner", "Phone owner", "shop-main", null, contact.mobile);
+    const who = { name: "Sari", mobile: contact.mobile, past: false };
+    expect(await check(cookie, who)).toMatchObject({ status: 200, body: { data: { question: { kind: "OWNER", customer: { id: "owner", name: "Phone owner", version: 1, orders: 0 } }, offer: null } } });
+    expect(await check(cookie, { ...who, name: "Phone" })).toMatchObject({ status: 200, body: { data: { question: null, offer: { customer: { id: "owner" } } } } });
+    expect((await check(null, who)).status).toBe(401);
+    expect((await check(await provisionStaffWithPermissionOverrides("no-orders", { "orders.create": false }), who)).status).toBe(403);
+    expect((await check(cookie, { name: "Sari" })).status).toBe(422);
+    expect((await check(cookie, { ...who, answers: [{ answer: "SHARED" }] })).status).toBe(422);
+    expect((await check(cookie, { ...who, customerId: "nobody" })).status).toBe(404);
+  });
+
+  it("needs no other right for the answers that change no customer, and shows no saved number without the right to see it", async () => {
+    await insertCustomer("owner", "Phone owner", "shop-main", null, contact.mobile);
+    await insertCustomer("other", "Other person", "shop-main", null, "+358409999999");
+    const before = await database.select().from(customers);
+    const staff = await provisionStaffWithPermissionOverrides("only-orders", { "customers.write": false, "customers.read": false });
+    const chosen = { name: "Phone owner", customerId: "owner", past: false };
+    expect((await check(staff, { ...chosen, mobile: "+358408888888" })).body.data.question).toMatchObject({ kind: "DETAIL", saved: null });
+    expect((await check(staff, { ...chosen, mobile: "+358409999999" })).body.data.question).toMatchObject({ kind: "OTHER_OWNER", saved: null });
+    expect((await check(staff, { name: "", mobile: contact.mobile, past: false })).body.data).toEqual({ question: null, offer: null });
+    expect((await check(cookie, { ...chosen, mobile: "+358408888888" })).body.data.question).toMatchObject({ saved: contact.mobile });
+
+    await database.insert(availability).values({ id: "day", shopId: "shop-main", productId: "product-main", businessDate: "2099-08-01", capacityMl: 50000, reservedMl: 0, acceptsOrders: true, manualSoldOut: false, version: 1, updatedAt: new Date().toISOString() });
+    const otherNumber = { mobile: "+358408888888" };
+    expect(await create(staff, { ...otherNumber, customerId: "owner", customerAnswers: [{ answer: "ONCE", field: "mobile", customerId: "owner", version: 1 }] })).toMatchObject({ status: 201, body: { data: { customerId: "owner" } } });
+    expect(await create(staff, { ...otherNumber, customerAnswers: [{ answer: "NEW_CUSTOMER", customerIds: ["owner"] }] })).toMatchObject({ status: 201 });
+    expect(await database.select().from(customers)).toEqual(expect.arrayContaining(before));
+  });
+
+  it.each([["external", create], ["historical", record]] as const)("changes a customer through /%s only with that right", async (_path, save) => {
+    await insertCustomer("owner", "Phone owner", "shop-main", null, contact.mobile);
+    const staff = await provisionStaffWithPermissionOverrides("no-customers", { "customers.write": false });
+    const shared = { customerName: "Sari", customerAnswers: [{ answer: "SHARED", customerId: "owner", version: 1 }] };
+    expect((await save(staff, shared)).status).toBe(403);
+    expect((await save(cookie, { ...shared, customerAnswers: [{ answer: "TAKE", customerId: "owner", version: 1 }] })).status).toBe(422);
+    expect(await database.select().from(orders)).toHaveLength(0);
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, "owner") })).toMatchObject({ version: 1 });
   });
 });
 

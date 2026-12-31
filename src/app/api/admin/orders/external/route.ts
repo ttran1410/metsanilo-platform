@@ -4,6 +4,7 @@ import { createAdminExternalOrder } from "@/domain/admin-order-operations-action
 import { fromZodError } from "@/domain/errors";
 import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH } from "@/domain/order-input";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
+import { assertMayAnswer, customerAnswers } from "../customer-answers";
 
 export const runtime = "nodejs";
 const command = z.object({
@@ -16,6 +17,7 @@ const command = z.object({
   fulfillmentMethod: z.enum(["PICKUP", "DELIVERY"]),
   customerId: z.string().min(1).optional(),
   expectedCustomerVersion: z.number().int().positive().optional(),
+  customerAnswers,
   profileSaveIntent: z.enum(["SAVE", "ORDER_ONLY"]).optional(),
   locale: z.enum(["fi", "en"]).optional(),
   customerName: z.string(),
@@ -46,6 +48,7 @@ export async function POST(request: Request) {
     },
     authorize: async (input, { context }) => {
       if (input.profileSaveIntent === "SAVE") await assertAdminPermission(context, "customers.write");
+      await assertMayAnswer(context, input.customerAnswers);
       // The same right as confirming an order that is already saved (#937).
       if (input.status === "CONFIRMED") await assertAdminPermission(context, "orders.transition");
     },

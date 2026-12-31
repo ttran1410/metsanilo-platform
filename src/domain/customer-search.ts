@@ -4,6 +4,9 @@ import { phoneSearch, readPhone, type PhoneCountry } from "./phone-number";
 
 export const CUSTOMER_SEARCH_FIELDS = ["name", "mobile", "email", "facebookProfile"] as const;
 export type CustomerSearchField = typeof CUSTOMER_SEARCH_FIELDS[number];
+/** What an order can reach a customer by. */
+export const CONTACT_FIELDS = ["mobile", "email", "facebookProfile"] as const;
+export type ContactField = typeof CONTACT_FIELDS[number];
 export type SearchedCustomer = { name: string; secondNames?: string[]; mobile: string | null; email?: string | null; facebookProfile?: string | null };
 /** What can match. Somebody who searches by name also searches the second names (#1175). */
 const MATCHED_FIELDS = [...CUSTOMER_SEARCH_FIELDS, "secondNames"] as const;
@@ -114,9 +117,16 @@ export function isSameName(one: string, other: string) {
 }
 export const MAX_SECOND_NAMES = 20;
 
+const partsOf = (name: string) => plain(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** Most likely one person: the same first name and surname, in any order. A first name alone says too little. */
+export function isSameFullName(one: string, other: string) {
+  const [parts, others] = [partsOf(one).sort(), partsOf(other).sort()];
+  return parts.length >= 2 && parts.join(" ") === others.join(" ");
+}
+
 /** "Anna L." and "laine anna" are Anna Laine, "Sari" is not. */
 export function nameFits(written: string, saved: string) {
-  const parts = (name: string) => plain(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const savedParts = parts(saved);
-  return parts(written).every((part) => savedParts.some((other) => other.startsWith(part)));
+  const savedParts = partsOf(saved);
+  return partsOf(written).every((part) => savedParts.some((other) => other.startsWith(part)));
 }

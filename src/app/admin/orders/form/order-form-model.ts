@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { products } from "@/db/schema";
-import { nameFits, searchedName } from "@/domain/customer-search";
+import { CONTACT_FIELDS, nameFits, searchedName, type ContactField } from "@/domain/customer-search";
+import type { CustomerQuestion } from "@/domain/order-customer";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
 import { readPhone, type PhoneProblem } from "@/domain/phone-number";
 import { hasFiveDigitPostcodes, isPostcode } from "@/domain/postcode";
@@ -74,14 +75,13 @@ export const customerValues = (customer: CustomerRow | null, customerName = cust
 });
 type CustomerValues = ReturnType<typeof customerValues>;
 type CustomerValue = keyof CustomerValues;
-const CONTACTS = ["mobile", "email", "facebookProfile"] as const;
 const ADDRESS = ["streetAddress", "postalCode", "city"] as const;
 const isOneOf = <Field extends CustomerValue>(fields: readonly Field[], field: CustomerValue): field is Field => (fields as readonly CustomerValue[]).includes(field);
 
-const savedMobile = (text: string) => readPhone(text, shopCountry()).saved;
+export const savedMobile = (text: string) => readPhone(text, shopCountry()).saved;
 const isSame = (field: CustomerValue, one: string, other: string) => field === "mobile" ? savedMobile(one) !== undefined && savedMobile(one) === savedMobile(other) : field === "email" ? normalizeEmail(one) === normalizeEmail(other) : one.trim() === other.trim();
 /** A whole contact detail, not only the start of one that somebody searched with. */
-const isWhole = (field: typeof CONTACTS[number], text: string) => field === "mobile" ? savedMobile(text) !== undefined : field === "email" ? EMAIL.test(text.trim()) : text.trim().length > 2;
+export const isWhole = (field: ContactField, text: string) => field === "mobile" ? savedMobile(text) !== undefined : field === "email" ? EMAIL.test(text.trim()) : text.trim().length > 2;
 
 /** Who of the customer's people orders: the one somebody wrote or searched for, else the first name (#1175). */
 function nameOf(customer: CustomerRow, draft: OrderDraft, searched: CustomerValue | undefined) {
@@ -92,8 +92,7 @@ function nameOf(customer: CustomerRow, draft: OrderDraft, searched: CustomerValu
 
 /**
  * What choosing `customer` changes in the form (#1174). What somebody wrote stays; only the text they searched with, in
- * `searched`, gives way. An address stays or changes as a whole. A number or email that is not the customer's stays
- * alone, because the server takes contact details of two people for a mistake. `onlyEmpty` is for a past order.
+ * `searched`, gives way. An address stays or changes as a whole. `onlyEmpty` is for a past order.
  */
 function fillFrom(customer: CustomerRow, draft: OrderDraft, searched: CustomerValue | undefined, onlyEmpty: boolean): Partial<CustomerValues> {
   const [saved, empty] = [customerValues(customer, nameOf(customer, draft, searched)), customerValues(null)];
@@ -103,14 +102,12 @@ function fillFrom(customer: CustomerRow, draft: OrderDraft, searched: CustomerVa
     if (!isWritten(field)) return false;
     if (isSame(field, draft[field], saved[field])) return true;
     if (field === searched) return false;
-    if (isOneOf(CONTACTS, field)) return onlyEmpty || !saved[field] || isWhole(field, draft[field]);
+    if (isOneOf(CONTACT_FIELDS, field)) return onlyEmpty || !saved[field] || isWhole(field, draft[field]);
     if (field === "customerName") return onlyEmpty || !nameFits(draft.customerName, saved.customerName);
     return true;
   };
-  const isAnotherPersons = (["mobile", "email"] as const).some((field) => stays(field) && saved[field] !== "" && !isSame(field, draft[field], saved[field]));
-  const isLeftOut = (field: CustomerValue) => isAnotherPersons && isOneOf(CONTACTS, field);
-  const fields = (Object.keys(saved) as CustomerValue[]).filter((field) => !stays(field) && (!isLeftOut(field) || field === searched) && !(onlyEmpty && (field === "locale" || field === "fulfillmentMethod")));
-  return Object.fromEntries(fields.map((field) => [field, isLeftOut(field) ? "" : saved[field]]));
+  const fields = (Object.keys(saved) as CustomerValue[]).filter((field) => !stays(field) && !(onlyEmpty && (field === "locale" || field === "fulfillmentMethod")));
+  return Object.fromEntries(fields.map((field) => [field, saved[field]]));
 }
 
 /** The customer of the order. `choose` fills in the form. `choose(null)` puts back what was there before, where nobody changed it since. */
@@ -118,10 +115,11 @@ export function useSavedCustomer(draft: OrderDraft, set: SetDraft, { start = nul
   const [customer, setCustomer] = useState(start);
   const [filled, setFilled] = useState<Partial<CustomerValues>>(() => start ? customerValues(start) : {});
   const [before, setBefore] = useState<CustomerValues>(() => customerValues(null));
-  function choose(chosen: CustomerRow | null, searched?: CustomerValue) {
+  /** With `replaceName` the order gets the customer's name, whatever was written. */
+  function choose(chosen: CustomerRow | null, searched?: CustomerValue, { replaceName = false } = {}) {
     const restored: Partial<OrderDraft> = Object.fromEntries((Object.keys(filled) as CustomerValue[]).filter((field) => draft[field] === filled[field]).map((field) => [field, before[field]]));
     const written = { ...draft, ...restored };
-    const values = chosen ? fillFrom(chosen, written, searched, onlyEmpty) : {};
+    const values = chosen ? fillFrom(chosen, replaceName ? { ...written, customerName: "" } : written, searched, onlyEmpty) : {};
     setCustomer(chosen);
     setFilled(values);
     // The text somebody searched with was no detail of the order.
@@ -189,7 +187,7 @@ const FIELD_ERRORS = {
   reason: "Write a short reason.",
 } satisfies OrderFieldErrors;
 
-export type SaveFailure = { title: string; text: string; code?: string; /** No usable answer came, so it may have been saved. */ unknown: boolean; fields: OrderFieldErrors };
+export type SaveFailure = { title: string; text: string; code?: string; /** No usable answer came, so it may have been saved. */ unknown: boolean; fields: OrderFieldErrors; /** What has to be answered about the customer first. */ question?: CustomerQuestion };
 
 /** Sends the form once. A refusal says which fields to fix; a lost answer says that nobody knows. */
 export async function saveOrderForm<Saved>(path: string, method: "POST" | "PATCH", body: unknown): Promise<{ saved: Saved } | { failure: SaveFailure }> {
@@ -198,12 +196,13 @@ export async function saveOrderForm<Saved>(path: string, method: "POST" | "PATCH
     if (saved) return { saved };
   } catch (error) {
     if (error instanceof AdminRequestError && error.status < 500) {
-      const { code, message, fieldErrors = {} } = error;
+      const { code, message, fieldErrors = {}, detail } = error;
+      const question = code === "CUSTOMER_QUESTION_OPEN" ? (detail as { question: CustomerQuestion }).question : undefined;
       const fields: OrderFieldErrors = Object.fromEntries(Object.entries(FIELD_ERRORS).filter(([field]) => field in fieldErrors));
       if (fieldErrors.mobile in phoneProblemText.en) fields.mobile = phoneProblemText.en[fieldErrors.mobile as PhoneProblem];
       if ("postalCode" in fieldErrors) fields.postalCode = postcodeError();
       if ("deliveryFeeCents" in fieldErrors) fields.deliveryFee = "Enter the fee, or 0 if it was free.";
-      return { failure: { title: "Not saved.", text: message, code, unknown: false, fields } };
+      return { failure: { title: "Not saved.", text: message, code, unknown: false, fields, question } };
     }
   }
   return { failure: { title: "The connection failed, so we do not know if the order was saved.", text: "Try again: it will not be saved twice.", unknown: true, fields: {} } };

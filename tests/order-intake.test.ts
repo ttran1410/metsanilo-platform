@@ -263,7 +263,7 @@ describe("a wrong number that was saved before the rule (#1157)", () => {
     await submitOrder(database, defaultPickupInput("customer-of-old-number"));
     await database.update(customers).set({ mobile: "+35840555" });
     const [customer] = await database.select().from(customers);
-    const order = await createExternalOrder(database, { ...defaultPickupInput("order-with-right-number"), email: undefined, mobile: "040 555 1234", customerId: customer.id, source: "PHONE", status: "NEW", actor: defaultActor, allowCustomerProfileWrite: true });
+    const order = await createExternalOrder(database, { ...defaultPickupInput("order-with-right-number"), email: undefined, mobile: "040 555 1234", customerId: customer.id, source: "PHONE", status: "NEW", actor: defaultActor, allowCustomerProfileWrite: true, customerAnswers: [{ answer: "ONCE", field: "mobile", customerId: customer.id, version: customer.version }] });
     expect(order.mobile).toBe("+358405551234");
     const changed = await updateCustomer(database, customer.id, { expectedVersion: customer.version, city: "Pori" });
     expect(changed).toMatchObject({ city: "Pori", mobile: "+35840555" });
@@ -793,19 +793,22 @@ it("returns committed defaults and consent, and rejects stale consent changes", 
   expect(await database.query.orders.findFirst({ where: eq(orders.id, order.id) })).toEqual(order);
 });
 
-it("keeps ambiguous manual work pending and rejects ambiguous historical linkage", async () => {
-  const submitted = defaultPickupInput("staff-conflict");
+it("keeps an unclear website order pending, and asks staff before their new or past order is saved (#1176)", async () => {
+  const submitted = defaultPickupInput("website-conflict");
   const now = new Date().toISOString();
   await database.insert(customers).values([
     { id: "phone-owner", shopId: submitted.shopId, name: "Phone owner", mobile: submitted.mobile, createdAt: now, updatedAt: now },
     { id: "email-owner", shopId: submitted.shopId, name: "Email owner", email: submitted.email, createdAt: now, updatedAt: now },
   ]);
-  const pending = await createExternalOrder(database, { ...submitted, actor: defaultActor, source: "PHONE", status: "NEW" });
+  const { order: pending } = await intakeOrderCore(database, { ...submitted, channel: "PUBLIC" });
   expect(pending.customerId).toBeNull();
   expect(await database.select().from(orderCustomerIdentityReviews)).toHaveLength(1);
+  for (const status of ["NEW", "CONFIRMED"] as const) {
+    await expect(createExternalOrder(database, { ...submitted, idempotencyKey: `staff-conflict-${status}`, actor: defaultActor, source: "PHONE", status })).rejects.toMatchObject({ code: "CUSTOMER_QUESTION_OPEN" });
+  }
   await expect(createHistoricalOrder(database, {
     ...submitted, idempotencyKey: crypto.randomUUID(), fulfillmentDate: "2026-08-13", source: "PHONE", completedStatus: "PICKED_UP", completedAt: now, reason: "Historical record",
-  })).rejects.toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS" });
+  })).rejects.toMatchObject({ code: "CUSTOMER_QUESTION_OPEN" });
   expect(await database.select().from(orders)).toHaveLength(1);
   expect(await database.select().from(customers)).toHaveLength(2);
   const { getAdminOrderQuickViewCounts, getAdminOrders } = await import("@/domain/admin-order-actions");
@@ -890,7 +893,7 @@ it("does not combine a partial saved address with an order-specific address", as
 });
 
 it("links staff and historical orders without changing the existing profile unless staff can write it", async () => {
-  const submitted = defaultPickupInput("staff-profile-read-only");
+  const submitted = { ...defaultPickupInput("staff-profile-read-only"), customerName: "Saved customer" };
   const now = new Date().toISOString();
   await database.insert(customers).values({
     id: "profile-read-only", shopId: submitted.shopId, name: "Saved customer", mobile: submitted.mobile,
@@ -1010,7 +1013,7 @@ it("requires fresh confirmation when a selected customer changes before an expli
   });
   await updateCustomer(database, "selected-profile", { name: "Edited by another operator", expectedVersion: 1 });
   await expect(createExternalOrder(database, {
-    ...submitted, customerId: "selected-profile", expectedCustomerVersion: 1, profileSaveIntent: "SAVE",
+    ...submitted, customerName: "Edited by another operator", customerId: "selected-profile", expectedCustomerVersion: 1, profileSaveIntent: "SAVE",
     allowCustomerProfileWrite: true, locale: "en", source: "PHONE", actor: defaultActor, status: "NEW",
   })).rejects.toMatchObject({ code: "STALE_VERSION" });
   expect(await database.select().from(orders)).toHaveLength(0);

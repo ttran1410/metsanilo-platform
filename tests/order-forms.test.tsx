@@ -40,6 +40,9 @@ const closed = { code: "DATE_CLOSED", message: "Date is closed" };
 let root: Root;
 let sent: Sent[];
 let onSave: () => Response;
+/** What the server was asked about the customer, and says (#1176). */
+let asked: Array<Record<string, unknown>>;
+let onAsk: (body: Record<string, unknown>) => { question: object | null; offer: object | null };
 let onCheck: ((query: Record<string, string>) => object | null) | null;
 /** The questions about a day that wait for `answer`, when `onCheck` is null. */
 let checks: Check[];
@@ -58,12 +61,15 @@ beforeEach(() => {
   sent = [];
   checks = [];
   onSave = saved();
+  asked = [];
+  onAsk = () => ({ question: null, offer: null });
   onCheck = () => free;
   onGet = () => undefined;
   replace.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(String(input), "http://localhost");
     const query = Object.fromEntries(url.searchParams);
+    if (url.pathname.endsWith("/external/customer")) { const body = JSON.parse(String(init!.body)); asked.push(body); return Response.json({ data: onAsk(body) }); }
     if (init?.method && init.method !== "GET") { sent.push({ url: url.pathname, method: init.method, body: JSON.parse(String(init.body)) }); return onSave(); }
     const given = onGet(url.pathname + url.search);
     if (given) return given;
@@ -373,8 +379,7 @@ describe("a new order (#947, #937)", () => {
       await type("Phone", "044 555 0177");
       await type("Name", "anna l");
       await pick("Anna Laine");
-      // The email of a customer with another number would make the order unclear.
-      expect([field("Name").value, field("Phone").value, field("Street address").value, field("Postcode").value, field("Email")]).toEqual(["Anna Laine", "044 555 0177", "Toinen tie 9", "", null]);
+      expect([field("Name").value, field("Phone").value, field("Street address").value, field("Postcode").value, field("Email").value]).toEqual(["Anna Laine", "044 555 0177", "Toinen tie 9", "", "anna.laine@example.com"]);
       await click("Not this customer");
       expect([field("Name").value, field("Phone").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["", "044 555 0177", "Toinen tie 9", true]);
       await type("Name", "Uusi Asiakas");
@@ -420,10 +425,10 @@ describe("a new order (#947, #937)", () => {
       if (control("Email, Facebook, language")) await click("Email, Facebook, language");
       await type("Email", "anna.l");
       await pick("Anna Laine");
-      expect([field("Phone").value.replace(/^0/, ""), field("Email")?.value ?? ""]).toEqual(["44 555 0177", ""]);
+      expect([field("Phone").value.replace(/^0/, ""), field("Email").value]).toEqual(["44 555 0177", "anna.laine@example.com"]);
       await submit();
-      expect(sent[0].body).toMatchObject({ customerId: "anna", mobile: "+358445550177" });
-      expect([sent[0].body.email, sent[0].body.facebookProfile]).toEqual([undefined, undefined]);
+      expect(sent[0].body).toMatchObject({ customerId: "anna", mobile: "+358445550177", email: "anna.laine@example.com" });
+      expect(sent[0].body.facebookProfile).toBeUndefined();
     });
 
     it("leaves nothing of one customer when another is chosen, whom it then no longer offers or counts", async () => {
@@ -475,18 +480,12 @@ describe("a new order (#947, #937)", () => {
     });
   });
 
-  it("creates and confirms in one step, and opens the order when the customer is unclear", async () => {
-    onSave = refusal("CUSTOMER_IDENTITY_AMBIGUOUS", "Ambiguous");
+  it("creates and confirms in one step", async () => {
     await openNew();
     await writeCustomer();
     await click("Create and confirm");
     expect(sent[0].body.status).toBe("CONFIRMED");
-    expect(shown()).toContain("match more than one customer");
-    expect(replace).not.toHaveBeenCalled();
-    onSave = saved({ customerId: null });
-    await submit();
-    expect(sent[1].body.status).toBe("NEW");
-    expect(replace).toHaveBeenCalledWith("/admin/orders/new-1");
+    expect(replace).toHaveBeenCalledWith("/admin/orders?created=new-1&open=new-1");
   });
 
   it("stays on an empty form with a new key when the person cannot open orders (#604)", async () => {
@@ -1159,15 +1158,14 @@ describe("a past order", () => {
     expect(field("Phone").value).toBe("04");
   });
 
-  it("keeps a number of the record that is not the saved one, without the saved email, which the server would refuse (#1174)", async () => {
+  it("keeps a number of the record that is not the saved one (#1174)", async () => {
     onGet = customersAre([anna]);
     await openPast({ canSearchCustomers: true });
     await type("Name", "Anna");
     await pick("Anna Laine");
     expect([field("Name").value, field("Phone").value]).toEqual(["Anna Laine", "040 123 4567"]);
     await submit();
-    expect(sent[0].body).toMatchObject({ customerId: "anna", mobile: "+358401234567" });
-    expect(sent[0].body.email).toBeUndefined();
+    expect(sent[0].body).toMatchObject({ customerId: "anna", mobile: "+358401234567", email: "anna.laine@example.com" });
   });
 
   it("needs a reason", async () => {

@@ -201,6 +201,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | MO-05 | Historical order | Staff | Record a completed historical order with its handover day and time | `H-` reference; no capacity change; the refund window counts from the handover |
 | MO-06 | Historical status mismatch | Staff | DELIVERED with Pickup | Refused |
 | MO-07 | Past date warning | Staff | Pick a past date on New order | Suggestion to record a past order |
+| MO-08 | Who is ordering | Staff | On New order write a saved number with another name; press **Create order** before answering; answer "they share the number"; repeat with "new owner" | No order before the answer; second name under **Also orders**; then a new customer has the number and the old one keeps its orders |
 
 ## 9. Customer identity resolution (CI)
 
@@ -213,15 +214,15 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | CI-03 | Phone-only public match | Order linked; profile unchanged |
 | CI-04 | Ambiguous public order | Pending identity review; no internal data on receipt |
 | CI-05 | Resolve review | Needs `customers.identity.resolve` and a reason; Confirm hidden until resolved |
-| CI-06 | Ambiguous confirmed manual order | `CUSTOMER_IDENTITY_AMBIGUOUS` |
-| CI-07 | Historical with chosen profile | Resolvers may choose one of the matched profiles; audit records the choice |
+| CI-06 | **Create and confirm** with a number two profiles have | Asks which one; after the choice the order is Confirmed, also for Staff |
+| CI-07 | Historical with a number two profiles have | Staff choose one; audit records the choice; no contact detail changes |
 | CI-08 | Merge with conflicting defaults | Requires confirmation and both versions |
 | CI-09 | Anonymized profile | Hidden from picker; cannot be linked |
 | CI-10 | Review linked to pending order | `CUSTOMER_IDENTITY_PENDING` |
 | CI-11 | Manual review with a phone used on several orders | `REVIEW_ORDER_AMBIGUOUS`; entering the order reference links it |
 | CI-12 | Public review with an anonymized customer's old phone | Not linked to the old order or profile; with CRM consent a new unverified profile |
 | CI-13 | Merge a duplicate that has a retention hold or contact confirmation | The later one stays on the merged profile; refused when the confirmed contact would be dropped |
-| CI-14 | Merge, edit the merged profile's email, order with the duplicate's old phone | Pending identity review for the merged profile; no new profile |
+| CI-14 | Merge, edit the merged profile's email, website order with the duplicate's old phone | Pending identity review for the merged profile; no new profile |
 | CI-15 | Join two profiles with different names as two people, then find the profile by the other name and choose it in a new order | **Also orders** on the profile; the order has that name |
 
 ## 10. Customers (CU)

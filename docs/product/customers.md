@@ -6,6 +6,7 @@ code:
   - src/domain/customer-search.ts
   - src/domain/customer-second-names.ts
   - src/domain/customer-identity.ts
+  - src/domain/order-customer.ts
   - src/domain/phone-number.ts
   - src/domain/customer-link-eligibility.ts
   - src/domain/customer-duplicates.ts
@@ -22,7 +23,7 @@ last_verified: 2026-12-31
 
 # Customers
 
-A customer profile is the deduplicated record of a buyer, separate from the contact snapshot stored on each order. Profiles are matched from phone, email, and Facebook ID at order time; ambiguous matches go to staff review. Profiles carry saved defaults (address, method, language), marketing consent, contact confirmation, retention holds, and can be merged or anonymized. Every audited customer mutation commits its change and audit entry in one shop-scoped transaction.
+A customer profile is the deduplicated record of a buyer, separate from the contact snapshot stored on each order. Profiles are matched from phone, email, and Facebook ID at order time; an unclear website order goes to staff review, and staff answer [who is ordering](orders.md#who-is-ordering-srcdomainorder-customerts-1176) on their own orders. Profiles carry saved defaults (address, method, language), marketing consent, contact confirmation, retention holds, and can be merged or anonymized. Every audited customer mutation commits its change and audit entry in one shop-scoped transaction.
 
 ## Permissions
 
@@ -86,9 +87,9 @@ With `customers.read`, Phone, Name, Email and Facebook name in New order and Rec
 - **List.** It shows five customers with their level, orders, phone, city and last order, and says how many more match. What matched is marked. Second names are shown as **Also orders**. An email or Facebook name is shown when it is the reason for the match.
 - **Keyboard.** The arrow keys and Enter choose, Escape closes, Tab goes on. Enter with nobody marked only closes the list and does not save the order.
 - **New order.** Choosing fills in the contact details, language, method and address. What somebody already wrote stays, except the text they searched with, a number or email that is not complete, and the start of the same name ("Anna" becomes "Anna Laine"). An address stays or changes as a whole.
-- **Past order.** Choosing fills in only empty fields and the one somebody searched from, and links the order. The profile does not change.
-- **Who orders.** When the name somebody searched or wrote fits a second name, that name goes on the order; otherwise the first name does.
-- **Another number or email.** When the one written is not the saved one, the customer's other saved contact details are not filled in, because the server would take the two for a conflict.
+- **Past order.** Choosing fills in only empty fields and the one somebody searched from, and links the order. Choosing changes no profile.
+- **Who orders.** When the name somebody searched or wrote fits a second name, that name goes on the order; otherwise the first name does. **Who is ordering?** switches between a customer's names.
+- **Another number or email.** What was written stays, the other saved details are filled in, and staff are [asked about the difference](orders.md#who-is-ordering-srcdomainorder-customerts-1176).
 - **Not this customer** puts back what stood there before, where nobody changed it since.
 - A failed search says so, offers **Try again**, and never stops the order.
 
@@ -96,7 +97,7 @@ With `customers.read`, Phone, Name, Email and Facebook name in New order and Rec
 
 Other people who order as the same customer, such as a couple with one phone number (table `customer_second_names`). Staff see them as **Also orders**; the website never shows them. They have no contact details of their own.
 
-- **Edit profile** corrects, removes and adds names; a new customer has none. `PATCH /customers/{id}` takes `secondNames`, the whole list, with `expectedVersion`; left out, they stay. Each name has 2 to 120 characters, at most 20 in one request (`422`). When somebody else changed the list in the meantime, the form joins both changes before the next save.
+- **Edit profile** corrects, removes and adds names; a new customer has none. The order answer "they share the number" [adds one](orders.md#who-is-ordering-srcdomainorder-customerts-1176). `PATCH /customers/{id}` takes `secondNames`, the whole list, with `expectedVersion`; left out, they stay. Each name has 2 to 120 characters, at most 20 in one request (`422`). When somebody else changed the list in the meantime, the form joins both changes before the next save.
 - A name is on a customer once, counting the first name. Capital letters, the marks on letters and extra spaces make no other name. Renaming the customer to a second name takes it off the list.
 - The customers list and profile answer `secondNames`; the answer to a change does not.
 - The customers list, suggestions, **Find a customer**, **Link to a buyer** and Search everything find a customer by a second name. Suggestions always show second names; the others say **Also orders: name** when that name is why the customer was found. The audit log search matches the first name only, and order search matches the name on the order.
@@ -124,10 +125,10 @@ Other people who order as the same customer, such as a couple with one phone num
 
 - Phone and email are normalized; a phone follows the [phone number rule](orders.md#phone-numbers-srcdomainphone-numberts-1157). A number that is saved already is not checked again when something else changes. A numeric Facebook account ID in a `facebook.com` profile URL is a strong identifier.
 - Strong identifiers are stored as hashed keys in `customer_identity_keys`, unique per shop + type, so concurrent writes resolve to one customer.
-- Names, Facebook display names, and usernames are only suggestions. An exact weak Facebook match with no strong identifier requires review.
+- Names, Facebook display names, and usernames are only suggestions. On a website order, an exact weak Facebook match with no strong identifier requires review.
 - Editing a contact removes only the key of the value it replaced. Keys taken over in a merge stay until the profile is anonymized, so a merged duplicate's old phone or email still leads to the merged profile (#715): as a match, or as a conflict for review when the profile has another value saved.
 - Matching also checks customer rows directly so pre-existing duplicates stay visible.
-- Conflicts create an order identity review (see [orders.md](orders.md#customer-identity-review)). The review stores candidate IDs, not a second copy of the identifiers.
+- A conflict on a website order creates an identity review (see [orders.md](orders.md#customer-identity-review)). The review stores candidate IDs, not a second copy of the identifiers. Staff orders [ask instead](orders.md#who-is-ordering-srcdomainorder-customerts-1176).
 - Direct creation returns `CUSTOMER_ALREADY_EXISTS` for an unambiguous match.
 - Anonymized profiles are never selectable and never matched; a returning customer gets a new profile.
 - Storefront and manual review intake use the same lookup, and the review form creates profiles only through it (see [reviews.md](reviews.md#submission)).
@@ -137,12 +138,13 @@ Other people who order as the same customer, such as a couple with one phone num
 | Workflow | Can create a profile | Can change an existing profile |
 | --- | --- | --- |
 | Anonymous checkout | Yes (and records opt-in) | No; a match only links the order |
-| Staff order creation | Yes | Only with `customers.write`, explicit save intent, and matching profile version |
-| Historical order entry | Yes | No; contact stays in the order snapshot |
+| Staff order creation | Yes | Only with `customers.write`: by explicit save intent with a matching profile version, or by an [answer](orders.md#who-is-ordering-srcdomainorder-customerts-1176) (second name, new number, number moved) |
+| Historical order entry | Yes | Only a second name (`customers.write`); contact stays in the order snapshot |
 | Customer management | Yes | With the relevant permission |
 
 - Automatic enrichment of an existing profile during staff order entry also needs `customers.write`.
 - Every profile or note edit needs the current `version`; consent changes need the current `consentVersion` (`STALE_CONSENT` on mismatch).
+- A new customer needs a phone number, email or Facebook profile. An edit cannot remove the last one, but a customer whose number moved to a new owner has none and can still be edited.
 - A profile, note or merge refused as `STALE_VERSION` has the same `detail` as a settings conflict ([settings](settings-and-themes.md#conflicts)): the names of the changed fields, the person and the time, never a value. The client sends the `updatedAt` it loaded as `expectedUpdatedAt`, and for a merge `primaryUpdatedAt` and `duplicateUpdatedAt`; without it nobody is named. `contact` stands for phone, email and Facebook profile (#1118).
 - PATCH keeps omitted fields, treats blank address strings as no change, and uses `null` to clear.
 - Address components are filled together only when the saved address is empty. Explicit replacement through order intake needs a complete address; direct profile creation allows a partial one.

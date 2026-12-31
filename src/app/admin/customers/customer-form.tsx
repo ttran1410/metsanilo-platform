@@ -29,6 +29,9 @@ const written = (names: string[]) => names.map((name) => name.trim()).filter(Boo
 const isSame = (one: Draft[keyof Draft], other: Draft[keyof Draft]) => JSON.stringify(one) === JSON.stringify(other);
 const orNull = (text: string) => text.trim() || null;
 
+/** A customer whose number moved to its new owner may have none, and can still be changed. */
+const needsContact = (saved?: CustomerRow) => !saved || Boolean(saved.mobile || saved.email || saved.facebookProfile);
+
 /** A number that was not changed here is not checked, so an old wrong one does not stop other changes. */
 function wrong(draft: Draft, saved?: CustomerRow): Errors {
   const phoneProblem = draft.mobile === draftOf(saved).mobile ? undefined : readPhone(draft.mobile, shopCountry()).problem;
@@ -37,7 +40,7 @@ function wrong(draft: Draft, saved?: CustomerRow): Errors {
     ...(Object.keys(secondNames).length > 0 && { secondNames }),
     ...(draft.name.trim().length < 2 && { name: "Write a name." }),
     ...(draft.email.trim() && !/^\S+@\S+\.\S+$/.test(draft.email.trim()) && { email: "Write a whole address, such as name@example.com." }),
-    ...(draft.mobile.trim() ? phoneProblem && { mobile: phoneProblemText.en[phoneProblem] } : !draft.email.trim() && !draft.facebookProfile.trim() && { mobile: "Write a phone number, an email or a Facebook profile." }),
+    ...(draft.mobile.trim() ? phoneProblem && { mobile: phoneProblemText.en[phoneProblem] } : needsContact(saved) && !draft.email.trim() && !draft.facebookProfile.trim() && { mobile: "Write a phone number, an email or a Facebook profile." }),
   };
 }
 

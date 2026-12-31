@@ -58,7 +58,7 @@ Each row is one action in one module and its effect in another. Do the action, t
 | INT-13 | Cancel that order | Reserved litres; a new order | −5,000 ml; the new order works |
 | INT-14 | Send a public order | Notifications; dashboard | One "New order" notification; at once in Needs you now, yellow after 15 minutes |
 | INT-15 | Order with an unknown phone | Customers | One new profile |
-| INT-16 | Order with one profile's phone and another's email | Order; customers | Order has no customer and cannot be confirmed; the profiles are unchanged |
+| INT-16 | Website order with one profile's phone and another's email | Order; customers | Order has no customer and cannot be confirmed; the profiles are unchanged |
 | INT-17 | Move an order to another day with 2 × 10 L | Both days | Old day 0, new day 20,000 ml |
 
 Repeat INT-12 with two orders at the same moment for the last 5 L: one is accepted, the other gets `409`, and reserved never exceeds capacity.

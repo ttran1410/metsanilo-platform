@@ -1,5 +1,6 @@
 import { isBusyDatabaseError } from "@/db/busy-error";
 import { resolveCustomerIdentity } from "./customer-identity";
+import { comparableAnswers, takeOrderCustomer, type CustomerAnswer } from "./order-customer";
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
@@ -118,6 +119,10 @@ export type ExternalOrderChannelInput = {
   allowCustomerProfileWrite?: boolean;
   profileSaveIntent?: "SAVE" | "ORDER_ONLY";
   expectedCustomerVersion?: number;
+  /** What staff answered about who orders (#1176). Without the one that is needed, nothing is saved. */
+  customerAnswers?: CustomerAnswer[];
+  /** Whether a question may show a saved contact detail; fails closed. */
+  canReadCustomers?: boolean;
   idempotencyKey: string;
 };
 
@@ -299,6 +304,7 @@ function idempotencyFingerprint(input: OrderIntakeChannelInput) {
     channel: input.channel,
     ...(input.channel === "EXTERNAL" && input.customerId ? { customerId: input.customerId } : {}),
     ...(input.channel === "EXTERNAL" && input.profileSaveIntent === "SAVE" ? { profileSaveIntent: "SAVE" } : {}),
+    ...(input.channel === "EXTERNAL" && input.customerAnswers?.length ? { customerAnswers: comparableAnswers(input.customerAnswers) } : {}),
     ...(input.channel === "EXTERNAL" && input.agreedItemSubtotalCents !== undefined ? { agreedItemSubtotalCents: input.agreedItemSubtotalCents, adjustmentReason: input.adjustmentReason?.trim() || null } : {}),
     shopId: input.shopId,
     locale: input.locale || "fi",
@@ -494,34 +500,25 @@ async function intakeOrder(
 
     const createdAt = nowIso();
     const isPublic = normalizedInput.channel === "PUBLIC";
-    const identity = await resolveCustomerIdentity(tx, {
-      shopId: normalizedInput.shopId,
-      name: normalizedInput.customerName,
-      mobile: normalizedMobile,
-      email: normalizedEmail,
-      facebookProfile: fbProfile,
-      consentChangeIntent: isPublic && normalizedInput.marketingConsent === true ? "GRANT" : "UNCHANGED",
-      consentSource: isPublic ? "ORDER_FORM" : "ADMIN",
-      actor: normalizedInput.channel === "EXTERNAL" ? normalizedInput.actor.id : "public",
-      ...(normalizedInput.channel === "EXTERNAL" ? {
-        customerId: normalizedInput.customerId,
-        preserveExistingProfile: !normalizedInput.allowCustomerProfileWrite,
-        expectedVersion: normalizedInput.expectedCustomerVersion,
-        profileSaveIntent: normalizedInput.profileSaveIntent,
-      } : {}),
-      profile: {
-        ...(pickup ? {} : {
-          streetAddress: normalizedInput.streetAddress,
-          postalCode: normalizedInput.postalCode,
-          city: normalizedInput.city,
-        }),
-        preferredFulfillmentMethod: normalizedInput.fulfillmentMethod,
-        preferredLanguage: normalizedInput.locale || (isPublic ? "fi" : undefined),
-      },
+    const person = { shopId: normalizedInput.shopId, name: normalizedInput.customerName, mobile: normalizedMobile, email: normalizedEmail, facebookProfile: fbProfile };
+    const profile = {
+      ...(pickup ? {} : {
+        streetAddress: normalizedInput.streetAddress,
+        postalCode: normalizedInput.postalCode,
+        city: normalizedInput.city,
+      }),
+      preferredFulfillmentMethod: normalizedInput.fulfillmentMethod,
+      preferredLanguage: normalizedInput.locale || (isPublic ? "fi" as const : undefined),
+    };
+    // Staff are asked who it is. A customer on the website is not, so an unclear one waits for staff.
+    const staffCustomer = normalizedInput.channel === "EXTERNAL" ? await takeOrderCustomer(tx, {
+      ...person, customerId: normalizedInput.customerId, answers: normalizedInput.customerAnswers, past: false,
+      actor: normalizedInput.actor.id, canWriteCustomers: normalizedInput.allowCustomerProfileWrite === true, canReadCustomers: normalizedInput.canReadCustomers,
+    }, { profile, profileSaveIntent: normalizedInput.profileSaveIntent, expectedVersion: normalizedInput.expectedCustomerVersion, consentSource: "ADMIN" }) : null;
+    const identity = staffCustomer ? null : await resolveCustomerIdentity(tx, {
+      ...person, profile, actor: "public", consentSource: "ORDER_FORM",
+      consentChangeIntent: normalizedInput.channel === "PUBLIC" && normalizedInput.marketingConsent === true ? "GRANT" : "UNCHANGED",
     });
-    if (normalizedInput.channel === "EXTERNAL" && normalizedInput.status === "CONFIRMED" && identity.kind === "CONFLICT") {
-      throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers match multiple profiles.", 409);
-    }
 
     let deliveryFeeCents: number | null = null;
     let finalTotalCents: number | null = null;
@@ -571,7 +568,7 @@ async function intakeOrder(
       idempotencyKey: normalizedInput.idempotencyKey,
       idempotencyFingerprint: fingerprint,
       productId: row.product.id,
-      customerId: identity.kind === "CONFLICT" ? null : identity.customer.id,
+      customerId: staffCustomer?.customerId ?? (identity?.kind === "CONFLICT" ? null : identity?.customer.id ?? null),
       seasonId: season?.id ?? null,
       reportingAssignmentId: null,
       packageId: row.package.id,
@@ -623,7 +620,7 @@ async function intakeOrder(
     };
 
     await tx.insert(orders).values(createdOrder);
-    if (identity.kind === "CONFLICT") {
+    if (identity?.kind === "CONFLICT") {
       await tx.insert(orderCustomerIdentityReviews).values({
         id: randomUUID(),
         shopId: normalizedInput.shopId,
@@ -666,6 +663,7 @@ async function intakeOrder(
           volumeMl: totalVolumeMl,
           channel: normalizedInput.channel,
           source: orderSource,
+          ...staffCustomer?.audit,
           ...(allowOverride ? { closedDateOverride: true } : {}),
           ...(priceAgreed ? { catalogItemSubtotalCents: catalogSubtotalCents, itemSubtotalCents, adjustmentReason } : {}),
         }),

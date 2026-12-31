@@ -84,7 +84,8 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Historical order | Completed order entered after the fact (`historicalEntry = true`); reserves no capacity. |
 | External order | Staff-entered order through `/api/admin/orders/external` (phone, SMS, etc.). |
 | Triage | Order-list "Needs attention" queue ranked by reasons (`src/domain/order-triage.ts`). |
-| Identity review | Pending decision linking an order to a customer profile when contact details match ambiguously (`order_customer_identity_reviews`). |
+| Identity review | Pending decision linking a website order to a customer profile when contact details match ambiguously (`order_customer_identity_reviews`). |
+| Customer question | What staff answer before their order is saved, when its details point to somebody else. **Who is ordering?** ([orders](orders.md#who-is-ordering-srcdomainorder-customerts-1176)). |
 | Customer profile | Deduplicated customer record (`customers`), separate from order snapshots. |
 | Second name | Another person who orders as the same customer, such as a partner with the same phone number. **Also orders** on screen. For staff only ([customers](customers.md#second-names-srcdomaincustomer-second-namests-1175)). |
 | Customer level | VIP, regular or none, worked out from handed-over orders by the shop's rule. For staff only ([customers](customers.md#customer-levels-srcdomaincustomer-levelsts-951)). |
