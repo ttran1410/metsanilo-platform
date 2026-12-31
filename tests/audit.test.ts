@@ -15,7 +15,7 @@ import {
   parseAuditDiff,
 } from "@/domain/audit";
 
-const EVERYTHING = { customers: true, orders: true };
+const EVERYTHING = { customers: true, orders: true, pickers: true };
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-audit-test-"));
 let databaseUrl = "";
 let database: Database;
@@ -208,6 +208,17 @@ describe("Security & Audit Engine", () => {
       await database.insert(auditEntries).values({ id: `aud_new_${ids.length}`, shopId: "shop-main", actor: "system", action: "order.note_added", entityType: "order", entityId: "ord_1", detailsJson: "{}", createdAt: new Date().toISOString() });
     }
     expect(ids).toEqual(["aud_3", "aud_2", "aud_1", "aud_0"]);
+  });
+
+  it("hides a picker's details from a reader without pickers.read, files it under Pickers and marks a deletion high (#1185)", async () => {
+    await database.insert(auditEntries).values(["picker.status_changed", "picker.deleted"].map((action, index) => ({
+      id: `aud_picker_${index}`, shopId: "shop-main", actor: "usr_admin", action, entityType: "picker", entityId: "picker-1", detailsJson: JSON.stringify({ changedFields: ["status"], from: "NEW", to: "TEAM" }), createdAt: new Date(Date.now() + index).toISOString(),
+    })));
+    const diffOf = async (pickers: boolean) => (await listAuditEntries(database, { ...EVERYTHING, pickers }, { category: "PICKERS", limit: 10 })).items.map(({ diff }) => diff.hidden ?? false);
+    expect(await diffOf(true)).toEqual([false, false]);
+    expect(await diffOf(false)).toEqual([true, true]);
+    expect(getAuditCategory("picker")).toBe("PICKERS");
+    expect(getAuditSeverity("picker.deleted")).toBe("HIGH");
   });
 
   it("classifies audit category correctly", () => {

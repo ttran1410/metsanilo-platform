@@ -36,29 +36,30 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 
 | Role | Default permissions |
 | --- | --- |
-| `ADMIN` | All 57 permissions; overrides are ignored and cannot be set or reset |
+| `ADMIN` | All 59 permissions; overrides are ignored and cannot be set or reset |
 | `MANAGER` | All except `orders.delete` and `audit.export` |
 | `STAFF` | `dashboard.read`, `notifications.read`, `reports.capacity.read`, `orders.read/create/update/transition`, `orders.payment.read/write`, `catalog.product.read`, `availability.read`, `availability.sold_out`, `customers.read/write`, `reviews.read/create`, `media.read/write` |
 | `CONTENT_CREATOR` | `media.read/write`, `reviews.read/create/moderate`, `catalog.product.read`, `catalog.product.copy`, `theme.manage` |
 
 - Defaults are computed, not stored, so changing them reaches existing users immediately; their explicit overrides remain.
 - STAFF do not get refunds (`orders.refund`), late refunds after the refund window (`orders.refund.override`), item pricing, linking orders to seasons (`orders.season_link`), capacity planning (`availability.write`), review moderation, or exports.
-- One shop only (`SHOP_ID`); multi-shop is in the [backlog](../roadmap/backlog.md). External berry pickers are not users.
+- One shop only (`SHOP_ID`); multi-shop is in the [backlog](../roadmap/backlog.md). Berry pickers are not users and never sign in ([pickers](pickers.md)).
 - Admin and Manager can create, approve, and mark paid the records they created themselves. This is an accepted pilot choice: there is no separation of duties.
 
-## Permission catalogue (`PERMISSIONS`, 57 entries)
+## Permission catalogue (`PERMISSIONS`, 59 entries)
 
 | Group | Permissions |
 | --- | --- |
 | Orders and payments | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date`, `.season_link` |
 | Availability | `availability.read`, `.write`, `.sold_out`, `.cutoff.override`, `delivery.override` |
 | Customers | `customers.read`, `.write`, `.identity.resolve`, `.anonymize`, `.retention.manage`, `.consent.write` |
+| Pickers | `pickers.read`, `.manage` ([pickers](pickers.md)) |
 | Products and photos | `catalog.product.read`, `.copy`, `.write`, `.delete`, `catalog.package.write`, `media.read`, `media.write` |
 | Reviews and storefront | `reviews.read`, `.create`, `.moderate`, `.feature`, `.visibility`, `theme.manage` |
 | Dashboard and reports | `dashboard.read`, `notifications.read`, `reports.sales.read`, `.capacity.read`, `.payments.read`, `.customers.read` |
 | Settings, users, audit | `shop_users.read`, `.manage`, `.password_reset`, `shop_permissions.read`, `.assign`, `settings.read`, `.operational`, `.sources.read`, `.sources.manage`, `.fulfillment.read`, `.fulfillment.manage`, `audit.read`, `audit.export` |
 
-- Every entry in `PERMISSIONS` is checked by some code. Names nothing checks yet live in `COMING_SOON_PERMISSIONS` (24 placeholders) and are not shown in the editor.
+- Every entry in `PERMISSIONS` is checked by some code. Names nothing checks yet live in `COMING_SOON_PERMISSIONS` (22 placeholders, such as `picking.read` and `picking.write` for trips and litres) and are not shown in the editor.
 - `HIGH_RISK_PERMISSIONS` marks 15 permissions for warning in the UI.
 - `PERMISSION_LABELS` and `PERMISSION_GROUP` are typed over every permission, so any permission the server accepts can be shown and granted.
 - Legacy alias `catalog.product.delete_unreferenced` → `catalog.product.delete`.
@@ -154,11 +155,11 @@ The screen (#959) is a list beside one event. The address holds the view (Everyt
 - An event opened by a link shows even when the page, view or period leaves it out. "Copy support ID" copies the event's own ID, and the search finds it.
 - Field names, amounts, litres, dates and statuses are written in words (`audit-words.ts`). "Everything stored" shows the entry as it was saved.
 - A cleanup of old data (`data.cleaned_up`, #1194) is by System, such as "37 request counts". The event says what started it, and its record, "Storage times", opens Settings, Customer data.
-- When details are hidden from the reader, the row says "Hidden" and the event names the missing permission.
+- When details are hidden from the reader, the row says "Hidden" and the event names the missing permission: `customers.read` for a customer, `orders.read` for an order, `pickers.read` for a picker. The area Pickers holds the picker entries, and Personal data shows them too.
 - When nothing is found, the page offers a longer period: 30 days, then all time.
 - Export downloads a CSV of everything that matches, and only people with `audit.export` see it. The file also has a severity; the list does not (#963). The JSON export is in the API only.
 
-- An entry names people by ID only, because entries are never deleted (#742, #914). The actor is the signed-in user's ID, or `system` or `public`. The details hold references and the names of changed fields, never a customer's, reviewer's or staff member's name or email, a review's text or reply, or what was searched. Reasons and notes that staff type are kept as typed.
+- An entry names people by ID only, because entries are never deleted (#742, #914). The actor is the signed-in user's ID, or `system` or `public`. The details hold references and the names of changed fields, never a customer's, picker's, reviewer's or staff member's name or email, a review's text or reply, or what was searched. Reasons and notes that staff type are kept as typed.
 - Entries written before that keep what they stored: an email as actor, `manager` (and `ADMIN`/`MANAGER` on archive and delete entries) from before #627 and #628, and names in some details. The list shows the current user for an ID or an email, without changing the entry.
 - The severity in the exported file comes from `AUDIT_ACTION_SEVERITY` (`src/domain/audit.ts`) by exact action name; unlisted = `STANDARD`. `HIGH`: user creation/activation/suspension, role/permission/credential changes, irreversible deletions, anonymization, auth cutover, exports. `MEDIUM`: pricing, refund, delivery fee, order season link, archive, sold-out, merge, review rejection. New sensitive actions must be added to the registry.
 - Titles come from one exact table, `AUDIT_ACTION_TITLES` (`src/domain/audit-actions.ts`, #959), which also covers names that only old rows have. An order's status change is called by its step ("Handed over"). A review's moderation that left its status as it was is called by what changed: "Featured the review", "Stopped featuring the review" or "Edited the review" (#963). An action without a title shows its code, and a test fails when the code writes one that is missing. New actions must be added to the table.

@@ -11,7 +11,7 @@ import { AUDIT_ACTION_TITLES, AUDIT_VIEW_ACTIONS, auditActionTitle } from "@/dom
 import { resetEnvForTests } from "@/lib/env";
 
 // #959: an audit log people can read.
-const EVERYTHING = { customers: true, orders: true };
+const EVERYTHING = { customers: true, orders: true, pickers: true };
 const NOW = "2026-12-28T09:31:08.000Z";
 
 describe("titles", () => {
@@ -158,7 +158,7 @@ describe("entries", () => {
       { ...entry("lost-elsewhere", "order.created", "order", "order-lost", { reference: "R-OTHER" }), shopId: "shop-other" },
     ];
     await database.insert(auditEntries).values(added);
-    for (const access of [EVERYTHING, { customers: false, orders: false }]) {
+    for (const access of [EVERYTHING, { customers: false, orders: false, pickers: false }]) {
       const { items } = await listAuditEntries(database, access, { limit: 100 });
       const target = (id: string) => items.find((item) => item.id === id)?.targetInfo;
       expect(target("gone-moved")).toEqual({ label: "R-D7EF5FC18" });
@@ -169,6 +169,6 @@ describe("entries", () => {
 
   it("finds a customer by name only for a reader of customers", async () => {
     expect((await listAuditEntries(database, EVERYTHING, { search: "aino ex" })).items.map(({ id }) => id)).toEqual(["person"]);
-    expect((await listAuditEntries(database, { customers: false, orders: true }, { search: "aino ex" })).total).toBe(0);
+    expect((await listAuditEntries(database, { customers: false, orders: true, pickers: true }, { search: "aino ex" })).total).toBe(0);
   });
 });

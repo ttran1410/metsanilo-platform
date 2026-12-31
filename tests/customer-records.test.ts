@@ -16,12 +16,17 @@ const NOTHING_ABOUT_A_CUSTOMER = [
 ];
 /** They follow their order, which stays after an erase. Personal details in old orders are #1267. */
 const FOLLOWS_THE_ORDER = ["order_notes", "order_payments", "notifications", "outbox_jobs"];
+/**
+ * People who may also be customers, kept apart on purpose: erasing or joining a customer never touches them, even with the
+ * same phone number (#1185). A request to delete everything is looked up in both ([pickers](docs/product/pickers.md)).
+ */
+const KEPT_APART = ["pickers"];
 
 const tables = Object.values(schema as Record<string, unknown>).filter((value): value is SQLiteTable => is(value, SQLiteTable));
 
 // A place in line has no customer ID, only a phone number (#1195). So a new table must be sorted by a person, not found by its links.
 it("says for every table what erasing and joining customers do with it (#1194)", () => {
-  const sorted = ["customers", ...Object.keys(CUSTOMER_RECORDS), ...NOTHING_ABOUT_A_CUSTOMER, ...FOLLOWS_THE_ORDER];
+  const sorted = ["customers", ...Object.keys(CUSTOMER_RECORDS), ...NOTHING_ABOUT_A_CUSTOMER, ...FOLLOWS_THE_ORDER, ...KEPT_APART];
   expect(sorted.toSorted(), "Add a new table to CUSTOMER_RECORDS in src/domain/customer-records.ts, or to a list in this test when it holds nothing about a customer").toEqual(tables.map(getTableName).toSorted());
 });
 

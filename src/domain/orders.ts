@@ -449,13 +449,17 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     }
     if (fulfillmentMethod === current.fulfillmentMethod && fulfillmentMethod === "PICKUP" && locale !== current.locale) location = pickupPlaceIn(locale, current, row.shop);
     const contacts = editedContacts(current, input, countryOf(row.shop));
-    const edited = {
-      productId, seasonId: targetSeasonId, reportingAssignmentId, packageId, ...sold, quantity, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents,
-      fulfillmentDate, fulfillmentMethod, orderSource, ...contacts, locale,
+    // A pickup needs no address, so one from when it was a delivery goes too (#1282).
+    const address = fulfillmentMethod === "PICKUP" ? { streetAddress: null, postalCode: null, city: null } : {
       streetAddress: input.streetAddress === undefined ? current.streetAddress : input.streetAddress?.trim() || null,
       // One that is saved already is not checked again: it can be from before the shop moved (#1172).
       postalCode: input.postalCode === undefined || input.postalCode?.trim() === current.postalCode ? current.postalCode : normalizePostcode(input.postalCode, countryOf(row.shop)),
       city: input.city === undefined ? current.city : input.city?.trim() || null,
+    };
+    const edited = {
+      productId, seasonId: targetSeasonId, reportingAssignmentId, packageId, ...sold, quantity, itemSubtotalCents: finalItemSubtotal, deliveryFeeCents, finalTotalCents,
+      fulfillmentDate, fulfillmentMethod, orderSource, ...contacts, locale,
+      ...address,
       ...location, updatedAt: now,
     };
     const { customerId, answers } = await takeEditedCustomer(tx, current, { ...contacts, customerId: input.customerId, answers: input.customerAnswers }, {

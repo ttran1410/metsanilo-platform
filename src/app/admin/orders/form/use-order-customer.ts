@@ -96,6 +96,8 @@ export function useOrderCustomer(draft: OrderDraft, set: SetDraft, { start, past
 
   return {
     customer, choose, past, answers, loading, pick,
+    /** Somebody said that this person shares the customer's profile. It stays while staff switch between the two; only an answer that fits the order is saved. */
+    sharedName: given.find(({ answer }) => answer.answer === "SHARED" && answer.customerId === customer?.id)?.values.customerName,
     /** Another customer than the saved order has, null for somebody else, and undefined when it keeps its own. */
     movesTo,
     /** The order is saved under this customer already. */

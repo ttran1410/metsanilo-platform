@@ -70,6 +70,9 @@ async function type(label: string, value: string) {
   await act(async () => { const input = field(label); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
   await settle();
 }
+const group = (label: string) => [...document.querySelectorAll<HTMLElement>(`[role="radiogroup"][aria-label="${label}"] label`)];
+const names = (label: string) => group(label).map((item) => `${clean(item.textContent)}${item.querySelector("input")!.checked ? ", chosen" : ""}`);
+const choose = async (label: string, name: string) => { await act(async () => group(label).find((item) => clean(item.textContent) === name)!.querySelector("input")!.click()); await settle(); };
 const submit = async () => { await act(async () => { document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); }); await settle(); };
 const banner = () => clean(document.querySelector(".ui-entry-banner")?.textContent);
 const sariWithHisNumber = async () => { await type("Phone", "040 123 4567"); await type("Name", "Sari"); };
@@ -121,6 +124,24 @@ describe("somebody else's number", () => {
     expect(document.activeElement).toBe(ask());
     await submit();
     expect(saves[0]).toMatchObject({ customerId: "matti", customerName: "Sari", customerAnswers: [{ answer: "SHARED", customerId: "matti", version: 3 }] });
+  });
+
+  it.each([["a new order", openNew, "Who is ordering?", false], ["a new order on a phone", openNew, "Who is ordering?", true], ["a past order", openPast, "Who got them?", false]] as const)("shows both people after they share the number, and lets staff switch: %s (#1308)", async (_form, open, label, phone) => {
+    if (phone) onAPhone();
+    onCheck = ({ name, customerId, answers: given }) => customerId && (name === matti.name || given.length > 0) ? none : { question: OWNER, offer: null };
+    await open();
+    await sariWithHisNumber();
+    expect(names(label)).toEqual([]);
+    await click("Sari, they share the number");
+    expect(names(label)).toEqual(["Matti Virtanen", "Sari, chosen"]);
+    await choose(label, "Matti Virtanen");
+    expect([field("Name").value, question(), names(label)]).toEqual(["Matti Virtanen", "", ["Matti Virtanen, chosen", "Sari"]]);
+    // Sari did not order, so the profile must not get that name.
+    expect(checks.at(-1)!.answers).toEqual([]);
+    await choose(label, "Sari");
+    expect([field("Name").value, question(), names(label)]).toEqual(["Sari", "", ["Matti Virtanen", "Sari, chosen"]]);
+    await click("Not this customer");
+    expect(names(label)).toEqual([]);
   });
 
   it("says what a new owner changes, and takes it back", async () => {
@@ -306,7 +327,6 @@ describe("the other questions", () => {
 
 describe("a customer with several names", () => {
   const family = { ...matti, secondNames: ["Sari Virtanen"], metrics: { totalOrders: 14 } };
-  const group = (label: string) => [...document.querySelectorAll<HTMLElement>(`[role="radiogroup"][aria-label="${label}"] label`)];
 
   it.each([false, true])("sets who orders, and shows whose profile it is before saving (phone: %s)", async (phone) => {
     if (phone) onAPhone();
@@ -398,8 +418,16 @@ describe("in Edit order (#1178)", () => {
     expect(document.activeElement).toBe(ask());
     await click("Sari, they share the number");
     expect(banner()).toBe("");
+    expect(names("Who is ordering?")).toEqual(["Matti Virtanen", "Sari Virtanen, chosen"]);
     await submit();
     expect(saves).toEqual([{ expectedVersion: 3, customerName: "Sari Virtanen", customerAnswers: [{ answer: "SHARED", customerId: "matti", version: 3 }] }]);
+  });
+
+  it("writes the old and the new number the same way (#1308)", async () => {
+    await openEdit();
+    await type("Phone", "040 765 4321");
+    expect(changes()).toContain("+358 40 123 4567");
+    expect(changes()).toContain("+358 40 765 4321");
   });
 
   it("puts the saved name back, so nothing changes", async () => {

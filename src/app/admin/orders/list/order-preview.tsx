@@ -1,6 +1,7 @@
 "use client";
 
 import { MessageSquare, Phone } from "lucide-react";
+import { formatPhone } from "@/domain/phone-number";
 import { DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
 import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminListPreview } from "../../ui/admin-list";
@@ -30,7 +31,7 @@ export function OrderPreview({ order, products, canTransition, saving, error, on
       {error && <AdminNote kind="blocking-error" title="Not changed." text={error} />}
       {canTransition && next && "blocked" in next && <AdminNote kind="blocking-warning" text={next.blocked} />}
       <div className="ui-order-person">
-        <p><strong>{order.customerName}</strong><br /><span>{order.mobile || "No phone number"}</span></p>
+        <p><strong>{order.customerName}</strong><br /><span>{order.mobile ? formatPhone(order.mobile) : "No phone number"}</span></p>
         {order.mobile && <>
           <a className="ui-button ui-button-second ui-button-medium ui-button-icon" href={`tel:${order.mobile}`} aria-label={`Call ${order.customerName}`} title="Call"><Phone aria-hidden="true" /></a>
           <a className="ui-button ui-button-second ui-button-medium ui-button-icon" href={`sms:${order.mobile}`} aria-label={`Send a message to ${order.customerName}`} title="Send a message"><MessageSquare aria-hidden="true" /></a>

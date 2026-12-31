@@ -49,13 +49,14 @@ it.each(CLOSED_ORDER_STATUSES)("says there is nothing to pack when the only orde
 
 it("adds up two berries in the same package apart, and groups by the order's own pickup place (#919)", async () => {
   const text = await render([
-    order("a", "CONFIRMED", { quantity: 2, volumeMl: 20000 }),
+    order("a", "CONFIRMED", { quantity: 2, volumeMl: 20000, mobile: "+358401234567" }),
     order("b", "CONFIRMED", { productNameEn: "Lingonberry", pickupName: "Market" }),
     order("c", "CONFIRMED", { fulfillmentMethod: "DELIVERY", streetAddress: "Road 2", postalCode: "28100", city: "Pori" }),
   ]);
   expect(text).toContain("Blueberry, 10 litres330 L");
   expect(text).toContain("Lingonberry, 10 litres110 L");
   expect(text).toContain("2 × 10 L");
+  expect(text).toContain("a · +358 40 123 4567");
   expect([...container.querySelectorAll("caption")].map((caption) => caption.firstChild!.textContent!.trim())).toEqual(["Packages", "Pickup: Yard, Test street 1", "Pickup: Market, Test street 1", "Delivery"]);
   expect(text).toContain("Road 2, 28100 Pori");
 });

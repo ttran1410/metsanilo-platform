@@ -1257,6 +1257,42 @@ describe("fulfillment method and fee after dispatch or payment (#767, #794)", ()
     expect(await toPickup(await delivery("READY", paid, fee), false)).toMatchObject({ fulfillmentMethod: "PICKUP", deliveryFeeCents: 0, finalTotalCents: 2500 });
   });
 
+  const noAddress = { streetAddress: null, postalCode: null, city: null };
+  const saved = async (id: string) => (await database.query.orders.findFirst({ where: eq(orders.id, id), columns: { fulfillmentMethod: true, streetAddress: true, postalCode: true, city: true } }))!;
+
+  it.each([["none is sent", {}], ["one is sent", { streetAddress: "Test street 2", postalCode: "not a postcode", city: "Turku" }]])("removes the address when a delivery becomes a pickup and %s (#1282)", async (_name, address) => {
+    const order = await delivery("READY", false);
+    const updated = await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "PICKUP", ...address });
+    expect(updated).toMatchObject({ fulfillmentMethod: "PICKUP", ...noAddress });
+    expect(await saved(order.id)).toEqual({ fulfillmentMethod: "PICKUP", ...noAddress });
+  });
+
+  it("keeps the address on the customer's profile, also when the profile is saved with the order (#1282)", async () => {
+    const order = await delivery("READY", false);
+    const address = { streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" };
+    await database.update(customers).set(address).where(eq(customers.id, order.customerId!));
+    const { version } = (await database.query.customers.findFirst({ where: eq(customers.id, order.customerId!) }))!;
+    await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "PICKUP", profileSaveIntent: "SAVE", expectedCustomerVersion: version, canWriteCustomers: true });
+    expect(await saved(order.id)).toEqual({ fulfillmentMethod: "PICKUP", ...noAddress });
+    expect(await database.query.customers.findFirst({ where: eq(customers.id, order.customerId!) })).toMatchObject({ ...address, preferredFulfillmentMethod: "PICKUP" });
+  });
+
+  it("removes an old address from a pickup order the next time it is edited (#1282)", async () => {
+    const order = await delivery("READY", false);
+    await database.update(orders).set({ fulfillmentMethod: "PICKUP", deliveryFeeCents: 0, finalTotalCents: 2500 }).where(eq(orders.id, order.id));
+    await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, customerName: "Test C." });
+    expect(await saved(order.id)).toEqual({ fulfillmentMethod: "PICKUP", ...noAddress });
+  });
+
+  it("keeps the address of a delivery that is edited, and saves a new one when a pickup becomes a delivery (#1282)", async () => {
+    const order = await delivery("READY", false);
+    const renamed = await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, customerName: "Test C." });
+    expect(await saved(order.id)).toEqual({ fulfillmentMethod: "DELIVERY", streetAddress: "Test street 1", postalCode: "00100", city: "Helsinki" });
+    const pickup = await toPickup(renamed, false);
+    await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: pickup.version, fulfillmentMethod: "DELIVERY", streetAddress: "Test street 2", postalCode: "20100", city: "Turku" });
+    expect(await saved(order.id)).toEqual({ fulfillmentMethod: "DELIVERY", streetAddress: "Test street 2", postalCode: "20100", city: "Turku" });
+  });
+
   it.each([false, true])("never lets an order that is out for delivery become a pickup (override %s)", async (override) => {
     const order = await delivery("OUT_FOR_DELIVERY", false);
     const before = await state(order.id);

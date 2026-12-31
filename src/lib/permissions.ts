@@ -8,6 +8,7 @@ export const PERMISSIONS = [
   "delivery.override", "theme.manage",
   "media.read", "media.write",
   "customers.read", "customers.write", "customers.anonymize", "customers.retention.manage", "customers.identity.resolve", "customers.consent.write",
+  "pickers.read", "pickers.manage",
   "reviews.read", "reviews.create", "reviews.moderate", "reviews.feature", "reviews.visibility",
   "shop_users.read", "shop_users.manage", "shop_users.password_reset", "shop_permissions.read", "shop_permissions.assign",
   "settings.read", "settings.operational", "settings.sources.read", "settings.sources.manage", "settings.fulfillment.read", "settings.fulfillment.manage", "audit.read", "audit.export",
@@ -15,7 +16,7 @@ export const PERMISSIONS = [
 
 export const COMING_SOON_PERMISSIONS = [
   "catalog.preview", "availability.override", "pickup.read", "pickup.write",
-  "picking.read", "picking.write", "pickers.read", "pickers.manage",
+  "picking.read", "picking.write",
   "invoices.read", "invoices.issue", "invoices.download",
   "reviews.edit_display", "reviews.confirm_publication", "cms.preview",
   "media.delete", "media.primary_image",
@@ -124,6 +125,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "customers.anonymize": "Erase customer data",
   "customers.retention.manage": "Keep customer data longer",
   "customers.consent.write": "Change who gets offers",
+  "pickers.read": "See pickers and their phone numbers",
+  "pickers.manage": "Add and change pickers",
   "reviews.read": "See reviews",
   "reviews.create": "Add reviews",
   "reviews.moderate": "Publish and reject reviews",
@@ -158,7 +161,7 @@ export function permissionLabel(key: string) {
   return PERMISSION_LABELS[key as Permission] ?? key.replaceAll(".", " ");
 }
 
-export type PermissionGroup = "orders" | "availability" | "products" | "customers" | "storefront" | "reports" | "administration";
+export type PermissionGroup = "orders" | "availability" | "products" | "customers" | "pickers" | "storefront" | "reports" | "administration";
 
 /** Where each permission appears in the list of a user's permissions; typed so a new permission can't be left out (#604 B2). */
 export const PERMISSION_GROUP: Record<Permission, PermissionGroup> = {
@@ -171,6 +174,7 @@ export const PERMISSION_GROUP: Record<Permission, PermissionGroup> = {
   "availability.cutoff.override": "availability", "delivery.override": "availability",
   "customers.read": "customers", "customers.write": "customers", "customers.identity.resolve": "customers", "customers.anonymize": "customers",
   "customers.retention.manage": "customers", "customers.consent.write": "customers",
+  "pickers.read": "pickers", "pickers.manage": "pickers",
   "catalog.product.read": "products", "catalog.product.copy": "products", "catalog.product.write": "products", "catalog.product.delete": "products", "catalog.package.write": "products",
   "reviews.read": "storefront", "reviews.create": "storefront", "reviews.moderate": "storefront",
   "reviews.feature": "storefront", "reviews.visibility": "storefront", "theme.manage": "storefront", "media.read": "products", "media.write": "products",

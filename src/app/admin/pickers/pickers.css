@@ -1,0 +1,4 @@
+/* The rest comes from customers.css: the pickers list and form use the same parts. */
+.ui-picker-times { display: grid; grid-column: 1 / -1; min-width: 0; gap: 6px; margin: 0; padding: 0; border: 0; }
+.ui-picker-times legend { padding: 0; margin-bottom: 6px; }
+.ui-picker-times > div { display: flex; flex-wrap: wrap; gap: 8px 24px; }

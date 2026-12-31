@@ -7,8 +7,8 @@ import { assertAdminActionContext, type AdminActionContext } from "./admin-actio
 export type AdminAuditQuery = AuditListQuery;
 
 async function auditAccess(database: Database, context: AdminActionContext): Promise<AuditAccess> {
-  const [customers, orders] = await Promise.all([hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.read")]);
-  return { customers, orders };
+  const [customers, orders, pickers] = await Promise.all([hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.read"), hasUserPermission(database, context.actor, "pickers.read")]);
+  return { customers, orders, pickers };
 }
 
 export async function exportAdminAuditEntries(database: Database, context: AdminActionContext, filters: AuditFilters) {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowRightLeft, CircleAlert } from "lucide-react";
 import { isSameName, secondNamesText } from "@/domain/customer-search";
-import { phoneDigits } from "@/domain/phone-number";
+import { formatPhone, phoneDigits } from "@/domain/phone-number";
 import { AdminDialog } from "../presentation";
 import { orderMoney } from "../orders/list/order-presentation";
 import { AdminButton, AdminField } from "../ui/admin-controls";
@@ -109,7 +109,7 @@ export function JoinFields({ join, phone }: { join: Join; phone: boolean }) {
       <tbody>
         <Row label="Name" keep={<strong>{keep.name}</strong>} other={other.name} />
         {(keep.secondNames?.length || other.secondNames?.length) ? <Row label="Also orders" keep={secondNamesText(keep)} other={secondNamesText(other)} mark={other.secondNames?.length ? "added" : undefined} /> : null}
-        <Row label="Phone" keep={keep.mobile} other={other.mobile} mark={phoneMark} />
+        <Row label="Phone" keep={keep.mobile && formatPhone(keep.mobile)} other={other.mobile && formatPhone(other.mobile)} mark={phoneMark} />
         <Row label="Email" keep={keep.email} other={other.email} mark={contact("email")} />
         {(keep.facebookProfile || other.facebookProfile) && <Row label="Facebook" keep={keep.facebookProfile} other={other.facebookProfile} mark={contact("facebookProfile")} />}
         {choice("Address", addressText)}

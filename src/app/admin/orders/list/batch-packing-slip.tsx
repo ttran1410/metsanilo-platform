@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { Printer } from "lucide-react";
 import { isClosedOrderStatus } from "@/domain/order-transitions";
+import { formatPhone } from "@/domain/phone-number";
 import { useAdminDialogFocus } from "../../presentation";
 import { AdminButton } from "../../ui/admin-controls";
 import type { AdminOrder } from "../types/admin-order";
@@ -43,7 +44,7 @@ export function BatchPackingSlip({ orders, date, onClose }: {
             <thead><tr><th scope="col"><span className="sr-only">Packed</span></th><th scope="col">Customer</th><th scope="col">Berries</th></tr></thead>
             <tbody>{group.map((order) => <tr key={order.id}>
               <td><i aria-hidden="true" /></td>
-              <td><strong>{order.customerName}</strong><small>{[order.publicReference, order.mobile, order.fulfillmentMethod === "DELIVERY" && orderAddress(order), !date && paperDay(order.fulfillmentDate)].filter(Boolean).join(" · ")}</small>{customerMessage(order) && <p className="ui-message-text">{CUSTOMER_MESSAGE}: {customerMessage(order)}</p>}</td>
+              <td><strong>{order.customerName}</strong><small>{[order.publicReference, order.mobile && formatPhone(order.mobile), order.fulfillmentMethod === "DELIVERY" && orderAddress(order), !date && paperDay(order.fulfillmentDate)].filter(Boolean).join(" · ")}</small>{customerMessage(order) && <p className="ui-message-text">{CUSTOMER_MESSAGE}: {customerMessage(order)}</p>}</td>
               <td><strong>{order.productNameEn}</strong><small>{orderPackages(order)}</small></td>
             </tr>)}</tbody></table>)}
         </>}

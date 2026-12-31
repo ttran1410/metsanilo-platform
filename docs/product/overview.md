@@ -15,7 +15,7 @@ last_verified: 2026-12-31
 
 # Product overview
 
-Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). Customers browse a Finnish/English storefront, reserve a package of berries for a fulfillment date, and choose pickup or delivery. Staff run orders, capacity, catalog, customers, reviews, settings, reports, and users in the `/admin` portal. This folder describes what the code does today; each file lists the code that implements it in its frontmatter.
+Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). Customers browse a Finnish/English storefront, reserve a package of berries for a fulfillment date, and choose pickup or delivery. Staff run orders, capacity, catalog, customers, pickers, reviews, settings, reports, and users in the `/admin` portal. This folder describes what the code does today; each file lists the code that implements it in its frontmatter.
 
 ## Global rules
 
@@ -74,6 +74,7 @@ While the web shop is paused, the home and reserve pages keep their menu, review
 | Storefront photos | `/admin/media` | `media.read` |
 | Look and theme | `/admin/theme` | `theme.manage` |
 | Customers | `/admin/customers` | `customers.read` |
+| Pickers | `/admin/pickers` | `pickers.read` |
 | Reviews | `/admin/reviews` | `reviews.read` |
 | Reports | `/admin/reports` | any `reports.*.read` |
 | Notifications | `/admin/notifications` | `notifications.read` |
@@ -100,6 +101,7 @@ While the web shop is paused, the home and reserve pages keep their menu, review
 | [availability.md](availability.md) | Capacity, seasons, resolver, sold-out, cutoff, planning |
 | [catalog-and-media.md](catalog-and-media.md) | Products, packages, product copy, media |
 | [customers.md](customers.md) | Identity matching, merge, consent, retention, anonymization |
+| [pickers.md](pickers.md) | People who want to pick with the shop: list, statuses, note, adding by hand |
 | [reviews.md](reviews.md) | Submission, moderation, verification, rollup |
 | [access-control.md](access-control.md) | Roles, permissions, overrides, UI rule, sessions, audit log |
 | [reports-and-dashboard.md](reports-and-dashboard.md) | Reports, dashboard figures |

@@ -10,6 +10,7 @@ export const AREAS: Array<{ value: AuditCategory; label: string }> = [
   { value: "ORDERS", label: "Orders" },
   { value: "AVAILABILITY", label: "Products, seasons, capacity" },
   { value: "CUSTOMERS", label: "Customers" },
+  { value: "PICKERS", label: "Pickers" },
   { value: "USERS", label: "Users" },
   { value: "SYSTEM", label: "Everything else" },
 ];
