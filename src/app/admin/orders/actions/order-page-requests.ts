@@ -14,12 +14,13 @@ export type OrderRequest =
   | { kind: "delivery-fee"; payload: { expectedVersion: number; deliveryFeeCents: number } }
   | { kind: "delivery-exception"; payload: { type: string; nextAction: string; note?: string; rescheduledDate?: string } }
   | { kind: "customer-identity"; payload: { expectedVersion: number; answer: WaitingAnswer } }
+  | { kind: "customer"; payload: { expectedVersion: number; customerId: string; writeDetails: boolean } }
   | { kind: "delete"; payload: OrderDeletion };
 
 export function sendOrderRequest(orderId: string, request: OrderRequest) {
   if (request.kind === "delete") return adminRequest(`/api/admin/orders/${orderId}`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify(request.payload) });
   return adminRequest(`/api/admin/orders/${orderId}/${request.kind}`, {
-    method: request.kind === "pricing" || request.kind === "delivery-fee" ? "PUT" : "POST",
+    method: request.kind === "pricing" || request.kind === "delivery-fee" || request.kind === "customer" ? "PUT" : "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(request.payload),
   });

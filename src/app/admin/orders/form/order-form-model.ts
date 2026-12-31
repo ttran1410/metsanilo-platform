@@ -92,11 +92,12 @@ function nameOf(customer: CustomerRow, draft: OrderDraft, searched: CustomerValu
 
 /**
  * What choosing `customer` changes in the form (#1174). What somebody wrote stays; only the text they searched with, in
- * `searched`, gives way. An address stays or changes as a whole. `onlyEmpty` is for a past order.
+ * `searched`, gives way. An address stays or changes as a whole. `onlyEmpty` is for a past order. In a saved `order` only
+ * the name and contact details change, and what it had already gives way too (#1178).
  */
-function fillFrom(customer: CustomerRow, draft: OrderDraft, searched: CustomerValue | undefined, onlyEmpty: boolean): Partial<CustomerValues> {
+function fillFrom(customer: CustomerRow, draft: OrderDraft, searched: CustomerValue | undefined, onlyEmpty: boolean, order: OrderDraft | undefined): Partial<CustomerValues> {
   const [saved, empty] = [customerValues(customer, nameOf(customer, draft, searched)), customerValues(null)];
-  const isWritten = (field: CustomerValue) => draft[field].trim() !== empty[field];
+  const isWritten = (field: CustomerValue) => draft[field].trim() !== empty[field] && draft[field] !== order?.[field];
   const stays = (field: CustomerValue) => {
     if (isOneOf(ADDRESS, field)) return ADDRESS.some(isWritten);
     if (!isWritten(field)) return false;
@@ -106,12 +107,12 @@ function fillFrom(customer: CustomerRow, draft: OrderDraft, searched: CustomerVa
     if (field === "customerName") return onlyEmpty || !nameFits(draft.customerName, saved.customerName);
     return true;
   };
-  const fields = (Object.keys(saved) as CustomerValue[]).filter((field) => !stays(field) && !(onlyEmpty && (field === "locale" || field === "fulfillmentMethod")));
+  const fields = (order ? ["customerName", ...CONTACT_FIELDS] as const : Object.keys(saved) as CustomerValue[]).filter((field) => !stays(field) && !(onlyEmpty && (field === "locale" || field === "fulfillmentMethod")));
   return Object.fromEntries(fields.map((field) => [field, saved[field]]));
 }
 
 /** The customer of the order. `choose` fills in the form. `choose(null)` puts back what was there before, where nobody changed it since. */
-export function useSavedCustomer(draft: OrderDraft, set: SetDraft, { start = null, onlyEmpty = false }: { /** The form was opened for this customer, and starts with their `customerValues`. */ start?: CustomerRow | null; onlyEmpty?: boolean } = {}) {
+export function useSavedCustomer(draft: OrderDraft, set: SetDraft, { start = null, onlyEmpty = false, order }: { /** The form was opened for this customer, and starts with their `customerValues`. */ start?: CustomerRow | null; onlyEmpty?: boolean; /** The saved order that is edited, as it was opened. */ order?: OrderDraft } = {}) {
   const [customer, setCustomer] = useState(start);
   const [filled, setFilled] = useState<Partial<CustomerValues>>(() => start ? customerValues(start) : {});
   const [before, setBefore] = useState<CustomerValues>(() => customerValues(null));
@@ -119,11 +120,11 @@ export function useSavedCustomer(draft: OrderDraft, set: SetDraft, { start = nul
   function choose(chosen: CustomerRow | null, searched?: CustomerValue, { replaceName = false } = {}) {
     const restored: Partial<OrderDraft> = Object.fromEntries((Object.keys(filled) as CustomerValue[]).filter((field) => draft[field] === filled[field]).map((field) => [field, before[field]]));
     const written = { ...draft, ...restored };
-    const values = chosen ? fillFrom(chosen, replaceName ? { ...written, customerName: "" } : written, searched, onlyEmpty) : {};
+    const values = chosen ? fillFrom(chosen, replaceName ? { ...written, customerName: "" } : written, searched, onlyEmpty, order) : {};
     setCustomer(chosen);
     setFilled(values);
     // The text somebody searched with was no detail of the order.
-    setBefore({ ...written, ...(searched && { [searched]: customerValues(null)[searched] }) });
+    setBefore({ ...written, ...(searched && { [searched]: (order ?? customerValues(null))[searched] }) });
     set({ ...restored, ...values });
   }
   return { customer, choose };

@@ -6,12 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace, refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/admin/manual-orders" }));
 
+import { OrderEditForm, type Order } from "@/app/admin/orders/[id]/edit/order-edit-view";
 import { NewOrder } from "@/app/admin/orders/form/new-order-form";
 import { PastOrder } from "@/app/admin/orders/form/past-order-form";
 import type { CustomerAnswer } from "@/domain/order-customer";
 import { shownText } from "./shown-text";
 
-/** The question about who orders, on the forms for a new and a past order (#1176). The server's side is in order-customer-question.test.ts. */
+/** The question about who orders, on the forms for a new and a past order (#1176), and in Edit order (#1178). The server's side is in order-customer-question.test.ts. */
 
 const products = [{ product: { id: "blue", nameEn: "Blueberry", color: null, active: true }, packages: [{ id: "blue-5", labelEn: "5 litres", volumeMl: 5000, priceCents: 4000, active: true }] }];
 const matti = { id: "matti", name: "Matti Virtanen", mobile: "+358401234567", email: "matti@example.com", facebookProfile: null, version: 3, secondNames: [] as string[], preferredLanguage: "fi", preferredFulfillmentMethod: "PICKUP", streetAddress: null, postalCode: null, city: "Pori" };
@@ -27,24 +28,26 @@ let saves: Array<Record<string, unknown>>;
 let onCheck: (body: Body) => Reply | null;
 let onSave: () => Response;
 let loaded: () => Response;
+/** What the search finds. */
+let found: object[];
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date("2026-08-11T10:00:00Z") });
   document.body.innerHTML = '<span id="ui-header-back"></span><h1 id="ui-header-heading"></h1><div id="ui-header-actions"></div><div id="page"></div>';
   window.scrollTo = vi.fn();
   root = createRoot(document.getElementById("page")!);
-  [checks, saves] = [[], []];
+  [checks, saves, found] = [[], [], []];
   onCheck = () => none;
   onSave = () => Response.json({ data: { id: "new-1", publicReference: "R-1" } });
   loaded = () => Response.json({ data: { customer: matti, metrics: { totalOrders: 14 } } });
   replace.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const { pathname } = new URL(String(input), "http://localhost");
-    if (pathname.endsWith("/external/customer")) { const body = JSON.parse(String(init!.body)); checks.push(body); const reply = onCheck(body); return reply ? Response.json({ data: reply }) : Response.json({}, { status: 500 }); }
-    if (init?.method === "POST") { saves.push(JSON.parse(String(init.body))); return onSave(); }
+    if (/\/(external\/customer|customer\/check)$/.test(pathname)) { const body = JSON.parse(String(init!.body)); checks.push(body); const reply = onCheck(body); return reply ? Response.json({ data: reply }) : Response.json({}, { status: 500 }); }
+    if (init?.method === "POST" || init?.method === "PATCH") { saves.push(JSON.parse(String(init.body))); return onSave(); }
     if (pathname.endsWith("/external/days")) return Response.json({ data: [{ productId: "blue", date: "2026-08-11", remainingMl: 100_000, refusal: null }] });
     if (pathname.endsWith("/external/check")) return Response.json({ data: { season: null, status: "ACTIVE", remainingMl: 100_000, refusal: null, overrideRefusal: null } });
-    if (pathname.endsWith("/customers")) return Response.json({ data: { items: [], total: 0 } });
+    if (pathname.endsWith("/customers")) return Response.json({ data: { items: found, total: found.length } });
     if (pathname.endsWith("/customers/matti")) return loaded();
     return Response.json({ data: [] });
   });
@@ -356,5 +359,125 @@ describe("a past order", () => {
     expect(saves).toHaveLength(1);
     expect(clean(document.querySelector(".ui-entry-steps")?.textContent)).toBe("Step 1 of 3");
     expect(document.activeElement).toBe(ask());
+  });
+});
+
+describe("in Edit order (#1178)", () => {
+  const saved: Order = {
+    id: "order-1", publicReference: "R-1040", status: "CONFIRMED", version: 3, customerId: "matti", locale: "fi", productId: "blue", packageId: "blue-5", quantity: 1, volumeMl: 5000, fulfillmentDate: "2026-08-11", fulfillmentMethod: "PICKUP",
+    orderSource: "PHONE", facebookProfile: null, customerName: "Matti Virtanen", mobile: "+358401234567", email: "matti@example.com", streetAddress: null, postalCode: null, city: null, itemSubtotalCents: 4000, deliveryFeeCents: 0,
+  };
+  const anna = { ...matti, id: "anna", name: "Anna Laine", mobile: "+358407654321", email: null, facebookProfile: "anna.laine", version: 8, city: "Rauma", streetAddress: "Street 1", postalCode: "26100", preferredLanguage: "en", preferredFulfillmentMethod: "DELIVERY", metrics: { totalOrders: 2 } };
+  const may = { canReadCustomers: true, canSaveProfile: true, canChangeItemPrice: true };
+  const openEdit = async (change: Partial<Order> = {}, props: object = may) => { await act(async () => root.render(createElement(OrderEditForm, { initial: { ...saved, ...change }, products, shopToday: "2026-08-11", ...props } as never))); await settle(); };
+  const NAME = { kind: "NAME", customer: asked, sharesNumber: true };
+  const asksName = ({ answers: given, customerId }: Body): Reply => given.length > 0 || customerId === null ? none : { question: NAME, offer: null };
+  const changes = () => clean(shownText(document.querySelector("aside")!));
+
+  it("asks nothing before somebody changes the customer, and never about the rest", async () => {
+    await openEdit();
+    expect([question(), checks]).toEqual(["", []]);
+    await type("Phone", "040 12");
+    expect(checks).toEqual([]);
+    await type("Phone", "+358401234567");
+    await act(async () => document.querySelector<HTMLElement>('input[value="DELIVERY"]')!.click());
+    await settle();
+    expect(changes()).toContain("Handover");
+    expect(checks).toEqual([]);
+  });
+
+  it("asks who is ordering for another name, and waits for the answer", async () => {
+    onCheck = asksName;
+    await openEdit();
+    await type("Name", "Sari Virtanen");
+    expect(checks).toEqual([{ customerName: "Sari Virtanen", answers: [] }]);
+    expect(question()).toBe("This order is saved under Matti Virtanen, but the name is now “Sari Virtanen”. Who is ordering?");
+    expect(answers()).toEqual(["Matti Virtanen", "Sari, they share the number", "Somebody else"]);
+    await submit();
+    expect([saves, banner()]).toEqual([[], "Not saved. Answer the question about the customer first."]);
+    expect(document.activeElement).toBe(ask());
+    await click("Sari, they share the number");
+    expect(banner()).toBe("");
+    await submit();
+    expect(saves).toEqual([{ expectedVersion: 3, customerName: "Sari Virtanen", customerAnswers: [{ answer: "SHARED", customerId: "matti", version: 3 }] }]);
+  });
+
+  it("puts the saved name back, so nothing changes", async () => {
+    onCheck = asksName;
+    await openEdit();
+    await type("Name", "Sari Virtanen");
+    await click("Matti Virtanen");
+    expect(field("Name").value).toBe("Matti Virtanen");
+    expect(changes()).toContain("Nothing changed yet");
+  });
+
+  it("asks for a new owner when it is somebody else", async () => {
+    onCheck = (body) => body.customerId === null ? body.answers.length ? none : { question: OWNER, offer: null } : { question: NAME, offer: null };
+    await openEdit();
+    await type("Name", "Sari Virtanen");
+    await click("Somebody else");
+    expect(checks.at(-1)).toEqual({ customerName: "Sari Virtanen", customerId: null, answers: [] });
+    expect(changes()).toContain("CustomerBefore: Matti Virtanen Somebody else");
+    await click("Sari, new owner of the number");
+    await submit();
+    expect(saves).toEqual([{ expectedVersion: 3, customerId: null, customerName: "Sari Virtanen", customerAnswers: [{ answer: "NEW_OWNER", field: "mobile", customerId: "matti", version: 3 }] }]);
+  });
+
+  it("moves the order to a customer from the list, with their name and contact details and nothing else", async () => {
+    found = [anna];
+    await openEdit();
+    await type("Name", "anna");
+    const option = document.querySelector<HTMLElement>('[role="option"]')!;
+    await act(async () => { option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); option.click(); });
+    await settle();
+    expect([field("Name").value, field("Email").value, field("Facebook").value]).toEqual(["Anna Laine", "", "anna.laine"]);
+    expect(changes()).toContain("Before: Matti Virtanen Anna Laine");
+    expect([...document.querySelectorAll("button")].map((item) => clean(shownText(item)))).not.toContain("Not this customer");
+    await submit();
+    expect(saves).toEqual([{ expectedVersion: 3, customerId: "anna", customerName: "Anna Laine", mobile: "+358407654321", email: null, facebookProfile: "anna.laine" }]);
+  });
+
+  it("shows the server's question when the check could not run", async () => {
+    onCheck = () => null;
+    onSave = () => Response.json({ code: "CUSTOMER_QUESTION_OPEN", message: "Answer", detail: { question: NAME } }, { status: 409 });
+    await openEdit();
+    await type("Name", "Sari Virtanen");
+    await submit();
+    expect(saves).toHaveLength(1);
+    expect(question()).toContain("Who is ordering?");
+    expect(banner()).toContain("Answer the question about the customer first.");
+  });
+
+  it("does not leave the first step on a phone before the answer", async () => {
+    onAPhone();
+    onCheck = asksName;
+    await openEdit();
+    await act(async () => { const input = field("Name"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Sari Virtanen"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await click("Next");
+    expect(clean(shownText(document.body))).toContain("Who is it for?");
+    expect(banner()).toContain("Answer the question about the customer first.");
+  });
+
+  it("asks nothing on a website order that waits, until somebody chooses a customer", async () => {
+    await openEdit({ customerId: null, status: "NEW" });
+    await type("Name", "Sari Lehto");
+    expect(checks).toEqual([]);
+    await submit();
+    expect(saves).toEqual([{ expectedVersion: 3, customerName: "Sari Lehto" }]);
+  });
+
+  it("offers no saved customers and no change of them without the rights", async () => {
+    onCheck = asksName;
+    found = [anna];
+    await openEdit({}, {});
+    await type("Name", "Sari Virtanen");
+    expect(document.querySelector('[role="option"]')).toBeNull();
+    expect(answers()).toEqual(["Matti Virtanen", "Somebody else"]);
+  });
+
+  it("says who got the berries of a past order", async () => {
+    loaded = () => Response.json({ data: { customer: { ...matti, secondNames: ["Sari Virtanen"] }, metrics: { totalOrders: 14 } } });
+    await openEdit({ historicalEntry: true, status: "PICKED_UP" });
+    expect(clean(document.querySelector(".ui-entry-who")?.textContent)).toContain("Who got them?");
   });
 });

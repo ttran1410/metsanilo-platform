@@ -41,7 +41,7 @@ function questionNote(question: CustomerQuestion, { who, draft, set, canChangeCu
     case "NAME": {
       const { customer, sharesNumber } = question;
       return {
-        text: `You chose ${customer.name}, but the name is “${name}”. Who is ordering?`,
+        text: `${who.isSaved ? `This order is saved under ${customer.name}, but the name is now` : `You chose ${customer.name}, but the name is`} “${name}”. Who is ordering?`,
         answers: [
           { label: customer.name, onAnswer: () => set({ customerName: customer.name }) },
           ...(canChangeCustomers ? [{ label: `${firstName(name)}, ${sharesNumber ? "they share the number" : "same customer"}`, onAnswer: () => shares(customer) }] : []),
