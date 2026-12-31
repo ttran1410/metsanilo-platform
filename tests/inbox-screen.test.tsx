@@ -16,7 +16,7 @@ vi.mock("next/navigation", async () => {
   return { useRouter: () => router, useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/inbox" };
 });
 
-import type { ConversationDetail, Message } from "@/app/admin/inbox/inbox-requests";
+import type { ConversationDetail, Message, OrderToLink } from "@/app/admin/inbox/inbox-requests";
 import { InboxWorkspace } from "@/app/admin/inbox/inbox-workspace";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { INBOX_VIEWS } from "@/domain/inbox/inbox-values";
@@ -38,11 +38,14 @@ const talk = (id: string, name: string, values: Partial<ConversationDetail> = {}
     assignee: null, unread: 1, answerNotSeen: false, blocked: false, customerLink: { status: "LINKED", checked: false, customerId: `c-${id}`, nameFits: true },
     contact: { id: `contact-${id}`, version: 1, name, phone: "+358405550131", blocked: false }, reply: { allowed: true, until: null },
     pickup: { fi: { name: "Kauppatori", address: "Pori", instructions: "", time: "20:00" }, en: { name: "Market square", address: "Pori", instructions: "", time: "20:00" } },
-    customer: { id: `c-${id}`, name, phone: "+358405550131", language: "fi", note: null }, question: null, suggestedCustomers: 0, openOrders: [], ...values,
+    customer: { id: `c-${id}`, name, phone: "+358405550131", language: "fi", note: null }, question: null, suggestedCustomers: 0, openOrders: [], linkedOrders: [], ...values,
   },
 });
 
+const anOrder = (id: string, publicReference: string): OrderToLink => ({ id, publicReference, status: "CONFIRMED", fulfillmentDate: "2027-08-12", fulfillmentMethod: "PICKUP", productName: "Bilberry", volumeMl: 5000, customerName: "Mikko Koski" });
+
 let container: HTMLDivElement;
+let ordersWithNumber: OrderToLink[];
 let root: Root;
 let talks: Talk[];
 let canReply: boolean;
@@ -90,6 +93,14 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     if (!found.messages.some((one) => one.id === reply.id)) { found.messages.push(reply); detail.version += 1; detail.waitingSince = null; }
     return Response.json({ data: { message: reply } }, { status: 201 });
   }
+  if (step === "orders") {
+    if (request.startsWith("GET")) return Response.json({ data: ordersWithNumber });
+    if (request.startsWith("DELETE")) { detail.linkedOrders = detail.linkedOrders!.filter((one) => one.id !== body.orderId); return Response.json({ data: null }); }
+    const order = [...ordersWithNumber, anOrder("other", "R-OTHER")].find((one) => one.id === body.orderId || one.publicReference === body.publicReference);
+    if (!order) return Response.json({ code: "VALIDATION_ERROR", message: "No order", fieldErrors: { publicReference: "NOT_FOUND" } }, { status: 422 });
+    detail.linkedOrders = [...detail.linkedOrders!, order];
+    return Response.json({ data: { id: order.id, publicReference: order.publicReference } });
+  }
   if (step === "notes") {
     const note = message(`mine-${String(body.idempotencyKey)}`, 0, { direction: "INTERNAL", type: body.kind as "NOTE" | "CALL", sender: me.name, body: body.body as string | null, status: "SENT", ...(body.via === "TEXT" && { via: "TEXT" as const }) });
     if (!found.messages.some((one) => one.id === note.id)) { found.messages.push(note); if (body.kind === "CALL") { detail.version += 1; detail.waitingSince = null; detail.answerNotSeen = false; } }
@@ -109,9 +120,9 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
 }
 
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-async function open(query = "") {
+async function open(query = "", props: { canCreateOrders?: boolean } = {}) {
   window.history.replaceState(null, "", `/admin/inbox${query}`);
-  await act(async () => root.render(createElement("div", null, createElement(InboxWorkspace, { me }), createElement(AdminToastRegion))));
+  await act(async () => root.render(createElement("div", null, createElement(InboxWorkspace, { me, ...props }), createElement(AdminToastRegion))));
   await wait(10);
 }
 const text = () => shownText(document.body)!.replace(/\s+/g, " ");
@@ -135,7 +146,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
   vi.useFakeTimers({ now: new Date(NOW) });
-  hidden = false; phone = false; canReply = true; canManage = true; requests = []; instead = {};
+  hidden = false; phone = false; canReply = true; canManage = true; requests = []; instead = {}; ordersWithNumber = [];
   talks = [talk("mikko", "Mikko Koski"), talk("sari", "Sari Niemi")];
   vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ matches: phone && query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
@@ -707,6 +718,77 @@ describe("blocking and deleting", () => {
     canManage = false;
     await open("?open=mikko");
     for (const label of ["Block", "Delete conversation"]) expect(control(label), label).toBeUndefined();
+  });
+});
+
+describe("orders (#1204)", () => {
+  const submit = async () => { await act(async () => document.querySelector<HTMLFormElement>("[role=dialog] form")!.requestSubmit()); await wait(10); };
+  const panel = () => shownText(document.querySelector("[aria-labelledby=ui-inbox-orders]")!)!.replace(/\s+/g, " ");
+  const type = (value: string) => act(async () => {
+    const field = document.querySelector<HTMLInputElement>("[role=dialog] input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  it("opens New order with the conversation's ID only, for somebody who may create orders", async () => {
+    await open("?open=mikko", { canCreateOrders: true });
+    expect(control("New order")!.getAttribute("href")).toBe("/admin/manual-orders?conversation=mikko");
+    await open("?open=sari");
+    expect(control("New order")).toBeUndefined();
+    expect(control("Link an order")).toBeDefined();
+  });
+
+  it("shows a linked order once, first, and marks it", async () => {
+    const linked = anOrder("both", "R-BOTH");
+    Object.assign(find("mikko").detail, { openOrders: [anOrder("open", "R-OPEN"), linked], linkedOrders: [linked] });
+    await open("?open=mikko");
+    expect(panel().match(/R-[A-Z]{4}/g)).toEqual(["R-BOTH", "R-OPEN"]);
+    expect(panel().match(/Linked to this conversation/g)).toHaveLength(1);
+    expect(control("Unlink R-OPEN")).toBeUndefined();
+  });
+
+  it("links one with the same number by pressing it, or another by its number", async () => {
+    ordersWithNumber = [anOrder("same", "R-SAME")];
+    await open("?open=mikko");
+    await press("Link an order");
+    await act(async () => document.querySelector<HTMLButtonElement>("[role=dialog] .ui-inbox-ready button")!.click());
+    await wait(10);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    await press("Link an order");
+    await submit();
+    expect(text()).toContain("Write the order number.");
+    await type("R-WRONG");
+    await submit();
+    expect(text()).toContain("No order has this number.");
+    await type("R-OTHER");
+    await submit();
+    expect(sent("POST conversations/mikko/orders")).toEqual([{ orderId: "same" }, { publicReference: "R-WRONG" }, { publicReference: "R-OTHER" }]);
+    expect(panel()).toContain("R-SAME");
+    expect(panel()).toContain("R-OTHER");
+  });
+
+  it("unlinks, and Undo links the same order again", async () => {
+    ordersWithNumber = [anOrder("same", "R-SAME")];
+    find("mikko").detail.linkedOrders = [...ordersWithNumber];
+    await open("?open=mikko");
+    await press("Unlink R-SAME");
+    expect(panel()).not.toContain("R-SAME");
+    await press("Undo");
+    expect(sent("DELETE conversations/mikko/orders")).toEqual([{ orderId: "same" }]);
+    expect(sent("POST conversations/mikko/orders")).toEqual([{ orderId: "same" }]);
+    expect(panel()).toContain("R-SAME");
+  });
+
+  it("shows nothing without orders.read, and no buttons to somebody who may only read", async () => {
+    canReply = false;
+    find("mikko").detail.linkedOrders = [anOrder("same", "R-SAME")];
+    await open("?open=mikko", { canCreateOrders: true });
+    expect(panel()).toContain("R-SAME");
+    for (const label of ["New order", "Link an order", "Unlink R-SAME"]) expect(control(label), label).toBeUndefined();
+    delete find("sari").detail.linkedOrders;
+    delete find("sari").detail.openOrders;
+    await open("?open=sari");
+    expect(document.querySelector("[aria-labelledby=ui-inbox-orders]")).toBeNull();
   });
 });
 

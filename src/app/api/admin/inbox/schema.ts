@@ -36,6 +36,10 @@ export const customerSchema = expected.extend({
   ]),
 });
 
+/** An order by its ID, or by the number somebody typed. */
+export const linkOrderSchema = z.union([z.object({ orderId: id }).strict(), z.object({ publicReference: z.string().trim().min(1).max(40) }).strict()]);
+export const unlinkOrderSchema = z.object({ orderId: id });
+
 export const blockSchema = expected;
 export const deleteSchema = expected.extend({ reason: z.string().trim().min(2).max(500) });
 

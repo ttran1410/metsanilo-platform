@@ -1,5 +1,6 @@
 import type { orders } from "@/db/schema";
 import type { CustomerLink } from "@/domain/order-links";
+import type { ShownConversation } from "@/domain/inbox/conversation-orders";
 import type { WaitingQuestion } from "@/domain/order-customer-identity-review";
 
 export type OrderDetailOrder = Omit<typeof orders.$inferSelect, "deliveryOriginSnapshotJson"> & { paidCents?: number; outstandingCents?: number | null; paymentStatus?: string; pendingIdentityReview?: boolean };
@@ -13,6 +14,8 @@ export type OrderDetail = {
   identityReview?: { reason: string; candidateIdsJson: string };
   /** The private link to the order, and its review (#1217). */
   customerLink: CustomerLink;
+  /** The linked conversations. Left out without `inbox.read` (#1204). */
+  conversations?: ShownConversation[];
   /** What a website order waits for, for those who may confirm it (#1177). */
   whoOrders?: WaitingQuestion;
   /** The customer's own name when the order has another one. Left out without `customers.read`. */

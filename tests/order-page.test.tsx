@@ -50,6 +50,7 @@ let writes: Array<{ path: string; method: string; body: Record<string, unknown> 
 let onWrite: () => Response;
 let onSearch: (path: string) => Response;
 /** Who waits for the order's berry and day (#1197). */
+let onLink: () => Response;
 let waitingReads: string[];
 let toContact: number;
 const saved = () => Response.json({ data: {} });
@@ -61,13 +62,18 @@ beforeEach(() => {
   document.body.innerHTML = '<h1 id="ui-header-heading"></h1><div id="ui-header-actions"></div><div id="page"></div>';
   root = createRoot(document.getElementById("page")!);
   writes = [];
+  // happy-dom has no popovers.
+  Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
   onWrite = saved;
+  onLink = () => Response.json({ code: "ORDER_PAGE_OFF", message: "Off" }, { status: 409 });
   onSearch = () => Response.json({ data: { items: [], total: 0 } });
   waitingReads = [];
   toContact = 0;
   push.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const path = String(input);
+    // Not in `writes`: a ready message asks for the link by itself (#1220). More about it is in order-link-card.test.tsx.
+    if (path.endsWith("/link")) return onLink();
     if (init?.method && init.method !== "GET") {
       writes.push({ path: path.replace("/api/admin/orders/order-1", ""), method: init.method, body: init.body ? JSON.parse(String(init.body)) : {} });
       return onWrite();
@@ -264,6 +270,21 @@ describe("contacting the customer (#925)", () => {
     await click("Close");
     expect(dialog()).toBeNull();
     expect(writes).toHaveLength(1);
+  });
+
+  it.each([
+    ["Mark ready", { status: "PICKING", locale: "fi" }, "Tiedot löydät täältä: [linkki]"],
+    ["Send out", { ...DELIVERY, status: "READY", locale: "en" }, "You can find the details here: [link"],
+  ] as const)("puts the order's link in the message after %s, and starts in the message (#1220)", async (step, values, line) => {
+    const path = `/fi/order/${"0123456789abcdef".repeat(2)}`;
+    onLink = () => Response.json({ data: { link: { state: "OPEN", path, endsAt: "2027-03-20T22:00:00.000Z", reviewAskedAt: null, formClosed: false }, review: null, reviewRejected: false, cannotAsk: null } });
+    await open(makeDetail(values, { paid: 4500 }));
+    await click(step);
+    if (dialog()) await submit();
+    await click("Write to Aino");
+    expect(field("Message").value).toContain(line);
+    expect(document.activeElement).toBe(field("Message"));
+    expect(opens("Open text message")).toContain(path);
   });
 
   it("still offers email for that message when the order has no phone number (#1263)", async () => {

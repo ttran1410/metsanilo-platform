@@ -33,8 +33,8 @@ const parts: Part[] = [
   {
     updated: "2026-12-31",
     whileOrderPages: {
-      fi: `Varauksellasi voi olla oma sivu, joka avataan yksityisellä linkillä. Sivulla näkyvät etunimesi, sukunimesi ensimmäinen kirjain, marjat, päivä ja varausnumero. Jokainen, jolla on linkki, voi avata sivun. Linkki lakkaa toimimasta ${ORDER_LINK_MONTHS} kuukautta sen jälkeen, kun varaus on päättynyt, kun teimme linkin tai kun viimeksi pyysimme arvostelua.`,
-      en: `Your reservation can have its own page, which opens with a private link. The page shows your first name, the first letter of your last name, the berries, the day and the reservation number. Anybody who has the link can open the page. The link stops working ${ORDER_LINK_MONTHS} months after the reservation has ended, after we made the link or after we last asked for a review.`,
+      fi: `Verkossa tehdyllä varauksella on oma sivu, joka avataan yksityisellä linkillä. Myös muulla varauksella voi olla sellainen. Sivulla näkyvät etunimesi, sukunimesi ensimmäinen kirjain, marjat, päivä, noutopaikka, hinta, mitä on maksettu, varauksen vaiheet ja varausnumero. Osoitettasi sivulla ei näy. Jokainen, jolla on linkki, voi avata sivun. Linkki lakkaa toimimasta ${ORDER_LINK_MONTHS} kuukautta sen jälkeen, kun varaus on päättynyt, kun teimme linkin tai kun viimeksi pyysimme arvostelua.`,
+      en: `A reservation made online has its own page, which opens with a private link. Other reservations can have one too. The page shows your first name, the first letter of your last name, the berries, the day, the pickup place, the price, what is paid, the steps of the reservation and the reservation number. It does not show your address. Anybody who has the link can open the page. The link stops working ${ORDER_LINK_MONTHS} months after the reservation has ended, after we made the link or after we last asked for a review.`,
     },
     text: {
       fi: {

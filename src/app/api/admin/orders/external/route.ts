@@ -37,6 +37,8 @@ const command = z.object({
   idempotencyKey: z.string().trim().min(EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH),
   /** The place in line this order answers; it closes with the order or not at all (#1195). */
   waitingEntry: z.object({ id: z.string().min(1), expectedVersion: z.number().int().positive() }).optional(),
+  /** The conversation it was agreed in; the link is saved with the order or not at all (#1204). */
+  conversationId: z.string().min(1).max(100).optional(),
 });
 
 export async function POST(request: Request) {
@@ -54,6 +56,7 @@ export async function POST(request: Request) {
       // The same right as confirming an order that is already saved (#937).
       if (input.status === "CONFIRMED") await assertAdminPermission(context, "orders.transition");
       if (input.waitingEntry) await assertAdminPermission(context, "waiting_list.write");
+      if (input.conversationId) await assertAdminPermission(context, "inbox.reply");
     },
     run: async (input, { database, context }) => {
       const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };

@@ -71,6 +71,10 @@ export async function loadOrderPage(locale: Locale, secret: string) {
     today: todayInTimezone(shop.timezone),
     country: countryOf(shop),
     order,
+    /** For an order that has not been handed over. */
+    paymentMethods: order.state === "OPEN" && order.coming ? await paymentMethodsOn() : [],
+    /** False while the web shop is paused: then the page does not lead to reserving again. */
+    canReserve: shop.active,
     /** For sending the review, and only while there is a form. A `PrivateLinkToken` cannot go to the browser: it hides itself. */
     linkToken: order.state === "OPEN" && order.review === "FORM" ? secret : undefined,
   };

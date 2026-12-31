@@ -33,7 +33,7 @@ A look may move, group or enlarge these, never leave one out.
 | Home | Heading and introduction; the next pickup day, its place and the litres left; no prepayment; where the berries come from, how fresh they are and how they are packed; how reserving works; the review average, the number of reviews and some reviews; how to contact the shop |
 | Each berry | One large photo and a button to the others, name, description, its state, every size with its price and price per litre, and the best-price mark on the largest size when there is more than one |
 | Reservation | The step; the chosen berry, size and price, and a way to change them; the total; each day with the litres left or why it cannot be chosen; the pickup place, address, time and instructions, or that the delivery price is agreed separately; that nothing is paid now, and how to pay; the links Privacy notice and Cookies; the phone number |
-| Sent | Reservation number, what was reserved, the day and the place or the delivery address, the price, how to pay, what happens next, and "Kysyttävää? Soita tai laita viesti." / "Questions? Call or send a message." with call, text and WhatsApp |
+| Sent | Reservation number, what was reserved, the day and the place or the delivery address, the price, how to pay, what happens next, and "Kysyttävää? Soita tai laita viesti." / "Questions? Call or send a message." with call, text and WhatsApp. Right under what was reserved, the block with the reservation's own page (`_shop/own-page.tsx`: open it, or send the link to oneself), only when the answer has `linkPath` |
 | Bottom of every page | Shop name, slogan and season, phone, email, and always Privacy notice and Cookies. The links to the other pages follow the page ticks in Settings |
 
 ## Bucket sizes
@@ -77,7 +77,7 @@ A look may move, group or enlarge these, never leave one out.
 
 ## How to pay
 
-One sentence, made from Payment methods in Settings by `paymentText` (`src/domain/payment-method-names.ts`, #1198): "Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä, tilisiirrolla tai MobilePaylla, kun noudat marjat tai kun tuomme ne sinulle." / "You don’t need to pay anything in advance. You can pay in cash, by bank transfer or with MobilePay when you collect your berries or when we deliver them." Other is never named. Every look says it on How it works, under the send button and on the sent page, and the website chat says it too. A page says it once: no "No prepayment" or "You pay when you get the berries" beside it.
+One sentence, made from Payment methods in Settings by `paymentText` (`src/domain/payment-method-names.ts`, #1198): "Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä, tilisiirrolla tai MobilePaylla, kun noudat marjat tai kun tuomme ne sinulle." / "You don’t need to pay anything in advance. You can pay in cash, by bank transfer or with MobilePay when you collect your berries or when we deliver them." Other is never named. Every look says it on How it works, under the send button, on the sent page and on the page of an order that is not handed over yet and not paid, and the website chat says it too. A page says it once: no "No prepayment" or "You pay when you get the berries" beside it.
 
 ## Reviews
 
@@ -143,7 +143,7 @@ The private page (#1190) has no menu entry. Give `picker.OwnPage` the same frame
 
 ## The page of an order
 
-In every look and in `classic`, with no menu entry ([what it does](../../product/orders.md#the-customers-page-1218)). `_shop/order-page.tsx` owns the states and the review form. Give `order.Page` a private frame: `otherLanguage` is the same page in the other language, with the link in it. Pass `opening: null` even for an unusable link.
+In every look and in `classic`, with no menu entry ([what it does](../../product/orders.md#the-customers-page-1218)). `_shop/order-page.tsx` owns the states and the review form. Give `order.Page` a private frame: `otherLanguage` is the same page in the other language, with the link in it. Pass `opening: null` even for an unusable link. Before the handover it shows the steps (`parts.steps`), day, place, price and how to pay; `parts.mainButton` is "Reserve berries" on a cancelled or missed order. The sent step draws `OwnPage` with the look's class names.
 
 ## The website chat
 
@@ -155,14 +155,6 @@ Built for every new look ([#1200](https://github.com/ttran1410/metsanilo-platfor
 - New answers are read aloud (`role="log"`), and the conversation scrolls to the question an answer belongs to. With large text the whole window scrolls as one; otherwise only the conversation scrolls and the field stays at the bottom. A list of days shows at most 7, from the first free one; "Reserve berries" leads to the rest. Enter sends. A failure keeps what was typed and says why in one line above the field.
 - The conversation stays while the customer moves between pages and languages, and is gone after a reload: what they ask the assistant is not stored in the browser. Old answers keep their language.
 - **Write to staff** (#1205) shows only while messages to staff are on, or in a try-out, where it sends nothing. The form asks for a message, a phone number and a name. After it is sent the window has two parts, Assistant and Messages, and the button says "1 new" when staff have answered. `_shop/use-conversation.ts` owns the messages, the key and how often it asks; the look draws them (Sato: `chat-staff.tsx`). The words that say what is saved are the owner's: change them only with the owner's yes.
-
-## Later, with their own plans
-
-These have a place in the design, but are built and drawn in their own work. Leave no empty space for them.
-
-| What | Where it goes | Plan |
-|---|---|---|
-| The order's own page, and its link on the sent page | A page of its own; on the sent page a block right under the reservation, before what happens next | [../private-order-link/](../private-order-link/README.md), [#1214](https://github.com/ttran1410/metsanilo-platform/issues/1214) |
 
 ## Area, season and slogan
 

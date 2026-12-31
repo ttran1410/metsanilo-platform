@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankIn, orderMessage, publishQuestion, readyText, waitingMessage, type MessageMoment, type MessageOrder, type MessagePlace } from "@/domain/order-message";
+import { blankIn, newOrderReply, orderMessage, publishQuestion, readyText, waitingMessage, type MessageMoment, type MessageOrder, type MessagePlace } from "@/domain/order-message";
 
 const order = (values: Partial<MessageOrder> = {}): MessageOrder => ({
   publicReference: "R-1001", locale: "fi", customerName: "Aino Maria Korhonen", productNameFi: "Mustikka", productNameEn: "Blueberry", volumeMl: 10_000, fulfillmentDate: "2027-08-12",
@@ -63,6 +63,22 @@ describe("the message to somebody on the waiting list (#1197)", () => {
     ["the day found for any new day", { fulfillmentDate: null, suggestedDate: "2027-08-06", freeMl: 10_000 }, undefined, "Hei Kaisa! Meillä on nyt vapaana Mustikka 10 l perjantaina 6.8. Haluatko ne vielä? Vastaathan pian, koska marjoja voi varata myös verkkokaupasta.\nTerveisin Metsänilo"],
   ])("%s", (_case, values, days, expected) => {
     expect(waitingMessage(place(values), days ? { days } : {})).toBe(expected);
+  });
+});
+
+describe("the reply that waits after New order in a conversation (#1204)", () => {
+  // The owner accepted these words on 31 December 2026.
+  const agreed = { productNameEn: "Bilberry", volumeMl: 5000, pickupName: "Kauppatori", itemSubtotalCents: 4500, finalTotalCents: 4500 };
+  const home = { ...agreed, ...delivery, streetAddress: "Testikatu 4", postalCode: "28100", city: "Pori" };
+  it.each<[string, Partial<MessageOrder>, { name?: string; confirmed: boolean }, string]>([
+    ["confirmed", agreed, { confirmed: true }, "Hei Aino! Varauksesi on vahvistettu: Mustikka 5 l, torstai 12.8. klo 20.00 mennessä, Kauppatori. Hinta 45 €."],
+    ["confirmed, in English", { ...agreed, ...en }, { confirmed: true }, "Hello Aino! Your reservation is confirmed: Bilberry 5 l, Thursday 12 August by 20:00, Kauppatori. Price €45."],
+    ["not confirmed", agreed, { confirmed: false }, "Hei Aino! Varauksesi on kirjattu: Mustikka 5 l, torstai 12.8. klo 20.00 mennessä, Kauppatori. Hinta 45 €. Vahvistamme sen vielä erikseen."],
+    ["not confirmed, in English", { ...agreed, ...en }, { confirmed: false }, "Hello Aino! We have written down your reservation: Bilberry 5 l, Thursday 12 August by 20:00, Kauppatori. Price €45. We will confirm it separately."],
+    ["no name, although the order has one", agreed, { name: "", confirmed: true }, "Hei! Varauksesi on vahvistettu: Mustikka 5 l, torstai 12.8. klo 20.00 mennessä, Kauppatori. Hinta 45 €."],
+    ["a delivery, without the address", { ...home, finalTotalCents: null }, { confirmed: false }, "Hei Aino! Varauksesi on kirjattu: Mustikka 5 l, kotiinkuljetus torstaina 12.8. Marjojen hinta 45 €. Ilmoitamme kuljetusmaksun erikseen. Vahvistamme sen vielä erikseen."],
+  ])("%s", (_case, values, { name = "Aino", confirmed }, expected) => {
+    expect(newOrderReply(order({ ...values, customerName: "Saved Person" }), { name, confirmed, today: "2027-08-10" })).toBe(expected);
   });
 });
 

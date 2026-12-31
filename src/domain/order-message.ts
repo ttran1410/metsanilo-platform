@@ -11,22 +11,43 @@ const sentence = (start: string, ...parts: Array<string | null | undefined>) => 
 export const LINK_PLACE = "[linkki]";
 export const firstName = (name: string) => name.trim().split(/\s+/)[0];
 
+/** The words that messages about an order share. `late`: the planned day is over, so a message leaves it out, with its time. */
+function orderWords(order: MessageOrder, today: string) {
+  const { locale, fulfillmentDate: day } = order;
+  const fi = locale === "fi";
+  const pickup = order.fulfillmentMethod === "PICKUP";
+  return {
+    fi, pickup, late: day < today,
+    berries: `${fi ? order.productNameFi : order.productNameEn} ${formatLitres(order.volumeMl, locale)} l`,
+    date: formatStorefrontDate(day, locale, fi ? { day: "numeric", month: "numeric" } : { day: "numeric", month: "long" }),
+    weekday: formatStorefrontDate(day, locale, { weekday: "long" }),
+    by: pickup && order.pickupTime ? fi ? ` klo ${order.pickupTime.replace(":", ".")} mennessä` : ` by ${order.pickupTime}` : "",
+  };
+}
+
+/** What was agreed: the berries, the day, the pickup place and the price, never the customer's address. */
+function agreedLines(start: string, order: MessageOrder, today: string) {
+  const { fi, pickup, late, berries, date, weekday, by } = orderWords(order, today);
+  const { locale } = order;
+  return [
+    sentence(start, berries, late ? null : pickup ? `${weekday} ${date}${by}` : fi ? `kotiinkuljetus ${weekday}na ${date}` : `delivery on ${weekday} ${date}`, pickup ? order.pickupName : null),
+    order.finalTotalCents === null
+      ? fi ? `Marjojen hinta ${euros(order.itemSubtotalCents, locale)}. Ilmoitamme kuljetusmaksun erikseen.` : `The berries cost ${euros(order.itemSubtotalCents, locale)}. We will tell you the delivery fee separately.`
+      : `${fi ? "Hinta" : "Price"} ${euros(order.finalTotalCents, locale)}${pickup ? "" : fi ? ", sisältää kuljetuksen" : ", delivery included"}.`,
+  ];
+}
+const confirmedStart = (fi: boolean) => fi ? "Varauksesi on vahvistettu:" : "Your reservation is confirmed:";
+/** A text message with a no-break space is sent as a longer kind of message. */
+const plainSpaces = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+
 /**
  * The message staff can send, in the order's language (#925). The berry stands in its basic form, because the code
  * cannot bend Finnish words. `today` is the shop's day. `withLink` names the order's page (#1219); asking for a review always does.
  */
 export function orderMessage(order: MessageOrder, moment: MessageMoment, today: string, { withLink = false } = {}) {
-  const { locale, fulfillmentDate: day } = order;
-  const fi = locale === "fi";
-  const pickup = order.fulfillmentMethod === "PICKUP";
-  const berries = `${fi ? order.productNameFi : order.productNameEn} ${formatLitres(order.volumeMl, locale)} l`;
-  const date = formatStorefrontDate(day, locale, fi ? { day: "numeric", month: "numeric" } : { day: "numeric", month: "long" });
-  const weekday = formatStorefrontDate(day, locale, { weekday: "long" });
-  const by = pickup && order.pickupTime ? fi ? ` klo ${order.pickupTime.replace(":", ".")} mennessä` : ` by ${order.pickupTime}` : "";
+  const { fi, pickup, late, berries, date, weekday, by } = orderWords(order, today);
   /** "torstaina 12.8.": every Finnish weekday takes the same ending. */
-  const onDay = day === today ? fi ? "tänään" : "today" : fi ? `${weekday}na ${date}` : `on ${weekday} ${date}`;
-  /** The planned day is over, so the message leaves it out, with its time. */
-  const late = day < today;
+  const onDay = order.fulfillmentDate === today ? fi ? "tänään" : "today" : fi ? `${weekday}na ${date}` : `on ${weekday} ${date}`;
 
   const lines: string[] = [];
   if (moment === "NEW") {
@@ -40,10 +61,7 @@ export function orderMessage(order: MessageOrder, moment: MessageMoment, today: 
     // Neutral words, no reward and no offer (owner, 31 December 2026).
     lines.push(sentence(fi ? "Kiitos tilauksesta:" : "Thank you for your order:", berries), fi ? `Millainen kokemus oli? Voit kirjoittaa arvostelun täällä: ${LINK_PLACE}\nVoit myös vain vastata tähän viestiin.` : `How was it? You can write a review here: ${LINK_PLACE}\nYou can also just answer this message.`);
   } else if (moment === "CONFIRMED") {
-    lines.push(sentence(fi ? "Varauksesi on vahvistettu:" : "Your reservation is confirmed:", berries,
-      late ? null : pickup ? `${weekday} ${date}${by}` : fi ? `kotiinkuljetus ${weekday}na ${date}` : `delivery on ${weekday} ${date}`, pickup ? order.pickupName : null));
-    if (order.finalTotalCents === null) lines.push(fi ? `Marjojen hinta ${euros(order.itemSubtotalCents, locale)}. Ilmoitamme kuljetusmaksun erikseen.` : `The berries cost ${euros(order.itemSubtotalCents, locale)}. We will tell you the delivery fee separately.`);
-    else lines.push(`${fi ? "Hinta" : "Price"} ${euros(order.finalTotalCents, locale)}${pickup ? "" : fi ? ", sisältää kuljetuksen" : ", delivery included"}.`);
+    lines.push(...agreedLines(confirmedStart(fi), order, today));
   } else if (moment === "OUT_FOR_DELIVERY") {
     lines.push(sentence(fi ? "Marjasi ovat matkalla:" : "Your berries are on the way:", berries));
   } else if (pickup) {
@@ -55,11 +73,21 @@ export function orderMessage(order: MessageOrder, moment: MessageMoment, today: 
     if (!late) lines.push(sentence(fi ? "Tuomme ne" : "We will bring them", onDay));
   }
   if (withLink && moment !== "REVIEW") lines.push(`${fi ? "Tiedot löydät täältä:" : "You can find the details here:"} ${LINK_PLACE}`);
-  // A text message with a no-break space is sent as a longer kind of message.
-  return `${fi ? "Hei" : "Hello"} ${firstName(order.customerName)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`.replace(/[\u00a0\u202f]/g, " ");
+  return plainSpaces(`${fi ? "Hei" : "Hello"} ${firstName(order.customerName)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`);
 }
 
-/** The ready texts of the inbox (#1204), in the order staff see them. They hold nothing about an order: anybody can type any number in the chat. */
+/**
+ * The reply that waits in a conversation after staff made an order from it (#1204). The only chat text with facts of an
+ * order (owner, 31 December 2026), because staff agreed them with this visitor just now. `name` is the first name the
+ * visitor typed or that somebody checked, else empty: never another saved name.
+ */
+export function newOrderReply(order: MessageOrder, { name, confirmed, today }: { name: string; confirmed: boolean; today: string }) {
+  const fi = order.locale === "fi";
+  const start = confirmed ? confirmedStart(fi) : fi ? "Varauksesi on kirjattu:" : "We have written down your reservation:";
+  return plainSpaces([`${fi ? "Hei" : "Hello"}${name && ` ${name}`}!`, ...agreedLines(start, order, today), !confirmed && (fi ? "Vahvistamme sen vielä erikseen." : "We will confirm it separately.")].filter(Boolean).join(" "));
+}
+
+/** The ready texts of the inbox (#1204), in the order staff see them. They hold nothing about an order (only `newOrderReply` does): anybody can type any number in the chat. */
 export const READY_TEXTS = [{ key: "WE_CALL", title: "Thanks, we call today" }, { key: "PICKUP", title: "Pickup place and time" }, { key: "CANCELLED", title: "Cancelled" }] as const;
 /** What a text could not fill in. Staff write it before the reply can be sent. */
 const NO_PLACE: Record<Locale, string> = { fi: "[paikka]", en: "[place]" };

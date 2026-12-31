@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customers, orderCustomerIdentityReviews, orderLinks, orders, reviews, shops } from "@/db/schema";
+import { auditEntries, customers, orderCustomerIdentityReviews, orderLinks, orderPayments, orders, reviews, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { dateKeyInTimezone } from "@/lib/format";
+import { dateKeyInTimezone, localTimeInTimezone } from "@/lib/format";
 import { PrivateLinkToken, privateLinkEnd } from "@/lib/private-link";
 import { shortName } from "@/lib/short-name";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
 import { ORDER_LINK_MONTHS } from "./order-link-values";
 import { isClosedOrderStatus, type OrderStatus } from "./order-transitions";
+import { summarizeOrderPayments } from "./order-payment-summary";
 import { withBusyRetry } from "./payment-retry";
+import { pickupPlaceIn } from "./pickup-details";
 import { handoverDay, isHandedOver, reviewsOfOrders } from "./review-matching";
 
 /**
@@ -58,7 +60,19 @@ export type OrderLinkPage =
     fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY";
     /** The day the customer got the berries. Null before that. */
     handedOverOn: string | null;
+    /** What the customer needs until they have the berries (#1220). Null when the order is over. */
+    coming: ComingOrder | null;
   };
+export type ComingOrder = {
+  /** Null for a delivery, which says only "to the address you gave". `time` is the latest time, such as "20:00". */
+  pickup: { name: Record<"fi" | "en", string>; address: string; instructions: Record<"fi" | "en", string>; time: string } | null;
+  itemsCents: number;
+  /** Null while the price of a delivery is not agreed. */
+  deliveryFeeCents: number | null; totalCents: number | null;
+  /** `PART`: `leftCents` is still to pay. `NONE`: nothing to say about it, because the order is free or money was returned. */
+  payment: { state: "OPEN" | "PAID" | "NONE" } | { state: "PART"; leftCents: number };
+  steps: Array<{ stage: Stage; done: boolean; /** By the shop's clock. Null when it is not done, or an old order did not save it. */ at: { day: string; time: string } | null }>;
+};
 type ReviewForm = "NOT_YET" | "FORM" | "SENT" | "HIDDEN";
 
 const REFUSALS = {
@@ -80,12 +94,18 @@ async function loadOrders(database: LinkDatabase, condition: SQL) {
       id: orders.id, publicReference: orders.publicReference, status: orders.status, locale: orders.locale, customerId: orders.customerId, customerName: orders.customerName,
       productId: orders.productId, productNameFi: orders.productNameFi, productNameEn: orders.productNameEn,
       quantity: orders.quantity, volumeMl: orders.volumeMl, fulfillmentDate: orders.fulfillmentDate, fulfillmentMethod: orders.fulfillmentMethod, completedAt: orders.completedAt, historicalEntry: orders.historicalEntry,
+      createdAt: orders.createdAt, contactedAt: orders.contactedAt, readyAt: orders.readyAt, dispatchedAt: orders.dispatchedAt,
+      itemSubtotalCents: orders.itemSubtotalCents, deliveryFeeCents: orders.deliveryFeeCents, finalTotalCents: orders.finalTotalCents,
+      pickupName: orders.pickupName, pickupAddress: orders.pickupAddress, pickupInstructions: orders.pickupInstructions, pickupTime: orders.pickupTime, pickupLocationSnapshotJson: orders.pickupLocationSnapshotJson,
     },
     link: { id: orderLinks.id, token: orderLinks.token, createdAt: orderLinks.createdAt, reviewAskedAt: orderLinks.reviewAskedAt, reviewSentAt: orderLinks.reviewSentAt },
     customer: { mobile: customers.mobile },
     customerUnclear: sql<number>`${orderCustomerIdentityReviews.id} is not null`,
     reviewRejected: sql<number>`exists (select 1 from ${reviews} where ${reviews.shopId} = ${orders.shopId} and ${reviews.orderId} = ${orders.id} and ${reviews.status} = 'REJECTED')`,
-    shop: { timezone: shops.timezone, orderPageVisible: shops.orderPageVisible, reviewsVisible: shops.reviewsVisible },
+    shop: {
+      timezone: shops.timezone, orderPageVisible: shops.orderPageVisible, reviewsVisible: shops.reviewsVisible,
+      pickupNameFi: shops.pickupNameFi, pickupNameEn: shops.pickupNameEn, pickupAddress: shops.pickupAddress, pickupInstructionsFi: shops.pickupInstructionsFi, pickupInstructionsEn: shops.pickupInstructionsEn, pickupTime: shops.pickupTime,
+    },
   }).from(orders)
     .innerJoin(shops, eq(shops.id, orders.shopId))
     .leftJoin(orderLinks, and(eq(orderLinks.shopId, orders.shopId), eq(orderLinks.orderId, orders.id)))
@@ -138,12 +158,19 @@ export async function customerLinks(database: LinkDatabase, orderIds: string[], 
   return new Map((await loadOrders(database, inArray(orders.id, orderIds))).map((row) => [row.order.id, customerLink(row, access, now)]));
 }
 
-/** For an order without a link. `actor` is a user, or "public" for the customer's own reservation (#1220). */
+/** For an order without a link. `actor` is a user, or "public" for the customer's own reservation. */
 export async function createOrderLink(tx: Transaction, { orderId, publicReference, actor, now }: { orderId: string; publicReference: string; actor: string; now: Date }) {
   const token = PrivateLinkToken.make();
   await token.inQuery((secret) => tx.insert(orderLinks).values({ id: randomUUID(), shopId: env().SHOP_ID, orderId, token: secret, createdAt: now.toISOString(), createdBy: actor }));
   await audit(tx, "order.link_created", { orderId, publicReference, actor, now });
   return token;
+}
+
+/** For the person who just reserved (#1220). Null without a link, and when its page would not open. */
+export async function readLinkPath(database: LinkDatabase, orderId: string, now = new Date()) {
+  const [row] = await loadOrders(database, eq(orders.id, orderId));
+  if (!row?.link || !row.shop.orderPageVisible || row.erased || hasEnded({ ...row, link: row.link }, now)) return null;
+  return row.link.token.path(`/${row.order.locale}/order`);
 }
 
 /** Gives staff the order's link, and makes it when there is none. Asking for a review opens the form and starts the months again. Safe to repeat. */
@@ -194,6 +221,34 @@ export async function readOrderLink(database: LinkDatabase, token: PrivateLinkTo
     productName: { fi: order.productNameFi, en: order.productNameEn },
     quantity: order.quantity, volumeMl: order.volumeMl, fulfillmentDate: order.fulfillmentDate, fulfillmentMethod: order.fulfillmentMethod,
     handedOverOn: isHandedOver(order) ? handoverDay(order, row.shop.timezone) : null,
+    coming: isClosedOrderStatus(order.status) ? null : await comingOrder(database, row),
+  };
+}
+
+const PICKUP_STEPS: Stage[] = ["RECEIVED", "CONFIRMED", "READY", "HANDED_OVER"];
+/** Packed is only in the heading: the customer waits for the berries to leave (approved picture). */
+const DELIVERY_STEPS: Stage[] = ["RECEIVED", "CONFIRMED", "ON_THE_WAY", "HANDED_OVER"];
+
+async function comingOrder(database: LinkDatabase, { order, shop }: LinkedOrder): Promise<ComingOrder> {
+  const payments = await database.select({ kind: orderPayments.kind, amountCents: orderPayments.amountCents }).from(orderPayments).where(and(eq(orderPayments.shopId, env().SHOP_ID), eq(orderPayments.orderId, order.id)));
+  const { paidCents, refundedCents, outstandingCents: leftCents } = summarizeOrderPayments(order.finalTotalCents, payments);
+  const isPickup = order.fulfillmentMethod === "PICKUP";
+  const place = (locale: "fi" | "en") => ({ pickupName: order.pickupName, pickupInstructions: order.pickupInstructions, ...(locale === order.locale ? {} : pickupPlaceIn(locale, order, shop)) });
+  const [fi, en] = [place("fi"), place("en")];
+
+  const current = STAGES[order.status];
+  const steps = isPickup ? PICKUP_STEPS : DELIVERY_STEPS;
+  const reached = steps.indexOf(!isPickup && current === "READY" ? "CONFIRMED" : current);
+  const times: Partial<Record<Stage, string | null>> = { RECEIVED: order.createdAt, CONFIRMED: order.contactedAt, READY: order.readyAt, ON_THE_WAY: order.dispatchedAt };
+  return {
+    pickup: isPickup ? { name: { fi: fi.pickupName ?? "", en: en.pickupName ?? "" }, address: order.pickupAddress ?? "", instructions: { fi: fi.pickupInstructions ?? "", en: en.pickupInstructions ?? "" }, time: order.pickupTime ?? "" } : null,
+    itemsCents: order.itemSubtotalCents, deliveryFeeCents: order.deliveryFeeCents, totalCents: order.finalTotalCents,
+    payment: refundedCents > 0 || leftCents === 0 && paidCents === 0 ? { state: "NONE" } : leftCents === 0 ? { state: "PAID" } : leftCents !== null && paidCents > 0 ? { state: "PART", leftCents } : { state: "OPEN" },
+    steps: steps.map((stage, index) => {
+      const done = index <= reached;
+      const at = done && times[stage];
+      return { stage, done, at: at ? { day: dateKeyInTimezone(shop.timezone, at), time: localTimeInTimezone(shop.timezone, new Date(at)) } : null };
+    }),
   };
 }
 

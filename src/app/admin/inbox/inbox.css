@@ -107,6 +107,13 @@
 .ui-inbox-customer li > a { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); color: inherit; font-variant-numeric: tabular-nums; text-decoration: none; }
 .ui-inbox-customer li > a:hover { background: var(--ui-sunk); }
 .ui-inbox-customer :is(a, .ui-inbox-log):focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+/* The button lies in the corner of the card. */
+.ui-inbox-customer li[data-linked] { display: grid; }
+.ui-inbox-customer li[data-linked] > * { grid-area: 1 / 1; }
+.ui-inbox-customer li[data-linked] > a { padding-right: 44px; }
+.ui-inbox-customer li[data-linked] > :not(a) { margin: 6px; place-self: start end; }
+.ui-inbox-linked { display: flex; align-items: center; gap: 5px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-inbox-linked > svg { width: 14px; height: 14px; flex: none; stroke-width: 1.75; }
 .ui-inbox-steps { display: flex; flex-wrap: wrap; gap: 8px; }
 .ui-inbox-own-time { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; }
 

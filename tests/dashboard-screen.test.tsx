@@ -367,11 +367,12 @@ describe("confirming from the list", () => {
     await click("Confirm, R-b");
     await answer(pending[0], loaded("a"));
     await contacted("WhatsApp");
+    await answer(pending[2], new Response(JSON.stringify({ code: "ORDER_PAGE_OFF", message: "Off" }), { status: 409 }));
     await answer(pending[1], loaded("b"));
     expect(shownText(windowOpen()!)).toContain("How did you contact Customer-a?");
     expect(windowOpen()!.querySelector("textarea")!.value).toContain("Hei Customer-a!");
     await click("Confirm order");
-    expect(pending[2]).toMatchObject({ url: "/api/admin/orders/a/status", body: { contactChannel: "WHATSAPP" } });
+    expect(pending[3]).toMatchObject({ url: "/api/admin/orders/a/status", body: { contactChannel: "WHATSAPP" } });
   });
 
   it.each([

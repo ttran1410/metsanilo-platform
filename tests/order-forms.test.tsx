@@ -15,6 +15,7 @@ import { setShopLocation } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { PORI } from "./shop-location-setup";
 import { shownText } from "./shown-text";
+import { readInboxDraft, saveInboxDraft } from "@/lib/browser-storage";
 
 const berry = (id: string, nameEn: string, small: number, large: number): FormProduct => ({
   product: { id, nameEn, color: null, active: true },
@@ -163,6 +164,53 @@ describe("a new order (#947, #937)", () => {
     await type("Day", yesterday);
     expect(shown()).toContain("This day has passed.");
     expect(control("Record a past order", document.querySelector("form")!)?.getAttribute("href")).toBe("/admin/manual-orders/past");
+  });
+
+  describe("from a conversation (#1204)", () => {
+    const fromConversation = { id: "talk", userId: "laura", title: "Aino", customerId: null, name: "Aino Laine", phone: "+358401234567", greeting: "Aino", canAnswer: true };
+    const whole = { locale: "fi", productNameFi: "Mustikka", productNameEn: "Blueberry", volumeMl: 5000, fulfillmentMethod: "PICKUP", customerName: "Aino Laine", pickupName: "Kauppatori", pickupTime: "20:00", itemSubtotalCents: 4000, finalTotalCents: 4000 };
+    const REPLY = "Hei Aino! Varauksesi on kirjattu: Mustikka 5 l, tiistai 11.8. klo 20.00 mennessä, Kauppatori. Hinta 40 €. Vahvistamme sen vielä erikseen.";
+    beforeEach(() => { window.sessionStorage.clear(); onSave = saved(whole); });
+
+    it("sends the conversation with the order, and goes back to it with a reply that nobody has sent", async () => {
+      await openNew({ ...everything, fromConversation });
+      await submit();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ url: "/api/admin/orders/external", body: { conversationId: "talk", source: "WEBSITE", customerName: "Aino Laine", mobile: "+358401234567" } });
+      expect(replace).toHaveBeenCalledWith("/admin/inbox?open=talk");
+      expect(readInboxDraft("laura", "talk")).toEqual({ text: REPLY, kind: "REPLY" });
+    });
+
+    it("says that the order is confirmed after Create and confirm", async () => {
+      await openNew({ ...everything, fromConversation });
+      await click("Create and confirm");
+      expect(readInboxDraft("laura", "talk").text).toBe("Hei Aino! Varauksesi on vahvistettu: Mustikka 5 l, tiistai 11.8. klo 20.00 mennessä, Kauppatori. Hinta 40 €.");
+    });
+
+    it.each(["REPLY", "NOTE"] as const)("leaves a %s that was begun above it, and what kind it is", async (kind) => {
+      saveInboxDraft("laura", "talk", "Kiitos!", kind);
+      await openNew({ ...everything, fromConversation });
+      await submit();
+      expect(readInboxDraft("laura", "talk")).toEqual({ text: `Kiitos!\n\n${REPLY}`, kind });
+    });
+
+    it("leaves no reply where nobody can answer, or for somebody who may not read orders", async () => {
+      await openNew({ ...everything, fromConversation: { ...fromConversation, canAnswer: false } });
+      await submit();
+      onSave = () => Response.json({ data: { id: "new-1", publicReference: "R-2001" } });
+      await openNew({ ...everything, canReadOrders: false, fromConversation });
+      await submit();
+      expect(replace.mock.calls).toEqual([["/admin/inbox?open=talk"], ["/admin/inbox?open=talk"]]);
+      expect(readInboxDraft("laura", "talk").text).toBe("");
+    });
+
+    it("stays, and says why, when the conversation was deleted meanwhile", async () => {
+      onSave = () => Response.json({ code: "NOT_FOUND", message: "Conversation not found" }, { status: 404 });
+      await openNew({ ...everything, fromConversation });
+      await submit();
+      expect(shown()).toContain("Order not created. The conversation was deleted meanwhile.");
+      expect(replace).not.toHaveBeenCalled();
+    });
   });
 
   it("starts with the customer it was opened for, who can still be changed (#951)", async () => {

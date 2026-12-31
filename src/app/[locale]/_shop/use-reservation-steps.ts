@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
-import type { OrderReceipt } from "@/domain/orders";
+import type { SentOrder } from "@/domain/orders";
 import { readPhone } from "@/domain/phone-number";
 import { canOrderProduct, canOrderVolume, canTakeSeveral, mostBuckets, newDaysOffer, packageSizes, type PublicProduct } from "./catalog";
 import { shopDays } from "./days";
@@ -14,7 +14,7 @@ import type { ReservationSetup } from "./use-reservation";
 export type ReservationStep = "berry" | "day" | "details" | "sent" | "wait" | "waiting";
 type Typed = { customerName: string; mobile: string; email: string; streetAddress: string; postalCode: string; city: string; notes: string; marketingConsent: boolean };
 /** What was sent. The receipt has no quantity and no phone number. */
-type Sent = { receipt: OrderReceipt; productId: string; quantity: number; packageMl: number; mobile: string };
+type Sent = { receipt: SentOrder; productId: string; quantity: number; packageMl: number; mobile: string };
 /** A wish sent to the waiting list. The shop answers the same whether it was saved or not. `date` is null for any new day. */
 type Waited = { productId: string; quantity: number; packageMl: number; date: string | null; mobile: string };
 /** Why the wish was not sent: `busy` too many from this connection, `closed` the list or the berry is closed, `no answer` the shop did not answer. */

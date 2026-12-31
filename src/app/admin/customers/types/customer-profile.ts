@@ -2,6 +2,7 @@ import type { CustomerDataEnd } from "@/domain/customer-data-periods";
 import type { DuplicateReason } from "@/domain/customer-duplicates";
 import type { CustomerLevelRule } from "@/domain/customer-levels";
 import type { CustomerLink } from "@/domain/order-links";
+import type { ShownConversation } from "@/domain/inbox/conversation-orders";
 import type { OrderStatus } from "@/domain/order-transitions";
 import type { CustomerRow } from "./customer-row";
 
@@ -23,6 +24,8 @@ export type CustomerProfile = {
   orders: Array<OrderItem & { customerLink?: CustomerLink }>;
   /** Only with `reviews.read`. */
   reviews?: ReviewItem[];
+  /** Only with `inbox.read` (#1204). */
+  conversations?: ShownConversation[];
   timelineBySeason: SeasonTimelineGroup[];
   /** `actorName` is null for the customer, automation and people whose account is gone. */
   audit: Array<{ id: string; action: string; actor: string; actorName: string | null; detailsJson: string; createdAt: string }>;

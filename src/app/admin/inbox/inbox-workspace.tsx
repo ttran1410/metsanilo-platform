@@ -12,9 +12,10 @@ import { AdminList, AdminListFailure, AdminListState, usePhone } from "../ui/adm
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import type { Attempts } from "./composer";
 import { Conversation } from "./conversation";
+import { ConversationOrders, LinkOrderDialog } from "./conversation-orders";
 import { CustomerPanel } from "./customer-panel";
 import { ConversationRow, EMPTY, knownCustomer, shownName, VIEW_LABELS, type Me } from "./inbox-presentation";
-import { blockVisitor, changeConversation, codeOf, inboxFailure, markConversation, stopWatching, watchToday, type Change, type ConversationDetail, type InboxFailure } from "./inbox-requests";
+import { blockVisitor, changeConversation, codeOf, inboxFailure, linkOrder, markConversation, stopWatching, unlinkOrder, watchToday, type Change, type ConversationDetail, type InboxFailure } from "./inbox-requests";
 import { LaterDialog } from "./later-dialog";
 import { BlockDialog, DeleteConversationDialog } from "./problem-dialogs";
 import { inboxListQuery, INBOX_ADDRESS } from "./url-state";
@@ -26,7 +27,7 @@ import "./inbox.css";
 const focusRow = (id: string) => ([...document.querySelectorAll<HTMLElement>(".ui-list-rows [data-row]")].find((row) => row.dataset.row === id) ?? document.querySelector<HTMLElement>(".ui-list-rows :is([data-row], h2)"))?.focus();
 
 /** The inbox: who waits, the conversation, and the customer beside it (#1203). */
-export function InboxWorkspace({ me }: { me: Me }) {
+export function InboxWorkspace({ me, canCreateOrders = false }: { me: Me; canCreateOrders?: boolean }) {
   const [address, change] = useAdminListAddress(INBOX_ADDRESS);
   const phone = usePhone();
   const openId = address.open;
@@ -38,6 +39,7 @@ export function InboxWorkspace({ me }: { me: Me }) {
   const [later, setLater] = useState<ConversationDetail | null>(null);
   /** Which conversation, so a dialog never moves to the next one. */
   const [problem, setProblem] = useState<{ id: string; step: "block" | "delete" } | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
   const [failure, setFailure] = useState<(InboxFailure & { id: string }) | null>(null);
   const attempts = useRef<Attempts>(new Map());
   const openedByKey = useRef(false);
@@ -101,6 +103,11 @@ export function InboxWorkspace({ me }: { me: Me }) {
     showAdminToast(done, { label: "Undo", onClick: () => void undo({ id: target.id, version }, stillLater ? { action: "snooze", until: target.snoozedUntil! } : { action: "reopen" }) });
     if (new URLSearchParams(window.location.search).get("open") === target.id) close();
     return true;
+  }
+  /** The link is made again, by ID, so Undo needs nothing that could have changed. */
+  async function unlink(id: string, order: { id: string; publicReference: string }) {
+    if (!await act(id, "unlink", "Not unlinked.", () => unlinkOrder(id, order.id))) return;
+    showAdminToast(`${order.publicReference} is no longer linked.`, { label: "Undo", onClick: () => void linkOrder(id, { orderId: order.id }).then(() => { showAdminToast("Undone"); setFailure(null); }, (error) => setFailure({ ...inboxFailure(error, "Not undone."), id })).finally(reload) });
   }
   async function markUnread(target: ConversationDetail) {
     // Closed first: an open conversation would count as seen again.
@@ -176,6 +183,7 @@ export function InboxWorkspace({ me }: { me: Me }) {
                 {steps && detail.status !== "OPEN" && (phone && detail.status === "SNOOZED" ? null : <AdminButton icon={<RotateCcw aria-hidden="true" />} saving={busy === "reopen"} onClick={reopen}>{detail.status === "CLOSED" ? "Open again" : "Bring back now"}</AdminButton>)}
               </>}
               customer={detail && <CustomerPanel detail={detail} me={me} canReply={canReply && !detail.blocked} phone={phone} covering={covering} busy={busy} onReload={reload} failure={covering && failureHere} onFailure={(problem) => setFailure(problem && { ...problem, id: detail.id })} onClose={closeCustomer}
+                orders={detail.linkedOrders && <ConversationOrders detail={detail} canCreate={canCreateOrders && !!steps} {...(steps && { onLink: () => setLinking(detail.id), onUnlink: (order) => void unlink(detail.id, order) })} />}
                 onTake={() => void act(detail.id, "assign", "Not taken.", () => changeConversation(detail, { action: "assign", userId: me.id }))}
                 onUnread={() => void markUnread(detail)}
                 onLater={phone && steps && detail.status !== "CLOSED" ? () => setLater(detail) : undefined}
@@ -201,6 +209,7 @@ export function InboxWorkspace({ me }: { me: Me }) {
           showAdminToast("The conversation is deleted.");
           reload();
         }} />)}
+      {linking && linking === detail?.id && <LinkOrderDialog conversationId={linking} onClose={() => setLinking(null)} onLinked={() => { setLinking(null); reload(); }} />}
       {later && <LaterDialog name={shownName(later.name)} busy={busy === "snooze"} onClose={() => setLater(null)} onChoose={(until) => {
         void putAway(later, { action: "snooze", until: until.toISOString() }, `${shownName(later.name)} comes back ${orderMoment(until.toISOString())}`, "Not set for later.").finally(() => setLater(null));
       }} />}
