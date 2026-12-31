@@ -140,7 +140,7 @@ export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
           onIgnored={() => { showAdminToast("Removed from the list."); if (openNow() === question.id) close(); reload(); }}
           onTaught={(taught, outcome) => {
             if (outcome.taught) showAdminToast(taught.enabled ? "Saved." : "Saved. The answer is turned off, so the bot offers a person.");
-            else setNote({ title: "Saved, but not enough.", about: taught.key, view: "all", text: `${outcome.reached ? `The question still leads to “${outcome.reached}”.` : "The bot still does not give this answer to the question."} Add another word.` });
+            else setNote({ title: "Saved, but not enough.", about: taught.key, view: "all", text: `${outcome.reached ? `The question still leads to “${outcome.reached}”.` : `The question does not lead to “${answerName(taught)}” yet.`} Add another word.` });
             if (openNow() === question.id) close();
             reload();
           }} /> : missed.latest && gone("Somebody has already handled this question", "It is no longer in the list."))} />
