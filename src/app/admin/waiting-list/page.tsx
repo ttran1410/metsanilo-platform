@@ -17,7 +17,7 @@ export default async function WaitingListPage() {
       <WaitingListWorkspace
         products={await listProductLabels(db(), actor.shopId)}
         formProducts={canWrite ? formProducts(await listManagerProducts(db(), undefined, actor.shopId), { onSaleOnly: true }) : []}
-        permissions={{ canWrite, canCreateOrders: await hasAdminPermission("orders.create"), canReadOrders: await hasAdminPermission("orders.read"), canReadCustomers: await hasAdminPermission("customers.read") }}
+        permissions={{ canWrite, canCreateOrders: await hasAdminPermission("orders.create"), canReadOrders: await hasAdminPermission("orders.read"), canReadCustomers: await hasAdminPermission("customers.read"), canReply: await hasAdminPermission("inbox.reply") }}
       />
     </AdminRouteFrame>
   );

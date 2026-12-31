@@ -32,6 +32,8 @@ const NOTHING_ABOUT_A_CUSTOMER = [
 const FOLLOWS_THE_ORDER = ["order_notes", "order_payments", "notifications", "outbox_jobs"];
 /** They follow their contact in `channel_contacts`, which erasing deletes and joining moves (#1201). */
 const FOLLOWS_THE_CONTACT = ["conversations", "messages", "conversation_orders", "conversation_reads"];
+/** They follow their place in line and their conversation: the database deletes them with either (#1207). */
+const FOLLOWS_THE_PLACE = ["waiting_list_refused_links"];
 /**
  * People who may also be customers, with their private link (`pickers.link_token`, #1190), and their answers to trips (#1189),
  * kept apart on purpose: erasing or joining a customer never touches them, even with the
@@ -48,7 +50,7 @@ const tables = Object.values(schema as Record<string, unknown>).filter((value): 
 
 // A place in line has no customer ID, only a phone number (#1195). So a new table must be sorted by a person, not found by its links.
 it("says for every table what erasing and joining customers do with it (#1194)", () => {
-  const sorted = ["customers", ...Object.keys(CUSTOMER_RECORDS), ...NOTHING_ABOUT_A_CUSTOMER, ...FOLLOWS_THE_ORDER, ...FOLLOWS_THE_CONTACT, ...KEPT_APART, ...FREE_TEXT_DELETED_AFTER_30_DAYS];
+  const sorted = ["customers", ...Object.keys(CUSTOMER_RECORDS), ...NOTHING_ABOUT_A_CUSTOMER, ...FOLLOWS_THE_ORDER, ...FOLLOWS_THE_CONTACT, ...FOLLOWS_THE_PLACE, ...KEPT_APART, ...FREE_TEXT_DELETED_AFTER_30_DAYS];
   expect(sorted.toSorted(), "Add a new table to CUSTOMER_RECORDS in src/domain/customer-records.ts, or to a list in this test when it holds nothing about a customer").toEqual(tables.map(getTableName).toSorted());
 });
 

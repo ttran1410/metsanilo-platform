@@ -36,7 +36,7 @@ flowchart LR
 | --- | --- | --- |
 | A customer asks the chatbot something | – | – |
 | A customer presses “Tell me if Friday frees up” | New place in line | – |
-| The same, after writing to staff in the same browser | New place, linked to the conversation | The conversation shows the place. It does not move to “Needs reply” |
+| The same, after writing to staff in the same browser with the same number | New place, linked to the conversation | The conversation shows the place. It does not move to “Needs reply” |
 | A customer writes “Can I get 10 litres on Friday?” | – | New conversation, and a new customer if the number is not saved yet. Staff can press “Add to waiting list” |
 | Staff ask in the chat | Asked | The message is in the conversation |
 | Staff ask by text message or WhatsApp from the shop’s phone | Asked | Only a small line, if the person has a conversation |
@@ -58,13 +58,14 @@ flowchart LR
 
 | Case | What the admin does |
 | --- | --- |
-| They joined in the browser where they already have a chat | Links by itself. It is certain |
+| They joined in the browser where they already have a chat, with the same phone number | Links by itself, only a new place |
+| They joined in that browser with another number | No link and no suggestion: a family can share a computer. Staff write to the number they gave (decided by the owner on 31 December 2026) |
 | Staff press “Add to waiting list” in a conversation | Links by itself |
 | The phone number is the same, and the name on the conversation is another one | Asks who is writing, with the same answers as on orders (#1176). See [side-effects.md](side-effects.md#two-people-one-phone-number) |
-| Only the phone number is the same | Shows “Same number as a conversation” and asks staff: “Same person”. Anybody can type any number |
+| Only the phone number is the same | Shows “Same number as a conversation” and asks staff: “Same person” or “Somebody else”. The answer is remembered. Anybody can type any number |
 | Nothing is the same | No link. The list works as usual |
 
-A message goes into the website chat only when the link is certain or staff have confirmed it. The shop never tells a customer who is on the list.
+A message goes into the website chat only when the place is linked: by the same browser and number, or by staff. The shop never tells a customer who is on the list.
 
 ## The workflow
 

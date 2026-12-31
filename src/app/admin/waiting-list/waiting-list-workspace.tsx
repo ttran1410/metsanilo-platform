@@ -16,7 +16,7 @@ import { AdminList, AdminListPreview, AdminListState, type AdminListColumn } fro
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
 import { AddDialog, DeleteDialog, WriteDialog } from "./waiting-dialogs";
-import { changePlace, placeFailure, placePath, type AskedVia, type Place, type PlaceFailure } from "./waiting-list-requests";
+import { changeLink, changePlace, placeFailure, placePath, type AskedVia, type Place, type PlaceFailure } from "./waiting-list-requests";
 import { canPutBack, firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, VIA, type WaitingPermissions } from "./waiting-presentation";
 import { WaitingPreview } from "./waiting-preview";
 import { WAITING_LIST_ADDRESS, waitingListRequestPath } from "./url-state";
@@ -69,6 +69,23 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
       showAdminToast(action === "ASKED" ? `Saved: ${name} was asked` : DONE[action](name), undo && { label: "Undo", onClick: () => void run(saved, undo) });
     } catch (error) {
       setFailure({ ...placeFailure(error, action === "ASKED" ? "Not saved as asked." : "Not saved."), id: target.id });
+      if (address.open !== target.id) change({ open: target.id });
+    } finally {
+      setBusy(null);
+      reload();
+    }
+  }
+
+  /** Whether the conversation is the same person's (#1207). Undo takes back the person's own answer. */
+  async function link(target: Place, action: "LINK" | "REFUSE_LINK" | "UNLINK" | "UNDO_LINK", conversationId?: string) {
+    setBusy({ id: target.id, step: action });
+    setFailure(null);
+    try {
+      const saved = await changeLink(target, action, conversationId);
+      const undo = { label: "Undo", onClick: () => void link(saved, "UNDO_LINK") };
+      showAdminToast({ LINK: "Linked.", REFUSE_LINK: "Not linked.", UNLINK: "No longer linked.", UNDO_LINK: "Undone" }[action], action === "UNLINK" || action === "REFUSE_LINK" ? undo : undefined);
+    } catch (error) {
+      setFailure({ ...placeFailure(error, action === "UNDO_LINK" ? "Not undone." : action === "UNLINK" ? "Not unlinked." : "Not saved."), id: target.id });
       if (address.open !== target.id) change({ open: target.id });
     } finally {
       setBusy(null);
@@ -138,7 +155,7 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
         preview={address.open && (place
           ? <WaitingPreview place={place} products={products} permissions={permissions} failure={failure?.id === place.id ? failure : null} busy={busy?.id === place.id ? busy.step : null}
             menu={<AdminRowActionMenu compact="row" label={`More actions for ${place.name}`} items={menuItems(place, { inPreview: true })} />}
-            onWrite={() => setWriting({ place, otherDay: false })} onOffer={() => setWriting({ place, otherDay: true })} onStep={(step) => void run(place, step)} onDelete={() => setDeleting(place)} onClose={close} />
+            onWrite={() => setWriting({ place, otherDay: false })} onOffer={() => setWriting({ place, otherDay: true })} onStep={(step) => void run(place, step)} onLink={(action, conversationId) => void link(place, action, conversationId)} onDelete={() => setDeleting(place)} onClose={close} />
           : detail.failure && <AdminListPreview id={address.open} title="Place in line" onClose={close}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This place in line does not exist" : "The place in line did not load"} text={missing ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The place in line did not load")}>{missing ? <AdminButton onClick={close}>Back to the list</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}

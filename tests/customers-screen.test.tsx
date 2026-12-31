@@ -909,11 +909,14 @@ describe("erasing personal data (#818, #819, #908)", () => {
 
   it("offers it after the hold ran out, says what stays, and then shows that it is done", async () => {
     aino().retentionHoldUntil = "2020-01-01T23:59:59.000Z";
-    more.aino = { erasableReviewCount: 2 };
+    more.aino = { erasableReviewCount: 2, erasablePlaces: { all: 3, otherNumber: 1 } };
     await openProfile();
     await press("Erase personal data");
     expect(text("[role=alertdialog]")).toContain("Name on 2 reviews");
     expect(text("[role=alertdialog]")).toContain("Read the reviews first. They may mention a name.");
+    // A place linked to the conversation can be another person's (#1207).
+    expect(text("[role=alertdialog]")).toContain("3 places on the waiting list");
+    expect(text("[role=alertdialog]")).toContain("1 place on the waiting list is linked to this customer’s conversation but has another phone number, so it may be for somebody else.");
     await press("Erase personal data");
     expect(writes).toEqual([{ request: "POST aino", body: {} }]);
     expect(text(".ui-toast")).toBe("Personal data erased");

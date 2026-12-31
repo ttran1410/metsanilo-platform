@@ -62,6 +62,8 @@ export async function inboxContext(database: Database, { actor, shop }: AdminExe
       canReadOrders: permissions.includes("orders.read"),
       canReply: permissions.includes("inbox.reply"),
       canManage: permissions.includes("inbox.manage"),
+      canReadWaiting: permissions.includes("waiting_list.read"),
+      canWriteWaiting: permissions.includes("waiting_list.write"),
     },
   };
 }

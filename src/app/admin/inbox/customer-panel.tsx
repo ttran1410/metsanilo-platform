@@ -9,8 +9,8 @@ import type { ConversationDetail, InboxFailure } from "./inbox-requests";
 import { WhoIsWriting } from "./who-is-writing";
 
 /** Who writes, their orders and who has the conversation. Beside the conversation on a wide screen, over it on a tablet, and the whole page on a phone. */
-export function CustomerPanel({ detail, me, orders, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onReload, failure, onFailure, onBlock, onDelete, onClose }: {
-  detail: ConversationDetail; me: Me; /** `ConversationOrders`, for a reader of orders. */ orders: ReactNode; canReply: boolean; phone: boolean;
+export function CustomerPanel({ detail, me, orders, waiting, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onReload, failure, onFailure, onBlock, onDelete, onClose }: {
+  detail: ConversationDetail; me: Me; /** `ConversationOrders`, for a reader of orders. */ orders: ReactNode; /** `WaitingCard`, for a reader of the waiting list. */ waiting: ReactNode; canReply: boolean; phone: boolean;
   /** Opened over the conversation, so it can be closed. */
   covering: boolean;
   busy: string | null; onTake: () => void; onUnread: () => void;
@@ -52,6 +52,7 @@ export function CustomerPanel({ detail, me, orders, canReply, phone, covering, b
         <WhoIsWriting key={detail.id} detail={detail} canReply={canReply} onFailure={onFailure} onReload={onReload} />
       </section>
       {orders}
+      {waiting}
       <section aria-labelledby="ui-inbox-this">
         <h3 id="ui-inbox-this">This conversation</h3>
         <p>{!assignee ? "Nobody has taken it yet" : `With ${assignee.id === me.id ? "you" : assignee.name}`}</p>

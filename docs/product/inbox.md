@@ -102,6 +102,15 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 - **Unlink** can be undone for 10 seconds. The audit entries `conversation.order_linked` and `conversation.order_unlinked` hold IDs only.
 - **The order and the customer** show "Website chat", the time of the last message and **Open conversation**. The server leaves them out without `inbox.read`, and when the messages are past their storage time.
 
+## The waiting list beside a conversation (#1207)
+
+With `waiting_list.read`, `getConversation` adds `waiting` (`waitingBeside`, [the link](waiting-list.md#the-conversation-of-the-same-person-1207)). Without it the field, the card and the lines are left out.
+
+- **The card "Waiting list"** stands under Orders: the open places linked to this conversation, with the day, the place in line and the state, each opening in the waiting list, and **Unlink**. With `customers.read` it also asks about one place with the same number at a time.
+- **Add to waiting list** opens the list's own form with the name, number and language filled in, and links at once. **A conversation of a blocked visitor has no buttons here.**
+- **Grey lines** stand between the messages by time: joined or added, asked, no answer, order made, left. They are read from the place and never saved, so they go when the place is deleted or unlinked, and a place keeps only its last question. They are no messages: they never count as new, and the customer never sees them.
+- Joining the waiting list never moves a conversation to Needs reply.
+
 ## Blocking and deleting
 
 - Blocking closes the conversation, so the visitor leaves Needs reply and the menu count. It is found under Closed, and opening it again, setting it for later and replying are refused with `CONTACT_BLOCKED`. A call can still be written down, and the conversation stays closed. Unblocking leaves it closed until the visitor writes.

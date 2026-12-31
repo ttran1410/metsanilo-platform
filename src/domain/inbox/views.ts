@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, count, desc, eq, isNotNull, isNull, lte, ne, not, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, ne, not, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/db/client";
 import { channelAccounts, channelContacts, conversationReads, conversations, customers, messages, orders, shops, users } from "@/db/schema";
@@ -19,6 +19,7 @@ import { matchesText } from "../text-search";
 import { cameAfter, chatClosedToVisitor, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
 import { linkedOrders, orderSummary } from "./conversation-orders";
 import { ANSWER_NOT_SEEN_MINUTES, type InboxView } from "./inbox-values";
+import { linksOfPlaces, pairKey, waitingBeside } from "./waiting-link";
 import { todaysWatcher } from "./watch";
 
 /**
@@ -28,7 +29,7 @@ import { todaysWatcher } from "./watch";
  */
 
 export type ReadRights = { canReadCustomers: boolean };
-export type DetailRights = ReadRights & { canReadOrders: boolean; canReply: boolean; /** Fails closed. */ canWriteCustomers?: boolean; /** Block and delete. */ canManage: boolean };
+export type DetailRights = ReadRights & { canReadOrders: boolean; canReply: boolean; /** Fails closed. */ canWriteCustomers?: boolean; /** Block and delete. */ canManage: boolean; /** The waiting list. Both fail closed. */ canReadWaiting?: boolean; canWriteWaiting?: boolean };
 export const MESSAGES_PAGE = 50;
 
 const notFound = () => new DomainError("NOT_FOUND", "Conversation not found", 404);
@@ -243,6 +244,11 @@ export async function getConversation(database: Database, context: AdminActionCo
     }),
     ...(openOrders && { openOrders }),
     ...(rights.canReadOrders && { linkedOrders: await linkedOrders(database, shopId, id) }),
+    // The same number says that somebody is on the list, so only a reader of customers gets the suggestion (#1207).
+    ...(rights.canReadWaiting && { waiting: {
+      canChange: rights.canWriteWaiting === true && rights.canReply,
+      ...await waitingBeside(database, context, { id, phone: contact.phone, blocked: contact.blockedAt !== null }, rights.canReadCustomers),
+    } }),
   };
 }
 
@@ -299,4 +305,35 @@ export async function inboxUpdates(database: Database, context: AdminActionConte
   const shown = { list, canReply: rights.canReply, canManage: rights.canManage, ...(open !== undefined && { conversation: open }) };
   const token = createHash("sha256").update(JSON.stringify(shown)).digest("hex").slice(0, 24);
   return token === input.since ? { changed: false as const, token } : { changed: true as const, token, ...shown };
+}
+
+/** Where a conversation is, for the waiting list (#1207). */
+export type ConversationState = "WAITS" | "ANSWERED" | "LATER" | "CLOSED";
+export type PlaceConversation = { id: string; state: ConversationState };
+/** More conversations with one page's numbers than anybody has. */
+const MOST_SUGGESTED = 200;
+
+/**
+ * Adds to places in line the conversation each is linked to, or one with the same number that nobody has answered for, the
+ * newest first. Only for a reader of the inbox, and the suggestion only for a reader of customers. Never a name or a word of it.
+ */
+export async function withConversations<Place extends { id: string; phone: string; view: string }>(database: Database, context: AdminActionContext, places: Place[], rights: ReadRights, now = new Date()) {
+  const clock = await inboxClock(database, context, now);
+  const { linked, refused } = await linksOfPlaces(database, clock.shopId, places.map(({ id }) => id));
+  const asks = (place: Place) => rights.canReadCustomers && place.view !== "archive" && !linked.get(place.id);
+  const ids = [...new Set([...linked.values()].filter((id) => id !== null))];
+  const phones = [...new Set(places.filter(asks).map(({ phone }) => phone))];
+  const read = (where: SQL, limit: number) => readRows(database, clock, rights, and(clock.shown, where)!, [desc(conversations.lastMessageAt)], limit);
+  const [own, same] = await Promise.all([
+    ids.length ? read(inArray(conversations.id, ids), ids.length) : [],
+    phones.length ? read(and(inArray(channelContacts.phone, phones), isNull(channelContacts.blockedAt))!, MOST_SUGGESTED) : [],
+  ]);
+  const shownAs = (row?: (typeof own)[number]): PlaceConversation | null => row ? {
+    id: row.item.id,
+    state: row.item.status === "CLOSED" ? "CLOSED" : row.item.status === "SNOOZED" ? "LATER" : row.item.waitingSince || row.item.answerNotSeen ? "WAITS" : "ANSWERED",
+  } : null;
+  return places.map((place) => ({ ...place, conversation: {
+    linked: shownAs(own.find(({ item }) => item.id === linked.get(place.id))),
+    suggested: asks(place) ? shownAs(same.find(({ item, raw }) => raw.contact.phone === place.phone && !refused.has(pairKey(place.id, item.id)))) : null,
+  } }));
 }

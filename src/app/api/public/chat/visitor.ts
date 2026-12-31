@@ -5,7 +5,7 @@ import { assertSameOrigin } from "../../request";
 import { failure, success } from "../../response";
 
 /** The key in the visitor's cookie (#1205). Never log it, or put it in an error or an answer. */
-function cookieKey(request: Request) {
+export function cookieKey(request: Request) {
   const cookie = request.headers.get("cookie")?.split(/;\s*/).find((item) => item.startsWith(`${CHAT_COOKIE}=`));
   return cookie?.slice(CHAT_COOKIE.length + 1) || null;
 }
