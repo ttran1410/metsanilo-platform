@@ -1258,7 +1258,7 @@ describe("the guided setup of a new season (#830)", () => {
     ? { status: 201, body: { data: { ...summer, id: request.body!.id, nameEn: request.body!.nameEn, status: "UPCOMING", version: 1, assignments: (request.body!.products as { productId: string }[]).map(({ productId }) => ({ id: `h-${productId}`, productId, version: 1 })) } } }
     : request.method === "PATCH" ? { body: { data: {} } } : undefined;
 
-  it("copies the latest season that is not archived, berry by berry, and starts only the berries with litres", async () => {
+  it("copies the latest season that is not archived, berry by berry, and starts every berry (#1286)", async () => {
     list = [listed("Winter 2028", { archivedAt: "2028-03-01", startDate: "2028-01-01" }), { ...listed("s1"), ...summer, status: "COMPLETED" }];
     shown = { season: { ...summer, status: "COMPLETED" }, assignments: [
       berry("blue", { targetVolumeMl: 50_000, notes: "Lake side" }), berry("rasp"), berry("cloud"), berry("gone", { archivedAt: "2027-09-01" }),
@@ -1297,9 +1297,9 @@ describe("the guided setup of a new season (#830)", () => {
       { productId: "blue", startDate: "2028-07-01", endDate: "2028-07-31", targetVolumeMl: 50_000, notes: "Lake side", litres: { capacityMl: 40_000, dates: julyDays(2028) } },
       { productId: "rasp", startDate: "2028-07-01", endDate: "2028-07-19", targetVolumeMl: null, notes: null },
     ] } });
-    expect(started).toEqual({ path: `/api/admin/seasons/${created.body!.id}`, method: "PATCH", body: { action: "status", status: "ACTIVE", expectedVersion: 1, harvests: [{ assignmentId: "h-blue", expectedVersion: 1 }] } });
+    expect(started).toEqual({ path: `/api/admin/seasons/${created.body!.id}`, method: "PATCH", body: { action: "status", status: "ACTIVE", expectedVersion: 1, harvests: ["h-blue", "h-rasp"].map((assignmentId) => ({ assignmentId, expectedVersion: 1 })) } });
     expect(dialog()).toBeNull();
-    expect(toast()).toBe("Summer 2028 started");
+    expect(toast()).toBe("Summer 2028 started. Cannot be ordered yet: rasp.");
     expect(window.location.search).toBe(`?open=${created.body!.id}`);
   });
 
@@ -1514,6 +1514,9 @@ describe("the guided setup of a new season (#830)", () => {
     await press("Start selling");
     const [blue, rasp] = writes()[0].body!.products as Array<{ litres?: { dates: string[] } }>;
     expect([blue.litres!.dates[0], blue.litres!.dates.length, rasp.litres]).toEqual(["2027-06-10", 21, undefined]);
+    // As on the season page, a harvest that is over does not start.
+    expect(writes()[1].body!.harvests).toEqual([{ assignmentId: "h-blue", expectedVersion: 1 }]);
+    expect(toast()).toBe("Summer started");
   });
 
   it("opens the copy link of a berry with the season and the berry ticked", async () => {

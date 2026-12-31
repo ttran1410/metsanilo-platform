@@ -108,7 +108,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | 1 | Manager | Seasons → **New season**: **Start empty** (or **Copy** the latest season), names, first and last day; **Next: berries** | `GET /seasons/product-options?startDate&endDate` | Every active berry; a copy ticks the old season's berries with their days |
 | 2 | Manager | Tick the product; its days start as the whole season. Give litres per day and weekdays; **Next: check** | — | The check says **Will be on sale**, with days and litres in all |
 | 3 | Manager | **Back** twice and forward again | — | Nothing typed is lost |
-| 4 | Manager | **Start selling** | `POST /seasons` with `id` and `products`, then `PATCH /seasons/{id}` `status`, `harvests` | Active; the product shows On sale; the berries without litres stay upcoming |
+| 4 | Manager | **Start selling** | `POST /seasons` with `id` and `products`, then `PATCH /seasons/{id}` `status`, `harvests` | Active; the product shows On sale; the message names the berries without litres, which show **No litres planned** and sell once they get litres |
 | 5 | Customer | Order a day | `POST /api/public/orders` | `201` |
 | 6 | Manager | **Pause**, with a reason | `PATCH /seasons/{id}` `status`, `reason` | Paused; the page shows the reason |
 | 7 | Customer | Order again | same | `409 DATE_CLOSED`, `SEASON_NOT_ACTIVE` |
