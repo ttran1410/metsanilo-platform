@@ -43,7 +43,7 @@ export function OrderProgress({ detail, facts, phone }: { detail: OrderDetail; f
   const current = facts.closed ? steps.length - 1 : steps.indexOf(order.status);
   if (phone) return (
     <div className="ui-order-progress-phone">
-      <p><OrderStatusBadge status={order.status} />{facts.step && <span>Next: {STEPS[facts.step].one.toLowerCase()}</span>}</p>
+      <p><OrderStatusBadge status={order.status} />{(facts.step || facts.asksWho) && <span>Next: {STEPS[facts.step ?? "CONFIRMED"].one.toLowerCase()}</span>}</p>
       <div role="img" aria-label={`Step ${current + 1} of ${steps.length}`}>{steps.map((step, index) => <i key={step} data-done={index <= current || undefined} />)}</div>
     </div>
   );
@@ -151,7 +151,7 @@ export function PaymentCard({ detail, facts, phone, mainDialog, onOpen }: { deta
   );
 }
 
-export function CustomerCard({ detail: { order, customerHistory }, canReadCustomers, phone }: { detail: OrderDetail; canReadCustomers: boolean; phone: boolean }) {
+export function CustomerCard({ detail: { order, customerHistory, savedUnder }, canReadCustomers, phone }: { detail: OrderDetail; canReadCustomers: boolean; phone: boolean }) {
   const facebook = facebookLink(order.facebookProfile);
   const iconLink = "ui-button ui-button-second ui-button-medium ui-button-icon";
   const profile = canReadCustomers && order.customerId ? `/admin/customers/${order.customerId}` : null;
@@ -172,7 +172,9 @@ export function CustomerCard({ detail: { order, customerHistory }, canReadCustom
         {order.mobile && <a href={`https://wa.me/${order.mobile.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">WhatsApp</a>}
         {facebook && <a href={facebook} target="_blank" rel="noreferrer">Facebook</a>}
       </p>}
+      {phone && savedUnder && <p className="ui-order-quiet">Saved under {savedUnder}</p>}
       {!phone && customerHistory && <dl className="ui-order-history">
+        {savedUnder && <div><dt>Saved under</dt><dd>{savedUnder}</dd></div>}
         <div><dt>Orders before</dt><dd>{customerHistory.ordersBefore}</dd></div>
         {customerHistory.usually && <div><dt>Usually</dt><dd>{customerHistory.usually === "PICKUP" ? "Pickup" : "Delivery"}</dd></div>}
       </dl>}

@@ -33,7 +33,7 @@ const data: Dashboard = {
   volume: { configuredMl: 560000, reservedMl: 230000, remainingMl: 330000, byProduct: stock.map(([productId, productName, remainingMl, configuredMl]) => ({ productId, productName, remainingMl, configuredMl })) },
   lookahead: [230, 85, 15, 40, 10, 65, 0].map((litres, day) => ({ date: subtractCalendarDays(today, -day), configuredMl: 560000, reservedMl: litres * 1000, remainingMl: 560000 - litres * 1000 })),
 };
-const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true, canResolveIdentity: true };
+const all: DashboardCapabilities = { canReadOrders: true, canReadAvailability: true, canPlanCapacity: true, canReadPaymentsReport: true, canTransitionOrders: true, canUpdateOrders: true, canRecordPayment: true };
 
 const meta = {
   title: "Admin / Dashboard", component: AdminDashboard,
@@ -63,6 +63,6 @@ export const QuietDay: Story = { args: { initialData: { ...data, needsAction: { 
 const nobody = { count: 0, volumeMl: 0 };
 export const FinishedDay: Story = { args: { initialData: { ...data, needsAction: { total: 0, items: [] }, funnel: { intake: nobody, confirm: nobody, packing: nobody, ready: nobody, done: { count: 31, volumeMl: 230000 } }, financials: { outstandingCents: 0, collectedCents: 222000, grossBookedCents: 222000, pendingFeeCount: 0 } } } };
 export const OnePartFailed: Story = { args: { initialData: { ...data, volume: null, lookahead: null } } };
-export const ViewOnly: Story = { args: { initialData: { ...data, financials: undefined, needsAction: { total: 5, items: items.slice(0, 5) } }, capabilities: { ...all, canReadPaymentsReport: false, canTransitionOrders: false, canUpdateOrders: false, canRecordPayment: false, canResolveIdentity: false } } };
+export const ViewOnly: Story = { args: { initialData: { ...data, financials: undefined, needsAction: { total: 5, items: items.slice(0, 5) } }, capabilities: { ...all, canReadPaymentsReport: false, canTransitionOrders: false, canUpdateOrders: false, canRecordPayment: false } } };
 export const Loading: Story = { args: { initialData: undefined }, beforeEach: () => { const original = window.fetch; window.fetch = () => new Promise(() => {}); return () => { window.fetch = original; }; } };
 export const DidNotLoad: Story = { args: { initialData: undefined } };

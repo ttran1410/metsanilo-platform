@@ -258,6 +258,31 @@ describe("the postcode of a delivery (#1172)", () => {
   });
 });
 
+describe("the address of a pickup and of a delivery (#741)", () => {
+  const address = { streetAddress: "Street 1", postalCode: "28100", city: "Ulvila" };
+  const past = (key: string, method: "PICKUP" | "DELIVERY", where = {}) => createHistoricalOrder(database, {
+    ...defaultPickupInput(key, "2026-07-01"), fulfillmentMethod: method, source: "PHONE", completedStatus: method === "PICKUP" ? "PICKED_UP" : "DELIVERED",
+    completedAt: "2026-07-01T10:00:00.000Z", reason: "Paper record", deliveryFeeCents: 0, ...where,
+  });
+  const none = { streetAddress: null, postalCode: null, city: null };
+
+  it("saves none on a past pickup, also when a request sends one", async () => {
+    expect(await past("past-pickup-with-address", "PICKUP", address)).toMatchObject(none);
+    expect(await past("past-pickup-without-one", "PICKUP")).toMatchObject(none);
+  });
+
+  it("keeps what staff wrote on a past delivery, and adds nothing", async () => {
+    expect(await past("past-delivery-with-address", "DELIVERY", address)).toMatchObject(address);
+    expect(await past("past-delivery-without-one", "DELIVERY")).toMatchObject(none);
+  });
+
+  it("adds none when a pickup is edited", async () => {
+    await submitOrder(database, defaultPickupInput("edited-pickup-order"));
+    const [order] = await database.select().from(orders);
+    expect(await updateManagerOrder(database, { orderId: order.id, expectedVersion: order.version, actor: "admin-1", mobile: "040 555 1234" })).toMatchObject({ ...none, mobile: "+358405551234" });
+  });
+});
+
 describe("a wrong number that was saved before the rule (#1157)", () => {
   it("does not stop a staff order for that customer with the right one, or a change of another detail", async () => {
     await submitOrder(database, defaultPickupInput("customer-of-old-number"));
@@ -765,7 +790,7 @@ it("queues conflicting public identifiers without creating or changing a custome
   expect(JSON.parse(review.candidateIdsJson)).toEqual(["email-owner", "phone-owner"]);
 
   await resolveOrderCustomerIdentity(database, { actor: defaultActor, shop: { id: submitted.shopId } }, {
-    orderId: result.order.id, customerId: "phone-owner", expectedVersion: result.order.version, reason: "Confirmed with customer",
+    orderId: result.order.id, expectedVersion: result.order.version, answer: { answer: "CUSTOMER", customerId: "phone-owner", version: 1 },
   });
   const [linked] = await database.select().from(orders);
   expect(linked).toMatchObject({ customerId: "phone-owner", customerName: submitted.customerName, email: submitted.email });
@@ -819,7 +844,7 @@ it("keeps an unclear website order pending, and asks staff before their new or p
     list: { pageSize: 10, page: 1, offset: 0, q: "" }, filters: { identityReview: true, archived: false },
   })).toMatchObject({ items: [{ id: pending.id, pendingIdentityReview: true }] });
   await expect(resolveOrderCustomerIdentity(database, context, {
-    orderId: pending.id, customerId: "phone-owner", expectedVersion: pending.version + 1, reason: "Verified contact",
+    orderId: pending.id, expectedVersion: pending.version + 1, answer: { answer: "CUSTOMER", customerId: "phone-owner", version: 1 },
   })).rejects.toMatchObject({ code: "STALE_VERSION" });
   await transitionOrder(database, { actor: "test-actor", orderId: pending.id, expectedVersion: pending.version, status: "CANCELLED", reason: "Unresolved customer identity" });
   expect((await database.query.availability.findFirst({ where: eq(availability.id, "avail-1") }))?.reservedMl).toBe(0);
@@ -859,7 +884,7 @@ it("links simultaneous public submissions with different idempotency keys to one
 });
 
 it("does not grant consent or fill defaults for a matched anonymous checkout", async () => {
-  const submitted = defaultPickupInput("matched-public-checkout");
+  const submitted = { ...defaultPickupInput("matched-public-checkout"), customerName: "Saved customer" };
   const now = new Date().toISOString();
   await database.insert(customers).values({
     id: "public-match", shopId: submitted.shopId, name: "Saved customer", mobile: submitted.mobile,
@@ -937,7 +962,7 @@ it("keeps a shared weak Facebook name out of unique claims and strong identity m
   const first = await createCustomer(database, { name: "First customer", mobile: "+358401234567", facebookProfile: sharedName });
   const second = await createCustomer(database, { name: "Second customer", mobile: "+358401234568", facebookProfile: sharedName });
   const result = await intakeOrderCore(database, {
-    ...defaultPickupInput("shared-facebook-name"), channel: "PUBLIC", mobile: second.mobile!, facebookProfile: sharedName,
+    ...defaultPickupInput("shared-facebook-name"), channel: "PUBLIC", customerName: "Second customer", mobile: second.mobile!, facebookProfile: sharedName,
   });
   expect(result.order.customerId).toBe(second.id);
   expect(first.id).not.toBe(second.id);
@@ -993,7 +1018,7 @@ it("allows only one operator to resolve a pending identity review at the same or
   const results = await Promise.allSettled(["phone-owner", "email-owner"].map((customerId, index) =>
     resolveOrderCustomerIdentity(database, {
       actor: { ...defaultActor, id: `operator-${index}` }, shop: { id: submitted.shopId },
-    }, { orderId: order.id, customerId, expectedVersion: order.version, reason: "Verified customer" }),
+    }, { orderId: order.id, expectedVersion: order.version, answer: { answer: "CUSTOMER", customerId, version: 1 } }),
   ));
   expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
   const rejected = results.find((result) => result.status === "rejected");

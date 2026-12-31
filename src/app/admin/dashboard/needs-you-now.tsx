@@ -45,7 +45,7 @@ function step({ reason, orderId, outstandingCents }: NeedsActionItem, can: Dashb
   if (reason === "FEE_MISSING" && can.canUpdateOrders) return { label: "Set fee", href: order };
   if (reason === "ADDRESS_MISSING" && can.canUpdateOrders) return { label: "Add address", href: `${order}/edit` };
   if (reason === "READY_UNPAID" && can.canRecordPayment) return { label: phone ? `Take ${orderMoney(outstandingCents ?? 0)}` : "Take payment", href: order };
-  if (reason === "IDENTITY_REVIEW" && can.canResolveIdentity) return { label: "Choose", name: "Choose customer", href: order };
+  if (reason === "IDENTITY_REVIEW" && can.canTransitionOrders) return { label: "Choose", name: "Choose customer", href: order };
   return { label: "Open", href: order };
 }
 

@@ -1,8 +1,10 @@
-import { pendingOrderIdentityReview } from "./order-customer-identity-review";
+import { getWaitingQuestion, pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { randomUUID } from "node:crypto";
 import { and, count, eq, gte, inArray, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, orders } from "@/db/schema";
+import { auditEntries, customers, orders } from "@/db/schema";
+import { isCustomerLinkEligible } from "./customer-link-eligibility";
+import { nameFits } from "./customer-search";
 import { orderOwedSql } from "./order-payment-summary";
 import { CAPACITY_RELEASING_STATUSES, isOrderOwed } from "./order-transitions";
 import { DomainError } from "./errors";
@@ -140,7 +142,15 @@ async function customerHistory(database: Database, { id, shopId, customerId, cre
   return { ordersBefore: row.ordersBefore, usually };
 }
 
+/** The customer's own name, when the order has another one (#1177). */
+async function savedUnder(database: Database, { shopId, customerId, customerName }: ManagerOrderDetail["order"]) {
+  if (!customerId) return undefined;
+  const customer = await database.query.customers.findFirst({ columns: { name: true, mobile: true }, where: and(eq(customers.shopId, shopId), eq(customers.id, customerId)) });
+  return isCustomerLinkEligible(customer) && !nameFits(customerName, customer.name) ? customer.name : undefined;
+}
+
 /**
+ * `whoOrders` is what somebody who may confirm the order answers first (#1177).
  * `paymentMethods` are the enabled ones, also for staff who cannot open Settings (#926). `customerHistory` needs
  * `customers.read`, and is left out when the order has no profile. `handoverUnpaid` warns somebody without payment
  * access who can send out or hand over an unpaid order now; it says no amount, and is left out in every other case (#924).
@@ -148,11 +158,14 @@ async function customerHistory(database: Database, { id, shopId, customerId, cre
 export async function getAdminOrderDetail(database: Database, context: AdminActionContext, orderId: string) {
   assertAdminActionContext(context);
   const [detail, canReadPayments, canReadCustomers, canTransition, methods] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.transition"), listPaymentMethods(database)]);
+  const { order, identityReview } = detail;
   return {
     ...visibleOrderDetail(detail, canReadPayments),
     paymentMethods: methods.filter(({ enabled }) => enabled).map(({ method }) => method),
     handoverUnpaid: !canReadPayments && canTransition && leavesUnpaid({ ...detail.order, paymentStatus: detail.paymentSummary.status }) ? true : undefined,
-    customerHistory: canReadCustomers ? await customerHistory(database, detail.order) : undefined,
+    customerHistory: canReadCustomers ? await customerHistory(database, order) : undefined,
+    savedUnder: canReadCustomers ? await savedUnder(database, order) : undefined,
+    whoOrders: identityReview && canTransition && order.status === "NEW" ? await getWaitingQuestion(database, order, canReadCustomers) : undefined,
   };
 }
 

@@ -23,7 +23,7 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | E2E-03 Last litres | Never sell the same berries twice | Two customers, Staff | Every release |
 | E2E-04 Phone order | Sales outside the website | Staff, Manager | Every release |
 | E2E-05 Open and pause a season | Set up, start and stop sales | Manager, Customer | Season or capacity changes |
-| E2E-06 Unclear customer | Right person, right order | Customer, Staff, Manager | Customer changes |
+| E2E-06 Unclear customer | Right person, right order | Customer, Staff, Admin | Customer changes |
 | E2E-07 Change an order | Correct mistakes safely | Staff, Manager | Order changes |
 | E2E-08 Settings reach the shop | The owner controls the shop | Admin, Customer | Setting changes |
 | E2E-09 Daily run and records | Morning work and bookkeeping | Staff, Manager, Admin | Every release |
@@ -126,13 +126,12 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | # | Role | UI | API | Expected |
 |---|---|---|---|---|
 | 1 | Customer | Order with A's phone and B's email | `POST /api/public/orders` | `201`; the receipt says nothing about it |
-| 2 | Staff | Orders → **More** → Needs a person: Customer to choose | `/status` `CONFIRMED` | No confirm button; `409 CUSTOMER_IDENTITY_AMBIGUOUS` |
-| 3 | Staff | Try to resolve | `POST /orders/{id}/customer-identity` | A manager must do it; `403` |
-| 4 | Manager | Choose A, give a reason | same | Linked; contact on the order unchanged |
-| 5 | Staff | **Confirm** → Phone → **Confirm order** | `/status` | Confirmed |
-| 6 | Admin | Customers → B → **Erase personal data** | `POST /customers/{id}` | Personal data gone |
+| 2 | Staff | Orders → **More** → Needs a person: Customer to choose → open it → **Confirm** | `/status` `CONFIRMED` | The focus moves to **Who is ordering?**, still New; `409 CUSTOMER_IDENTITY_AMBIGUOUS` |
+| 3 | Staff | Answer with A | `POST /orders/{id}/customer-identity` | Linked; contact on the order unchanged |
+| 4 | Staff | **Confirm** → Phone → **Confirm order** | `/status` | Confirmed |
+| 5 | Admin | Customers → B → **Erase personal data** | `POST /customers/{id}` | Personal data gone |
 
-**Variations:** merge A and B; order again with the old email of B → linked to the merged profile.
+**Variations:** order with A's phone and another name: **they share the number** (the next such order is linked at once); **new owner of the number** (asks once more); A's name as the answer (the next one waits again); merge A and B, then order with the old email of B and A's name → linked to the merged profile.
 
 ## E2E-07 Change an order
 
