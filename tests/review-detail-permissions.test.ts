@@ -7,7 +7,8 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { customers, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import type { Role } from "@/lib/permissions";
-import { GET } from "@/app/api/admin/reviews/route";
+import { GET as GET_BUYERS } from "@/app/api/admin/reviews/buyers/route";
+import { GET, PATCH, POST, PUT } from "@/app/api/admin/reviews/route";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
 // #966: reading a review shows a customer or an order only to people who may read them, and never a whole row.
@@ -124,5 +125,75 @@ describe("GET /api/admin/reviews, the list", () => {
   it.each<[string, Role, typeof ORDER | null]>([["a manager", "MANAGER", ORDER], ["a content creator", "CONTENT_CREATOR", null]])("shows %s what was bought only with orders.read", async (_name, role, order) => {
     const { body } = await list("&verified=true", await signIn(role));
     expect(body.data.items[0].order).toEqual(order);
+  });
+});
+
+// #1216: choosing who bought the berries names orders and customers, so it needs both permissions, at the server too.
+describe("choosing the buyer", () => {
+  const MISSING: Array<[string, Role, Record<string, boolean>]> = [["a content creator", "CONTENT_CREATOR", {}], ["a person without customers.read", "MANAGER", { "customers.read": false }], ["a person without orders.read", "MANAGER", { "orders.read": false }]];
+  const buyers = (query: string, cookie = "") => GET_BUYERS(new Request(`http://localhost/api/admin/reviews/buyers${query}`, { headers: { cookie } }));
+  const change = (method: string, body: object, cookie: string) => ({ POST, PATCH, PUT })[method]!(new Request("http://localhost/api/admin/reviews", { method, headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) }));
+  const stored = async () => (await database.select().from(reviews)).toSorted((one, other) => one.id.localeCompare(other.id));
+
+  it("answers the search only to people with both permissions who work with reviews", async () => {
+    expect((await buyers("?q=Snapshot")).status).toBe(401);
+    const response = await buyers("?q=Snapshot", await signIn("STAFF"));
+    expect(response.status).toBe(200);
+    // Exact, so a new column never reaches this answer by itself.
+    expect((await response.json()).data).toEqual({ orders: { more: false, items: [{ id: "order", publicReference: "REF-1", customerName: "Snapshot Name", productNameEn: "Blueberry", volumeMl: 1000, fulfillmentDate: "2027-07-10", state: "HAS_REVIEW" }] }, customers: { items: [], more: false } });
+  });
+
+  it.each([...MISSING, ["a person who only reads reviews", "STAFF", { "reviews.create": false }] as [string, Role, Record<string, boolean>]])("refuses the search to %s", async (_name, role, overrides) => {
+    const response = await buyers("?q=Snapshot", await signIn(role, overrides));
+    expect(response.status).toBe(403);
+    expect(JSON.stringify(await response.json())).not.toMatch(/Snapshot|REF-1/);
+  });
+
+  it("names a missing or too long search", async () => {
+    const cookie = await signIn("MANAGER");
+    for (const query of ["", `?q=${"a".repeat(161)}`]) {
+      const response = await buyers(query, cookie);
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { q: expect.any(String) } });
+    }
+  });
+
+  it.each(MISSING)("refuses a buyer that %s sends, and changes nothing", async (_name, role, overrides) => {
+    const cookie = await signIn(role, overrides);
+    const before = await stored();
+    const review = { id: "unlinked", expectedUpdatedAt: now };
+    for (const buyer of [{ orderId: "order" }, { customerId: "customer" }, { orderId: "" }]) {
+      expect((await change("POST", { displayName: "Aino", rating: 5, originalText: "Good berries", ...buyer }, cookie)).status, "add").toBe(403);
+      expect((await change("PUT", { ...review, ...buyer }, cookie)).status, "edit").toBe(403);
+      expect((await change("PATCH", { ...review, action: "link_identity", ...buyer }, cookie)).status, "link").toBe(403);
+    }
+    expect(await stored()).toEqual(before);
+  });
+
+  it("lets a content creator add and publish without choosing, and a found order counts", async () => {
+    const cookie = await signIn("CONTENT_CREATOR");
+    expect((await change("POST", { displayName: "Aino", rating: 5, originalText: "Good berries" }, cookie)).status).toBe(201);
+    await database.insert(orders).values({ ...(await database.select().from(orders))[0], id: "second", publicReference: "REF-2", idempotencyKey: "second", completedAt: "2027-07-10T12:00:00.000Z" });
+    await database.insert(reviews).values({ id: "waiting", shopId: SHOP, displayName: "Aino", rating: 5, originalText: "Good berries", contact: "+358401234567", publicationAcknowledgement: true, createdAt: "2027-07-12T09:00:00.000Z", updatedAt: now });
+    const { data } = await (await read("waiting", cookie)).json();
+    expect(data).toMatchObject({ customer: null, order: null, match: { kind: "FOUND", by: "PHONE", orderId: "second", order: null, customers: [] } });
+    expect(JSON.stringify(data)).not.toMatch(/Snapshot|Profile Name|REF-2/);
+    // The screen showed another order, or none: nothing is published.
+    for (const foundOrderId of ["order", null]) {
+      const refused = await change("PATCH", { id: "waiting", status: "APPROVED", foundOrderId, expectedUpdatedAt: now }, cookie);
+      expect([refused.status, (await refused.json()).code]).toEqual([409, "REVIEW_BUYER_CHANGED"]);
+      expect((await stored()).find(({ id }) => id === "waiting")).toMatchObject({ status: "PENDING", orderId: null });
+    }
+    const response = await change("PATCH", { id: "waiting", status: "APPROVED", foundOrderId: "second", expectedUpdatedAt: now }, cookie);
+    expect(response.status).toBe(200);
+    expect((await stored()).find(({ id }) => id === "waiting")).toMatchObject({ orderId: "second", customerId: "customer", verifiedBuyer: true, moderatedBy: "reader" });
+  });
+
+  it("does not tell a content creator which two customers share a contact", async () => {
+    await database.insert(customers).values({ id: "same-phone", shopId: SHOP, name: "Second Name", mobile: "+358401234567", createdAt: now, updatedAt: now });
+    await database.insert(reviews).values({ id: "waiting", shopId: SHOP, displayName: "Aino", rating: 5, originalText: "Good berries", contact: "+358401234567", publicationAcknowledgement: true, createdAt: "2027-07-12T09:00:00.000Z", updatedAt: now });
+    const { data } = await (await read("waiting", await signIn("CONTENT_CREATOR"))).json();
+    expect(data.match).toMatchObject({ kind: "SEVERAL_CUSTOMERS", customers: [] });
+    expect(JSON.stringify(data)).not.toMatch(/Profile Name|Second Name/);
   });
 });

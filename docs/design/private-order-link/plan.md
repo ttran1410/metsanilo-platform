@@ -20,8 +20,8 @@ From the reservation to the review. The technical part is in [technical.md](tech
 
 | Way | Who writes it | Verified buyer? | Today |
 |---|---|---|---|
-| **1. Open form in the shop** | Anybody. They may give a phone number, email, Facebook username or order number. | Yes, when it finds a finished order without a review, for a contact within 3 months. Otherwise staff can connect one, or publish it without the badge. A person's name alone never counts. The rules: [open-form.md](open-form.md). | Works. Step 1 makes it stricter. |
-| **2. Added by staff** | Staff, after a talk by WhatsApp, text message or phone. | Yes, when staff tick it and give the order number, phone or email it belongs to. Otherwise no. | Works: Reviews, Add a review. |
+| **1. Open form in the shop** | Anybody. They may give a phone number, email, Facebook username or order number. | Yes, when it finds a finished order without a review, for a contact within 3 months. Otherwise staff can connect one, or publish it without the badge. A person's name alone never counts. The rules: [open-form.md](open-form.md). | Built (#1216). |
+| **2. Added by staff** | Staff, after a talk by WhatsApp, text message or phone. | Yes, when staff choose a finished order without a review, or a saved customer who bought before the website. Otherwise no. | Works: Reviews, Add a review. |
 | **3. The order's link** | The buyer, on a phone or a computer. | Always. The link belongs to one order, and the form opens only after the handover. | New. This plan builds it. |
 
 All three wait in Reviews, To decide. “Came through” tells staff which way it was: the shop's form, the channel staff chose, or the order's link.
@@ -35,7 +35,7 @@ All three wait in Reviews, To decide. “Came through” tells staff which way i
 
 - **The private link is stronger than the open form** _Agreed, 30 December 2026._ A typed number does not prove who is writing, so a review from the open form takes the order only when staff publish it. Until then the link still shows its form.
 
-- **Only a finished order gives the badge** _Agreed._ Today a new or cancelled order also counts on the open form. Step 1 changes that.
+- **Only a finished order gives the badge** _Agreed._ Built in #1216.
 
 - **One order verifies one review** _Agreed._ On the open form a second review still arrives, but without the badge. Badges already given stay.
 

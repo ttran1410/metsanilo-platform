@@ -25,6 +25,7 @@ const base: Review = {
 /** Every change names the copy it is made on (#1112). */
 const copy = { expectedUpdatedAt: base.updatedAt };
 const order = { id: "order-1", publicReference: "R-1", fulfillmentDate: "2026-12-14", productNameEn: "Blueberry", volumeMl: 5000 };
+const found: NonNullable<Review["match"]> = { kind: "FOUND", by: "PHONE", orderId: order.id, order: { ...order, customerName: "Aino Korhonen" }, choices: 1, reviewId: null, customers: [] };
 const sources = [{ key: "WHATSAPP", labelEn: "WhatsApp" }, { key: "PHONE", labelEn: "Phone call" }];
 const answer = (data: unknown, status = 200) => new Response(JSON.stringify(status < 400 ? { data } : { code: "INTERNAL", message: "No" }), { status });
 
@@ -36,7 +37,7 @@ let phone: boolean;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: new Date("2026-12-20T10:00:00Z") });
   phone = false;
   sent = [];
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
@@ -107,6 +108,76 @@ describe("the preview of a review (#955)", () => {
     expect(text()).not.toContain("Bought");
   });
 
+  it("shows the order that the contact finds, and publishes with it", async () => {
+    await show({ ...base, contact: "+358405550101", match: found }, { canLinkIdentity: true });
+    expect(facts()).toEqual(expect.arrayContaining(["BoughtBlueberry 5 L, 14 Dec", "Found byThe phone number"]));
+    expect(facts()).not.toContain("BuyerNot matched");
+    expect(button("Choose another order")).toBeUndefined();
+    await click(button("Publish"));
+    expect(container.querySelector("[role=dialog] footer")?.textContent).toBe("Aino K., verified buyer, 5 of 5 stars");
+    expect(field("Show as a verified buyer").checked).toBe(true);
+    await submit();
+    expect(sent).toEqual([{ ...copy, id: "r1", status: "APPROVED", foundOrderId: "order-1" }]);
+  });
+
+  it.each([["@marja.tili", "@mar ••• tili"], ["aino@example.fi", "ai•••@example.fi"], ["+358405550101", "+358 ••• 0101"]])("hides the middle of the contact %s", async (contact, shown) => {
+    await show({ ...base, contact });
+    expect(facts()).toContain(`Contact${shown}`);
+  });
+
+  it("publishes without the words when staff take the tick away", async () => {
+    await show({ ...base, match: found });
+    await click(button("Publish"));
+    await click(field("Show as a verified buyer"));
+    expect(container.querySelector("[role=dialog] footer")?.textContent).toBe("Aino K., public review, 5 of 5 stars");
+    await submit();
+    expect(sent).toEqual([{ ...copy, id: "r1", status: "APPROVED", foundOrderId: "order-1", verifiedBuyer: false }]);
+  });
+
+  it("says that the newest of several orders was chosen, and lets staff choose another", async () => {
+    await show({ ...base, match: { ...found, choices: 3 } }, { canLinkIdentity: true });
+    expect(text()).toContain("This phone number has 3 orders without a review. The newest was chosen.");
+    await click(button("Choose another order"));
+    expect(container.querySelector("[role=dialog] h2")?.textContent).toBe("Link to a buyer");
+  });
+
+  it("connects an older order only when staff say so", async () => {
+    await show({ ...base, match: { ...found, kind: "OLDER", choices: 0 } }, { canLinkIdentity: true });
+    expect(text()).toContain("This phone number has an older order. Aino Korhonen bought Blueberry 5 L, 14 Dec. It is more than 3 months ago, so you decide.");
+    expect(facts()).toContain("BuyerNot matched");
+    await click(button("Connect this order"));
+    await click(button("Publish"));
+    expect(container.querySelector("[role=dialog]")!.textContent).toContain("An older order was found.");
+    await submit();
+    expect(sent).toEqual([{ ...copy, id: "r1", action: "link_identity", orderId: "order-1", verifiedBuyer: true }, { ...copy, id: "r1", status: "APPROVED", foundOrderId: null }]);
+  });
+
+  it.each<[string, Partial<typeof found>, string, string | undefined]>([
+    ["two customers", { kind: "SEVERAL_CUSTOMERS", by: "FACEBOOK", orderId: null, order: null, customers: ["Marja Koskinen", "Mikko Koskinen"] }, "Two customers have this Facebook username. Marja Koskinen and Mikko Koskinen.", "Choose the buyer"],
+    ["an open order", { kind: "NOT_HANDED_OVER" }, "The order is not handed over yet. Aino Korhonen reserved Blueberry 5 L, 14 Dec. The buyer is verified by itself after the handover.", undefined],
+    ["an order with a review", { kind: "TAKEN", reviewId: "r9" }, "The order already has a review. Blueberry 5 L, 14 Dec. One order verifies one review.", "Open that review"],
+  ])("explains %s", async (_name, match, words, action) => {
+    await show({ ...base, match: { ...found, choices: 0, ...match } }, { canLinkIdentity: true });
+    expect(text()).toContain(words);
+    expect(facts()).toContain("BuyerNot matched");
+    if (action) expect(button(action)).toBeDefined();
+    if (action === "Open that review") { await click(button(action)); expect(window.location.search).toContain("open=r9"); }
+  });
+
+  it.each<[string, Partial<typeof found>, string]>([["an older order", { kind: "OLDER" }, "somebody who can link reviews decides"], ["several customers", { kind: "SEVERAL_CUSTOMERS", by: "EMAIL" }, "Several customers have this email."]])("names nobody and offers nothing about %s to people without the permissions", async (_name, match, words) => {
+    await show({ ...base, match: { ...found, order: null, ...match } });
+    expect(text()).toContain(words);
+    for (const name of ["Connect this order", "Choose the buyer", "Choose another order"]) expect(button(name)).toBeUndefined();
+  });
+
+  it("names a customer who bought before the website, and asks for nothing about a decided review", async () => {
+    await show({ ...base, status: "REJECTED", verifiedBuyer: true, customerId: "c1", customer: { id: "c1", name: "Eila Esimerkki" }, match: null });
+    expect(facts()).toContain("BuyerVerified buyer, Eila Esimerkki");
+    await act(async () => root.render(null));
+    await show({ ...base, status: "REJECTED", match: { ...found, kind: "OLDER" } });
+    expect(text()).not.toContain("has an older order");
+  });
+
   it("says why a review was rejected", async () => {
     await show({ ...base, status: "REJECTED", rejectionReason: "COMPETITOR" });
     expect(facts()).toContain("Rejected becauseFrom a competitor");
@@ -133,39 +204,78 @@ describe("the preview of a review (#955)", () => {
 
 describe("editing a review", () => {
   const edit = (review: Review) => render(createElement(EditReviewDialog, { review, sources, onClose: () => {}, onSaved: () => {} }));
-  const needsOrder = "A verified buyer needs an order.";
+  const editBuyer = (review: Review) => render(createElement(EditReviewDialog, { review, sources, canChooseBuyer: true, onClose: () => {}, onSaved: () => {} }));
+  const chosen = () => container.querySelector(".ui-review-chosen")?.textContent;
+  const saved = { ...copy, id: "r1", rating: 5, acknowledgementSource: "WHATSAPP", displayName: "Aino K." };
 
-  it.each([
-    ["a matched customer", { verifiedBuyer: true, customerId: "c1" }],
-    ["no link at all, from before the rule", { verifiedBuyer: true, customerId: null }],
-  ])("keeps a buyer verified by %s without asking for an order", async (_name, state) => {
-    await edit({ ...base, ...state });
+  it.each<[string, Partial<Review>, string]>([
+    ["an order", { verifiedBuyer: true, orderId: order.id, order, customer: { id: "c1", name: "Aino Korhonen" } }, "Blueberry 5 L, 14 DecAino Korhonen, R-1Verified buyerChange"],
+    ["a saved customer", { verifiedBuyer: true, customerId: "c1", customer: { id: "c1", name: "Eila Esimerkki" } }, "Eila EsimerkkiSaved customer without an orderVerified buyerChange"],
+    ["no link at all, from before the rule", { verifiedBuyer: true }, "A buyer from before the websiteNo order or customer is linkedVerified buyerChange"],
+    ["an order that the contact finds", { match: found }, "Blueberry 5 L, 14 DecAino Korhonen, R-1Found by the phone numberVerified buyerChange"],
+  ])("shows a buyer with %s, and leaves it alone when nothing is chosen", async (_name, state, words) => {
+    await editBuyer({ ...base, ...state });
+    expect(chosen()).toBe(words);
     await submit();
-    expect(sent).toEqual([{ ...copy, id: "r1", rating: 5, acknowledgementSource: "WHATSAPP", orderId: "", verifiedBuyer: true, displayName: "Aino K." }]);
+    expect(sent).toEqual([saved]);
   });
 
-  it("asks for an order to verify a buyer who has no link", async () => {
-    await edit(base);
-    await click(field("Verified buyer"));
+  it("takes the buyer away, and says so before the save", async () => {
+    await editBuyer({ ...base, verifiedBuyer: true, orderId: order.id, order });
+    await click(button("Change"));
+    expect(text()).toContain("Without a choice the review has no “Verified buyer”.");
     await submit();
-    expect(sent).toEqual([]);
-    expect(text()).toContain(needsOrder);
-    await settle(1);
-    expect(document.activeElement).toBe(field("Order number"));
+    expect(sent).toEqual([{ ...saved, orderId: "", verifiedBuyer: false }]);
   });
 
-  it("asks for an order again when the only proof is taken away, but not when the customer stays", async () => {
-    await edit({ ...base, verifiedBuyer: true, orderId: order.id, order });
-    expect(field("Order number").value).toBe("R-1");
-    await type(field("Order number"), "");
+  it("does not promise to take away an order that is only found", async () => {
+    await editBuyer({ ...base, match: found });
+    await click(button("Change"));
+    expect(text()).toContain("Without a choice, the order found by the phone number stays.");
     await submit();
-    expect(sent).toEqual([]);
-    expect(text()).toContain(needsOrder);
-    await act(async () => root.render(null));
-    await edit({ ...base, verifiedBuyer: true, orderId: order.id, order, customerId: "c1" });
-    await type(field("Order number"), "");
+    expect(sent).toEqual([saved]);
+  });
+
+  it("keeps the keyboard in the field, and asks before a choice is lost", async () => {
+    server = (url) => url.pathname.endsWith("/buyers") ? answer({ orders: { items: [{ ...order, id: "order-2", publicReference: "R-2", customerName: "Ville", state: "FREE" }], more: false }, customers: { items: [], more: false } }) : answer([]);
+    const onClose = vi.fn();
+    await render(createElement(EditReviewDialog, { review: { ...base, verifiedBuyer: true, orderId: order.id, order }, sources, canChooseBuyer: true, onClose, onSaved: () => {} }));
+    expect(document.activeElement).toBe(field("Reviewer"));
+    await click(button("Change"));
+    const search = container.querySelector<HTMLInputElement>("input[type=search]")!;
+    expect(document.activeElement).toBe(search);
+    await type(search, "Ville");
+    await settle(300);
+    await click(button("Choose Blueberry 5 L, 14 Dec, Ville"));
+    expect(document.activeElement).toBe(button("Change"));
+    expect(document.getElementById(button("Change")!.getAttribute("aria-describedby")!)?.textContent).toContain("Ville");
+    await click(button("Cancel"));
+    expect(text()).toContain("Leave without saving?");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes without a question when nobody changed the buyer", async () => {
+    const onClose = vi.fn();
+    await render(createElement(EditReviewDialog, { review: { ...base, verifiedBuyer: true, orderId: order.id, order }, sources, canChooseBuyer: true, onClose, onSaved: () => {} }));
+    await click(button("Cancel"));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("saves another choice", async () => {
+    server = (url, init) => init?.method ? answer(base) : url.pathname.endsWith("/buyers") ? answer({ orders: { items: [{ ...order, id: "order-2", publicReference: "R-2", customerName: "Ville", state: "FREE" }], more: false }, customers: { items: [], more: false } }) : answer([]);
+    await editBuyer(base);
+    await type(container.querySelector<HTMLInputElement>("input[type=search]")!, "Ville");
+    await settle(300);
+    await click(button("Choose Blueberry 5 L, 14 Dec, Ville"));
     await submit();
-    expect(sent).toMatchObject([{ orderId: "", verifiedBuyer: true }]);
+    expect(sent).toEqual([{ ...saved, orderId: "order-2", verifiedBuyer: true }]);
+  });
+
+  it("does not show the buyer to people who may not choose one", async () => {
+    await edit({ ...base, verifiedBuyer: true, orderId: order.id });
+    expect(text()).not.toContain("Who bought the berries?");
+    await submit();
+    expect(sent).toEqual([saved]);
   });
 
   it("records the agreement with a new name, and keeps what was typed when the server refuses", async () => {
@@ -184,17 +294,59 @@ describe("editing a review", () => {
 });
 
 describe("other forms", () => {
-  it("adds a review only when it is complete", async () => {
-    await render(createElement(AddReviewDialog, { sources, onClose: () => {}, onSaved: () => {} }));
+  const buyers = { orders: { items: [{ ...order, customerName: "Riitta Aalto", state: "FREE" }], more: false }, customers: { items: [{ id: "c8", name: "Helmi Ranta", mobile: "+358405550128", email: null, city: "Ulvila" }], more: false } };
+  const add = (canChooseBuyer = true) => render(createElement(AddReviewDialog, { sources, canChooseBuyer, onClose: () => {}, onSaved: () => {} }));
+  const choose = async (name: string) => {
+    server = (url, init) => init?.method ? answer(base) : url.pathname.endsWith("/buyers") ? answer(buyers) : answer([]);
+    await type(container.querySelector<HTMLInputElement>("input[type=search]")!, "aa");
+    await settle(300);
+    await click(button(name));
+  };
+  const fill = async () => { await act(async () => { const rating = field("Rating") as unknown as HTMLSelectElement; rating.value = "4"; rating.dispatchEvent(new Event("change", { bubbles: true })); }); await type(field("What the reviewer wrote"), "Lovely fresh berries"); await type(field("Note about"), "Said yes on WhatsApp"); };
+  const complete = { isAnonymous: false, rating: 4, originalText: "Lovely fresh berries", acknowledgementSource: "WHATSAPP", publicationConsentNote: "Said yes on WhatsApp" };
+
+  it("adds a review only when it is complete, and gives no stars by itself", async () => {
+    await add();
     await submit();
     expect(sent).toEqual([]);
     expect(container.querySelectorAll("[aria-invalid=true]")).toHaveLength(4);
+    expect(text()).toContain("Choose the stars.");
     await type(field("Reviewer"), " Maija ");
-    await type(field("What the reviewer wrote"), "Lovely fresh berries");
-    await type(field("Order number"), "R-1");
-    await type(field("Note about"), "Said yes on WhatsApp");
+    await fill();
     await submit();
-    expect(sent).toEqual([{ displayName: "Maija", reviewerName: "Maija", isAnonymous: false, rating: 5, originalText: "Lovely fresh berries", orderId: "R-1", verifiedBuyer: true, acknowledgementSource: "WHATSAPP", publicationConsentNote: "Said yes on WhatsApp" }]);
+    expect(sent).toEqual([{ ...complete, displayName: "Maija", reviewerName: "Maija" }]);
+  });
+
+  it.each([["Choose Blueberry 5 L, 14 Dec, Riitta Aalto", "Riitta A.", { orderId: "order-1" }], ["Choose Helmi Ranta", "Helmi R.", { orderId: "", customerId: "c8" }]])("fills in the short name after %s", async (name, short, buyer) => {
+    await add();
+    await choose(name);
+    expect(field("Reviewer").value).toBe(short);
+    await fill();
+    await submit();
+    expect(sent).toEqual([{ ...complete, displayName: short, reviewerName: short, ...buyer }]);
+  });
+
+  it("keeps a name that somebody wrote, and clears one that came with the buyer", async () => {
+    await add();
+    await choose("Choose Helmi Ranta");
+    await click(button("Change"));
+    expect(field("Reviewer").value).toBe("");
+    await type(field("Reviewer"), "Helmi Esimerkki");
+    await choose("Choose Helmi Ranta");
+    expect(field("Reviewer").value).toBe("Helmi Esimerkki");
+  });
+
+  it("does not save the form with Enter in the search", async () => {
+    await add();
+    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    await act(async () => { container.querySelector("input[type=search]")!.dispatchEvent(event); });
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("has no search for people who may not read orders and customers", async () => {
+    await add(false);
+    expect(container.querySelector("input[type=search]")).toBeNull();
+    expect(text()).toContain("Somebody who may see orders and customers can choose later who bought the berries.");
   });
 
   it("offers the review's own source when the shop no longer has it", async () => {
@@ -206,68 +358,82 @@ describe("other forms", () => {
   });
 });
 
-describe("linking a review to a buyer (#808)", () => {
-  const customer = (name: string) => ({ id: `c-${name}`, name, mobile: "+358405550101", email: null });
+describe("linking a review to a buyer (#808, #1216)", () => {
+  const some = (name: string, state = "FREE") => ({ ...order, id: `o-${name}`, publicReference: `R-${name}`, customerName: name, state });
+  const buyers = (orders: unknown[] = [], customers: unknown[] = [], more = false) => ({ orders: { items: orders, more }, customers: { items: customers, more: false } });
+  const eila = { id: "c1", name: "Eila Esimerkki", mobile: "+358405550101", email: null, city: "Pori" };
   const asked = () => vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input), "http://localhost"));
   const show = (review: Review = base) => render(createElement(LinkBuyerDialog, { review, onClose: () => {}, onLinked: () => {} }));
   const search = (value: string) => type(container.querySelector<HTMLInputElement>("input[type=search]")!, value);
 
-  it("asks the server for a few matches of exactly what was typed", async () => {
-    server = () => answer({ items: [] });
+  it("starts with the contact, and asks the server for exactly what was typed", async () => {
+    server = () => answer(buyers());
     await show({ ...base, contact: "Äijälä & Co +1" });
     await settle(300);
-    expect(asked().map((url) => [url.pathname, Object.fromEntries(url.searchParams)])).toEqual([
-      ["/api/admin/orders", { q: "Äijälä & Co +1", page: "1", pageSize: "5" }],
-      ["/api/admin/customers", { q: "Äijälä & Co +1", limit: "5" }],
-    ]);
     await search("040 555 0101");
     await settle(300);
-    expect(asked().at(-1)!.searchParams.get("q")).toBe("040 555 0101");
-    expect(text()).toContain("No order matches.");
+    expect(asked().map((url) => [url.pathname, Object.fromEntries(url.searchParams)])).toEqual([["/api/admin/reviews/buyers", { q: "Äijälä & Co +1" }], ["/api/admin/reviews/buyers", { q: "040 555 0101" }]]);
+    expect(text()).toContain("Nothing found. Check the number, or search by name.");
+    await search("0");
+    await settle(300);
+    expect(asked()).toHaveLength(2);
+    expect(text()).toContain("Write at least 2 letters or 3 numbers.");
   });
 
   it("never shows a late answer to an earlier search", async () => {
     server = async (url) => {
       const q = url.searchParams.get("q")!;
       await new Promise((resolve) => setTimeout(resolve, q === "Slow" ? 5000 : 10));
-      return answer({ items: url.pathname.endsWith("customers") ? [customer(q)] : [] });
+      return answer(buyers([some(q)]));
     };
     await show();
     await search("Slow");
     await settle(300);
     await search("Fast");
     await settle(400);
-    expect(text()).toContain("Fast+358 40 555 0101");
+    expect(text()).toContain("Fast, R-Fast");
     await settle(6000);
     expect(text()).toContain("Fast");
     expect(text()).not.toContain("Slow");
   });
 
-  it.each([["orders", "Orders"], ["customers", "Customers"]])("says when %s could not be searched, instead of no match", async (path, name) => {
+  it("says when the search failed, instead of nothing found", async () => {
     let status = 403;
-    server = (url) => url.pathname.endsWith(path) ? answer({ items: [] }, status) : answer({ items: [] });
+    server = () => answer(buyers(), status);
     await show();
     await settle(300);
-    expect(text()).toContain(`${name} could not be searched.`);
-    expect(text().match(/No (order|customer) matches\./g)).toHaveLength(1);
+    expect(text()).toContain("The search did not work.");
+    expect(text()).not.toContain("Nothing found");
     status = 200;
     await click(button("Try again"));
     await settle(300);
-    expect(text()).not.toContain("could not be searched");
+    expect(text()).not.toContain("did not work");
+    expect(text()).toContain("Nothing found");
   });
 
-  it("links the chosen order or customer, and says why when it is refused", async () => {
-    server = (url, init) => init?.method ? answer(null, 500) : answer({ items: url.pathname.endsWith("orders") ? [{ ...order, customerName: "Aino", mobile: null, email: null }] : [customer("Aino Laine"), { ...customer("Erased"), mobile: "ANONYMIZED-1" }] });
+  it("offers only orders that can verify a buyer, and customers without an order", async () => {
+    server = () => answer(buyers([some("Free"), some("Taken", "HAS_REVIEW"), some("Open", "NOT_HANDED_OVER")], [eila], true));
     await show();
     await settle(300);
-    expect(text()).not.toContain("Erased");
-    await click(button("Link R-1"));
-    expect(text()).toContain("Not linked.");
+    expect([...container.querySelectorAll<HTMLElement>("li")].map((row) => shownText(row))).toEqual(["Blueberry 5 L, 14 DecFree, R-FreeChoose", "Blueberry 5 L, 14 DecTaken, R-TakenHas a review", "Blueberry 5 L, 14 DecOpen, R-OpenNot handed over yet", "Eila Esimerkki+358 40 555 0101, PoriChoose"]);
+    expect(text()).toContain("For berries bought before the website.");
+    expect(text()).toContain("Only the first ones show.");
+  });
+
+  it("links the chosen order or customer, says why when it is refused, and searches again", async () => {
+    server = (url, init) => init?.method ? Response.json({ code: "ORDER_ALREADY_REVIEWED", message: "This order already has a review." }, { status: 409 }) : answer(buyers([some("Aino")], [eila]));
+    await show();
+    await settle(300);
+    server = (url, init) => init?.method ? Response.json({ code: "ORDER_ALREADY_REVIEWED", message: "This order already has a review." }, { status: 409 }) : answer(buyers([some("Aino", "HAS_REVIEW")], [eila]));
+    await click(button("Choose Blueberry 5 L, 14 Dec, Aino"));
+    expect(text()).toContain("Not linked. This order already has a review.");
+    await settle(300);
+    expect(text()).toContain("Has a review");
     server = () => answer(base);
-    await click(button("Link Aino Laine"));
+    await click(button("Choose Eila Esimerkki"));
     expect(sent).toEqual([
-      { ...copy, id: "r1", action: "link_identity", orderId: "order-1", verifiedBuyer: true },
-      { ...copy, id: "r1", action: "link_identity", customerId: "c-Aino Laine", verifiedBuyer: true },
+      { ...copy, id: "r1", action: "link_identity", orderId: "o-Aino", verifiedBuyer: true },
+      { ...copy, id: "r1", action: "link_identity", orderId: "", customerId: "c1", verifiedBuyer: true },
     ]);
   });
 });
@@ -415,14 +581,15 @@ describe("somebody else changed the review meanwhile (#1112)", () => {
   it("says that somebody else linked the review, before it links it again", async () => {
     await show(base);
     const usual = server;
-    server = (url, init) => url.pathname.endsWith("/orders") ? answer({ items: [{ ...order, customerName: "Aino", mobile: null, email: null }] }) : url.pathname.endsWith("/customers") ? answer({ items: [] }) : usual(url, init);
+    server = (url, init) => url.pathname.endsWith("/buyers") ? answer({ orders: { items: [{ ...order, customerName: "Aino", state: "FREE" }], more: false }, customers: { items: [], more: false } }) : usual(url, init);
     await more("Link to a buyer");
     await settle(300);
     colleague({ orderId: "order-9" });
     changedFields = ["orderId", "customerId", "verifiedBuyer"];
-    await click(button("Link R-1"));
+    await click(button("Choose Blueberry 5 L, 14 Dec, Aino"));
+    await settle(300);
     expect(text()).toContain("Maija changed the buyer (1 Aug, 14.00). It is linked to a buyer now.");
-    await click(button("Link R-1"));
+    await click(button("Choose Blueberry 5 L, 14 Dec, Aino"));
     expect(versions()).toEqual([base.updatedAt, LATER]);
   });
 
@@ -450,5 +617,16 @@ describe("somebody else changed the review meanwhile (#1112)", () => {
     const advice = container.querySelector("[role=alertdialog]")!.textContent!;
     expect(advice.includes("Reject it instead")).toBe(reject);
     expect(advice.includes("leave it as it is")).toBe(!reject);
+  });
+});
+
+describe("the list of reviews (#1216)", () => {
+  it.each([[false], [true]])("shows how the buyer stands, on a phone: %s", async (small) => {
+    phone = small;
+    const rows: Array<Partial<Review>> = [{ verifiedBuyer: true }, { match: found }, { match: { ...found, kind: "OLDER" } }, { match: { ...found, kind: "SEVERAL_CUSTOMERS" } }, { match: { ...found, kind: "NOT_HANDED_OVER" } }, {}];
+    server = (url) => url.pathname === "/api/admin/reviews" ? answer({ items: rows.map((row, index) => ({ ...base, ...row, id: `r${index}` })), total: rows.length }) : answer([]);
+    await render(createElement(ReviewsWorkspace, { canCreate: false, canModerate: true, canFeature: true }));
+    const shown = small ? [...container.querySelectorAll(".ui-list-phone-row > span:last-child")] : [...container.querySelectorAll("tbody td:last-child")];
+    expect(shown.map((cell) => cell.textContent)).toEqual(["Verified buyer", "Verified buyer", "Older order", "Choose buyer", "Not matched", "Not matched"]);
   });
 });

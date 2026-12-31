@@ -105,7 +105,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | PRV-01 | Submit review | Fill the review modal (`classic`) or `/fi/reviews/write` (Sato) and submit | Accepted; status `PENDING`; not shown publicly until approved |
 | PRV-02 | Review validation | Text of 9 characters; name of 1 character | Client error; API 422 |
 | PRV-03 | Anonymous review | Tick anonymous, leave name empty | Accepted; published name is anonymous |
-| PRV-04 | Verified buyer | Use an existing order reference as contact | Review marked verified buyer (`DIGITAL_ORDER`) |
+| PRV-04 | Verified buyer | Use the reference of a picked up order as contact, then publish the review in Admin | Admin shows **Verified buyer** and what found it; after publishing the shop shows it too (`DIGITAL_ORDER`) |
 | PRV-05 | Reviews hidden | Hide reviews in admin; open `/fi/reviews` and `/fi/reviews/write`; POST a review | 404 pages; API 404 |
 
 ## 4. Authentication and session (AU)
@@ -220,8 +220,8 @@ Verified in detail on branch `feature/customer-identity-resolution`; repeat thes
 | CI-07 | Historical with a number two profiles have | Staff choose one; audit records the choice; no contact detail changes |
 | CI-08 | Merge with conflicting defaults | Requires confirmation and both versions |
 | CI-09 | Anonymized profile | Hidden from picker; cannot be linked |
-| CI-10 | Review linked to pending order | `CUSTOMER_IDENTITY_PENDING` |
-| CI-11 | Manual review with a phone used on several orders | `REVIEW_ORDER_AMBIGUOUS`; entering the order reference links it |
+| CI-10 | Review linked to an order that waits for who is ordering | `ORDER_NOT_HANDED_OVER`; the search shows the order as not handed over |
+| CI-11 | Add a review; search a phone used on several orders | The orders, newest first. One with a review or not handed over cannot be chosen; the chosen one fills in the short name and links |
 | CI-12 | Public review with an anonymized customer's old phone | Not linked to the old order or profile; no new profile |
 | CI-13 | Merge a duplicate that has a retention hold or contact confirmation | The later one stays on the merged profile; refused when the confirmed contact would be dropped |
 | CI-14 | Merge, edit the merged profile's email, website order with the duplicate's old phone | A name that fits the merged profile: linked; another name: waits. No new profile |
@@ -313,7 +313,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | RM-07 | Publication identity | Manager | Change anonymous to named | Back to `PENDING_CONFIRMATION`; unfeatured |
 | RM-08 | Visibility toggle | Admin | Hide reviews | Storefront page 404; admin indicator reads hidden |
 | RM-09 | Content creator | Content creator | Moderate a review; open orders | Moderation works; orders and dashboard not available; `/admin` opens the first permitted module |
-| RM-10 | Edit verified review | Manager | Edit the display text of a `HISTORICAL_MATCH` review with the order field empty; then tick Verified Buyer on an unverified review with no order or customer | First save keeps `HISTORICAL_MATCH`; second is refused until an order reference is entered |
+| RM-10 | Edit verified review | Manager | Edit the rating of a `HISTORICAL_MATCH` review and leave the buyer alone; then **Change** the buyer and save without choosing | First save keeps `HISTORICAL_MATCH`; the second takes the badge away |
 | RM-11 | Two people | Manager | Open one pending review in two sessions; reject it in the first, publish it in the second | Not published; the second session names the first person and shows the rejection |
 
 ## 14. Settings (ST)

@@ -1,13 +1,20 @@
 import { z } from "zod";
 import { DomainError, fromZodError } from "@/domain/errors";
 import { adminQueryParam, hasListQuery, parseAdminListQuery } from "@/lib/admin-list-query";
-import { authenticateAdmin, executeAdminRoute, parseJson } from "../module";
+import { assertAdminPermission, authenticateAdmin, executeAdminRoute, parseJson, type AdminExecutionContext } from "../module";
 import { bulkModerateAdminReviews, confirmAdminReview, createAdminReview, deleteAdminReview, getAdminReviewDetail, getAdminReviews, linkAdminReviewIdentity, moderateAdminReview, replyAdminToReview, updateAdminReview, updateAdminReviewPublicationIdentity } from "@/domain/admin-review-actions";
 
 export const runtime = "nodejs";
 
 /** The review and the `updatedAt` of the copy the person saw. Another one by now is a `409 STALE_VERSION` (#1112). */
 const readReview = z.object({ id: z.string().min(1), expectedUpdatedAt: z.string().min(1) });
+
+/** Who bought the berries is chosen from orders and customers, so it is for people who may read both (#1216). */
+async function assertMayChooseBuyer(input: { orderId?: string; customerId?: string }, context: AdminExecutionContext) {
+  if (input.orderId === undefined && input.customerId === undefined) return;
+  await assertAdminPermission(context, "orders.read");
+  await assertAdminPermission(context, "customers.read");
+}
 
 const commandSchema = readReview.extend({
   action: z.enum(["moderate", "link_identity", "publication_identity"]).optional(),
@@ -19,6 +26,7 @@ const commandSchema = readReview.extend({
   rejectionReason: z.enum(["SPAM", "PROFANITY", "UNRELATED", "COMPETITOR", "OTHER"]).optional(),
   featured: z.boolean().optional(),
   verifiedBuyer: z.boolean().optional(),
+  foundOrderId: z.string().nullable().optional(),
   confirmSource: z.string().max(80).optional(),
   confirmNote: z.string().max(500).optional(),
   sellerReplyText: z.string().max(2000).optional(),
@@ -35,6 +43,7 @@ const manualReviewSchema = z.object({
   rating: z.number().int().min(1).max(5),
   originalText: z.string().min(10).max(2000),
   orderId: z.string().optional(),
+  customerId: z.string().optional(),
   productId: z.string().optional(),
   verifiedBuyer: z.boolean().optional(),
   acknowledgementSource: z.string().max(80).optional(),
@@ -55,6 +64,7 @@ const editReviewSchema = readReview.extend({
   originalText: z.never({ message: "The original review text cannot be edited. Edit the display text instead." }).optional(),
   displayText: z.string().max(2000).optional(),
   orderId: z.string().optional(),
+  customerId: z.string().optional(),
   verifiedBuyer: z.boolean().optional(),
 });
 
@@ -97,6 +107,7 @@ export async function POST(request: Request) {
       if (!parsed.success) throw fromZodError(parsed.error, "Invalid manual review payload");
       return parsed.data;
     },
+    authorize: (input, { context }) => assertMayChooseBuyer(input, context),
     run: async (input, { database, context }) =>
       createAdminReview(database, { actor: context.actor, shop: { id: context.shop.shopId } }, input),
   });
@@ -110,6 +121,7 @@ export async function PUT(request: Request) {
       if (!parsed.success) throw fromZodError(parsed.error, "Invalid edit review payload");
       return parsed.data;
     },
+    authorize: (input, { context }) => assertMayChooseBuyer(input, context),
     run: async (input, { database, context }) => {
       const actionContext = { actor: context.actor, shop: { id: context.shop.shopId } };
       const { action, isAnonymous, reviewerName, consentSource, consentNote, ...fields } = input;
@@ -171,6 +183,7 @@ export async function PATCH(request: Request) {
       if (!changesFeature || Object.entries(parsed.data).some(([field, value]) => value !== undefined && !featureFields.has(field))) {
         await authenticateAdmin(request, "reviews.moderate");
       }
+      await assertMayChooseBuyer(parsed.data, context);
 
       const { id, expectedUpdatedAt } = parsed.data;
       if (parsed.data.action === "publication_identity") {
@@ -220,6 +233,7 @@ export async function PATCH(request: Request) {
         rejectionReason: parsed.data.rejectionReason,
         featured: parsed.data.featured,
         verifiedBuyer: parsed.data.verifiedBuyer,
+        foundOrderId: parsed.data.foundOrderId,
       });
     },
   });
