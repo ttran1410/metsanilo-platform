@@ -101,7 +101,7 @@
 .ui-inbox-customer-body > section + section { border-top: 1px solid var(--ui-line); }
 .ui-inbox-customer h3:not(#_) { margin: 0; color: var(--ui-ink-quiet); font-family: inherit; font-size: var(--ui-text-label); font-weight: 600; letter-spacing: 0; }
 .ui-inbox-customer section > div > small { display: block; }
-.ui-inbox-customer section > div > p { color: var(--ui-ink-quiet); font-variant-numeric: tabular-nums; }
+.ui-inbox-customer section > div:not(.ui-note) > p { color: var(--ui-ink-quiet); font-variant-numeric: tabular-nums; }
 /* The narrow column keeps the sign beside the question. */
 .ui-inbox-customer .ui-entry-ask .ui-note > p { flex: 1 1 160px; }
 .ui-inbox-unchecked { display: flex; align-items: flex-start; gap: 7px; color: var(--ui-needs); font-weight: 600; }

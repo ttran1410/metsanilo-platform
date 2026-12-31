@@ -10,7 +10,7 @@ import { ordinal, PlaceBadge, placeDay, VIA } from "../waiting-list/waiting-pres
 import { shownName } from "./inbox-presentation";
 import type { ConversationDetail } from "./inbox-requests";
 
-const berries = (place: Place) => `${place.productName.en} ${orderLitres(place.wantedMl)}`;
+const berries = (place: Place, name = place.productName.en) => `${name} ${orderLitres(place.wantedMl)}`;
 
 /** What this person waits for, and somebody on the list with the same number, whom staff must check first (#1207). */
 export function WaitingCard({ detail, waiting, busy, onLink, onRefuse, onUnlink, onAdd }: {
@@ -32,7 +32,7 @@ export function WaitingCard({ detail, waiting, busy, onLink, onRefuse, onUnlink,
       {onUnlink && <AdminIconButton kind="quiet" size="small" label={`Unlink ${berries(place)}`} icon={<Unlink aria-hidden="true" />} disabled={!!busy} onClick={() => onUnlink(place)} />}
     </li>)}</ul> : !suggested && <p>Not waiting for anything</p>}
     {suggested && <>
-      <div className="ui-note ui-note-needs" role="note"><Phone aria-hidden="true" /><p><strong>Same number on the waiting list.</strong> {suggested.name}, {berries(suggested).toLowerCase()}, {placeDay(suggested)}. Anybody can type any number, so check first.</p></div>
+      <div className="ui-note ui-note-needs" role="note"><Phone aria-hidden="true" /><p><strong>Same number on the waiting list.</strong> {suggested.name}, {berries(suggested, suggested.productName.en.toLowerCase())}, {suggested.fulfillmentDate ? placeDay(suggested) : "any new day"}. Anybody can type any number, so check first.</p></div>
       {onLink && onRefuse && <div className="ui-inbox-steps">
         <AdminButton saving={busy === "LINK"} disabled={!!busy && busy !== "LINK"} onClick={() => onLink(suggested)}>Same person</AdminButton>
         <AdminButton kind="quiet" saving={busy === "REFUSE_LINK"} disabled={!!busy && busy !== "REFUSE_LINK"} onClick={() => onRefuse(suggested)}>Somebody else</AdminButton>

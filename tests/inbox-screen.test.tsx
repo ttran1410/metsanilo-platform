@@ -941,7 +941,7 @@ describe("the waiting list beside a conversation (#1207)", () => {
   it("asks about the same number, and says it when somebody was first", async () => {
     waits({ suggested: aPlace("p2", "Pekka Esimerkki", { fulfillmentDate: null }) });
     await open("?open=mikko");
-    expect(card()).toContain("Same number on the waiting list. Pekka Esimerkki, bilberry 10 l, Any new day.");
+    expect(card()).toContain("Same number on the waiting list. Pekka Esimerkki, bilberry 10 L, any new day.");
     instead["PATCH waiting-list/p2"] = () => refusal("STALE_VERSION");
     await press("Same person");
     expect(text()).toContain("Not saved. Somebody else changed this place in line. Look at it again.");
