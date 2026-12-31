@@ -21,7 +21,7 @@ export type Look = {
   /** Without the shop's settings when the shop is not configured. */
   InfoPage: ComponentType<Themed & Partial<ShopInfo> & { locale: Locale; kind: "how-it-works" | "about" }>;
   legal: LegalParts;
-  /** Without a `locale` for an address outside the Finnish and English shop. */
-  NotFoundPage: ComponentType<Themed & { locale?: Locale }>;
+  /** Without a `locale` for an address outside the Finnish and English shop, and without a `shop` when it could not be read. */
+  NotFoundPage: ComponentType<Themed & { locale?: Locale; shop?: ShopInfo; today?: string }>;
   NoShopPage: ComponentType<{ locale: Locale }>;
 };

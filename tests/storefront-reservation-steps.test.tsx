@@ -22,6 +22,8 @@ let entries: Array<{ state: unknown; address: string }>;
 let position: number;
 let sent: Array<Record<string, unknown>>;
 let answer: () => Response | Promise<Response>;
+/** What the shop says about its berries after a refusal. */
+let products: () => Response;
 const receipt = { publicReference: "R-1234", productName: "Mustikka", packageLabel: "10 l", itemSubtotalCents: 4700, fulfillmentDate: "2027-08-05", pickup: { name: "Porin tori", address: "Kauppatori 1", instructions: "", time: "17:00" }, delivery: null };
 const refused = (code: string, status: number, fieldErrors = {}) => Response.json({ code, message: "No", correlationId: "c", fieldErrors }, { status });
 
@@ -29,11 +31,12 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   entries = [{ state: null, address: "" }]; position = 0; sent = [];
   answer = () => Response.json({ data: receipt }, { status: 201 });
+  products = () => { throw new TypeError("Failed to fetch"); };
   const write = (state: unknown, address?: string | URL | null) => ({ state, address: String(address ?? entries[position]?.address ?? "") });
   vi.spyOn(window.history, "pushState").mockImplementation((state, _title, address) => { entries = [...entries.slice(0, position + 1), write(state, address)]; position += 1; });
   vi.spyOn(window.history, "replaceState").mockImplementation((state, _title, address) => { entries[position] = write(state, address); });
   vi.spyOn(window.history, "back").mockImplementation(() => { setTimeout(() => move(-1), 0); });
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => { sent.push(JSON.parse(String(init!.body))); return answer(); });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (address, init) => { if (String(address).startsWith("/api/public/catalog?")) return products(); sent.push(JSON.parse(String(init!.body))); return answer(); });
   window.scrollTo = () => undefined;
   HTMLElement.prototype.scrollIntoView = () => undefined;
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -54,7 +57,7 @@ const settle = () => act(async () => { await new Promise((resolve) => setTimeout
 /** A new `key` is what a new load from the server gives. */
 async function open(more: Partial<ReservationSetup> = {}) {
   const props = setup(more);
-  await act(async () => root.render(<Reservation key={props.idempotencyKey} setup={props} noticeText="" footer={null}><i /></Reservation>));
+  await act(async () => root.render(<Reservation key={props.idempotencyKey} setup={props} footer={null}><i /></Reservation>));
   await settle();
 }
 const browser = async (by: number) => { await act(async () => move(by)); await settle(); };
@@ -106,7 +109,7 @@ describe("the steps", () => {
   it("waits with its first note in the history until Next.js has written its own", async () => {
     // Next.js loads the page again for an entry without its own note, and everything typed would be gone.
     vi.useFakeTimers({ toFake: ["setTimeout"] });
-    act(() => root.render(<Reservation setup={setup()} noticeText="" footer={null}><i /></Reservation>));
+    act(() => root.render(<Reservation setup={setup()} footer={null}><i /></Reservation>));
     expect(entries[0].state).toBeNull();
     vi.runAllTimers();
     vi.useRealTimers();
@@ -292,7 +295,8 @@ describe("sending", () => {
     await open();
     await fill();
     await send();
-    expect(document.querySelector("[data-refusal]")!.textContent).toBe("Varausta ei voitu lähettää.");
+    expect(document.querySelector("[data-refusal]")!.textContent).toMatch(/^Emme saaneet vastausta.*sama varaus ei synny kahdesti/);
+    expect(document.querySelector("form [type=submit]")!.textContent).toBe("Lähetä uudelleen");
     expect(document.activeElement).toBe(document.querySelector("[data-refusal]"));
     expect(value("customerName")).toBe("Aino");
     answer = () => Response.json({ data: receipt }, { status: 201 });
@@ -308,6 +312,165 @@ describe("sending", () => {
     expect(document.querySelector("[data-refusal]")!.textContent).toContain("Verkkovaraukset ovat tauolla");
     expect(document.querySelector('[data-refusal] a[href="tel:+358401234567"]')).not.toBeNull();
     expect(document.querySelector("form [type=submit]")).toBeNull();
+  });
+
+  const now = (...list: PublicProduct[]) => { products = () => Response.json({ data: { products: list } }); };
+  const dayButton = (name: string) => { const found = button(name); return [nameOf(found), found.disabled] as const; };
+
+  it.each([
+    ["SOLD_OUT", { ...blue, dates: [blue.dates[0], { ...day("2027-08-05", 0), soldOut: true }, day("2027-08-09", 90)] }, "Päivä to 5.8. ehti täyttyä", "to 5.8.Täynnä"],
+    ["CAPACITY_CHANGED", { ...blue, dates: [blue.dates[0], day("2027-08-05", 3), day("2027-08-09", 90)] }, "Päivä to 5.8. ehti täyttyä", "to 5.8.Vain 3 l"],
+    // The shop can take a closed day away.
+    ["DATE_CLOSED", { ...blue, dates: [blue.dates[0], day("2027-08-09", 90)] }, "Päivää to 5.8. ei voi enää varata", "to 5.8.Suljettu"],
+    ["SAME_DAY_CUTOFF", { ...blue, dates: [blue.dates[0], { ...day("2027-08-05", 128), acceptsOrders: false }, day("2027-08-09", 90)] }, "Tämän päivän varaukset ovat sulkeutuneet", "to 5.8.Suljettu"],
+  ])("asks only for the day again after %s, with the days as they are now (#922)", async (code, berry, title, closedDay) => {
+    answer = () => refused(code, 409);
+    now(berry, lingon);
+    await open();
+    await fill();
+    await type("notes", "Tulen illalla");
+    await send();
+    expect(heading()).toBe(DAY);
+    expect(document.querySelector('[role="alert"]')!.textContent!).toContain(title);
+    expect(document.querySelector('[role="alert"]')!.textContent!).toContain("Nimesi ja numerosi ovat tallessa.");
+    expect(document.activeElement).toBe(document.querySelector("h1"));
+    expect(dayButton("to 5.8.")).toEqual([closedDay, true]);
+    expect(button("Valitse ensin päivä").disabled).toBe(true);
+    // A new day, and what the shop said stays until one is chosen.
+    await press("2 ämpäriä");
+    expect(text()).toContain(title);
+    await press("ma 9.8.");
+    expect(text()).not.toContain(title);
+    answer = () => Response.json({ data: receipt }, { status: 201 });
+    await press("Jatka");
+    expect([value("customerName"), document.querySelector<HTMLTextAreaElement>("#notes")!.value]).toEqual(["Aino", "Tulen illalla"]);
+    await send();
+    expect(sent.at(-1)).toMatchObject({ fulfillmentDate: "2027-08-09", quantity: 2, idempotencyKey: "key-1" });
+  });
+
+  it.each([["DATE_CLOSED", "to 5.8.Suljettu"], ["SOLD_OUT", "to 5.8.Täynnä"]])("says the same after %s when the days cannot be read again", async (code, closedDay) => {
+    answer = () => refused(code, 409);
+    await open();
+    await fill();
+    await send();
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain("to 5.8.");
+    expect(dayButton("to 5.8.")).toEqual([closedDay, true]);
+    expect(dayButton("ke 4.8.")).toEqual(["ke 4.8.40 l jäljellä", false]);
+  });
+
+  it("keeps the new days when Back and Forward draw the page anew", async () => {
+    answer = () => refused("DATE_CLOSED", 409);
+    now({ ...blue, dates: [day("2027-08-09", 90)] });
+    await open();
+    await fill();
+    await send();
+    await act(async () => root.render(null));
+    await open();
+    expect(document.querySelector(".sato-day-buttons")!.textContent!.replaceAll("\u00a0", " ")).toBe("to 5.8.Suljettuma 9.8.90 l jäljellä");
+  });
+
+  it("lowers the number when no day has room for it any more, and says so", async () => {
+    answer = () => refused("CAPACITY_CHANGED", 409);
+    now({ ...blue, dates: [day("2027-08-04", 20), day("2027-08-05", 10)] });
+    await open();
+    await press("4 ämpäriä");
+    await fill();
+    await send();
+    expect(text()).toContain("Muutimme määräksi 2.");
+    expect(dayButton("ke 4.8.")[1]).toBe(false);
+  });
+
+  it("asks for another berry when this one is not on sale any more", async () => {
+    answer = () => refused("NOT_AVAILABLE", 404);
+    now(lingon);
+    await open();
+    await fill();
+    await send();
+    expect(heading()).toBe("Mitä haluat varata?");
+    expect(text()).toContain("Tätä marjaa tai kokoa ei voi enää varata");
+    expect(text()).not.toContain("Mustikka");
+    await press("10 l ämpäri");
+    expect(heading()).toBe(DAY);
+    expect(text()).not.toContain("ei voi enää varata");
+    await toDetails();
+    expect(value("customerName")).toBe("Aino");
+  });
+
+  it("says that a berry has no free days left", async () => {
+    answer = () => refused("DATE_CLOSED", 409);
+    now({ ...blue, dates: [] });
+    await open();
+    await fill();
+    await send();
+    expect(text()).toContain("Vapaita päiviä ei ole juuri nyt.");
+    expect(text()).not.toContain("0 ämpäriä");
+    expect(button("Vaihda marja tai koko")).toBeTruthy();
+  });
+
+  it("asks to call before another try when the shop may have the reservation, and a new one gets a new key", async () => {
+    answer = () => refused("IDEMPOTENCY_CONFLICT", 409);
+    await open();
+    await fill();
+    await send();
+    const message = () => document.querySelector("[data-refusal]")!;
+    expect(message().textContent).toContain("Olemme ehkä jo saaneet varauksesi");
+    expect([...message().querySelectorAll("a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Soita +358 40 123 4567", "tel:+358401234567"], ["Lähetä viesti", "sms:+358401234567"]]);
+    expect(document.querySelector("form [type=submit]")).toBeNull();
+    // Another day does not make it a new reservation, also not with Enter in a field.
+    await press("Vaihda päivä");
+    await press("ke 4.8.");
+    await press("Jatka");
+    expect(message().textContent).toContain("Olemme ehkä jo saaneet varauksesi");
+    await send();
+    expect(sent).toHaveLength(1);
+    // Leaving the page and coming back to the same load of it does not make the key free.
+    await act(async () => root.render(null));
+    await open();
+    await toDetails();
+    expect(message().textContent).toContain("Olemme ehkä jo saaneet varauksesi");
+    await act(async () => root.render(null));
+    await open({ idempotencyKey: "key-2" });
+    await toDetails();
+    answer = () => Response.json({ data: receipt }, { status: 201 });
+    await send();
+    expect(sent.at(-1)!.idempotencyKey).toBe("key-2");
+  });
+
+  it("stays where the customer went while it was being sent", async () => {
+    let arrive: (response: Response) => void = () => {};
+    answer = () => new Promise<Response>((resolve) => { arrive = resolve; });
+    await open();
+    await fill();
+    await act(async () => document.querySelector("form")!.requestSubmit());
+    await browser(-1);
+    const back = vi.mocked(window.history.back).mock.calls.length;
+    await act(async () => arrive(refused("SOLD_OUT", 409)));
+    await settle();
+    expect(vi.mocked(window.history.back).mock.calls.length).toBe(back);
+    expect(heading()).toBe(DAY);
+    expect(text()).toContain("ehti täyttyä");
+  });
+
+  it.each([
+    ["invalid-selection", {}, "Linkin tuotetta ei löytynyt"],
+    ["invalid-package", { initialProductId: "blue" }, "Linkin kokoa ei löytynyt"],
+    ["sold-out", {}, "Tätä marjaa tai kokoa ei voi nyt varata"],
+  ] as const)("says what was wrong with a link (%s) until a day is chosen", async (notice, chosen, title) => {
+    const props = setup({ initialProductId: undefined, initialPackageId: undefined, ...chosen });
+    await act(async () => root.render(<Reservation key="link" setup={props} notice={notice} footer={null}><i /></Reservation>));
+    await settle();
+    expect(document.querySelector('[role="status"]')!.textContent).toContain(title);
+    if (!("initialProductId" in chosen)) await press("10 l ämpäri");
+    await press("to 5.8.");
+    expect(text()).not.toContain(title);
+  });
+
+  it("says that it was not sent when the server names a field that is not on the page", async () => {
+    answer = () => Response.json({ code: "VALIDATION_ERROR", fieldErrors: { fulfillmentDate: "INVALID" } }, { status: 422 });
+    await open();
+    await fill();
+    await send();
+    expect(document.querySelector("[data-refusal]")!.textContent).not.toBe("");
   });
 
   it("puts what the server says about a field on the field", async () => {

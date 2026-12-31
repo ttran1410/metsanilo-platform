@@ -5,6 +5,8 @@ import { expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ usePathname: () => "/fi", useSearchParams: () => new URLSearchParams() }));
 
 import { HomePage } from "@/app/[locale]/_looks/sato/home-page";
+import { ReservePage } from "@/app/[locale]/_looks/sato/reserve-page";
+import { NotFoundPage } from "@/app/[locale]/_looks/sato/not-found-page";
 import { nextBucketDay, type HomeProduct } from "@/app/[locale]/_shop/catalog";
 import type { HomeData } from "@/app/[locale]/_shop/load";
 
@@ -54,9 +56,49 @@ it("keeps berries and prices while the web shop is paused, with the phone first 
   expect(html).not.toContain('class="sato-button" href="#catalog"');
 });
 
+it("says at the top that the season has ended, and keeps the berries as information", () => {
+  const { links, html, card } = draw([berry("a", { seasonEnded: true }), berry("never-started", { availableFrom: "2027-08-05", dates: [] })], { seasonOver: true });
+  expect(links).toEqual([]);
+  expect(html.indexOf("Kausi on päättynyt")).toBeLessThan(html.indexOf("<h1"));
+  expect(html).toContain("Mitä myimme");
+  expect(card("a")).not.toContain("47 €");
+  expect(html.match(/Kausi päättynyt/g)).toHaveLength(2);
+  expect(html).not.toMatch(/Seuraava nouto|Näin varaat|class="sato-button" href="#catalog"/);
+  // Nothing is left to show when every berry is hidden after its season.
+  expect(draw([], { seasonOver: true }).html).not.toMatch(/Mitä myimme|#catalog|id="catalog"/);
+  // A pause is what matters now.
+  expect(draw([berry("a")], { seasonOver: true, paused: true }).html).not.toContain("Kausi on päättynyt");
+});
+
+it("asks to call on the reservation page in place of the steps, after the season and during a pause", () => {
+  const reservation = { idempotencyKey: "key", locale: "fi", products: [berry("a")], today: "2027-07-20", usualCity: "", country: "FI", pickup: { name: "Porin tori", address: "", instructions: "", time: "" }, contact: { phone: "", email: "", hours: "" }, paymentMethods: [] };
+  const page = (more: object) => renderToStaticMarkup(createElement(ReservePage, { locale: "fi", theme: "forest-harvest", today: "2027-07-20", shop: { contactPhone: "+358401234567", contactEmail: "" }, reservation, seasonOver: false, ...more } as unknown as ComponentProps<typeof ReservePage>));
+  expect(page({})).toContain("Vaihe");
+  for (const [html, title] of [[page({ seasonOver: true }), "Kausi on päättynyt"], [page({ reservation: undefined }), "Verkkovaraukset ovat tauolla"], [page({ reservation: undefined, seasonOver: true }), "Verkkovaraukset ovat tauolla"]]) {
+    expect(html).toContain(title);
+    expect(html).toContain('href="tel:+358401234567"');
+    expect(html).not.toMatch(/Vaihe|<form/);
+  }
+});
+
+it("says how to reserve when there is no berry to show", () => {
+  expect(draw([]).html).toContain("Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti");
+});
+
 it("leaves out what the shop does not have or show", () => {
   const { html } = draw([berry("a")], {}, { contactPhone: "", contactEmail: "", reviewsVisible: false });
   expect(html).not.toMatch(/tel:|sms:|wa\.me|mailto:/);
   expect(html).not.toContain('href="/fi/reviews"');
   expect(html).toContain("/fi/tietosuoja");
+});
+
+it("says that a page does not exist, with the menu and the phone number, and also without the shop", () => {
+  const shop = { contactPhone: "+358401234567", contactEmail: "", howItWorksVisible: true, reviewsVisible: false, aboutUsVisible: true } as HomeData["shop"];
+  const page = (props: Partial<ComponentProps<typeof NotFoundPage>>) => renderToStaticMarkup(createElement(NotFoundPage, { theme: "forest-harvest", ...props }));
+  const finnish = page({ shop, today: "2027-07-20" });
+  for (const part of ["Sivua ei löytynyt", "Takaisin etusivulle", 'href="/fi/reserve"', 'href="tel:+358401234567"', "/fi/evasteet"]) expect(finnish).toContain(part);
+  expect(page({ locale: "en", shop, today: "2027-07-20" })).toContain("We could not find that page");
+  const alone = page({ locale: "en" });
+  expect(alone).toContain('href="/en"');
+  expect(alone).not.toMatch(/tel:|<nav/);
 });

@@ -13,7 +13,9 @@ export function LanguageLink({ locale }: { locale: Locale }) {
   const other = locale === "fi" ? "en" : "fi";
   const berry = new URLSearchParams(["product", "package"].flatMap((name) => { const value = search.get(name); return value ? [[name, value]] : []; })).toString();
   const reserving = pathname.endsWith("/reserve");
-  return <Link className="sato-language" href={`${pathname.replace(/^\/(fi|en)/, `/${other}`)}${berry && `?${berry}`}`} replace={reserving} prefetch={false} scroll={!reserving} hrefLang={other} lang={other} onClick={() => { if (reserving) keepStepForOtherLanguage(); }}>{locale === "fi" ? "English" : "Suomeksi"}</Link>;
+  // A page that does not exist can be outside both.
+  const page = /^\/(fi|en)(\/|$)/.test(pathname) ? pathname.replace(/^\/(fi|en)/, `/${other}`) : `/${other}`;
+  return <Link className="sato-language" href={`${page}${berry && `?${berry}`}`} replace={reserving} prefetch={false} scroll={!reserving} hrefLang={other} lang={other} onClick={() => { if (reserving) keepStepForOtherLanguage(); }}>{locale === "fi" ? "English" : "Suomeksi"}</Link>;
 }
 
 /** Opens in place, so nothing is covered. */

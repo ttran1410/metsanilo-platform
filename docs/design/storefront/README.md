@@ -10,7 +10,7 @@ last_verified: 2026-12-31
 
 # Storefront looks (white label)
 
-The agreed design for the shop's pages, for phone and computer. It is the target; [../current.md](../current.md) describes what the code does today. Approved by the owner on 30 December 2026. Of the new looks, Sato has its home page and reservation; staff can try it, not publish it.
+The agreed design for the shop's pages, for phone and computer. It is the target; [../current.md](../current.md) describes what the code does today. Approved by the owner on 30 December 2026. Of the new looks, Sato has its home page, reservation and not-found page; staff can try it, not publish it.
 
 A **look** is the layout, the fonts and the shapes. Every look has one or two **themes**, which are its colours: only those that suit it. The owner chooses both in Storefront in the admin. The reservation, the order of the pages, the text sizes and the error messages are the same in every look.
 
@@ -80,6 +80,8 @@ Going back does not restore texts. Every text has its own "Use the original text
 | What was typed stays with Back and with a change of language, not after loading the page again | 2026-12-31 |
 | For a delivery only the street is required | 2026-12-31 |
 | Staff can try Sato, but not publish it before its refusals (#1142) and other pages (#1143) are done | 2026-12-31 |
+| During a pause Sato keeps the berries and prices | 2026-12-31 |
+| Whether a season is over follows the seasons and dates that staff set, never the calendar year | 2026-12-31 |
 
 ## Where the design gives way to the code
 
@@ -90,4 +92,6 @@ Going back does not restore texts. Every text has its own "Use the original text
 | Shop name and logo under Brand and texts | They stay in Settings → Shop details, their only home. The tab links there |
 | Example reviews, days, litres, phone and email | The shop's own data |
 | All links at the bottom of the page | Only the pages that are on in Settings; Privacy notice and Cookies always |
+| A paused shop without berries and prices | Sato keeps them, as today's shop does |
+| "Tämän vuoden kausi on päättynyt", "Mitä myimme tänä vuonna" | No year: "Kausi on päättynyt", "Mitä myimme". Shown when the last season has ended and no season goes on or is planned |
 | The privacy notice and the Cookies page | One text for every look, kept outside the looks. Its facts must match what the shop does on the day it is released ([#730](https://github.com/ttran1410/metsanilo-platform/issues/730)) |

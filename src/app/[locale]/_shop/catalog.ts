@@ -78,7 +78,13 @@ export const orderableDays = (product: PublicProduct, volumeMl: number) => produ
 
 export const canOrderVolume = (product: PublicProduct, volumeMl: number) => orderableDays(product, volumeMl).length > 0;
 
-export const canOrderProduct = (product: PublicProduct) => product.packages.some((item) => canOrderVolume(product, item.volumeMl));
+/** Open, and at least the smallest package on sale fits: otherwise the day is no offer (#746). */
+const hasOffer = (product: PublicProduct, day: PublicProduct["dates"][number]) => isOpen(day) && product.packages.some((item) => item.volumeMl <= day.remainingMl);
+
+export const canOrderProduct = (product: PublicProduct) => product.dates.some((day) => hasOffer(product, day));
+
+/** Its days are taken, and not only closed or missing: "Full" is true then. */
+export const isFull = (product: PublicProduct) => !canOrderProduct(product) && product.dates.some((day) => day.acceptsOrders);
 
 export type AvailabilityStatus = "paused" | "upcoming" | "available" | "ask" | "batches_updating" | "season_ended";
 
@@ -88,7 +94,7 @@ export function availabilityStatus(product: HomeProduct, today: string, paused: 
   const { availableFrom: from, availableThrough: through } = product;
   if (from && today < from) return { status: "upcoming", from };
   if (product.seasonEnded || (through && today > through)) return { status: "season_ended" };
-  if (volumeMl === undefined ? product.dates.some(isOpen) : canOrderVolume(product, volumeMl)) return { status: product.reservable ? "available" : "ask" };
+  if (volumeMl === undefined ? canOrderProduct(product) : canOrderVolume(product, volumeMl)) return { status: product.reservable ? "available" : "ask" };
   return { status: "batches_updating" };
 }
 
@@ -98,13 +104,15 @@ export function bestValuePackageId(product: PublicProduct) {
   return orderable.reduce((best, item) => !best || item.priceCents / item.volumeMl < best.priceCents / best.volumeMl ? item : best, orderable[0])?.id;
 }
 
+/** The litres of every berry that can be ordered on a day. */
+const litresOn = (products: HomeProduct[], date: string) => products.reduce((total, product) => total + (product.dates.find((day) => day.date === date && hasOffer(product, day))?.remainingMl ?? 0), 0);
+
 /** The day the shop suggests next, and the litres left on it over all berries. */
 export function nextPickup(products: HomeProduct[], today: string): { date: string; remainingMl: number } | undefined {
   const reservable = products.filter((product) => product.reservable);
-  const dates = [...new Set(reservable.flatMap((product) => product.dates.filter(isOpen).map((day) => day.date)))].sort();
+  const dates = [...new Set(reservable.flatMap((product) => product.dates.filter((day) => hasOffer(product, day)).map((day) => day.date)))].sort();
   const date = suggestedFulfillmentDate(dates, today);
-  if (!date) return undefined;
-  return { date, remainingMl: reservable.reduce((total, product) => total + (product.dates.find((day) => day.date === date && isOpen(day))?.remainingMl ?? 0), 0) };
+  return date ? { date, remainingMl: litresOn(reservable, date) } : undefined;
 }
 
 /** The only size that a customer can take several of. The server has the same rule (`order-intake.ts`). */
@@ -132,8 +140,7 @@ export const mostBuckets = (product: PublicProduct) => Math.min(MOST_IN_ONE, Mat
 export function nextBucketDay(products: HomeProduct[]): { date: string; remainingMl: number } | undefined {
   const reservable = products.filter((product) => product.reservable);
   const [date] = reservable.flatMap((product) => orderableDays(product, packageSizes(product).main?.volumeMl ?? Infinity).map((day) => day.date)).sort();
-  if (!date) return undefined;
-  return { date, remainingMl: reservable.reduce((total, product) => total + (product.dates.find((day) => day.date === date && isOpen(day))?.remainingMl ?? 0), 0) };
+  return date ? { date, remainingMl: litresOn(reservable, date) } : undefined;
 }
 
 /** The large photo of a berry, and the others. */

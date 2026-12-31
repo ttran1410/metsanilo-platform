@@ -39,6 +39,7 @@ code:
   - src/domain/order-triage.ts
   - src/domain/order-customer-identity-review.ts
   - src/app/api/public/orders/route.ts
+  - src/app/api/public/catalog/route.ts
   - src/app/api/admin/orders
   - src/app/api/admin/seasons/reconciliation
   - src/app/admin/seasons/reconciliation
@@ -121,7 +122,19 @@ The reservation of every look after `classic` (`src/app/[locale]/_shop/use-reser
 - Name and phone are required, and for a delivery only the street of the address.
 - What was typed stays with Back, a change of language and a look at another page. It is kept in the page's memory only, so loading the page again loses it.
 - A change of berry, size or number keeps the day when it has room, else asks for the day again.
-- A retry after a lost answer sends the same idempotency key. After `IDEMPOTENCY_CONFLICT` there are also buttons to call and send a message.
+- When the shop refuses the day or the berry, the customer goes back to that step with the reason, and what was typed stays (#1142). The days are read again from `GET /api/public/catalog`; when that fails, the refused day is still marked.
+
+  | Code | What the customer is told |
+  |---|---|
+  | `SOLD_OUT`, `CAPACITY_CHANGED` | The day filled up |
+  | `DATE_CLOSED` | The day can no longer be reserved |
+  | `SAME_DAY_CUTOFF` | Reservations for today are closed |
+  | `NOT_AVAILABLE` | The berry or size can no longer be reserved |
+
+- No answer: the button says "Send again". It sends the same idempotency key, so it never makes a second order.
+- `IDEMPOTENCY_CONFLICT`: buttons to call and to send a message take the place of Send, until the page is loaded again.
+- Season over (`seasonOver`, [public catalog](catalog-and-media.md)): the home page says so at the top and links to no reservation, and the reserve page says so in place of the steps. During a pause the message of the pause shows instead.
+- A link to a berry or size that is gone, or has no days, says so until a day is chosen.
 
 ## Pricing and totals
 

@@ -293,7 +293,7 @@ The season page and the product page's Harvest section show whether customers ca
 - Season and harvest buttons need `catalog.product.write`; Plan litres needs `availability.read` and `availability.write`, and opens the plan form on the harvest's first day, or on today inside it. The Harvest section links to the season instead of starting it.
 - `STAFF_ONLY` means that the product is not on the reservation page, so only staff can take orders for it (#745). It is a choice, so its badge is neutral, and starting a season or harvest does not warn about it. **Change** opens the product's Visibility and needs `catalog.product.write` (#1067).
 - After starting a season or harvest, the message names what is still missing.
-- The state does not check that a package fits the litres left (#746).
+- The state does not check that a package fits the litres left; the shop does.
 
 ## Shared season API
 

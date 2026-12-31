@@ -104,6 +104,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Unfinished look | A look that staff can try but not publish. |
 | Theme | The colours of a look. Each look has its own. |
 | Try-out | A look that staff see in the shop before it is published. Customers do not see it. |
+| Season over | The last season has ended and none goes on or is planned. The seasons and dates that staff set decide it, never the calendar year. |
 | Theme version | Draft or published look and theme, always together (`storefront_theme_versions`). |
 
 ## Statuses

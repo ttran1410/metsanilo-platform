@@ -5,7 +5,7 @@ import { formatLitres } from "@/lib/format";
 import { canTakeSeveral } from "../../_shop/catalog";
 import { price, reservationWords } from "../../_shop/reservation-words";
 import { Days } from "./days";
-import { ChosenBerry, NoRoomNote, type StepProps } from "./reservation";
+import { ChosenBerry, LostNote, type StepProps } from "./reservation";
 
 /** Step 2: the number of buckets, the day, and pickup or delivery. */
 export function DayStep({ setup, steps }: StepProps) {
@@ -14,10 +14,10 @@ export function DayStep({ setup, steps }: StepProps) {
   const { chosen, several, date, method } = steps;
   if (!chosen) return null;
   return <>
-    {!steps.lostByNumber && <NoRoomNote setup={setup} steps={steps} />}
+    {steps.lost?.why !== "number" && <LostNote setup={setup} steps={steps} />}
     <ChosenBerry setup={setup} steps={steps} />
-    {several ? <Buckets setup={setup} steps={steps} /> : <p className="sato-only-one"><strong>{t.onlyOne(formatLitres(chosen.volumeMl, locale))}</strong>{steps.product?.packages.some(canTakeSeveral) && ` ${t.severalOf10}`}</p>}
-    {steps.lostByNumber && <NoRoomNote setup={setup} steps={steps} />}
+    {several ? steps.most > 0 && <Buckets setup={setup} steps={steps} /> : <p className="sato-only-one"><strong>{t.onlyOne(formatLitres(chosen.volumeMl, locale))}</strong>{steps.product?.packages.some(canTakeSeveral) && ` ${t.severalOf10}`}</p>}
+    {steps.lost?.why === "number" && <LostNote setup={setup} steps={steps} />}
     <Days key={`${steps.productId}:${steps.packageId}`} setup={setup} steps={steps} />
     <fieldset className="sato-method">
       <legend>{t.methodTitle}</legend>

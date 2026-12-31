@@ -2,15 +2,16 @@
 
 import Image from "next/image";
 import { formatLitres } from "@/lib/format";
-import { canOrderVolume, canTakeSeveral, mostBuckets, packageSizes, photosOf, type PublicProduct } from "../../_shop/catalog";
+import { canOrderVolume, canTakeSeveral, isFull, mostBuckets, packageSizes, photosOf, type PublicProduct } from "../../_shop/catalog";
 import { price, reservationWords } from "../../_shop/reservation-words";
 import type { StepProps } from "./reservation";
 
 /** Every berry with its sizes: the first step, and the list for changing the berry later. */
-export function BerryList({ setup: { locale, products }, steps, onChosen }: StepProps & { onChosen?: () => void }) {
+export function BerryList({ setup: { locale }, steps, onChosen }: StepProps & { onChosen?: () => void }) {
   const t = reservationWords[locale];
   const choose = (product: PublicProduct, packageId: string) => { steps.choose(product.id, packageId); onChosen?.(); };
-  return <ul className="sato-berry-list">{products.map((product) => {
+  if (steps.products.length === 0) return <p>{t.noDays}</p>;
+  return <ul className="sato-berry-list">{steps.products.map((product) => {
     const { main, smaller } = packageSizes(product);
     const { large } = photosOf(product);
     const quantity = main && canTakeSeveral(main) && steps.several ? Math.max(1, Math.min(steps.quantity, mostBuckets(product))) : 1;
@@ -21,7 +22,7 @@ export function BerryList({ setup: { locale, products }, steps, onChosen }: Step
       <h2>{product.name}</h2>
       {main && <button type="button" className="sato-choice" aria-pressed={isChosen(main.id)} disabled={!isFree(main.volumeMl)} onClick={() => choose(product, main.id)}>
         <strong>{quantity > 1 && `${quantity} × `}{t.bucket(formatLitres(main.volumeMl, locale))}</strong><span>{price(main.priceCents * quantity, locale)}</span>
-        {!isFree(main.volumeMl) ? <small>{product.dates.length > 0 ? t.full : t.noDaysNow}</small> : !steps.keepsDay(product, main.volumeMl * quantity) && <small>{t.otherDay}</small>}
+        {!isFree(main.volumeMl) ? <small>{isFull(product) ? t.full : t.noDaysNow}</small> : !steps.keepsDay(product, main.volumeMl * quantity) && <small>{t.otherDay}</small>}
       </button>}
       {smaller.length > 0 && <div className="sato-smaller"><p>{t.smaller}</p><ul>{smaller.map((size) => {
         const text = `${formatLitres(size.volumeMl, locale)}\u00a0l, ${price(size.priceCents, locale)}`;
