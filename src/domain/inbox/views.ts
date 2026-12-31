@@ -10,6 +10,7 @@ import { nameFits } from "../customer-search";
 import { DomainError } from "../errors";
 import { askWhoOrdered } from "../order-customer-identity-review";
 import { CLOSED_ORDER_STATUSES } from "../order-transitions";
+import { findDefaultLocation, pickupDetails } from "../pickup-details";
 import { shopCountry } from "../shop-location";
 import { shopToday } from "../shop-time";
 import { matchesText } from "../text-search";
@@ -24,7 +25,7 @@ import { todaysWatcher } from "./watch";
  */
 
 export type ReadRights = { canReadCustomers: boolean };
-export type DetailRights = ReadRights & { canReadOrders: boolean; canReply: boolean };
+export type DetailRights = ReadRights & { canReadOrders: boolean; canReply: boolean; /** Block and delete. */ canManage: boolean };
 export const MESSAGES_PAGE = 50;
 
 const notFound = () => new DomainError("NOT_FOUND", "Conversation not found", 404);
@@ -209,8 +210,11 @@ export async function getConversation(database: Database, context: AdminActionCo
   const openOrders = rights.canReadOrders && customer?.id ? await database.select({
     id: orders.id, publicReference: orders.publicReference, status: orders.status, fulfillmentDate: orders.fulfillmentDate, fulfillmentMethod: orders.fulfillmentMethod, productName: orders.productNameEn, volumeMl: orders.volumeMl,
   }).from(orders).where(and(eq(orders.shopId, shopId), eq(orders.customerId, customer.id), notInArray(orders.status, [...CLOSED_ORDER_STATUSES]))).orderBy(asc(orders.fulfillmentDate), asc(orders.id)) : undefined;
+  const [shop, location] = await Promise.all([database.query.shops.findFirst({ where: eq(shops.id, shopId) }), findDefaultLocation(database, shopId, "PICKUP")]);
   return {
     ...row.item,
+    /** For the ready texts (#1204), as Settings has it now. */
+    pickup: { fi: pickupDetails(shop!, location, "fi"), en: pickupDetails(shop!, location, "en") },
     /** The visitor as they wrote: blocking takes this version. */
     contact: { id: contact.id, version: contact.version, name: contact.displayName, phone: contact.phone, blocked: contact.blockedAt !== null },
     reply,
@@ -268,7 +272,7 @@ export async function inboxUpdates(database: Database, context: AdminActionConte
     if (error instanceof DomainError && error.code === "NOT_FOUND") return null;
     throw error;
   }) : undefined;
-  const shown = { list, canReply: rights.canReply, ...(open !== undefined && { conversation: open }) };
+  const shown = { list, canReply: rights.canReply, canManage: rights.canManage, ...(open !== undefined && { conversation: open }) };
   const token = createHash("sha256").update(JSON.stringify(shown)).digest("hex").slice(0, 24);
   return token === input.since ? { changed: false as const, token } : { changed: true as const, token, ...shown };
 }

@@ -156,7 +156,7 @@ Turning a part off hides its buttons in the shop. Staff still see what is alread
 | --- | --- |
 | Phone number rules (#1157, done) and the phone field with a country | One person, one number, in the list, the chat, orders and customers |
 | Request limits | The waiting form, bot questions and messages to staff |
-| Ready texts | Start in the code for the list. Later both use the ready texts of the inbox |
+| Ready texts | In the code, in one file for the list, the orders and the inbox (`src/domain/order-message.ts`) |
 | Cleanup | One function removes what is too old. It runs when staff open the dashboard, the list or the inbox, and in the retention script. What is too old is never shown, also when the cleanup has not run |
 | Erase and merge | One place that covers orders, places in line and conversations |
 | Dashboard rows and menu numbers | One shared shape for rows that are not orders |

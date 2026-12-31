@@ -28,6 +28,10 @@ export const sendReply = (id: string, reply: Reply) => send<Written>(`${conversa
 /** Only for staff: the customer never receives it. */
 export const saveNote = (id: string, note: { kind: "NOTE" | "CALL"; body: string | null; idempotencyKey: string }) => send<Written>(`${conversationPath(id)}/notes`, "POST", note);
 
+/** Takes the contact's version, not the conversation's. */
+export const blockVisitor = (contact: { id: string; version: number }, blocked: boolean) => send<{ version: number }>(`${base}/contacts/${encodeURIComponent(contact.id)}/block`, blocked ? "POST" : "DELETE", { expectedVersion: contact.version });
+export const deleteConversation = (target: { id: string; version: number }, reason: string) => send<null>(conversationPath(target.id), "DELETE", { reason, expectedVersion: target.version });
+
 export const watchToday = (shown: string | null) => send<Watcher>(`${base}/watch`, "PUT", { shown });
 export const stopWatching = () => send<null>(`${base}/watch`, "DELETE");
 

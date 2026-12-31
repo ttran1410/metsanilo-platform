@@ -59,6 +59,26 @@ export function orderMessage(order: MessageOrder, moment: MessageMoment, today: 
   return `${fi ? "Hei" : "Hello"} ${firstName(order.customerName)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`.replace(/[\u00a0\u202f]/g, " ");
 }
 
+/** The ready texts of the inbox (#1204), in the order staff see them. They hold nothing about an order: anybody can type any number in the chat. */
+export const READY_TEXTS = [{ key: "WE_CALL", title: "Thanks, we call today" }, { key: "PICKUP", title: "Pickup place and time" }, { key: "CANCELLED", title: "Cancelled" }] as const;
+/** What a text could not fill in. Staff write it before the reply can be sent. */
+const NO_PLACE: Record<Locale, string> = { fi: "[paikka]", en: "[place]" };
+/** The first blank in a reply. Only our own words: a person's own brackets stop nothing. */
+export const blankIn = (text: string) => Object.values(NO_PLACE).filter((blank) => text.includes(blank)).sort((one, other) => text.indexOf(one) - text.indexOf(other))[0];
+
+/** One ready text. Without "Terveisin Metsänilo", because the chat shows who writes. `pickup` is `pickupDetails`. */
+export function readyText(key: (typeof READY_TEXTS)[number]["key"], { language, name, pickup }: { language: Locale; name: string; pickup: { name: string; address: string; time: string } }) {
+  const fi = language === "fi";
+  const lines = key === "WE_CALL" ? [fi ? "Kiitos viestistä. Soitamme sinulle vielä tänään." : "Thank you for the message. We will call you today."]
+    : key === "CANCELLED" ? [fi ? "Varauksesi on nyt peruttu. Tervetuloa uudelleen!" : "Your reservation is now cancelled. Welcome back another time!"]
+      : [
+        sentence(fi ? "Noutopaikka:" : "Pickup place:", ...(pickup.name.trim() ? [pickup.name.trim(), pickup.address.trim()] : [NO_PLACE[language]])),
+        pickup.time && (fi ? `Nouto klo ${pickup.time.replace(":", ".")} mennessä.` : `Pick up by ${pickup.time}.`),
+        fi ? "Kerro myyjälle varausnumerosi." : "Tell the seller your reservation number.",
+      ];
+  return `${fi ? "Hei" : "Hello"}${name && ` ${name}`}! ${lines.filter(Boolean).join(" ")}`;
+}
+
 /** For a customer who answered in a message: may the shop publish it, and how many stars. Staff do not guess either (#1219). */
 export const publishQuestion = (locale: Locale, name: string) => locale === "fi"
   ? `Kiitos palautteesta! Saammeko julkaista sen sivullamme nimellä ${name}? Montako tähteä antaisit, 1–5?`
