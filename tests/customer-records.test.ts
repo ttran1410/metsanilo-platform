@@ -1,0 +1,32 @@
+import { getTableName, is } from "drizzle-orm";
+import { getTableConfig, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { expect, it } from "vitest";
+import * as schema from "@/db/schema";
+import { CUSTOMER_RECORDS } from "@/domain/customer-records";
+
+/** Tables that hold nothing about a customer. */
+const NOTHING_ABOUT_A_CUSTOMER = [
+  "shops", "storefront_theme_versions", "order_sources", "fulfillment_locations", "shop_payment_methods",
+  "users", "auth_users", "auth_sessions", "auth_accounts", "auth_verifications", "user_permissions",
+  "products", "seasons", "harvest_seasons", "media_assets", "media_attachments", "packages", "availability",
+  // They name people by ID only (#742).
+  "audit_entries", "notification_reads",
+  // A visitor is a hash with a key that lasts a day, and no customer (#1194).
+  "request_limits", "request_limit_keys",
+];
+/** They follow their order, which stays after an erase. Personal details in old orders are #1267. */
+const FOLLOWS_THE_ORDER = ["order_notes", "order_payments", "notifications", "outbox_jobs"];
+
+const tables = Object.values(schema as Record<string, unknown>).filter((value): value is SQLiteTable => is(value, SQLiteTable));
+
+// A place in line has no customer ID, only a phone number (#1195). So a new table must be sorted by a person, not found by its links.
+it("says for every table what erasing and joining customers do with it (#1194)", () => {
+  const sorted = ["customers", ...Object.keys(CUSTOMER_RECORDS), ...NOTHING_ABOUT_A_CUSTOMER, ...FOLLOWS_THE_ORDER];
+  expect(sorted.toSorted(), "Add a new table to CUSTOMER_RECORDS in src/domain/customer-records.ts, or to a list in this test when it holds nothing about a customer").toEqual(tables.map(getTableName).toSorted());
+});
+
+it("has every table that links to a customer among the records", () => {
+  const linked = tables.filter((table) => getTableConfig(table).foreignKeys.some((key) => getTableName(key.reference().foreignTable) === "customers")).map(getTableName);
+  expect(linked).toContain("customer_second_names");
+  expect(linked.filter((name) => !Object.hasOwn(CUSTOMER_RECORDS, name))).toEqual([]);
+});

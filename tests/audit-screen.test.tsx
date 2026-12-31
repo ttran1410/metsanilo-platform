@@ -109,12 +109,19 @@ describe("what an entry says (#959)", () => {
     ["payment_method.disabled", { method: "MOBILEPAY", enabled: false, before: { enabled: true }, after: { enabled: false } }, "On to Off"],
     ["product.archived", { before: { active: true }, after: { active: false } }, "On to Off"],
     ["capacity.reserved", { orderId: "o1", quantity: 1, volumeMl: 5000 }, "5 L"],
+    ["data.cleaned_up", { startedBy: "DASHBOARD", requestCounts: 1 }, "1 request count"],
+    ["data.cleaned_up", { startedBy: "SCRIPT", requestCounts: 1370 }, "1 370 request counts"],
   ])("%s %j", (action, details, expected) => expect(line(action, details)).toBe(expected));
 
   it("calls on and off the state, and keeps the number of packages in the panel", () => {
     const words = (action: string, details: Record<string, unknown>) => auditWords({ action, diff: parseAuditDiff(JSON.stringify(details)) });
     for (const field of ["enabled", "active"]) expect(words("settings.changed", { before: { [field]: false }, after: { [field]: true } }).changes).toEqual([{ label: "State", before: "Off", after: "On" }]);
     expect(words("capacity.reserved", { quantity: 1, volumeMl: 5000 }).facts.map(({ label }) => label)).toEqual(["Quantity", "Litres"]);
+  });
+
+  it("says what started a cleanup, and how much it deleted and why (#1194)", () => {
+    const words = auditWords({ action: "data.cleaned_up", diff: parseAuditDiff(JSON.stringify({ startedBy: "DASHBOARD", requestCounts: 37 })) });
+    expect(words).toMatchObject({ changes: [], reason: null, facts: [{ label: "Started by", text: "Opening the dashboard" }, { label: "Request counts", text: "37, from earlier days" }] });
   });
 
   it("never shows bare record IDs as facts or changes", () => {

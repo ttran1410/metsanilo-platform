@@ -179,11 +179,12 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | `404` | Not found, or not in this shop |
 | `409` | Valid request, but a rule or a newer change stops it |
 | `413`, `422` | Too large; wrong input |
+| `429` | Too many requests from one connection. Try again later |
 | `500` | A bug. Always report it |
 
 | Area | Codes |
 |---|---|
-| Any | `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `PAYLOAD_TOO_LARGE`, `STALE_VERSION` (changed since you read it), `CONFLICT` (already exists or in use), `INTERNAL_ERROR` |
+| Any | `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS` (a [request limit](../architecture/system.md#request-limits)), `STALE_VERSION` (changed since you read it), `CONFLICT` (already exists or in use), `INTERNAL_ERROR` |
 | New order | `NOT_AVAILABLE` (product or package not for sale, or, for a customer's order, the product is not on the reservation page), `SHOP_PAUSED` (a customer's order while the web shop is paused), `DATE_CLOSED`, `SOLD_OUT` (no litres), `CAPACITY_CHANGED` (too few litres), `SAME_DAY_CUTOFF`, `INVALID_QUANTITY`, `IDEMPOTENCY_CONFLICT` (same key, other data) |
 | Order change | `INVALID_TRANSITION`, `CONTACT_REQUIRED` (confirm without how the customer was contacted), `ORDER_LOCKED` (closed order), `INVALID_ORDER`, `SEASON_MISMATCH` (day or product outside the order's harvest) |
 | Money | `DELIVERY_FEE_PENDING`, `PAYMENT_EXCEEDS_TOTAL`, `PAYMENT_METHOD_DISABLED`, `PAYMENT_EXISTS` (cannot delete), `PAYMENT_DUE` (cannot archive), `REFUND_EXCEEDS_PAID`, `REFUND_WINDOW_CLOSED`, `IDEMPOTENCY_CONFLICT` (same retry key, other amount or method) |

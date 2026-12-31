@@ -1,6 +1,7 @@
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { anonymizeCustomer, findRetentionEligibleCustomers } from "../src/domain/customers";
+import { cleanUpOldData } from "../src/domain/data-cleanup";
 import * as schema from "../src/db/schema";
 import { env, validateDatabaseEnvironment, validateRuntimeEnvironment } from "../src/lib/env";
 
@@ -23,7 +24,11 @@ const client = createClient({ url, authToken });
 const database = drizzle(client, { schema });
 try {
   const eligible = (await findRetentionEligibleCustomers(database)).slice(0, batchLimit);
-  console.log(JSON.stringify({ target, mode: dryRun ? "dry-run" : "apply", batchLimit, eligibleCount: eligible.length, eligible }, null, 2));
+  const oldData = await cleanUpOldData(database, "SCRIPT", { dryRun: true });
+  console.log(JSON.stringify({ target, mode: dryRun ? "dry-run" : "apply", batchLimit, eligibleCount: eligible.length, eligible, oldData }, null, 2));
+  if (apply && Object.values(oldData).some((number) => number > 0)) {
+    console.log(JSON.stringify({ deletedOldData: await cleanUpOldData(database, "SCRIPT") }, null, 2));
+  }
   if (apply && eligible.length > 0) {
     const result = await database.transaction(async (tx) => {
       // Re-check inside the transaction so a concurrent order/hold/confirmation

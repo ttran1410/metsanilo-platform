@@ -11,7 +11,7 @@ last_verified: 2026-12-30
 
 # Waiting list, website chat and inbox
 
-Approved by the owner on 30 December 2026. **Not built yet.** Feature: [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192). A customer who finds a full day or has a question reaches the shop from the website, and staff see messages, places in line and orders of one person together.
+Approved by the owner on 30 December 2026. **Not built yet, except the base** ([#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194)): request limits, the cleanup, and one list for erase and join. Feature: [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192). A customer who finds a full day or has a question reaches the shop from the website, and staff see messages, places in line and orders of one person together.
 
 | File | Holds |
 |---|---|
@@ -20,6 +20,7 @@ Approved by the owner on 30 December 2026. **Not built yet.** Feature: [#1192](h
 | [inbox.md](inbox.md) | What staff see and do, and what "New" and "Needs reply" mean |
 | [technical.md](technical.md) | Tables, rules for each event, API, rights. Also what Messenger and WhatsApp need later |
 | [side-effects.md](side-effects.md) | What changes or could break in the parts that exist, and what we do about it |
+| [limits-and-cleanup/](limits-and-cleanup/README.md) | What people see of the request limits and the cleanup (#1194): what is decided, pictures and its own prototype |
 | [compare.md](compare.md) | Every case to try beside the prototype when a part is built |
 | [screens/](screens) | The pictures. Names that start with `Ph` are the phone |
 | [prototype.tar.xz](prototype.tar.xz) | The clickable prototype, its source and its checks. Unpack outside the repository: `mkdir -p <folder> && tar -xf prototype.tar.xz -C <folder>`, then open `index.html` |
@@ -52,7 +53,7 @@ Told to the owner and not objected to: no AI in the first version, and no new fe
 
 | Group | Issues | Waits for |
 |---|---|---|
-| Base | [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194) | this folder |
+| Base, built | [#1194](https://github.com/ttran1410/metsanilo-platform/issues/1194) | this folder |
 | Waiting list | [#1195](https://github.com/ttran1410/metsanilo-platform/issues/1195), [#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197), [#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196) | [#1141](https://github.com/ttran1410/metsanilo-platform/issues/1141) and [#917](https://github.com/ttran1410/metsanilo-platform/issues/917) for the shop part |
 | Chatbot | [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198), [#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199), [#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200) | [#1139](https://github.com/ttran1410/metsanilo-platform/issues/1139), [#1141](https://github.com/ttran1410/metsanilo-platform/issues/1141), [#917](https://github.com/ttran1410/metsanilo-platform/issues/917) |
 | Inbox | [#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201), [#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202), [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203), [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204), [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205), [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206) | [#1176](https://github.com/ttran1410/metsanilo-platform/issues/1176) for writing to staff |
