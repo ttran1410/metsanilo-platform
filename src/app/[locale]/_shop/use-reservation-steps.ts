@@ -28,6 +28,8 @@ type State = {
   date: string;
   /** The chosen day that had no room after a change. */
   lostDate: string;
+  /** The number of buckets was changed, not the berry, so the message stands by the number. */
+  lostByNumber?: boolean;
   /** The list of berries is open on a later step. */
   changing: boolean;
   /** The berry or size was just changed. */
@@ -102,7 +104,9 @@ function start({ products, initialProductId, initialPackageId, usualCity, idempo
 function at(state: State, { reserveStep = "berry", reserveDepth = 0 }: Entry): State {
   // After sending there is nothing to change any more, and the reservation number must not get lost.
   if (state.sent) return state;
-  const step = reserveStep !== "berry" && !state.productId ? "berry" : reserveStep === "details" && !state.date ? "day" : reserveStep;
+  // A reservation sent before this one leaves its last step in the history, and its number is gone.
+  const wanted = reserveStep === "sent" ? "day" : reserveStep;
+  const step = wanted !== "berry" && !state.productId ? "berry" : wanted === "details" && !state.date ? "day" : wanted;
   return { ...state, step, depth: reserveDepth, changing: false, changed: false, refusal: undefined };
 }
 
@@ -187,7 +191,7 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     if (!next || !size) return;
     const count = canTakeSeveral(size) && several ? Math.max(1, Math.min(buckets, mostBuckets(next))) : 1;
     const keepsDay = !date || hasRoom(next, size.volumeMl * count, date);
-    const patch: Partial<State> = { productId: next.id, packageId: size.id, buckets: count, lowered: false, date: keepsDay ? date : "", lostDate: keepsDay ? "" : date, changing: false, changed: step !== "berry", refusal: undefined };
+    const patch: Partial<State> = { productId: next.id, packageId: size.id, buckets: count, lowered: canTakeSeveral(size) && quantity > count, date: keepsDay ? date : "", lostDate: keepsDay ? "" : date, lostByNumber: false, changing: false, changed: step !== "berry", refusal: undefined };
     if (step === "berry") return open("day", patch);
     update(patch);
     if (keepsDay) return;
@@ -199,7 +203,7 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     if (!product || !chosen) return;
     const count = Math.max(1, Math.min(wanted, mostBuckets(product)));
     const keepsDay = !date || hasRoom(product, chosen.volumeMl * count, date);
-    update({ buckets: count, lowered: wanted > count, date: keepsDay ? date : "", lostDate: keepsDay ? "" : date });
+    update({ buckets: count, lowered: wanted > count, date: keepsDay ? date : "", lostDate: keepsDay ? "" : date, lostByNumber: true });
   }
 
   function type(field: keyof Typed, value: string | boolean) {

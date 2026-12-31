@@ -2,7 +2,7 @@
 
 import { useRef, type ReactNode } from "react";
 import Link from "next/link";
-import { longDay, price, pricePerLitre, reservationWords, sizeText } from "../../_shop/reservation-words";
+import { price, pricePerLitre, reservationWords, shortDay, sizeText } from "../../_shop/reservation-words";
 import type { ReservationSetup } from "../../_shop/use-reservation";
 import { useReservationSteps, type ReservationSteps } from "../../_shop/use-reservation-steps";
 import { BerryList } from "./berry-list";
@@ -47,7 +47,7 @@ export function ChosenBerry({ setup, steps, quiet = false, children }: StepProps
   return <>
     <div className="sato-chosen">
       <div className={quiet ? undefined : "sato-chosen-berry"}>
-        <p><strong>{product.name}</strong>, {sizeText(chosen, quantity, locale)}{!quiet && `, ${price(totalCents, locale)} (${pricePerLitre(chosen, locale)})`}<span role="status">{steps.changed && <span className="sato-changed"><span aria-hidden="true">✓ </span>{t.changed}</span>}</span></p>
+        <p><strong>{product.name}</strong>, {sizeText(chosen, quantity, locale)}{!quiet && `, ${price(totalCents, locale)} (${pricePerLitre(chosen, locale)})`}<span role="status">{steps.changed && <span className="sato-changed"><span aria-hidden="true">✓ </span>{t.changed}{quiet && steps.lowered && `. ${t.lowered(quantity)}`}</span>}</span></p>
         <button ref={button} type="button" className={quiet ? "sato-link" : "sato-button sato-quiet"} aria-expanded={changing} onClick={() => steps.setChanging(!changing)}>{changing ? t.keepBerry : t.changeBerry}</button>
       </div>
       {children}
@@ -57,5 +57,5 @@ export function ChosenBerry({ setup, steps, quiet = false, children }: StepProps
 }
 
 /** Said where the day is asked again. */
-export const NoRoomNote = ({ setup: { locale }, steps }: StepProps) => <div role="alert">{steps.lostDate && <Note bad title={reservationWords[locale].noRoom(longDay(steps.lostDate, locale))} text={reservationWords[locale].noRoomHelp} />}</div>;
+export const NoRoomNote = ({ setup: { locale }, steps }: StepProps) => <div role="alert">{steps.lostDate && <Note bad title={reservationWords[locale].noRoom(shortDay(steps.lostDate, locale))} text={reservationWords[locale].noRoomHelp} />}</div>;
 

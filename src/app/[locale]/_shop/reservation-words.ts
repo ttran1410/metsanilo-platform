@@ -28,7 +28,7 @@ const words = {
     back: "Back", step: (step: number) => `Step ${step} of 3`, berryTitle: "What would you like?", dayTitle: "Which day suits you?", detailsTitle: "Who is it for?", sentTitle: "Your request has been sent",
     changeBerry: "Change berry or size", keepBerry: "Do not change", changed: "Changed", changeDay: "Change day", otherDay: "On another day",
     bucket: (litres: string) => `${litres}\u00a0l bucket`, smaller: "Smaller size, one per reservation:", severalNote: "one or more", oneNote: "one per reservation", bestPrice: "Best value",
-    howMany: "How many 10 litre buckets?", buckets: (count: number) => count === 1 ? "1 bucket" : `${count} buckets`, more: "More", typeNumber: "Type the number", less: "Fewer", add: "More",
+    howMany: "How many 10 litre buckets?", buckets: (count: number) => count === 1 ? "1 bucket" : `${count} buckets`, more: "More", typeNumber: "Type the number", less: "One fewer", add: "One more",
     most: (count: number) => `Right now there is enough of this berry for ${count} ${count === 1 ? "bucket" : "buckets"} on one day.`, lowered: (count: number) => `We changed the number to ${count}.`,
     onlyOne: (litres: string) => `${litres}\u00a0litre size: one per reservation.`, severalOf10: "You can reserve several 10 litre buckets.",
     days: "Free days", left: (litres: string) => `${litres}\u00a0l left`, only: (litres: string) => `Only ${litres}\u00a0l`, full: "Full", closed: "Closed", noDaysNow: "No days right now", noDays: "There are no free days right now. Call or send a message and we will help.",
@@ -61,8 +61,7 @@ export function howToPayText(methods: PaymentMethod[], locale: Locale) {
   return names.length > 0 ? `${words[locale].howToPay}: ${new Intl.ListFormat(intlLocale(locale), { type: "disjunction" }).format(names)}.` : "";
 }
 
-/** "47 €", and "4,50 €" when there are cents. */
-export const price = (cents: number, locale: Locale) => cents % 100 ? formatEuros(cents, locale) : formatEuros(cents, locale).replace(/[.,]00/, "");
+export { formatShortEuros as price } from "@/lib/format";
 /** "4,70 €/l" */
 export const pricePerLitre = ({ priceCents, volumeMl }: { priceCents: number; volumeMl: number }, locale: Locale) => `${formatEuros(Math.round(priceCents * 1000 / volumeMl), locale)}/l`;
 

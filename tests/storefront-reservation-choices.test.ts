@@ -90,7 +90,9 @@ describe("words", () => {
 
   it("shows cents only when there are some", () => {
     expect([4700, 450, 0].map((cents) => plain(price(cents, "fi")))).toEqual(["47 €", "4,50 €", "0 €"]);
-    expect([4700, 450, 123400].map((cents) => price(cents, "en"))).toEqual(["€47", "€4.50", "€1,234"]);
+    // The thousands of an English price look like cents.
+    expect([4700, 450, 100_000, 200_050, 1_000_000].map((cents) => price(cents, "en"))).toEqual(["€47", "€4.50", "€1,000", "€2,000.50", "€10,000"]);
+    expect(plain(price(100_000, "fi"))).toBe("1 000 €");
     expect(plain(pricePerLitre(size(10, 47), "fi"))).toBe("4,70 €/l");
   });
 

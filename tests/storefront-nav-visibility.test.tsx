@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { reviews, shops } from "@/db/schema";
+import { reviews, shopPaymentMethods, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import ShopPage from "@/app/[locale]/page";
 import { loadHome, loadReserve } from "@/app/[locale]/_shop/load";
@@ -128,6 +128,15 @@ it("gives a look only the settings it may show, because a look can pass them to 
   const shown = ["aboutUsVisible", "contactEmail", "contactPhone", "howItWorksVisible", "logoUrl", "reviewsVisible", "storefrontLook", "storefrontTheme"];
   expect(Object.keys((await loadHome("en"))!.shop).sort()).toEqual(shown);
   expect(Object.keys((await loadReserve("en", {}))!.shop).sort()).toEqual(shown);
+});
+
+it("gives the reservation only the ways to pay that are on in Settings (#1141)", async () => {
+  await database.update(shops).set({ active: true });
+  const methods = async () => (await loadReserve("en", {}))!.reservation!.paymentMethods;
+  expect(await methods()).toEqual(["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"]);
+  await database.insert(shopPaymentMethods).values({ id: "off", shopId: "shop-main", method: "CARD", enabled: false, updatedAt: "2027-07-01T08:00:00.000Z" });
+  expect(await methods()).toEqual(["CASH", "BANK_TRANSFER", "MOBILEPAY", "OTHER"]);
+  await database.delete(shopPaymentMethods);
 });
 
 describe("a paused web shop (#917)", () => {

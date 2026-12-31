@@ -5,12 +5,12 @@ code:
   - src/app/[locale]
   - src/domain/storefront-themes.ts
   - src/app/admin/theme
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 ---
 
 # Storefront looks (white label)
 
-The agreed design for the shop's pages, for phone and computer. It is the target; [../current.md](../current.md) describes what the code does today. Approved by the owner on 30 December 2026.
+The agreed design for the shop's pages, for phone and computer. It is the target; [../current.md](../current.md) describes what the code does today. Approved by the owner on 30 December 2026. Of the new looks, Sato has its home page and reservation; staff can try it, not publish it.
 
 A **look** is the layout, the fonts and the shapes. Every look has one or two **themes**, which are its colours: only those that suit it. The owner chooses both in Storefront in the admin. The reservation, the order of the pages, the text sizes and the error messages are the same in every look.
 
@@ -76,6 +76,10 @@ Going back does not restore texts. Every text has its own "Use the original text
 | The chat, when it comes, opens from the top menu on a computer and from the bottom bar on a phone | 2026-12-30 |
 | Email and message are always visible in the reservation, and optional | 2026-12-30 |
 | "How do I cancel?" says to call or send a message with the reservation number, name and phone number | 2026-12-30 |
+| In the new reservation no day is chosen beforehand | 2026-12-31 |
+| What was typed stays with Back and with a change of language, not after loading the page again | 2026-12-31 |
+| For a delivery only the street is required | 2026-12-31 |
+| Staff can try Sato, but not publish it before its refusals (#1142) and other pages (#1143) are done | 2026-12-31 |
 
 ## Where the design gives way to the code
 

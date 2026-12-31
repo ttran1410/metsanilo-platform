@@ -37,9 +37,9 @@ function Calendar({ setup: { locale }, steps: { days, date, setDate } }: StepPro
   return <>
     <div className="sato-calendar" role="group" aria-label={`${t.days}, ${monthName}`}>
       <div className="sato-month">
-        {severalMonths && <button type="button" aria-label={t.previousMonth} disabled={!previous} onClick={() => previous && open(previous)}><ChevronLeft aria-hidden="true" /></button>}
+        {severalMonths && <button type="button" aria-label={t.previousMonth} aria-disabled={!previous || undefined} onClick={() => previous && open(previous)}><ChevronLeft aria-hidden="true" /></button>}
         <strong aria-live="polite">{monthName}</strong>
-        {severalMonths && <button type="button" aria-label={t.nextMonth} disabled={!next} onClick={() => next && open(next)}><ChevronRight aria-hidden="true" /></button>}
+        {severalMonths && <button type="button" aria-label={t.nextMonth} aria-disabled={!next || undefined} onClick={() => next && open(next)}><ChevronRight aria-hidden="true" /></button>}
       </div>
       {/* 1 January 2024 was a Monday. */}
       {[0, 1, 2, 3, 4, 5, 6].map((day) => <span key={day} aria-hidden="true">{formatStorefrontDate(addCalendarDays("2024-01-01", day), locale, { weekday: "short" })}</span>)}

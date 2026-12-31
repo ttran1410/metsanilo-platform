@@ -47,6 +47,9 @@ export function formatEuros(cents: number, locale: Locale) {
   }).format(cents / 100);
 }
 
+/** "47 €", and "4,50 €" when there are cents. */
+export const formatShortEuros = (cents: number, locale: Locale) => formatEuros(cents, locale).replace(/[.,]00(?=\D|$)/, "");
+
 export function dateKeyInTimezone(timezone: string, value: string | Date = new Date()) {
   const date = typeof value === "string" ? new Date(value) : value;
   const parts = new Intl.DateTimeFormat("en-GB", {

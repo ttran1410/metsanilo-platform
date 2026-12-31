@@ -51,6 +51,8 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 
 The bottom of every page with a footer links to the privacy notice and Cookies, and the two link to each other (#1251). Both use the published theme and the shop's phone from Settings. The notice also uses the legal name and business ID.
 
+This section describes the look `classic`, which customers see. Staff can also try [Sato](settings-and-themes.md#storefront-looks-and-themes-admintheme-thememanage).
+
 - The shop stores nothing in a customer's browser. `BROWSER_STORAGE` in `src/lib/browser-storage.ts` lists everything that is stored for staff, with its purpose and time; Cookies and Settings show it. `tests/browser-storage.test.ts` fails when the code stores anything else, when a sign-in sets another cookie, or when a page loads something from another company. Before customers get any storage, change the list and the texts that say "nothing".
 - The privacy notice (`src/app/privacy-notice.tsx`) has one part for each subject, with what, why, how long and the day its words last changed; the page shows the newest day. A new feature adds its own part when it goes live, not before. The owner approves the words in both languages (#730).
 
@@ -70,7 +72,7 @@ While the web shop is paused, the home and reserve pages keep their menu, review
 | Seasons, with one open | `/admin/seasons` | `catalog.product.read` |
 | Review orders | `/admin/seasons/reconciliation` | `orders.season_link` |
 | Storefront photos | `/admin/media` | `media.read` |
-| Theme manager | `/admin/theme` | `theme.manage` |
+| Look and theme | `/admin/theme` | `theme.manage` |
 | Customers | `/admin/customers` | `customers.read` |
 | Reviews | `/admin/reviews` | `reviews.read` |
 | Reports | `/admin/reports` | any `reports.*.read` |

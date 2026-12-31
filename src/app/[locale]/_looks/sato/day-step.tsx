@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { MapPin, Truck } from "lucide-react";
 import { formatLitres } from "@/lib/format";
 import { canTakeSeveral } from "../../_shop/catalog";
 import { price, reservationWords } from "../../_shop/reservation-words";
@@ -15,16 +14,16 @@ export function DayStep({ setup, steps }: StepProps) {
   const { chosen, several, date, method } = steps;
   if (!chosen) return null;
   return <>
-    {!several && <NoRoomNote setup={setup} steps={steps} />}
+    {!steps.lostByNumber && <NoRoomNote setup={setup} steps={steps} />}
     <ChosenBerry setup={setup} steps={steps} />
     {several ? <Buckets setup={setup} steps={steps} /> : <p className="sato-only-one"><strong>{t.onlyOne(formatLitres(chosen.volumeMl, locale))}</strong>{steps.product?.packages.some(canTakeSeveral) && ` ${t.severalOf10}`}</p>}
-    {several && <NoRoomNote setup={setup} steps={steps} />}
+    {steps.lostByNumber && <NoRoomNote setup={setup} steps={steps} />}
     <Days key={`${steps.productId}:${steps.packageId}`} setup={setup} steps={steps} />
     <fieldset className="sato-method">
       <legend>{t.methodTitle}</legend>
       <div>
-        <button type="button" className="sato-choice" aria-pressed={method === "PICKUP"} onClick={() => steps.setMethod("PICKUP")}><MapPin aria-hidden="true" /><strong>{t.pickup}</strong><small>{pickup.name}</small></button>
-        <button type="button" className="sato-choice" aria-pressed={method === "DELIVERY"} onClick={() => steps.setMethod("DELIVERY")}><Truck aria-hidden="true" /><strong>{t.delivery}</strong><small>{t.deliveryPrice}</small></button>
+        <button type="button" className="sato-choice" aria-pressed={method === "PICKUP"} onClick={() => steps.setMethod("PICKUP")}><strong>{t.pickup}</strong><small>{pickup.name}</small></button>
+        <button type="button" className="sato-choice" aria-pressed={method === "DELIVERY"} onClick={() => steps.setMethod("DELIVERY")}><strong>{t.delivery}</strong><small>{t.deliveryPrice}</small></button>
       </div>
       <div className="sato-place">{method === "PICKUP" ? <><strong>{t.pickupPoint}: {pickup.name}</strong><p>{[pickup.address, pickup.time, pickup.instructions].filter(Boolean).join("\n")}</p></> : <><strong>{t.delivery}</strong><p>{t.deliveryHelp}</p></>}</div>
     </fieldset>
@@ -55,9 +54,9 @@ function Buckets({ setup: { locale }, steps }: StepProps) {
       <button type="button" className="sato-choice" aria-expanded={open} aria-pressed={open} disabled={most <= 5} onClick={() => { setTyping(true); if (quantity < 6) step(6); }}>{t.more}</button>
     </div>
     {open && <div className="sato-bucket-field">
-      <button type="button" aria-label={t.less} disabled={quantity <= 1} onClick={() => step(quantity - 1)}>−</button>
+      <button type="button" aria-label={t.less} aria-disabled={quantity <= 1 || undefined} onClick={() => { if (quantity > 1) step(quantity - 1); }}>−</button>
       <label><span>{t.typeNumber}</span><input type="text" inputMode="numeric" autoComplete="off" maxLength={4} value={text ?? quantity} onChange={(event) => type(event.target.value)} onBlur={() => setText(undefined)} onFocus={(event) => event.target.select()} /></label>
-      <button type="button" aria-label={t.add} disabled={quantity >= most} onClick={() => step(quantity + 1)}>+</button>
+      <button type="button" aria-label={t.add} aria-disabled={quantity >= most || undefined} onClick={() => { if (quantity < most) step(quantity + 1); }}>+</button>
     </div>}
     <p className="sato-bucket-total" aria-live="polite"><strong>{t.buckets(quantity)}, {formatLitres(steps.volumeMl, locale)}&nbsp;l</strong><strong>{price(steps.totalCents, locale)}</strong></p>
     <p className="sato-fine" role="status">{steps.lowered && <strong>{t.lowered(quantity)} </strong>}{t.most(most)}</p>

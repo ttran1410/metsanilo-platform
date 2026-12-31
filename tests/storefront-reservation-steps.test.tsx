@@ -166,7 +166,7 @@ describe("changing the reservation", () => {
     await act(async () => other.click());
     await settle();
     expect(heading()).toBe(DAY);
-    expect(text()).toContain("Päivälle keskiviikkona 4.8. ei ole tarpeeksi jäljellä");
+    expect(text()).toContain("Päivälle ke 4.8. ei ole tarpeeksi jäljellä");
     expect(entries[position].address).toBe("?product=lingon&package=lingon-10");
     await press("la 7.8.");
     expect(text()).not.toContain("ei ole tarpeeksi");
@@ -184,6 +184,16 @@ describe("changing the reservation", () => {
     expect(text()).toContain("Puolukka, 2 × 10 l ämpäri (20 l)");
     expect(text()).toContain("Vaihdettu");
     expect(nameOf(document.activeElement!)).toBe("Vaihda marja tai koko");
+  });
+
+  it("says so when the other berry has fewer buckets for one day", async () => {
+    await open({ products: [blue, { ...lingon, dates: [day("2027-08-05", 20)] }] });
+    await press("3 ämpäriä");
+    await toDetails();
+    await press("Vaihda marja tai koko");
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>(".sato-berry-list .sato-choice")][1].click());
+    expect(text()).toContain("Puolukka, 2 × 10 l ämpäri (20 l)");
+    expect(text()).toContain("Vaihdettu. Muutimme määräksi 2.");
   });
 
   it("takes one of another size than 10 l", async () => {
@@ -249,6 +259,18 @@ describe("sending", () => {
     // Back must not bring back a form that was already sent.
     await browser(-1);
     expect(heading()).toBe("Varauspyyntö on lähetetty");
+  });
+
+  it("shows the next reservation, not an empty page, for Back to the last step of an earlier one", async () => {
+    await open();
+    await fill();
+    await send();
+    const earlier = entries[position];
+    await open({ initialProductId: "lingon", initialPackageId: "lingon-10", idempotencyKey: "key-2" });
+    await act(async () => { entries = [earlier, ...entries.slice(1)]; position = 1; move(-1); });
+    await settle();
+    expect(heading()).toBe(DAY);
+    expect(text()).toContain("Puolukka, 10 l");
   });
 
   it("asks for the street only for a delivery", async () => {
