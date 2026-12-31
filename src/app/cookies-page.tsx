@@ -10,7 +10,7 @@ import type { ShopInfo } from "./[locale]/_shop/load";
 const UPDATED = "2026-12-31";
 
 /** What the shop stores in a browser (#1251). It says "no cookies" for customers, which holds while `BROWSER_STORAGE` has nothing for them. */
-export function CookiesPage({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink, noteClass, quietClass }, shop, today }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string }) {
+export function CookiesPage({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink, noteClass, quietClass }, shop, today, countsVisits }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string; countsVisits?: boolean }) {
   const phone = shop?.contactPhone;
   const fi = locale === "fi";
   const privacy = fi ? { href: "/fi/tietosuoja", label: "Tietosuojaseloste" } : { href: "/en/privacy", label: "Privacy notice" };
@@ -20,6 +20,9 @@ export function CookiesPage({ locale, theme, legal: { Page: LegalPage, Section: 
         <h2 className="text-xl font-bold">{fi ? "Kauppa ei tallenna laitteellesi evästeitä" : "The shop stores no cookies on your device"}</h2>
         <p>{fi ? "Se ei tallenna selaimeesi muutakaan. Voit katsella ja varata marjoja rauhassa. Emme seuraa sinua emmekä käytä mainosevästeitä." : "It stores nothing else in your browser either. You can look around and reserve berries in peace. We do not track you, and we use no advertising cookies."}</p>
       </div>
+      {countsVisits && <LegalSection heading={fi ? "Laskemme sivujen avaukset" : "We count page openings"}>
+        <p>{fi ? "Laskemme, montako kertaa sivumme avataan, mistä niille tullaan, esimerkiksi Facebookista, ja mitä marjaa varauslinkki koskee. Emme tallenna mitään laitteellesi emmekä tiedä, kuka sivun avasi." : "We count how many times our pages are opened, where visits come from, for example Facebook, and which berry a reservation link is for. We store nothing on your device and do not know who opened the page."}</p>
+      </LegalSection>}
       <LegalSection heading={fi ? "Kun avaat sivun" : "When you open a page"}>
         <p>{fi ? "Sivuston palvelin näkee laitteesi IP-osoitteen, jotta sivu voidaan lähettää sinulle. Lue lisää:" : "The site’s server sees the IP address of your device, so it can send you the page. Read more:"} <Link className={legalLink} href={privacy.href}>{privacy.label}</Link></p>
       </LegalSection>

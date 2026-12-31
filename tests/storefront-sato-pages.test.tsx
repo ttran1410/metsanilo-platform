@@ -42,7 +42,7 @@ afterAll(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-const params = (locale = "fi") => ({ params: Promise.resolve({ locale }) });
+const params = (locale = "fi") => ({ params: Promise.resolve({ locale }), searchParams: Promise.resolve({}) });
 const draw = async (page: Promise<ReactNode>) => renderToStaticMarkup(await page).replaceAll("\u00a0", " ");
 const review = (id: string, rating: number, more: Partial<typeof reviews.$inferInsert> = {}) => ({ id, shopId: "shop-main", displayName: `Asiakas ${id}`, reviewerName: `Asiakas ${id}`, rating, originalText: `Teksti ${id}`, status: "APPROVED" as const, publicationAcknowledgement: true, createdAt: `2027-07-0${rating}T10:00:00.000Z`, updatedAt: "2027-07-09T10:00:00.000Z", ...more });
 

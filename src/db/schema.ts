@@ -44,6 +44,8 @@ export const shops = sqliteTable("shops", {
   waitingListVisible: integer("waiting_list_visible", { mode: "boolean" }).notNull().default(false),
   /** Whether the page "Become a picker" and its form are open (#1186). Off until the owner turns it on; a value that cannot be read counts as off. */
   pickersVisible: integer("pickers_visible", { mode: "boolean" }).notNull().default(false),
+  /** Whether openings of the shop's pages are counted (#1252). Off until the owner turns it on. */
+  visitCountingEnabled: integer("visit_counting_enabled", { mode: "boolean" }).notNull().default(false),
   /** What the two quality levels mean; pickers read them next to the price (#1188). See `src/domain/picker-prices.ts`. */
   pickerCleanFi: text("picker_clean_fi").notNull().default("Kypsiä ja ehjiä, ei juuri lehtiä."),
   pickerCleanEn: text("picker_clean_en").notNull().default("Ripe and whole, almost no leaves."),
@@ -816,6 +818,19 @@ export const requestLimitKeys = sqliteTable("request_limit_keys", {
   day: text("day").notNull(),
   key: text("key").notNull(),
 }, (table) => [primaryKey({ columns: [table.shopId, table.day] })]);
+
+/** How many times a page of the shop was opened on one day (#1252). Only these totals are kept, nothing about a visitor. See `src/domain/page-visits.ts`. */
+export const pageVisitCounts = sqliteTable("page_visit_counts", {
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  /** The shop's date. */
+  day: text("day").notNull(),
+  page: text("page", { enum: ["HOME", "RESERVE", "HOW_IT_WORKS", "REVIEWS", "WRITE_REVIEW", "ABOUT", "BECOME_A_PICKER"] }).notNull(),
+  /** Where somebody came from. `INSIDE` is another page of the shop. */
+  source: text("source", { enum: ["FACEBOOK", "INSTAGRAM", "WHATSAPP", "SMS", "GOOGLE", "OTHER_SITE", "UNKNOWN", "INSIDE"] }).notNull(),
+  /** The berry in the link to the reservation; empty for none. No reference, so a berry can be deleted and its totals stay. */
+  productId: text("product_id").notNull().default(""),
+  visits: integer("visits").notNull(),
+}, (table) => [primaryKey({ columns: [table.shopId, table.day, table.page, table.source, table.productId] })]);
 
 /**
  * Where conversations come from (#1201). The website chat has one account per shop, made when its first message comes.

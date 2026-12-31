@@ -56,10 +56,10 @@ afterAll(() => {
 const pages = {
   home: (locale = "en") => ShopPage({ params: Promise.resolve({ locale }), searchParams: Promise.resolve({}) }),
   reserve: (locale = "en") => ReservePage({ params: Promise.resolve({ locale }), searchParams: Promise.resolve({}) }),
-  reviews: () => ReviewsPage({ params: Promise.resolve({ locale: "en" }) }),
-  "how-it-works": () => HowItWorksPage({ params: Promise.resolve({ locale: "en" }) }),
-  about: () => AboutPage({ params: Promise.resolve({ locale: "en" }) }),
-  "become-a-picker": () => BecomeAPickerPage({ params: Promise.resolve({ locale: "en" }) }),
+  reviews: () => ReviewsPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+  "how-it-works": () => HowItWorksPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+  about: () => AboutPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
+  "become-a-picker": () => BecomeAPickerPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }),
 };
 type PageName = keyof typeof pages;
 

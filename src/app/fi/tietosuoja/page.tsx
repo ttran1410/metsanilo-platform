@@ -9,5 +9,5 @@ export const metadata: Metadata = { title: "Tietosuojaseloste | METSÄNILO" };
 
 export default async function FinnishPrivacyNoticePage() {
   const data = await loadLegal();
-  return showLook(data?.shop, ({ legal }, theme) => <PrivacyNotice {...data} locale="fi" theme={theme} legal={legal} />);
+  return showLook(data?.shop, ({ legal }, theme) => <PrivacyNotice {...data} locale="fi" theme={theme} legal={legal} />, { opening: null });
 }
