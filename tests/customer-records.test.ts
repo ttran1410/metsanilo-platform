@@ -11,6 +11,8 @@ const NOTHING_ABOUT_A_CUSTOMER = [
   "products", "seasons", "harvest_seasons", "media_assets", "media_attachments", "packages", "availability",
   // Usual prices of a berry, with no person (#1188).
   "picker_prices",
+  // A trip has a day, a place and prices, with no person (#1189).
+  "picking_trips",
   // They name people by ID only (#742).
   "audit_entries", "notification_reads",
   // A visitor is a hash with a key that lasts a day, and no customer (#1194).
@@ -27,10 +29,10 @@ const FOLLOWS_THE_ORDER = ["order_notes", "order_payments", "notifications", "ou
 /** They follow their contact in `channel_contacts`, which erasing deletes and joining moves (#1201). */
 const FOLLOWS_THE_CONTACT = ["conversations", "messages", "conversation_orders", "conversation_reads"];
 /**
- * People who may also be customers, kept apart on purpose: erasing or joining a customer never touches them, even with the
+ * People who may also be customers, and their answers to trips (#1189), kept apart on purpose: erasing or joining a customer never touches them, even with the
  * same phone number (#1185). A request to delete everything is looked up in both ([pickers](docs/product/pickers.md)).
  */
-const KEPT_APART = ["pickers"];
+const KEPT_APART = ["pickers", "picking_trip_answers"];
 /**
  * Free text without a customer, deleted after 30 days: questions the chat did not understand (#1199). Names and numbers are
  * taken out first, but a name written in lowercase can stay, so an erase cannot find it and the cleanup removes it instead.
