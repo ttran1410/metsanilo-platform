@@ -9,7 +9,7 @@ import StorefrontNotFound from "@/app/[locale]/not-found";
 import RootNotFound from "@/app/not-found";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { shops } from "@/db/schema";
-import { newStorefrontLooks, STOREFRONT_LOOK_KEYS, storefrontAppearance, storefrontLook } from "@/domain/storefront-looks";
+import { isFinishedLook, newStorefrontLooks, STOREFRONT_LOOK_KEYS, storefrontAppearance, storefrontLook } from "@/domain/storefront-looks";
 import { resetEnvForTests } from "@/lib/env";
 import { ADMIN_REQUESTED_PATH_HEADER } from "@/lib/safe-redirect";
 
@@ -29,7 +29,13 @@ describe("which look and theme a shop page gets", () => {
 
   it("keeps all five themes of the shop before the redesign, and does not offer it as a look", () => {
     expect(storefrontLook("classic").themes.map(({ key }) => key)).toEqual(["forest-harvest", "nordic-ink", "berry-season", "arctic-mist", "midnight-spruce"]);
-    expect(newStorefrontLooks()).toEqual([]);
+    expect(newStorefrontLooks()).not.toContain("classic");
+  });
+
+  it("has Sato to try, and not to publish until its other pages are done (#1142, #1143)", () => {
+    expect(newStorefrontLooks()).toEqual(["sato"]);
+    expect(isFinishedLook("sato")).toBe(false);
+    expect(isFinishedLook("classic")).toBe(true);
   });
 });
 

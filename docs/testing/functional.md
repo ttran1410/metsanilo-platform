@@ -33,6 +33,17 @@ Admin paths below start with `/api/admin`. Every admin route also gets the [stan
 | Send twice | Double-click | One order | SF-18 |
 | Receipt | Pickup and delivery, fi and en | `R-` reference, "Pending confirmation", delivery fee pending | SF-15, SF-16, SF-19 |
 
+The rows above are for `classic`. Sato: Admin, Look and theme, Sato, Try in the shop (tests: `storefront-reservation-*`, `storefront-sato-*`).
+
+| Rule | Try | Expected | Case |
+|---|---|---|---|
+| Day | Open the day step | No day is chosen; Continue is off until one is | — |
+| Typed text | Fill in details, then Back and Forward, change language, load again | Kept, kept, gone | — |
+| Delivery | Street only | Sent | — |
+| Calendar | A berry with 7 days, then with 8 | Buttons, then a calendar; a crossed-out day says why | — |
+| Change of berry | Choose a berry that is not sold on the chosen day, on the last step | Asks only for the day; name and phone are kept | — |
+| Other pages | Open Reviews | Drawn by `classic`, with the try-out bar | — |
+
 ## 2. Public order intake
 
 **API** `POST /api/public/orders` · **Permission** none · **Rules** [orders](../product/orders.md#intake-channels) · **Tests** `order-api`, `order-intake`
@@ -351,6 +362,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Theme, first publish | Publish once, then Undo or go back in History | The theme from before is live again | ST-06 |
 | Try in the shop | Choose a theme, press Try in the shop, open several pages in both languages, then Stop trying | Every page has the choice and the bar; another browser sees the live shop; after stopping, so does this one | ST-06 |
 | Try in the shop, signed out | Sign out in the admin and load the shop again | The live shop, without the bar | ST-06 |
+| Unfinished look | Choose Sato; press Publish; call publish | Publish is off; `422 VALIDATION_ERROR`; the shop does not change; Try in the shop works | — |
 | Theme, two people | Choose a theme in two sessions, publish in the first | 409; nothing is published and the page shows the other choice | ST-06 |
 
 ## 12. Dashboard, notifications, reports and audit

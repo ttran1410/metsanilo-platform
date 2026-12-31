@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { AdminButton, AdminIconButton } from "./admin-controls";
 
@@ -60,8 +60,11 @@ function useFormChanges() {
  * With a main button in `actions` it asks before Escape, a click outside, the close button or Cancel drops changed
  * values. A save never asks: the caller then removes the dialog itself.
  */
-export function AdminDialog({ title, description, busy = false, cancelLabel, unsaved, mustRead = false, onClose, onSubmit, actions, children }: {
-  title: string; description?: ReactNode; /** A request is running, so the dialog stays. */ busy?: boolean;
+export function AdminDialog({ title, description, step, busy = false, cancelLabel, unsaved, mustRead = false, onClose, onSubmit, actions, children }: {
+  title: string; description?: ReactNode;
+  /** Which part of a longer form shows. Another one opens at its title, so a key pressed twice does not press the next step's button (#1285). */
+  step?: number;
+  /** A request is running, so the dialog stays. */ busy?: boolean;
   /** The word for leaving without a change. A phone shows only the close button when it says nothing special. `null` leaves it out everywhere. */
   cancelLabel?: string | null;
   /** If closing loses something. Only for values that are not in the fields shown now; otherwise the dialog compares its fields. */
@@ -83,12 +86,21 @@ export function AdminDialog({ title, description, busy = false, cancelLabel, uns
   const dismiss = () => { if (!mustRead) close(); };
   const dialogRef = useAdminDialogFocus<HTMLElement>(true, dismiss);
   const stay = () => setAsking(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const shownStep = useRef(step);
+  // Before the browser paints, so a wrong field can take the focus afterwards.
+  useLayoutEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    titleRef.current!.parentElement!.scrollTop = 0;
+    titleRef.current!.focus({ preventScroll: true });
+  }, [step]);
   return <>
     <div className="ui-dialog-backdrop" onMouseDown={(event) => onBackdrop(event, dismiss)}>
       <section ref={dialogRef} className="admin-dialog ui-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined}>
         <form ref={formRef} noValidate className="ui-dialog-form" onPointerDownCapture={remember} onKeyDownCapture={remember} onSubmit={(event) => { event.preventDefault(); if (!busy) onSubmit(); }}>
           <div className="ui-dialog-body">
-            <h2 id={titleId}>{title}</h2>
+            <h2 id={titleId} ref={titleRef} tabIndex={step === undefined ? undefined : -1}>{title}</h2>
             {description && <p id={descriptionId}>{description}</p>}
             {children}
           </div>
@@ -132,7 +144,7 @@ export function useAdminDialogFocus<T extends HTMLElement = HTMLDivElement>(open
       if (event.key !== "Tab") return;
       const items = focusable(); if (!items.length) return;
       const first = items[0]; const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog?.querySelector("h2"))) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener("keydown", onKeyDown);

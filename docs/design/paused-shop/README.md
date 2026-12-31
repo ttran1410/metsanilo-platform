@@ -7,6 +7,7 @@ code:
   - src/app/[locale]/_looks/classic/order-form.tsx
   - src/app/[locale]/_shop/use-reservation.ts
   - src/app/[locale]/_looks/classic/paused-notice.tsx
+  - src/app/[locale]/_looks/sato
   - src/domain/availability.ts
   - src/domain/order-intake.ts
 last_verified: 2026-12-31
@@ -62,7 +63,7 @@ Without a phone number the message offers email instead, and without either it h
 
 ## The new looks
 
-The pictures of the paused shop in [../storefront/](../storefront/README.md) hide the berries. This decision is for today's shop. Whether the new looks follow it is not decided; ask before building [#1142](https://github.com/ttran1410/metsanilo-platform/issues/1142).
+The pictures of the paused shop in [../storefront/](../storefront/README.md) hide the berries. This decision is for today's shop. Sato, as built, also keeps the berries and prices. For the other looks it is not decided; ask before building [#1142](https://github.com/ttran1410/metsanilo-platform/issues/1142).
 
 ## Screens
 

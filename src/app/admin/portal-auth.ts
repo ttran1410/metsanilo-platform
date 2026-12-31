@@ -87,7 +87,7 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
     { id: "theme", label: "Storefront theme", enabled: theme },
     { id: "storefront", label: "Storefront", group: "Catalog", href: photos ? "/admin/media" : "/admin/theme", enabled: photos || theme, shortcuts: [
       ...(photos ? [{ id: "photos", label: "Photos", href: "/admin/media" }] : []),
-      ...(theme ? [{ id: "theme", label: "Theme", href: "/admin/theme" }] : []),
+      ...(theme ? [{ id: "theme", label: "Look and theme", href: "/admin/theme" }] : []),
     ] },
     // The Reports page opens with any one report permission (#604 C8).
     { id: "reports", label: "Reports", group: "Manage", enabled: (await Promise.all(REPORT_PERMISSIONS.map(can))).some(Boolean) },

@@ -106,3 +106,38 @@ export function nextPickup(products: HomeProduct[], today: string): { date: stri
   if (!date) return undefined;
   return { date, remainingMl: reservable.reduce((total, product) => total + (product.dates.find((day) => day.date === date && isOpen(day))?.remainingMl ?? 0), 0) };
 }
+
+/** The only size that a customer can take several of. The server has the same rule (`order-intake.ts`). */
+const BUCKET_ML = 10_000;
+/** The server takes no more in one reservation. */
+const MOST_IN_ONE = 100;
+type Package = PublicProduct["packages"][number];
+
+export const canTakeSeveral = (item: Package) => item.volumeMl === BUCKET_ML;
+
+/** The size on the main button: the 10 l bucket, or the largest one. The others are the small links, largest first. */
+export function packageSizes(product: PublicProduct): { main?: Package; smaller: Package[] } {
+  const sizes = [...product.packages].sort((a, b) => b.volumeMl - a.volumeMl);
+  const main = sizes.find(canTakeSeveral) ?? sizes[0];
+  return { main, smaller: sizes.filter((item) => item !== main) };
+}
+
+/** Whether `item` has the lowest price per litre. Never when there is nothing to compare it with. */
+export const isBestPrice = (product: PublicProduct, item: Package) => product.packages.length > 1 && product.packages.every((other) => other === item || other.priceCents / other.volumeMl > item.priceCents / item.volumeMl);
+
+/** How many 10 l buckets the day with the most room can take now. */
+export const mostBuckets = (product: PublicProduct) => Math.min(MOST_IN_ONE, Math.max(0, ...product.dates.filter(isOpen).map((day) => Math.floor(day.remainingMl / BUCKET_ML))));
+
+/** The first day that has room for the main size of a berry, and the litres left on it over all berries (rules.md, "Every state"). */
+export function nextBucketDay(products: HomeProduct[]): { date: string; remainingMl: number } | undefined {
+  const reservable = products.filter((product) => product.reservable);
+  const [date] = reservable.flatMap((product) => orderableDays(product, packageSizes(product).main?.volumeMl ?? Infinity).map((day) => day.date)).sort();
+  if (!date) return undefined;
+  return { date, remainingMl: reservable.reduce((total, product) => total + (product.dates.find((day) => day.date === date && isOpen(day))?.remainingMl ?? 0), 0) };
+}
+
+/** The large photo of a berry, and the others. */
+export function photosOf(product: PublicProduct) {
+  const large = product.media.find((image) => image.isPrimary) ?? product.media[0];
+  return { large, more: product.media.filter((image) => image !== large) };
+}

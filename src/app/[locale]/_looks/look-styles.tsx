@@ -9,6 +9,7 @@ import type { StorefrontLookKey } from "@/domain/storefront-looks";
  */
 const STYLES = {
   classic: dynamic(() => import("./classic/styles")),
+  sato: dynamic(() => import("./sato/styles")),
 } satisfies Record<StorefrontLookKey, unknown>;
 
 export function LookStyles({ look }: { look: StorefrontLookKey }) {

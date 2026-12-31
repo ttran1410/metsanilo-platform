@@ -140,7 +140,7 @@ export function StorefrontPages({ form, canReadMedia, canManageTheme }: { form: 
     {(canReadMedia || canManageTheme) && <Block title="Look" help="These have their own pages.">
       <div className="ui-settings-line">
         {canReadMedia && <AdminButtonLink href="/admin/media" icon={<ImageIcon aria-hidden="true" />}>Photos</AdminButtonLink>}
-        {canManageTheme && <AdminButtonLink href="/admin/theme" icon={<Palette aria-hidden="true" />}>Theme</AdminButtonLink>}
+        {canManageTheme && <AdminButtonLink href="/admin/theme" icon={<Palette aria-hidden="true" />}>Look and theme</AdminButtonLink>}
       </div>
     </Block>}
     <Block title="Stored in browsers" help="Customers read this on the Cookies page.">

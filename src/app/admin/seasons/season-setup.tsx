@@ -140,9 +140,10 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
     setStep(2);
   }
 
-  const starting = chosen.filter(hasLitres);
+  // As on the season page, also the berries without litres, so they sell once they get some (#1286). A harvest that is over does not start.
+  const starting = chosen.filter((product) => shown(product)!.endDate >= today);
   const selling = chosen.filter((product) => saleCheck(product, hasLitres(product)).sells).map(optionName);
-  const canStart = starting.length > 0;
+  const canStart = chosen.some(hasLitres);
 
   async function save(start: boolean) {
     if (saving) return;
@@ -203,7 +204,7 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
   const main = step < 2 ? (step === 0 ? "Next: berries" : "Next: check") : canStart ? "Start selling" : "Save for later";
   const back = () => { setFailure(null); setStep(step - 1); };
 
-  return <AdminDialog title={titles[step]} description={description} busy={busy} unsaved={touched && !saved} cancelLabel={step === 0 || saved ? (saved ? "Close" : undefined) : null}
+  return <AdminDialog title={titles[step]} description={description} step={step} busy={busy} unsaved={touched && !saved} cancelLabel={step === 0 || saved ? (saved ? "Close" : undefined) : null}
     onClose={() => saved ? onDone(saved.id, null) : onClose()} onSubmit={() => step < 2 ? next() : void save(canStart)}
     actions={<>
       {step > 0 && !saved && <AdminButton kind="quiet" className="ui-season-setup-back" disabled={busy} onClick={back}>Back</AdminButton>}
