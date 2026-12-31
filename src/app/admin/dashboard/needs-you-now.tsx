@@ -43,7 +43,10 @@ function why({ reason, status, waitingMinutes = 0, outstandingCents, fulfillment
 const freeOn = ({ fulfillmentDate }: WaitingItem) => { const day = orderDay(fulfillmentDate); return day.includes(" ") ? `Free on ${day}` : `Free ${day}`; };
 
 /** A customer waits for the first answer, or has not seen the last one. */
-const wrote = ({ answerNotSeen }: InboxWork["items"][number]) => answerNotSeen ? { text: "Answer not seen" } : { text: "Wrote to you", fresh: true as const };
+const wrote = ({ answerNotSeen, free }: InboxWork["items"][number]) => {
+  const and = free ? ", and berries are free" : "";
+  return answerNotSeen ? { text: `Answer not seen${and}` } : { text: free ? `Wrote${and}` : "Wrote to you", fresh: true as const };
+};
 
 function WhyIcon({ item }: { item: NeedsActionItem }) {
   const Icon = why(item).fresh ? CircleDot : item.reason === "OVERDUE" ? CalendarX2 : Clock3;
@@ -172,7 +175,7 @@ export function NeedsYouNow({ needsAction: { total: orderTotal, items }, waiting
             <td><span className="ui-dash-why" data-fresh={wrote(item).fresh}><Inbox aria-hidden="true" /><strong>{wrote(item).text}</strong></span></td>
             <td className="ui-dash-order"><Link href="/admin/inbox">Inbox</Link></td>
             <td>{shownName(item.name)}</td>
-            <td />
+            <td>{item.free && berries({ ...item.free, volumeMl: item.free.wantedMl })}</td>
             <td className="ui-dash-step">{reply(item)}</td>
           </tr>)}{items.map((item) => <tr key={item.orderId}>
             <td><span className="ui-dash-why" data-fresh={why(item).fresh}><WhyIcon item={item} /><strong>{why(item).text}</strong></span></td>

@@ -5,16 +5,20 @@ import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as PROFILE } from "@/app/api/admin/customers/[id]/route";
+import { GET as DASHBOARD } from "@/app/api/admin/dashboard/route";
+import { POST as SEND } from "@/app/api/admin/inbox/conversations/[id]/messages/route";
 import { GET as CONVERSATION } from "@/app/api/admin/inbox/conversations/[id]/route";
+import { POST as CREATE } from "@/app/api/admin/orders/external/route";
 import { GET as PLACE, PATCH } from "@/app/api/admin/waiting-list/[id]/route";
 import { GET as LIST, POST as ADD } from "@/app/api/admin/waiting-list/route";
 import { POST as JOIN } from "@/app/api/public/waiting-list/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, channelContacts, conversations, messages, packages, products, shops, waitingListEntries, waitingListRefusedLinks } from "@/db/schema";
+import { auditEntries, availability, channelAccounts, channelContacts, conversationOrders, conversations, messages, orders, packages, products, shops, waitingListEntries, waitingListRefusedLinks } from "@/db/schema";
 import { anonymizeCustomer, createCustomer } from "@/domain/customers";
 import { receiveCustomerMessage, sendReply } from "@/domain/inbox/conversations";
 import { deleteConversation } from "@/domain/inbox/retention";
-import { endVisitorConversation } from "@/domain/inbox/visitor";
+import { orderStart } from "@/domain/inbox/order-start";
+import { endVisitorConversation, markSeenByVisitor } from "@/domain/inbox/visitor";
 import { CHAT_COOKIE } from "@/lib/browser-storage";
 import { resetEnvForTests } from "@/lib/env";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser, setTestPermission } from "./auth-fixture";
@@ -158,14 +162,14 @@ describe("the same number", () => {
     const { id } = await chat();
     const place = await onlyPlace();
     expect(await beside(id)).toMatchObject({ canChange: true, places: [], lines: [], suggested: { id: place.id, name: "Kaisa Esimerkki", wantedMl: 5000 } });
-    expect(await inList(place.id)).toEqual({ linked: null, suggested: { id, state: "WAITS" } });
+    expect(await inList(place.id)).toMatchObject({ linked: null, suggested: { id, state: "WAITS" } });
     expect((await call(LIST as Handler, "GET", "")).data.items).toMatchObject([{ id: place.id, conversation: { linked: null, suggested: { id } } }]);
 
     const linked = await change("LINK", id);
     expect(linked).toMatchObject({ status: 200, data: { id: place.id, version: 2 } });
     expect((await change("LINK", id)).data.version).toBe(2);
     expect(await beside(id)).toMatchObject({ suggested: null, places: [{ id: place.id }], lines: [{ kind: "JOINED", at: place.createdAt, wish: { productName: "Bilberry", wantedMl: 5000, fulfillmentDate: FRIDAY } }] });
-    expect(await inList(place.id)).toEqual({ linked: { id, state: "WAITS" }, suggested: null });
+    expect(await inList(place.id)).toMatchObject({ linked: { id, state: "WAITS" }, suggested: null });
     expect(await linkAudit()).toEqual([{ action: "linked", actor: "admin", details: { conversationId: id } }]);
   });
 
@@ -296,7 +300,7 @@ describe("who may see and do what", () => {
 
     const list = (await call(LIST as Handler, "GET", "", "noInbox")).data;
     expect(JSON.stringify([list, (await call(PLACE, "GET", linked.id, "noInbox")).data, (await call(PLACE, "GET", same.id, "noInbox")).data])).not.toMatch(/"conversation"|conversationId/);
-    expect([await inList(linked.id, "noCustomers"), await inList(same.id, "noCustomers")]).toEqual([{ linked: { id, state: "WAITS" }, suggested: null }, { linked: null, suggested: null }]);
+    expect([await inList(linked.id, "noCustomers"), await inList(same.id, "noCustomers")]).toMatchObject([{ linked: { id, state: "WAITS" }, suggested: null }, { linked: null, suggested: null }]);
   });
 
   it("refuses an answer without the rights before anything is looked up, and one that is not complete", async () => {
@@ -319,6 +323,179 @@ describe("who may see and do what", () => {
     const log = JSON.stringify(await database.select().from(auditEntries).where(eq(auditEntries.entityType, "waiting_list_entry")));
     expect(log).not.toMatch(/Kaisa|0132|mustikoita/);
     expect((await linkAudit()).length).toBe(4);
+  });
+});
+
+describe("asking in the chat", () => {
+  /** A place linked to its conversation, and one try to ask. */
+  async function linkedPlace() {
+    const talk = await chat();
+    await joinList({}, talk.key);
+    return talk;
+  }
+  const newest = async (id: string) => (await database.select().from(conversations).where(eq(conversations.id, id)))[0].lastMessageId!;
+  async function ask(id: string, values: Record<string, unknown> = {}, who: Person | "" = "admin") {
+    const place = await onlyPlace();
+    return call(SEND, "POST", id, who, { body: "Haluatko ne vielä?", idempotencyKey: `ask-${++count}`, lastSeenMessageId: await newest(id), ...values, waitingEntry: { id: place.id, expectedVersion: place.version, ...values.waitingEntry as object } });
+  }
+  const answersSent = () => database.$count(messages, eq(messages.direction, "OUT"));
+  const nothingHappened = async () => { expect(await answersSent()).toBe(0); expect(await onlyPlace()).toMatchObject({ askedAt: null, askedVia: null, askedMessageId: null, version: 1 }); };
+  const askedState = async (who: Person = "admin") => (await inList((await onlyPlace()).id, who)).linked.asked;
+
+  it("saves the message and the question together, once for a repeated request", async () => {
+    const { id } = await linkedPlace();
+    const lastSeenMessageId = await newest(id);
+    const request = { idempotencyKey: "ask-once", lastSeenMessageId, waitingEntry: { expectedVersion: 1 } };
+    const first = await ask(id, request);
+    expect(first.status).toBe(201);
+    const place = await onlyPlace();
+    expect(place).toMatchObject({ askedVia: "CHAT", askedMessageId: first.data.message.id, askedOtherDay: false, noAnswerAt: null, version: 2 });
+    expect((await ask(id, request)).data.message.id).toBe(first.data.message.id);
+    expect(await answersSent()).toBe(1);
+    expect(await onlyPlace()).toEqual(place);
+    const log = await database.select().from(auditEntries).where(eq(auditEntries.action, "waiting_list.asked"));
+    expect(log.map(({ actor, detailsJson }) => [actor, JSON.parse(detailsJson!)])).toEqual([["admin", { via: "CHAT", otherDay: false, messageId: first.data.message.id }]]);
+    // The answered conversation is beside the place at once.
+    expect((await beside(id)).places[0].conversation.linked).toMatchObject({ waits: false, closed: null, asked: "NOT_SEEN" });
+  });
+
+  it("saves neither when the place changed, is not linked here, or is in the Archive", async () => {
+    const { id } = await linkedPlace();
+    expect(await ask(id, { waitingEntry: { expectedVersion: 4 } })).toMatchObject({ status: 409, code: "STALE_VERSION" });
+    const other = await chat("Pekka Esimerkki", "040 555 0133");
+    expect(await ask(other.id)).toMatchObject({ status: 409, code: "STALE_VERSION" });
+    expect((await ask(id, { waitingEntry: { id: "missing", expectedVersion: 1 } })).status).toBe(404);
+    await nothingHappened();
+    await database.update(waitingListEntries).set({ archivedAt: new Date().toISOString() });
+    expect(await ask(id)).toMatchObject({ status: 409, code: "INVALID_TRANSITION" });
+    await nothingHappened();
+  });
+
+  it("stops for a newer message of the customer or a colleague, also when the request says to send anyway", async () => {
+    const { id, key } = await linkedPlace();
+    const seen = await newest(id);
+    await receiveCustomerMessage(database, { visitorKey: key, body: "En tarvitse enää", idempotencyKey: "no-more" });
+    // A plain reply stops only for a colleague, so this is the question's own rule.
+    for (const sendAnyway of [undefined, true]) expect(await ask(id, { lastSeenMessageId: seen, sendAnyway })).toMatchObject({ status: 409, code: "CONVERSATION_MOVED_ON" });
+    await nothingHappened();
+    expect((await call(SEND, "POST", id, "admin", { body: "Selvä", idempotencyKey: "plain", lastSeenMessageId: seen })).status).toBe(201);
+    expect(await ask(id, { lastSeenMessageId: seen }, "noList")).toMatchObject({ code: "CONVERSATION_MOVED_ON" });
+    expect((await ask(id)).status).toBe(201);
+  });
+
+  it("asks nobody who could not answer there, and says why beside the place", async () => {
+    const { id, key } = await linkedPlace();
+    const closed = async () => (await beside(id)).places[0].conversation.linked.closed;
+    for (const off of [{ chatStaffEnabled: false }, { chatEnabled: false }]) {
+      await database.update(shops).set(off).where(eq(shops.id, "shop-main"));
+      expect(await ask(id)).toMatchObject({ status: 409, code: "CHAT_OFF" });
+      expect(await closed()).toBe("OFF");
+      await database.update(shops).set({ chatEnabled: true, chatStaffEnabled: true });
+    }
+    // The waiting list itself may be off: staff still finish with those who wait.
+    await database.update(shops).set({ waitingListVisible: false });
+    expect(await closed()).toBeNull();
+    await database.update(channelAccounts).set({ status: "PAUSED" });
+    expect(await ask(id)).toMatchObject({ status: 409, code: "CHANNEL_NOT_AVAILABLE" });
+    expect(await closed()).toBe("OFF");
+    await database.update(channelAccounts).set({ status: "CONNECTED" });
+    await endVisitorConversation(database, key);
+    expect(await ask(id)).toMatchObject({ status: 409, code: "CHANNEL_NOT_AVAILABLE" });
+    expect(await closed()).toBe("NOT_OPEN");
+    await database.update(channelContacts).set({ blockedAt: new Date().toISOString() });
+    expect(await closed()).toBe("BLOCKED");
+    await nothingHappened();
+  });
+
+  it("needs inbox.reply and waiting_list.write, before anything is looked up", async () => {
+    const { id } = await linkedPlace();
+    for (const [who, status] of [["", 401], ["noReply", 403], ["noWrite", 403]] as const) {
+      for (const target of [{}, { waitingEntry: { id: "missing", expectedVersion: 1 } }]) expect((await ask(id, target, who)).status, who).toBe(status);
+    }
+    for (const waitingEntry of [{ expectedVersion: 0 }, { id: "" }, { otherDay: "yes" }]) expect((await ask(id, { waitingEntry })).status).toBe(422);
+    await nothingHappened();
+  });
+
+  it("knows whether the question was seen and answered, until the person is asked another way", async () => {
+    const { id, key } = await linkedPlace();
+    expect(await askedState()).toBeNull();
+    const { data } = await ask(id, { waitingEntry: { otherDay: true } });
+    expect((await onlyPlace()).askedOtherDay).toBe(true);
+    expect(await askedState()).toBe("NOT_SEEN");
+    await markSeenByVisitor(database, key, data.message.id);
+    expect(await askedState()).toBe("SEEN");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await receiveCustomerMessage(database, { visitorKey: key, body: "Kyllä", idempotencyKey: "yes" });
+    expect(await askedState()).toBe("ANSWERED");
+    // Nothing about the answer for somebody without the inbox.
+    expect(JSON.stringify((await call(PLACE, "GET", (await onlyPlace()).id, "noInbox")).data)).not.toMatch(/ANSWERED|conversation/);
+    const place = await onlyPlace();
+    expect((await call(PATCH, "PATCH", place.id, "admin", { action: "ASKED", via: "PHONE", expectedVersion: place.version })).status).toBe(200);
+    expect(await onlyPlace()).toMatchObject({ askedVia: "PHONE", askedMessageId: null });
+    expect(await askedState()).toBeNull();
+    // Only the message itself can say "in the chat".
+    expect((await change("ASKED", undefined, "admin")).status).toBe(422);
+  });
+});
+
+describe("Make the order", () => {
+  const free = () => database.update(availability).set({ capacityMl: 40000, cutoffOverride: "OPEN" }).where(eq(availability.shopId, "shop-main"));
+  const order = async (values: object = {}, who: Person = "admin") => {
+    const { id, version } = await onlyPlace();
+    return call(CREATE as Handler, "POST", "", who, { productId: "blue-shop-main", packageId: "five-shop-main", quantity: 1, fulfillmentDate: FRIDAY, fulfillmentMethod: "PICKUP", customerName: "Kaisa Esimerkki", mobile: KAISA, status: "NEW", source: "WEBSITE", idempotencyKey: `order-key-${++count}-0123456789`, waitingEntry: { id, expectedVersion: version }, ...values });
+  };
+
+  it("closes the place and links the order in one step, or saves no order when the link is another one", async () => {
+    const { id, key } = await chat();
+    await joinList({}, key);
+    const other = await chat("Pekka Esimerkki", "040 555 0133");
+    await free();
+    expect(await order({ conversationId: other.id })).toMatchObject({ status: 409, code: "STALE_VERSION" });
+    expect([await database.$count(orders), (await onlyPlace()).archivedAt, await database.$count(conversationOrders)]).toEqual([0, null, 0]);
+    const saved = await order({ conversationId: id });
+    expect(saved.status).toBe(201);
+    expect(await onlyPlace()).toMatchObject({ orderId: saved.data.id, conversationId: id });
+    expect(await database.select({ conversationId: conversationOrders.conversationId, orderId: conversationOrders.orderId }).from(conversationOrders)).toEqual([{ conversationId: id, orderId: saved.data.id }]);
+    expect((await beside(id)).lines.map(({ kind }: { kind: string }) => kind)).toEqual(["JOINED", "ORDERED"]);
+  });
+
+  it("closes the place without a link for somebody who may not answer in the inbox", async () => {
+    const { id, key } = await chat();
+    await joinList({}, key);
+    await free();
+    expect((await order({ conversationId: id }, "noReply")).status).toBe(403);
+    expect((await order({}, "noReply")).status).toBe(201);
+    expect([(await onlyPlace()).orderId !== null, await database.$count(conversationOrders)]).toEqual([true, 0]);
+  });
+
+  it("starts with the conversation's customer only when the place is theirs", async () => {
+    const { id } = await chat();
+    const start = async (name: string, phone: string) => (await orderStart(database, boss, id, true, { name, phone })).customerId;
+    const { customerId } = await orderStart(database, boss, id, true);
+    expect(customerId).not.toBeNull();
+    expect(await start("Kaisa Esimerkki", "+358405550132")).toBe(customerId);
+    expect(await start("Pekka Virtanen", "+358405550132")).toBeNull();
+    expect(await start("Kaisa Esimerkki", "+358405550133")).toBeNull();
+  });
+});
+
+describe("the dashboard", () => {
+  it("has one row for a person whose berries are free and who waits for an answer, by what the reader may see", async () => {
+    const { id, key } = await chat();
+    await joinList({}, key);
+    // The same number without a link stays two rows.
+    await joinList({ fulfillmentDate: SATURDAY, name: "Pekka Esimerkki" });
+    await database.update(availability).set({ capacityMl: 40000, cutoffOverride: "OPEN" });
+    const [linked, same] = await places();
+    const board = async (who: Person = "admin") => { const { waitingList, inbox } = (await call(DASHBOARD as unknown as Handler, "GET", "", who)).data; return { waiting: waitingList?.map((row: { id: string }) => row.id), inbox: inbox?.items }; };
+    const free = { productId: "blue-shop-main", productNameEn: "Bilberry", wantedMl: 5000 };
+    expect(await board()).toEqual({ waiting: [same.id], inbox: [expect.objectContaining({ id, free })] });
+    expect((await board("noInbox"))).toEqual({ waiting: [linked.id, same.id], inbox: undefined });
+    expect((await board("noList")).inbox[0]).not.toHaveProperty("free");
+    expect(JSON.stringify((await call(DASHBOARD as unknown as Handler, "GET", "", "noInbox")).data)).not.toContain("conversationId");
+    // Answered: nobody waits in the inbox, so the waiting list's row is there again.
+    await sendReply(database, boss, id, { body: "Hei", idempotencyKey: "hello", lastSeenMessageId: (await database.select().from(messages))[0].id });
+    expect(await board()).toEqual({ waiting: [linked.id, same.id], inbox: [] });
   });
 });
 

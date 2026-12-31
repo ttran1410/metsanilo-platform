@@ -43,9 +43,9 @@ export type FromConversation = OrderStart & { userId: string };
 type NewStatus = "NEW" | "CONFIRMED";
 
 /** Starts again with an empty form after an order that this person cannot open. */
-export function NewOrder(props: { products: FormProduct[]; webShopPause?: { id: string } | null; /** The form was opened from this customer's page. */ forCustomer?: CustomerRow; fromWaiting?: FromWaiting; fromConversation?: FromConversation } & NewOrderPermissions) {
+export function NewOrder(props: { products: FormProduct[]; webShopPause?: { id: string } | null; /** The form was opened from this customer's page. */ forCustomer?: CustomerRow; fromWaiting?: FromWaiting; fromConversation?: FromConversation; /** Where the form was opened, when that is not Orders. */ cancelHref?: string } & NewOrderPermissions) {
   const [round, setRound] = useState(0);
-  return <NewOrderForm key={round} {...props} forCustomer={round === 0 ? props.forCustomer : undefined} fromWaiting={round === 0 ? props.fromWaiting : undefined} fromConversation={round === 0 ? props.fromConversation : undefined} onAgain={() => setRound(round + 1)} />;
+  return <NewOrderForm key={round} {...props} forCustomer={round === 0 ? props.forCustomer : undefined} fromWaiting={round === 0 ? props.fromWaiting : undefined} fromConversation={round === 0 ? props.fromConversation : undefined} cancelHref={round === 0 ? props.cancelHref : undefined} onAgain={() => setRound(round + 1)} />;
 }
 
 /** What the place fills in. A size that is no longer sold leaves the form's own choice. */
@@ -68,13 +68,13 @@ function leaveReply({ id, userId }: FromConversation, reply: string) {
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;
 
-function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromConversation, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; fromWaiting?: FromWaiting; fromConversation?: FromConversation; onAgain: () => void } & NewOrderPermissions) {
+function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromConversation, cancelHref, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; fromWaiting?: FromWaiting; fromConversation?: FromConversation; cancelHref?: string; onAgain: () => void } & NewOrderPermissions) {
   const router = useRouter();
   const phone = usePhone();
   const today = shopToday();
   /** One opened form makes one order, whatever is edited between attempts. */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const { draft, set, startWith, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...customerValues(forCustomer ?? null), ...(fromWaiting && waitingValues(products, fromWaiting, today)), ...(fromConversation && { customerName: fromConversation.name, mobile: fromConversation.phone, orderSource: "WEBSITE" }) });
+  const { draft, set, startWith, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...customerValues(forCustomer ?? null), ...(fromConversation && { customerName: fromConversation.name, mobile: fromConversation.phone, orderSource: "WEBSITE" }), ...(fromWaiting && waitingValues(products, fromWaiting, today)) });
   /** A saved customer chosen for a place in line keeps the language the person asked in. */
   const setFromCustomer: SetDraft = (change) => set(fromWaiting && "locale" in change ? { ...change, locale: fromWaiting.language } : change);
   const who = useOrderCustomer(draft, setFromCustomer, { start: forCustomer, canRead: canSearchCustomers });
@@ -206,11 +206,12 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
     <OrderFormPage
       phone={phone} label="New order" banner={banner}
       note={step === 0 && (fromWaiting || fromConversation || webShopPause) && <>
-        {fromWaiting && <AdminNote kind="information" id={`waiting-order-${fromWaiting.id}`} title="From the waiting list." text={`Saving the order closes ${fromWaiting.name}'s place in line, also on another day.`} />}
-        {fromConversation && <AdminNote kind="information" id={`conversation-order-${fromConversation.id}`} title="From the conversation." text={`The order is linked to the conversation with ${shownName(fromConversation.title)}.${fromConversation.canAnswer ? " A reply waits there after you save. You send it yourself." : ""}`} />}
+        {fromWaiting && fromConversation && <AdminNote kind="information" id={`waiting-order-${fromWaiting.id}`} title="From the waiting list and the conversation." text={`Saving the order closes ${fromWaiting.name}'s place in line, also on another day, and links the order to the conversation.${fromConversation.canAnswer ? " A reply waits there after you save. You send it yourself." : ""}`} />}
+        {fromWaiting && !fromConversation && <AdminNote kind="information" id={`waiting-order-${fromWaiting.id}`} title="From the waiting list." text={`Saving the order closes ${fromWaiting.name}'s place in line, also on another day.`} />}
+        {fromConversation && !fromWaiting && <AdminNote kind="information" id={`conversation-order-${fromConversation.id}`} title="From the conversation." text={`The order is linked to the conversation with ${shownName(fromConversation.title)}.${fromConversation.canAnswer ? " A reply waits there after you save. You send it yourself." : ""}`} />}
         {webShopPause && <AdminNote kind="warning" id={`web-shop-paused-${webShopPause.id}`} title="The web shop is paused." text="Customers cannot order there now. You can still enter orders here." />}
       </>}
-      unsaved={changed || price.isAgreed} step={step} onStep={(next) => void goTo(next)} cancelHref={fromConversation ? conversationHref(fromConversation.id) : canReadOrders ? "/admin/orders" : "/admin"} onSubmit={() => void create("NEW")}
+      unsaved={changed || price.isAgreed} step={step} onStep={(next) => void goTo(next)} cancelHref={cancelHref ?? (canReadOrders ? "/admin/orders" : "/admin")} onSubmit={() => void create("NEW")}
       total={total} nextDisabled={step === 1 && cannotSave}
       mainButton={phone ? createButton : <>{profile}{createButton}{confirmButton}</>}
       sections={phone ? [

@@ -138,7 +138,7 @@ All of it is new tables, and one new column on orders that can be empty (entry_p
 
 ### The waiting list and the link
 
-The waiting list and the inbox each keep their own tables. The link is three columns, and no table holds a copy. **Built in [#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207), part 1:** the link itself. Part 2 sets `CHAT` and `asked_message_id`.
+The waiting list and the inbox each keep their own tables. The link is three columns, and no table holds a copy. **Built** ([#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)): the link, asking in the chat, and one order for both.
 
 | Table | New | Meaning |
 | --- | --- | --- |

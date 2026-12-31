@@ -11,6 +11,9 @@ import type { AskedVia, Place } from "./waiting-list-requests";
 export type WaitingPermissions = { canWrite: boolean; canCreateOrders: boolean; canReadOrders: boolean; canReadCustomers: boolean; /** `inbox.reply`, to say whether a conversation is the same person's. */ canReply: boolean };
 
 export const VIA: Record<AskedVia, string> = { TEXT: "Text message", WHATSAPP: "WhatsApp", PHONE: "Phone" };
+export const askedHow = ({ askedVia }: Pick<Place, "askedVia">) => askedVia === "CHAT" ? "Website chat" : askedVia ? VIA[askedVia] : "–";
+/** They wrote after the question that was sent in their chat (#1207). */
+export const hasAnswered = ({ conversation }: Pick<Place, "conversation">) => conversation?.linked?.asked === "ANSWERED";
 export const SOURCE: Record<Place["source"], string> = { WEBSITE: "Website", PHONE: "Phone", SMS: "Text message", WHATSAPP: "WhatsApp", FACEBOOK: "Facebook", OTHER: "Other" };
 export const STAFF_SOURCES: Array<{ value: (typeof WAITING_LIST_STAFF_SOURCES)[number]; label: string }> = (["PHONE", "SMS", "WHATSAPP", "FACEBOOK", "OTHER"] as const).map((value) => ({ value, label: SOURCE[value] }));
 export const firstName = (name: string) => name.trim().split(/\s+/)[0];
@@ -30,6 +33,7 @@ export function PlaceBerries({ place, products }: { place: Place; products: Prod
 
 export function PlaceBadge({ place }: { place: Place }) {
   if (place.view === "to_contact") return <AdminBadge tone="needs" icon={<MessageSquare aria-hidden="true" />}>Write now</AdminBadge>;
+  if (place.view === "contacted" && hasAnswered(place)) return <AdminBadge tone="needs" icon={<MessageSquare aria-hidden="true" />}>Has answered</AdminBadge>;
   if (place.view === "contacted") return place.noAnswerAt
     ? <AdminBadge tone="needs" icon={<PhoneMissed aria-hidden="true" />}>No answer</AdminBadge>
     : <AdminBadge tone="new" icon={<Clock aria-hidden="true" />}>Asked {orderMoment(place.askedAt!)}</AdminBadge>;
@@ -38,6 +42,20 @@ export function PlaceBadge({ place }: { place: Place }) {
     : <AdminBadge icon={<Clock aria-hidden="true" />}>Waiting</AdminBadge>;
   if (place.orderId) return <AdminBadge tone="good" icon={<CircleCheck aria-hidden="true" />}>Reserved</AdminBadge>;
   return dayPassed(place) ? <AdminBadge icon={<Clock aria-hidden="true" />}>Day passed</AdminBadge> : <AdminBadge icon={<CircleMinus aria-hidden="true" />}>No order</AdminBadge>;
+}
+
+/** After a question in the chat: what is known of the answer, for a reader of the inbox. */
+function askedInChat(place: Place, title: string): ReturnType<typeof placeNote> {
+  const name = firstName(place.name);
+  const twoHours = "Two hours have passed.";
+  if (!place.conversation) return place.noAnswerDue
+    ? { kind: "needs", title, text: `${twoHours} Ask a colleague who can read the inbox if ${name} has answered.` }
+    : { kind: "information", title, text: "The answer comes to the inbox. Ask a colleague who can read it." };
+  const chat = place.conversation.linked;
+  const seen = chat?.asked === "SEEN" ? "Seen. " : chat?.asked === "NOT_SEEN" ? "Not seen yet. " : "";
+  if (place.noAnswerDue) return { kind: "needs", title, text: `${seen}${twoHours} Press “No answer”, then write to the next in line.` };
+  if (chat?.closed) return { kind: "information", title, text: `${seen}${name} cannot answer in the chat now, only call.` };
+  return { kind: "information", title, text: `${seen}${chat ? "The answer comes to the inbox. " : ""}${name} keeps the place in line for ${wantedDay(place)}.` };
 }
 
 /** What the state means and what to do: one note for each state. */
@@ -50,9 +68,11 @@ export function placeNote(place: Place): { kind: "needs" | "information" | "bloc
     case "to_contact":
       return { kind: "needs", title: `${place.productName.en} is free on ${day}.`, text: place.askedOtherDay ? `You offered ${name} another day before. Now the day they wanted has litres, so ask about it. Others can also reserve it in the shop.` : `Ask if ${name} still wants it. Others can also reserve it in the shop.` };
     case "contacted": {
+      if (hasAnswered(place)) return { kind: "needs", title: `${name} has answered.`, text: "Read it in the inbox." };
       if (place.noAnswerAt) return { kind: "needs", title: "No answer.", text: `${name} now comes after the others in line. You can still make the order, or put ${name} back to waiting.` };
-      const how = VIA[place.askedVia as AskedVia]?.toLowerCase() ?? "message";
-      const title = `${place.askedOtherDay ? "Asked about another day" : "Asked"} at ${orderMoment(place.askedAt!)}, by ${how}.`;
+      const how = place.askedVia === "CHAT" ? "in the chat" : `by ${place.askedVia ? VIA[place.askedVia].toLowerCase() : "message"}`;
+      const title = `${place.askedOtherDay ? "Asked about another day" : "Asked"} at ${orderMoment(place.askedAt!)}, ${how}.`;
+      if (place.askedVia === "CHAT") return askedInChat(place, title);
       if (place.noAnswerDue) return { kind: "needs", title, text: "Two hours have passed. Press “No answer”, then write to the next in line." };
       return { kind: "information", title, text: `${place.askedVia === "PHONE" ? "" : "The answer comes to the phone you wrote from. "}${name} keeps the place in line for ${wantedDay(place)}.` };
     }

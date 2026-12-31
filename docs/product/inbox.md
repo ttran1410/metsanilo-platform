@@ -108,6 +108,7 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 With `waiting_list.read`, `getConversation` adds `waiting` (`waitingBeside`, [the link](waiting-list.md#the-conversation-of-the-same-person-1207)). Without it the field, the card and the lines are left out.
 
 - **The card "Waiting list"** stands under Orders: the open places linked to this conversation, with the day, the place in line and the state, each opening in the waiting list, and **Unlink**. With `customers.read` it also asks about one place with the same number at a time.
+- **Write, Make the order and Offer another day** stand on a card as in the list for the same state, with `waiting_list.write` and `inbox.reply`. Write can [send in this chat](waiting-list.md#asking-in-the-chat-1207), and Make the order [does both](waiting-list.md#one-order-for-both-1207). No answer, Keep waiting and Archive stay in the list.
 - **Add to waiting list** opens the list's own form with the name, number and language filled in, and links at once. **A conversation of a blocked visitor has no buttons here.**
 - **Grey lines** stand between the messages by time: joined or added, asked, no answer, order made, left. They are read from the place and never saved, so they go when the place is deleted or unlinked, and a place keeps only its last question. They are no messages: they never count as new, and the customer never sees them.
 - Joining the waiting list never moves a conversation to Needs reply.

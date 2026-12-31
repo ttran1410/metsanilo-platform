@@ -213,6 +213,20 @@ describe("a new order (#947, #937)", () => {
     });
   });
 
+  it("closes the place and links the conversation with one order, for the person in line (#1207)", async () => {
+    window.sessionStorage.clear();
+    const fromWaiting = { id: "place", version: 3, productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: "2026-08-11", name: "Pekka Laine", phone: "+358405550133", language: "en" as const, source: "WEBSITE" };
+    const fromConversation = { id: "talk", userId: "laura", title: "Aino", customerId: null, name: "Aino Laine", phone: "+358401234567", greeting: "Aino", canAnswer: false };
+    await openNew({ ...everything, fromWaiting, fromConversation, cancelHref: "/admin/waiting-list?open=place" });
+    expect(shown()).toContain("From the waiting list and the conversation. Saving the order closes Pekka Laine's place in line, also on another day, and links the order to the conversation.");
+    // No reply can wait where nobody can answer.
+    expect(shown()).not.toContain("A reply waits there");
+    expect(control("Cancel")!.getAttribute("href")).toBe("/admin/waiting-list?open=place");
+    await submit();
+    expect(sent[0].body).toMatchObject({ waitingEntry: { id: "place", expectedVersion: 3 }, conversationId: "talk", customerName: "Pekka Laine", mobile: "+358405550133", locale: "en" });
+    expect(replace).toHaveBeenCalledWith("/admin/inbox?open=talk");
+  });
+
   it("starts with the customer it was opened for, who can still be changed (#951)", async () => {
     await openNew({ ...everything, forCustomer: aino });
     expect([field("Name").value, field("Street address").value, choice("Handover", "Delivery").checked]).toEqual(["Aino Laine", "Testikatu 4", true]);
