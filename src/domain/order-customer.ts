@@ -208,22 +208,27 @@ export async function applyCustomerPlan(
     await freeContact(tx, shopId, from, Object.fromEntries(moved.map(({ field }) => [field, input[field]])), now);
     await writeCustomerAudit(tx, shopId, from.id, actor, "customer.updated", { changedFields: ["contact"] }, now);
   }
-  const identity = await resolveCustomerIdentity(tx, {
-    shopId, actor, name: input.name, mobile: input.mobile, email: input.email, facebookProfile: input.facebookProfile,
-    customerId: plan.customerId, settled: true, ...profile,
-  });
-  // Nobody else can have taken the details: this transaction holds the write lock since it looked.
-  if (identity.kind === "CONFLICT") throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers match multiple profiles.", 409);
-  if (plan.sharedName || plan.saves.length > 0) {
-    if (plan.saves.length > 0) await saveContact(tx, shopId, identity.customer, Object.fromEntries(plan.saves.map((field) => [field, input[field]])));
-    if (plan.sharedName) {
-      const before = (await loadSecondNames(tx, shopId, identity.customer.id)).get(identity.customer.id) ?? [];
-      const after = distinctSecondNames([...before, plan.sharedName], identity.customer.name);
-      if (after.length > MAX_SECOND_NAMES) throw new DomainError("VALIDATION_ERROR", `A customer can have ${MAX_SECOND_NAMES} other names. Remove one from the profile first.`, 422, { customerName: "TOO_MANY_NAMES" });
-      await saveSecondNames(tx, { shopId, id: identity.customer.id }, before, after, now);
-    }
-    await tx.update(customers).set({ version: identity.customer.version + 1, updatedAt: now }).where(and(eq(customers.shopId, shopId), eq(customers.id, identity.customer.id)));
-    await writeCustomerAudit(tx, shopId, identity.customer.id, actor, "customer.updated", { changedFields: [...(plan.saves.length > 0 ? ["contact"] : []), ...(plan.sharedName ? ["secondNames"] : [])] }, now);
+  // A customer who learns nothing needs no contact details: an older order can have none, or a wrong number (#1178).
+  let customer = plan.customerId && profile.preserveExistingProfile ? await tx.query.customers.findFirst({ where: and(eq(customers.shopId, shopId), eq(customers.id, plan.customerId)) }) : undefined;
+  if (!customer) {
+    const identity = await resolveCustomerIdentity(tx, {
+      shopId, actor, name: input.name, mobile: input.mobile, email: input.email, facebookProfile: input.facebookProfile,
+      customerId: plan.customerId, settled: true, ...profile,
+    });
+    // Nobody else can have taken the details: this transaction holds the write lock since it looked.
+    if (identity.kind === "CONFLICT") throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers match multiple profiles.", 409);
+    customer = identity.customer;
   }
-  return identity.customer;
+  if (plan.sharedName || plan.saves.length > 0) {
+    if (plan.saves.length > 0) await saveContact(tx, shopId, customer, Object.fromEntries(plan.saves.map((field) => [field, input[field]])));
+    if (plan.sharedName) {
+      const before = (await loadSecondNames(tx, shopId, customer.id)).get(customer.id) ?? [];
+      const after = distinctSecondNames([...before, plan.sharedName], customer.name);
+      if (after.length > MAX_SECOND_NAMES) throw new DomainError("VALIDATION_ERROR", `A customer can have ${MAX_SECOND_NAMES} other names. Remove one from the profile first.`, 422, { customerName: "TOO_MANY_NAMES" });
+      await saveSecondNames(tx, { shopId, id: customer.id }, before, after, now);
+    }
+    await tx.update(customers).set({ version: customer.version + 1, updatedAt: now }).where(and(eq(customers.shopId, shopId), eq(customers.id, customer.id)));
+    await writeCustomerAudit(tx, shopId, customer.id, actor, "customer.updated", { changedFields: [...(plan.saves.length > 0 ? ["contact"] : []), ...(plan.sharedName ? ["secondNames"] : [])] }, now);
+  }
+  return customer;
 }

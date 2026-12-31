@@ -211,8 +211,9 @@ New order, Edit order and Record a past order, in `src/app/admin/orders/form/` a
 | `Choices` | Large radio choices with a second line, such as a day with its litres |
 | `SummaryRows` | Facts of the order; `old` shows what a change replaces |
 | `StockNote` | The server's answer for the chosen berries and day, green only when they fit |
-| `CustomerFields` | The contact fields, which suggest saved customers below the field somebody writes in (#1174). On a phone the list stands between the fields and covers none. `linkOnly` is for a past order |
-| `CustomerAbout` | Below the name in both order forms (#1176). The question who is ordering, or what saving will do: a warning note with one button per answer, stacked on a phone; it stays in the page so a screen reader hears it (`QuestionBox` in `question-box.tsx`, which the order page uses too for a website order, `detail/who-is-ordering.tsx`, #1177). Then which of the customer's names goes on the order: segmented, or `Choices` on a phone and for more than three names |
+| `CustomerFields` | The contact fields, which suggest saved customers below the field somebody writes in (#1174). On a phone the list stands between the fields and covers none. `linkOnly` is for a past order, `keepsCustomer` for Edit order, where nobody takes the customer off |
+| `CustomerAbout` | Below the name in the three order forms (#1176, #1178). The question who is ordering, or what saving will do: a warning note with one button per answer, stacked on a phone; it stays in the page so a screen reader hears it (`QuestionBox` in `question-box.tsx`, which the order page uses too for a website order, `detail/who-is-ordering.tsx`, #1177). Then which of the customer's names goes on the order: segmented, or `Choices` on a phone and for more than three names |
+| `ChangeCustomerDialog` | On the order page (`detail/change-customer-dialog.tsx`, #1178). It shares the customer search with `CustomerFields` (`form/saved-customer-search.tsx`) |
 
 ### Dashboard (#949)
 

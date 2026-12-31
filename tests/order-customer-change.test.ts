@@ -307,6 +307,37 @@ describe("Edit order", () => {
     expect(await names(owner.id)).toEqual(["Sari"]);
   });
 
+  it("saves the profile of a moved order that kept somebody else's number", async () => {
+    const [owner, to] = [await matti(), await salo()];
+    const { id } = await order(ofMatti);
+    await change(id, { expectedVersion: 1, customerId: to.id, writeDetails: false });
+    expect((await edit(id, { expectedVersion: 2, locale: "en", profileSaveIntent: "SAVE", expectedCustomerVersion: 1 })).status).toBe(200);
+    expect(await profile(to.id)).toMatchObject({ preferredLanguage: "en", mobile: OTHER_NUMBER });
+    expect((await profile(owner.id)).mobile).toBe(MATTI_NUMBER);
+  });
+
+  it.each([["no contact details", null], ["a wrong old number", "+35840555"]])("lets somebody rename or move an old order with %s", async (_title, mobile) => {
+    const [owner, to] = [await matti(), await salo()];
+    const { id } = await order(ofMatti);
+    await database.update(orders).set({ mobile }).where(eq(orders.id, id));
+    expect(await saves(id, { customerName: "Sari", customerAnswers: [about("SHARED", owner)] })).toMatchObject({ customerId: owner.id, customerName: "Sari", mobile });
+    expect(await names(owner.id)).toEqual(["Sari"]);
+    await database.update(customers).set({ mobile: null }).where(eq(customers.id, to.id));
+    expect(await saves(id, { customerName: "Hanna Salo", customerId: to.id })).toMatchObject({ customerId: to.id });
+    expect((await profile(to.id)).mobile).toBeNull();
+  });
+
+  it("moves an order for somebody who may not read customers only to whom the order itself points", async () => {
+    const [, to] = [await matti(), await salo()];
+    const { id } = await order(ofMatti);
+    await signIn("STAFF", { "customers.read": false });
+    const forbidden = { status: 403, body: { message: "Permission required: customers.read" } };
+    expect(await edit(id, { expectedVersion: 1, customerId: to.id })).toMatchObject(forbidden);
+    expect(await check(id, { customerId: to.id })).toMatchObject(forbidden);
+    expect((await saved(id)).version).toBe(1);
+    expect(await saves(id, { customerId: to.id, customerName: "Hanna Salo", mobile: OTHER_NUMBER })).toMatchObject({ customerId: to.id });
+  });
+
   it("asks nothing on a website order that waits, or of an erased customer", async () => {
     await matti();
     const waiting = await order({ customerName: "Sari Laine", mobile: MATTI_NUMBER });

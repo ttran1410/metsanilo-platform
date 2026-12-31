@@ -94,9 +94,12 @@ function nameOf(customer: CustomerRow, draft: OrderDraft, searched: CustomerValu
  * What choosing `customer` changes in the form (#1174). What somebody wrote stays; only the text they searched with, in
  * `searched`, gives way. An address stays or changes as a whole. `onlyEmpty` is for a past order. In a saved `order` only
  * the name and contact details change, and what it had already gives way too (#1178).
+ * It keeps its own number when the customer has none, and all its details when the customer has none at all.
  */
 function fillFrom(customer: CustomerRow, draft: OrderDraft, searched: CustomerValue | undefined, onlyEmpty: boolean, order: OrderDraft | undefined): Partial<CustomerValues> {
   const [saved, empty] = [customerValues(customer, nameOf(customer, draft, searched)), customerValues(null)];
+  if (order && CONTACT_FIELDS.every((field) => !saved[field])) for (const field of CONTACT_FIELDS) saved[field] = order[field];
+  else if (order && !saved.mobile) saved.mobile = order.mobile;
   const isWritten = (field: CustomerValue) => draft[field].trim() !== empty[field] && draft[field] !== order?.[field];
   const stays = (field: CustomerValue) => {
     if (isOneOf(ADDRESS, field)) return ADDRESS.some(isWritten);

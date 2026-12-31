@@ -437,6 +437,43 @@ describe("in Edit order (#1178)", () => {
     expect(saves).toEqual([{ expectedVersion: 3, customerId: "anna", customerName: "Anna Laine", mobile: "+358407654321", email: null, facebookProfile: "anna.laine" }]);
   });
 
+  const chooseFound = async () => { const option = document.querySelector<HTMLElement>('[role="option"]')!; await act(async () => { option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); option.click(); }); await settle(); };
+
+  it.each([
+    ["no number", { email: "anna@example.com" }, { customerName: "Anna Laine", email: "anna@example.com" }],
+    ["nothing", {}, { customerName: "Anna Laine" }],
+  ])("keeps what the order needs when the chosen customer has %s", async (_title, details, sent) => {
+    found = [{ ...anna, mobile: null, facebookProfile: null, ...details }];
+    await openEdit();
+    await type("Name", "anna");
+    await chooseFound();
+    expect(field("Phone").value).toContain("40 123 4567");
+    await submit();
+    expect(saves).toEqual([{ expectedVersion: 3, customerId: "anna", ...sent }]);
+  });
+
+  it("changes no other detail for somebody who may not see the customer", async () => {
+    onCheck = ({ customerId }) => customerId ? none : { question: { kind: "OTHER_OWNER", field: "mobile", customer: asked, owner: { ...asked, id: "anna", name: "Anna Laine" }, saved: null }, offer: null };
+    await openEdit({}, {});
+    await type("Phone", "040 765 4321");
+    await click("Use Anna Laine");
+    await submit();
+    expect(saves).toEqual([{ expectedVersion: 3, customerId: "anna", customerName: "Anna Laine", mobile: "+358407654321" }]);
+  });
+
+  it("forgets the tick for the profile when the customer changes", async () => {
+    found = [anna];
+    await openEdit();
+    const tick = () => [...document.querySelectorAll("label")].find((label) => label.textContent === "Save to customer profile")!.querySelector("input")!;
+    await act(async () => tick().click());
+    expect(tick().checked).toBe(true);
+    await type("Name", "anna");
+    await chooseFound();
+    expect(tick().checked).toBe(false);
+    await submit();
+    expect(saves[0]).not.toHaveProperty("profileSaveIntent");
+  });
+
   it("shows the server's question when the check could not run", async () => {
     onCheck = () => null;
     onSave = () => Response.json({ code: "CUSTOMER_QUESTION_OPEN", message: "Answer", detail: { question: NAME } }, { status: 409 });

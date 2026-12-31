@@ -31,8 +31,6 @@
 .ui-order-customers li > p:not(#_) { display: grid; min-width: 0; flex: 1; margin: 0; overflow-wrap: anywhere; }
 .ui-order-customers li .ui-button { flex: none; }
 .ui-order-customers small { color: var(--ui-ink-quiet); font-size: var(--ui-text-label); font-variant-numeric: tabular-nums; }
-.ui-order-check:not(#_) { display: flex; min-height: 0; align-items: center; gap: 10px; color: var(--ui-ink); font-size: inherit; font-weight: 400; cursor: pointer; }
-.ui-order-check input:not(#_) { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; accent-color: var(--ui-action); }
 
 /* While the order loads. Edit order uses it too, with the columns of the form. */
 .ui-order-loading, .ui-order-loading > div > div { display: grid; min-width: 0; gap: 14px; }

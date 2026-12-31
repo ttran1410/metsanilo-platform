@@ -10,6 +10,7 @@ import type { OrderFailure } from "../actions/order-page-requests";
 import { readable } from "../form/question-box";
 import { lastOrder, useSavedCustomerSearch } from "../form/saved-customer-search";
 import type { OrderDetail } from "./order-detail-query";
+import "../form/order-form.css";
 
 /** Gives the order to another saved customer (#1178). Neither profile changes. */
 export function ChangeCustomerDialog({ detail: { order, savedUnder }, saving, failure, onChange, onClose }: {
@@ -51,7 +52,7 @@ export function ChangeCustomerDialog({ detail: { order, savedUnder }, saving, fa
         {failed && <AdminButton size="small" onClick={retry}>Try again</AdminButton>}
       </div>
       <div role="status">{chosen && <div className="ui-note ui-note-new"><Info aria-hidden="true" /><p>{from ? `The order moves from ${from} to ${chosen.name}.` : `The order is saved under ${chosen.name}.`}</p></div>}</div>
-      {chosen && <label className="ui-order-check"><input type="checkbox" checked={writeDetails} onChange={(event) => setWriteDetails(event.target.checked)} />Write {chosen.name}’s name and contact details on the order too</label>}
+      {chosen && <label className="ui-entry-check"><input type="checkbox" checked={writeDetails} onChange={(event) => setWriteDetails(event.target.checked)} />Write {chosen.name}’s name and contact details on the order too</label>}
     </AdminDialog>
   );
 }

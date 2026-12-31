@@ -3,11 +3,11 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customers, orderCustomerIdentityReviews, orders, reviews } from "@/db/schema";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
-import type { CustomerIdentityInput } from "./customer-identity";
+import { canonicalMobile, type CustomerIdentityInput } from "./customer-identity";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { CONTACT_FIELDS } from "./customer-search";
 import { DomainError } from "./errors";
-import { applyCustomerPlan, settleOrderCustomer, type CustomerAnswer } from "./order-customer";
+import { applyCustomerPlan, lookAtDetails, settleOrderCustomer, type CustomerAnswer } from "./order-customer";
 
 /** A saved order goes to another customer (#1178): staff choose one on the order page, or correct the name and number in Edit order. */
 
@@ -67,6 +67,11 @@ async function readEdit(database: Reader, order: Order, { customerId, answers, .
   const kept = moves ? [] : [...(renamed ? [] : ["name" as const]), ...CONTACT_FIELDS.filter((field) => !changed.includes(field))];
   const { customerName: name, ...contacts } = next;
   const details = { shopId: order.shopId, name, ...contacts };
+  // Without `customers.read` the order can only go to somebody whom its own name or details point to, as the questions do.
+  if (moves && customerId && !canReadCustomers) {
+    const { owners, namesakes } = await lookAtDetails(database, { ...details, canReadCustomers });
+    if (![...owners.values(), namesakes].flat().some(({ id }) => id === customerId)) throw new DomainError("FORBIDDEN", "Permission required: customers.read", 403);
+  }
   return { details, changed, input: { ...details, customerId: (moves ? customerId : order.customerId) ?? undefined, answers, kept, past: order.historicalEntry, canReadCustomers } };
 }
 
@@ -96,11 +101,12 @@ export async function takeEditedCustomer(
   if (plan.customerId) await saveProfile?.(plan.customerId);
 
   const stays = plan.customerId !== null && plan.customerId === order.customerId;
-  const written = edit.changed.filter((field) => edited[field]);
+  const readable = { ...edited, mobile: canonicalMobile(edited.mobile) };
+  const written = (stays ? edit.changed : CONTACT_FIELDS).filter((field) => readable[field]);
   // A saved customer learns a detail they have none of, as from a new order. What the order had already says nothing new.
-  const learns = canWriteCustomers && !order.historicalEntry && (!stays || written.length > 0);
+  const learns = canWriteCustomers && !order.historicalEntry && written.length > 0;
   if (stays && !learns && !plan.sharedName && plan.saves.length === 0) return { customerId: plan.customerId, answers: plan.answers };
-  const contacts = stays && learns ? { mobile: null, email: null, facebookProfile: null, ...Object.fromEntries(written.map((field) => [field, edited[field]])) } : {};
+  const contacts = plan.customerId && learns ? { mobile: null, email: null, facebookProfile: null, ...Object.fromEntries(written.map((field) => [field, readable[field]])) } : {};
   const customer = await applyCustomerPlan(tx, { ...edit.details, ...contacts, actor, canWriteCustomers }, plan, { consentSource: "ADMIN", profile: stays ? undefined : profile, preserveExistingProfile: !learns });
   return { customerId: customer.id, answers: plan.answers };
 }
