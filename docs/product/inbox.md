@@ -10,6 +10,7 @@ code:
   - src/app/api/public/chat
   - src/app/api/admin/inbox
   - src/app/admin/inbox
+  - src/domain/chat/staff-answers.ts
   - src/lib/browser-storage.ts
   - src/domain/inbox/inbox-values.ts
   - src/domain/inbox/retention.ts
@@ -22,7 +23,7 @@ last_verified: 2026-12-31
 
 # Inbox
 
-Conversations between customers and staff (#1201). The base, the staff API ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)) and [the screen](#the-screen-admininbox-1203) are built. **Staff see it when the first conversation exists**, and customers can write while Settings, Website chat has both boxes on ([the customer's side](#the-customers-side-1205)). [The dashboard and the bell](#the-dashboard-and-the-bell-1203) say when somebody waits. Staff write notes and calls there, use ready texts, make and link orders, block a visitor and delete a conversation ([#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204)). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+Conversations between customers and staff (#1201). The base, the staff API ([#1202](https://github.com/ttran1410/metsanilo-platform/issues/1202)) and [the screen](#the-screen-admininbox-1203) are built. **Staff see it once the website chat is on or a conversation exists**, and customers can write while Settings, Website chat has both boxes on ([the customer's side](#the-customers-side-1205)). [The dashboard and the bell](#the-dashboard-and-the-bell-1203) say when somebody waits. Staff write notes and calls there, use ready texts, make and link orders, block a visitor and delete a conversation ([#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204)). Only the website chat exists; Messenger, WhatsApp, SMS, webhooks, files and the timer come in a later feature. The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## Who sees it
 
@@ -30,7 +31,7 @@ Conversations between customers and staff (#1201). The base, the staff API ([#12
 |---|---|---|
 | `inbox.read` | Conversations, and the details of their audit entries | Admin, Manager, Staff |
 | `inbox.reply` | Answer, write a note or a call, give to a colleague, set for later, close and open again, say who is writing; with `orders.read` link an order, with `orders.create` make one | Admin, Manager, Staff |
-| `inbox.manage` | Block and unblock a visitor, delete a conversation for good, change the [bot's answers](../design/inbox-chat-waiting-list/chatbot.md#how-staff-improve-it) (#1206) | Admin, Manager |
+| `inbox.manage` | Block and unblock a visitor, delete a conversation for good, change the [bot's answers](#bot-answers-admininboxbot-answers-1206) | Admin, Manager |
 
 Content creators get none. Only somebody with `inbox.reply` can be given a conversation. Saying who is writing also needs `customers.read`, and sharing a number or giving it to a new owner `customers.write`, as for website orders.
 
@@ -118,7 +119,7 @@ With `waiting_list.read`, `getConversation` adds `waiting` (`waitingBeside`, [th
 
 ## The dashboard and the bell (#1203)
 
-Both need `inbox.read`, and like the menu they show nothing while the shop has no conversation.
+Both need `inbox.read`, and they show nothing while the shop has no conversation.
 
 - **The dashboard** lists the people under Needs reply, the longest wait first, as "Wrote to you" or "Answer not seen", and as its last row "Nobody watches today" until somebody watches, only while customers can write to staff. **I'm watching** saves it from there; when a colleague was first, nothing changes and the row leaves. The rows are described with [Needs you now](reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard).
 - **The bell** gets `NEW_CONVERSATION`, "Somebody wrote in the website chat.", saved with the message that starts a conversation or opens a closed one again. Further messages ring nothing. It never has the name, the number or the text, because notifications are not deleted, and it opens the inbox ([notifications](notifications-and-automation.md)).
@@ -146,7 +147,7 @@ The routes are listed in [technical.md](../design/inbox-chat-waiting-list/techni
 
 ## The screen (`/admin/inbox`, #1203)
 
-- **Menu.** Inbox stands under Daily work after Orders, for somebody with `inbox.read`, once the shop has a conversation. On a phone it is in Menu, and the Menu tab shows its number.
+- **Menu.** Inbox stands under Daily work after Orders, for somebody with `inbox.read`, once the website chat is on, or the shop has a conversation from before it was turned off (`inboxInUse`). Under it are **Needs reply**, with the number of the inbox, and **Bot answers**, with the number of missed questions for somebody with `inbox.manage` (#1206). While they show, the number stands only beside Needs reply. On a phone Inbox is in Menu, and the Menu tab shows the inbox's number.
 - **Three parts.** The list, the conversation and the customer stand side by side. Under 1180 px the customer opens over the conversation; on a phone each fills the screen. It opens with nobody chosen. The address holds the view, the search, the page and the conversation.
 - **Refreshing.** It asks `/updates` every 5 seconds with a conversation open and every 15 seconds on the list. It asks nothing while the page is hidden or the connection is lost, and at once afterwards. It stops when the session ends, or when the right to read goes; the customers then leave the screen.
 - **Seen.** Opening a conversation marks it, and so does a message that arrives while it is on the screen. A hidden page marks nothing, nor does a phone while the customer covers the messages. A line "New" stands above the first new message. Somebody who reads further up stays there and gets a button "New message". Screen readers hear new messages, and the focus stays where it is.
@@ -170,3 +171,17 @@ The routes are listed in [technical.md](../design/inbox-chat-waiting-list/techni
 - Erasing a customer deletes their contacts, conversations, messages, read marks and order links, and a conversation that only the system suggested for one of their numbers when no other customer has it. Joining customers moves the contacts.
 - Deleting an order removes its link to a conversation; the conversation stays.
 - Deleting a conversation or a message empties the link of a place in line to it; the place stays (`waiting-link.ts`).
+
+## Bot answers (`/admin/inbox/bot-answers`, #1206)
+
+What the [website chat](../design/inbox-chat-waiting-list/chatbot.md#how-staff-improve-it) answers, and the questions it did not know. Everybody with `inbox.read` can look and try a question. Changing needs `inbox.manage`; the page says so to the others. It works also while the chat is off, and Settings, Website chat has a button to it.
+
+- **The list** has all answers at once, at most some tens: All, From shop data, Texts, Turned off and Not understood. It shows where the answer comes from, how often it was asked in 30 days and how many said that it helped. Search and pages work in the browser.
+- **The preview** shows what customers read now in both languages, or would read when the answer is turned off, and the words that lead there. The shop's facts have a name of the place to change them, such as Products.
+- **Edit.** A live answer has only an extra sentence after the facts. Questions that come with the program cannot be changed; only the shop's own can. When only one language changed, the form says to check the other.
+- **A colleague saved first.** What was typed stays, theirs stands under a field that both changed, and the next save goes on top of it.
+- **New answer.** It can be saved unfinished when "The bot uses this answer" is not ticked. The list then says which language is missing. The key of the form makes sure that another try after a lost answer makes no second one.
+- **Turn off.** The bot still recognises the question, says that it cannot answer and offers a person.
+- **More** has "Use the original text" for a changed text, and "Delete" for an own answer. Both ask first.
+- **Not understood.** Choose the answer that fits and the words that decide, or write a new answer, or ignore the question. All three delete it. A new answer shows the customer's question only to read, so it is not saved again by accident. When the question still leads elsewhere after teaching, a note says where. A change that fails after the person opened something else says so above the list.
+- **Try a question** shows the answer in Finnish or English, the words that found it and the buttons under it. Nothing is counted or kept.

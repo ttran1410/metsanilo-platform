@@ -77,6 +77,8 @@ Try each case at 1440 × 900 and 390 × 844. Try the shop in Finnish and English
 
 ## Bot answers and settings ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206))
 
+Built. The differences that stay are in [#1211](https://github.com/ttran1410/metsanilo-platform/issues/1211).
+
 | In the prototype | What we agreed | Picture |
 |---|---|---|
 | Bot answers | Where each answer comes from, how often it was asked and helped | [Bot1](screens/Bot1.webp) |

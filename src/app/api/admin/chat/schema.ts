@@ -3,7 +3,7 @@ import { fromZodError } from "@/domain/errors";
 
 /** The rules of each answer are in the domain. These only stop what no form sends. */
 const text = z.string().trim().max(2_000);
-const words = z.array(z.string().max(100)).max(100);
+const words = z.array(z.string().max(100, "Use at most 100 letters in a word. Put a comma between words.")).max(100, "Use at most 100 words.");
 const question = z.string().trim().max(80, "Use at most 80 letters.");
 const fields = { questionFi: question.optional(), questionEn: question.optional(), answerFi: text.optional(), answerEn: text.optional(), words: words.optional(), enabled: z.boolean().optional() };
 

@@ -166,6 +166,37 @@ describe("left menu (#944)", () => {
   });
 });
 
+describe("the inbox and its shortcuts (#1206)", () => {
+  const inbox = { id: "inbox", label: "Inbox", group: "Daily work", enabled: true, shortcuts: [
+    { id: "needs-reply", label: "Needs reply", href: "/admin/inbox" },
+    { id: "bot-answers", label: "Bot answers", href: "/admin/inbox/bot-answers" },
+  ] };
+  const counts = { inboxCount: 3, unknownQuestionCount: 2 };
+  const show = async (at: string) => {
+    address.value = at;
+    await act(async () => root.render(createElement(AdminMenu, { items: [items[0], inbox], counts, role: "STAFF", displayName: "Mika Salonen", onOpenShortcutHelp: () => {} })));
+  };
+  const marked = () => [...container.querySelectorAll(".ui-menu [aria-current=page]")].map((entry) => entry.getAttribute("href"));
+  const said = (words: string) => container.querySelector(".ui-menu")!.textContent!.split(words).length - 1;
+
+  it("counts missed questions on Bot answers, and says who waits for a reply only once", async () => {
+    await show("/admin");
+    expect(said("3 waiting for a reply")).toBe(1);
+    expect(said("2 not understood")).toBe(0);
+    await show("/admin/inbox/bot-answers");
+    expect(said("3 waiting for a reply")).toBe(1);
+    expect(link("/admin/inbox/bot-answers")?.textContent).toContain("2 not understood");
+  });
+
+  it("marks the page you are on, and the module in a view that has no shortcut", async () => {
+    await show("/admin/inbox/bot-answers?view=missed");
+    expect(marked()).toEqual(["/admin/inbox/bot-answers"]);
+    const at = async (address: string) => { await show(address); return [...container.querySelectorAll(".ui-menu [aria-current=page]")].map((entry) => entry.textContent!.includes("Needs reply") ? "Needs reply" : "Inbox"); };
+    expect(await at("/admin/inbox")).toEqual(["Needs reply"]);
+    expect(await at("/admin/inbox?view=done")).toEqual(["Inbox"]);
+  });
+});
+
 describe("the open phone menu (#976)", () => {
   const menuTab = () => find(".ui-tabs button")!;
   const isOpen = () => menuTab().getAttribute("aria-expanded") === "true";

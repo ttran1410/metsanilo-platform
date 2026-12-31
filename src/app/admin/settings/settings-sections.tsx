@@ -127,7 +127,7 @@ export function OrderSources({ form, onAdd, onDelete }: { form: SettingsForm; on
   </>;
 }
 
-export function WebsiteChat({ form }: { form: SettingsForm }) {
+export function WebsiteChat({ form, canReadInbox }: { form: SettingsForm; canReadInbox: boolean }) {
   const at = { form, part: "shop" as const, row: form.state.draft.shop![0] };
   const wrongPromise = (["chatPromiseFi", "chatPromiseEn"] as const).some((field) => form.errors[fieldId("shop", "shop", field)]);
   return <>
@@ -140,6 +140,10 @@ export function WebsiteChat({ form }: { form: SettingsForm }) {
     {/* From the tick on, before it is saved, so that nobody reads a promise that staff could not check. A wrong one stays in view. */}
     {((at.row.chatEnabled && at.row.chatStaffEnabled) || wrongPromise) && <Block title="When we answer" help="The customer sees this before and after writing to staff.">
       <TextField {...at} field="chatPromiseFi" label="Finnish" lang="fi" maxLength={120} /><TextField {...at} field="chatPromiseEn" label="English" lang="en" maxLength={120} />
+    </Block>}
+    {/* Also while the chat is off, so the answers can be checked before customers see them. */}
+    {canReadInbox && <Block title="Bot answers" help="What the bot says about berries, prices and pickup.">
+      <AdminButtonLink href="/admin/inbox/bot-answers">Open bot answers</AdminButtonLink>
     </Block>}
   </>;
 }

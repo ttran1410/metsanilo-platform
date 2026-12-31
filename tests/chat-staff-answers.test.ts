@@ -14,6 +14,8 @@ import { POST as ASK } from "@/app/api/public/chat/questions/route";
 import { GET as START } from "@/app/api/public/chat/start/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, chatDailyCounts, chatTopics, chatUnknownQuestions, harvestSeasons, packages, products, requestLimits, seasons, shops, users } from "@/db/schema";
+import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
+import { inboxInUse } from "@/domain/inbox/views";
 import { resetEnvForTests } from "@/lib/env";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { todayInTimezone } from "@/lib/format";
@@ -102,6 +104,23 @@ describe("who may read and change the answers", () => {
     for (const response of [await change(key, { expectedVersion: 1, enabled: false }), await call(ONE, "GET", "staff", undefined, key), await call(DELETE, "DELETE", "manager", { expectedVersion: 1 }, key)]) expect(response.status).toBe(404);
     expect((await ask("Myyttekö lahjakortteja?")).topic).toBeNull();
     expect(await list()).toHaveLength(17);
+  });
+});
+
+describe("the menu", () => {
+  it("counts the kept missed questions of this shop, only for somebody who may teach the bot", async () => {
+    const question = (id: string, shopId: string, firstDay: string) => ({ id, shopId, language: "fi" as const, text: id, firstDay, lastAskedAt: `${today}T10:00:00.000Z` });
+    await database.insert(chatUnknownQuestions).values([question("koira", "shop-main", today), question("last kept", "shop-main", addCalendarDays(today, -29)), question("too old", "shop-main", addCalendarDays(today, -30)), question("elsewhere", "shop-other", today)]);
+    const summary = (botAnswers: boolean) => getAdminNavigationSummary(database, { actor: { id: "manager", role: "MANAGER", shopId: "shop-main" }, shop: { id: "shop-main" } }, { orders: false, notifications: false, reviews: false, duplicates: false, endingCustomers: false, products: false, pickers: false, purchases: false, waitingList: false, inbox: true, botAnswers });
+    expect(await summary(true)).toMatchObject({ unknownQuestionCount: 2 });
+    expect(await summary(false)).not.toHaveProperty("unknownQuestionCount");
+  });
+
+  it("shows the inbox once the chat is on, before anybody has written", async () => {
+    expect(await inboxInUse(database, "shop-main")).toBe(true);
+    await database.update(shops).set({ chatEnabled: false }).where(eq(shops.id, "shop-main"));
+    // Another shop's chat is still on.
+    expect(await inboxInUse(database, "shop-main")).toBe(false);
   });
 });
 
