@@ -5,12 +5,15 @@ code:
   - src/app/[locale]
   - src/domain/availability.ts
   - src/domain/payment-methods.ts
-last_verified: 2026-12-30
+  - src/domain/payment-method-names.ts
+  - src/domain/storefront-offer.ts
+  - src/domain/chat
+last_verified: 2026-12-31
 ---
 
 # Website chatbot
 
-Planned, not built. Approved by the owner on 30 December 2026. Start with [README.md](README.md).
+Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, first part of [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)) and the payment text. No route or chat window uses them yet. Start with [README.md](README.md).
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -48,7 +51,7 @@ There are two kinds of answer. A **live** answer is built from the shop’s data
 | What is your phone number? | Live | Settings: contact details and hours |
 | Do you deliver? | Text | How it works page |
 | How do I reserve? | Text | How it works page |
-| How do I pay? | Text | The payment methods in use in Settings, see How customers pay |
+| How do I pay? | Live | The payment methods in use in Settings, see How customers pay |
 | How do I change or cancel? | Text, offers a person | How it works page |
 | Are the berries cleaned? | Text | About page |
 | Where do they come from? | Text | About page |
@@ -66,7 +69,9 @@ When online reservations are paused or the season is over, the bot says so first
 4. One clear winner gives the answer. Two equal topics give “Do you mean one of these?” with buttons.
 5. No winner gives “I cannot answer that”, what the bot can answer, three common questions and the way to staff. It never asks the customer to try again and again.
 
-In the prototype, 78 of 79 test sentences in Finnish and English reached the expected answer. The other one, “Mitä mustikat maksaa”, shows the price together with the free days. The sentences were made up, so real customers will find more gaps.
+In the prototype, 78 of 79 test sentences in Finnish and English reached the expected answer. The other one, “Mitä mustikat maksaa”, shows the price together with the free days. The sentences were made up, so real customers will find more gaps. They are in `tests/chat-answers.test.ts`, which the built answers pass, together with the questions below that are not about the shop.
+
+The words of a berry come from its names in the shop: “Mustikka” finds mustikkaa and mustikoita. A few other names, such as “blueberry” and “sieni”, are in the word lists.
 
 ### Questions that are not about the shop
 
@@ -133,7 +138,7 @@ Decided on 30 December 2026: cash, bank transfer or MobilePay, at pickup or deli
 - **English:** You don’t need to pay anything in advance. You can pay in cash, by bank transfer or with MobilePay when you collect your berries or when we deliver them.
 - **Finnish:** Sinun ei tarvitse maksaa mitään etukäteen. Voit maksaa käteisellä, tilisiirrolla tai MobilePaylla, kun noudat marjat tai kun tuomme ne sinulle.
 
-You change this in one place: Settings, Payment methods. That page already exists, so no new setting is needed. The text is made from the methods in use there. The bot, How it works, the confirmation and the reservation page all use the same function.
+You change this in one place: Settings, Payment methods. That page already exists, so no new setting is needed. The text is made from the methods in use there by one function, `paymentText`. The bot and Settings use it. How it works, the confirmation and the reservation page follow in the second part of #1198.
 
 Card and Other are in use by default. Turn Card off if you do not take it, or customers will read that they can pay by card. Other is for staff only and is never shown to customers. The last method in use cannot be turned off.
 
@@ -243,24 +248,25 @@ type TopicKey = "now" | "price" | "days" | "berry" | "pickup" | "season" | "cont
   | "delivery" | "reserve" | "pay" | "change" | "clean" | "origin" | "large" | `custom:${string}`;
 
 type ChatAnswer = {
-  topic: TopicKey | null;       // null: not understood
+  topic: TopicKey | null;       // null: not understood, or only a person answers it
   blocks: ChatBlock[];
   next: ChatButton[];           // three at most
+  staff: boolean;               // offers to write to staff and to call, beside the next steps
   askHelped: boolean;
 };
 
 type ChatBlock =
   | { kind: "text"; text: string }
-  | { kind: "berries"; items: { productId: string; name: string; imageUrl: string | null; priceCents: number; volumeMl: number }[] }
-  | { kind: "prices"; items: { name: string; sizes: { volumeMl: number; priceCents: number }[] }[] }
-  | { kind: "days"; items: { date: string; leftMl: number }[] }
+  | { kind: "berries"; items: { productId: string; name: string; imageUrl: string | null; priceCents: number; volumeMl: number;
+      state: "available" | "full" | "upcoming" | "ask" | "over"; from?: string }[] }
+  | { kind: "prices"; items: { productId: string; name: string; sizes: { volumeMl: number; priceCents: number }[] }[] }
+  | { kind: "days"; productId: string; name: string; items: { date: string; remainingMl: number; reason?: "full" | "few" | "closed" }[] }
   | { kind: "place"; name: string; address: string; time: string; note: string | null }
-  | { kind: "contact"; phone: string; hours: string | null };
+  | { kind: "contact"; phone: string | null; email: string | null; hours: string | null };
 
 type ChatButton =
-  | { kind: "topic"; topic: TopicKey; label: string }
-  | { kind: "link"; page: "reserve" | "how" | "about"; productId?: string; label: string }
-  | { kind: "staff" | "call"; label: string };
+  | { kind: "topic"; topic: TopicKey | "mine" | "list"; productId?: string; label: string }
+  | { kind: "link"; page: "reserve" | "how" | "about"; productId?: string; label: string };
 
 type StartConversation = {
   idempotencyKey: string;

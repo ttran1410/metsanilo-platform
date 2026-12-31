@@ -1,16 +1,10 @@
 import { addCalendarDays, calendarMonthWeeks } from "@/lib/calendar-date";
-import type { PublicProduct } from "./catalog";
+import type { ShopDay } from "@/domain/storefront-offer";
+
+export { shopDays, type ShopDay } from "@/domain/storefront-offer";
 
 /** Up to this many days are buttons, more are a calendar (rules.md, "Choosing a day"). */
 export const DAY_BUTTONS_LIMIT = 7;
-
-/** `reason` is why a day cannot be chosen: every litre is reserved, too few are left, or the shop takes no orders for it. */
-export type ShopDay = { date: string; remainingMl: number; reason?: "full" | "few" | "closed" };
-
-/** Every day a berry is on sale, also those without room for `volumeMl`. So their number does not depend on what is ordered. */
-export const shopDays = (product: PublicProduct, volumeMl: number): ShopDay[] => product.dates
-  .map(({ date, remainingMl, acceptsOrders, soldOut }): ShopDay => ({ date, remainingMl, reason: soldOut ? "full" : !acceptsOrders ? "closed" : remainingMl < volumeMl ? "few" : undefined }))
-  .sort((a, b) => a.date.localeCompare(b.date));
 
 const monthOf = (date: string) => date.slice(0, 7);
 const nextMonth = (month: string) => monthOf(addCalendarDays(`${month}-28`, 4));

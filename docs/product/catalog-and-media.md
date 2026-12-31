@@ -7,6 +7,7 @@ code:
   - src/domain/admin-search.ts
   - src/domain/admin-products-actions.ts
   - src/domain/availability.ts
+  - src/domain/storefront-offer.ts
   - src/domain/admin-media-actions.ts
   - src/domain/settings-conflict.ts
   - src/lib/media-limits.ts
@@ -101,7 +102,9 @@ It also answers while the web shop is paused, with `shop.active = false`; whoeve
 
 `seasonOver` is true when the last harvest of the listed products has ended and no season of the shop goes on or is planned: no season with an end date from today on that is active, upcoming or paused, also when it has no berries yet. Products hidden out of season count too. A new year changes nothing. With `SHARED_SEASONS_ENFORCED` off, the `availableThrough` of the products says when they ended.
 
-The home page offers a day (next pickup, litres left, "Available") only when it is open and the smallest package fits (`canOrderProduct`, `_shop/catalog.ts`; #746).
+The home page offers a day (next pickup, litres left, "Available") only when it is open and the smallest package fits (`canOrderProduct`, `src/domain/storefront-offer.ts`; #746).
+
+`src/domain/storefront-offer.ts` holds what the shop offers from the catalog: the berries of each page, their sizes and prices, the state of a berry (`availabilityStatus`: paused, coming, available, ask, no days, over) and of a day (`shopDays`: free, too few litres, full, closed). The shop pages (through `_shop/catalog.ts` and `_shop/days.ts`) and the website chat use the same functions, so they cannot say different things (#1198).
 
 `GET /api/public/catalog?locale=fi|en` needs no sign-in, is never cached and returns `{ products }`: the berries, days and litres of the reserve page as they are now. An unknown or missing `locale` is `422 VALIDATION_ERROR`, a paused shop `409 SHOP_PAUSED`, a missing shop `404 NOT_FOUND`.
 
