@@ -119,6 +119,8 @@ type AdminListProps<Row, View extends string, Filter extends string> = {
   preview?: ReactNode;
   /** A row opens another page at once, so it has no preview. Its columns explain themselves: only screen readers hear their names. */
   leadsAway?: boolean;
+  /** The rows of a phone at every width, for a narrow list beside what it opens, such as the inbox (#1203). */
+  rowsOnly?: boolean;
   /** Leave out when the person may not change rows. Phones never show it. */
   selection?: { ids: ReadonlySet<string>; onChange: (ids: Set<string>) => void; label: (row: Row) => string; /** A choice in the row itself selects it, so there are no checkboxes. */ inRow?: boolean; actions: ReactNode };
   onChange: (update: { view?: View; q?: string; filters?: Record<Filter, string>; sort?: string; page?: number; pageSize?: number; open?: string }) => void;
@@ -177,7 +179,7 @@ export function AdminList<Row, View extends string, Filter extends string>(props
             : rows?.length === 0 && !gone ? search?.value || used.length > 0
               ? <AdminListState icon={<SearchX aria-hidden="true" />} title={search?.value ? `No ${one} matches “${search.value}”` : `No ${one} matches`} text={impossible ?? elsewhere?.text ?? `You are looking at ${[views.find(({ id }) => id === view)?.label, ...used.map(({ label, value, all, options, groups }) => groups ? chosenOptions({ value, groups }).map((option) => option.label.toLowerCase()).join(" or ") : options?.find((option) => option.value === value)?.label ?? (value ? `${label.toLowerCase()} ${options ? value : formatStorefrontDate(value, "en")}` : all?.toLowerCase()))].filter(Boolean).join(", ") || `all ${many}`} only.`}>{elsewhere?.action}<AdminButton kind={elsewhere ? "second" : "main"} onClick={clear}>Clear filters</AdminButton></AdminListState>
               : <AdminListState icon={empty.done ? <CheckCheck aria-hidden="true" /> : <Inbox aria-hidden="true" />} tone={empty.done ? "good" : undefined} title={empty.title} text={empty.text}>{empty.action}</AdminListState>
-            : phone ? <PhoneRows {...props} /> : <Table {...props} openedByKeyRef={openedByKeyRef} />}
+            : phone || props.rowsOnly ? <PhoneRows {...props} /> : <Table {...props} openedByKeyRef={openedByKeyRef} />}
         </div>
         {selection && selection.ids.size > 0 && !phone && <div className="ui-list-selection" role="region" aria-label="Selected rows" onFocus={() => { focusedPlace.current = rows?.findIndex((row) => selection.ids.has(rowId(row))) ?? -1; }} onBlur={() => { focusedPlace.current = -1; }}><strong>{selection.ids.size} selected</strong>{selection.actions}<AdminButton size="small" kind="quiet" onClick={() => selection.onChange(new Set())}>Clear</AdminButton></div>}
         {!failure && <AdminPager one={one} many={many} shown={rows && !gone ? rows.length : null} total={rows ? total : null} page={page} pageSize={pageSize} fixedPageSize={fixedPageSize} onChange={onChange} />}
@@ -332,11 +334,11 @@ function Table<Row, View extends string, Filter extends string>({ many, rows, co
   );
 }
 
-function PhoneRows<Row, View extends string, Filter extends string>({ rows, rowId, phoneRow, phoneGroup, phoneHref, onChange }: AdminListProps<Row, View, Filter>) {
+function PhoneRows<Row, View extends string, Filter extends string>({ rows, rowId, openId, phoneRow, phoneGroup, phoneHref, rowsOnly, onChange }: AdminListProps<Row, View, Filter>) {
   if (!rows) return <div aria-hidden="true">{Array.from({ length: 7 }, (_, row) => <div key={row} className="ui-list-phone-row"><i className="ui-list-shape" style={{ width: `${48 + row * 11 % 24}%` }} /><i className="ui-list-shape" style={{ width: `${34 + row * 11 % 24}%` }} /></div>)}</div>;
   return <ul>{rows.map((row, index) => <li key={rowId(row)}>{phoneGroup && (index === 0 || phoneGroup(rows[index - 1]) !== phoneGroup(row)) && <h2 className="ui-list-phone-group">{phoneGroup(row)}</h2>}{phoneHref
     ? <Link className="ui-list-phone-row" href={phoneHref(row)}>{phoneRow(row)}</Link>
-    : <button type="button" className="ui-list-phone-row" data-row={rowId(row)} onClick={() => onChange({ open: rowId(row) })}>{phoneRow(row)}</button>}</li>)}</ul>;
+    : <button type="button" className="ui-list-phone-row" data-row={rowId(row)} aria-expanded={rowsOnly ? rowId(row) === openId : undefined} onClick={() => onChange({ open: rowId(row) })}>{phoneRow(row)}</button>}</li>)}</ul>;
 }
 
 function FilterPanel({ filters, one, many, total, onFilter, onClear, onClose }: { filters: AdminListFilter[]; one: string; many: string; total: number | null; onFilter: (name: string, value: string) => void; onClear: () => void; onClose: () => void }) {

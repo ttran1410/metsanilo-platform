@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { clearInboxDrafts } from "@/lib/browser-storage";
 import { checkAdminConnection } from "./ui/admin-connection-bar";
 import { AdminButton } from "./ui/admin-controls";
 import { AdminDialog } from "./ui/primitives";
@@ -31,7 +32,7 @@ export function SignOutButton({ button }: { button?: "second" | "quiet" }) {
     setRunning(true);
     const reason = await requestSignOut();
     // It stays busy until the sign-in page has taken its place.
-    if (reason === null) { router.push("/admin/login"); return; }
+    if (reason === null) { clearInboxDrafts(); router.push("/admin/login"); return; }
     setRunning(false);
     // The account menu would lie over the dialog. Closing it first also gives the focus back to its button.
     clicked?.closest<HTMLElement>("[popover]")?.hidePopover();

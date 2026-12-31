@@ -28,6 +28,7 @@ code:
   - src/app/admin/profile
   - src/app/admin/menu.tsx
   - src/app/admin/navigation.tsx
+  - src/app/admin/inbox
   - src/app/admin/search-everything.tsx
   - src/app/admin/shared/menu-visit.tsx
   - src/app/admin/shared/shop-location.ts
@@ -175,11 +176,11 @@ In `ui/admin-controls.tsx`, with a story for every state under Admin / Controls.
 
 ### List (#943)
 
-`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews, Users, the audit log, Notifications and Review orders use it.
+`AdminList` in `ui/admin-list.tsx`, styled by `ui/admin-list.css`, with a story for every state under Admin / List. [rules.md](admin-redesign/rules.md#lists) says how a list behaves. Orders, Customers, Products, Reviews, Users, the audit log, Notifications, Review orders and the inbox use it.
 
 | Part | Use |
 |---|---|
-| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. With `leadsAway` a row opens another page at once: no preview, and only screen readers hear the column names. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view. Leave out `search` when the server cannot search. `fixedPageSize` hides the choice of rows per page. With `selection.inRow` a choice in the row selects it, without checkboxes. A filter's `error` shows under its field in the panel. A filter with `groups` instead of `options` takes several choices as checkboxes and keeps them with commas between (#1167) |
+| `AdminList` | Tabs with counts, search, filters, rows, selection bar and page buttons, with the loading, empty, no match and failed states. It fills the window, so only the rows and the preview scroll. Under 640 px it shows `phoneRow` instead of the columns, one filter button, and no selection. With `leadsAway` a row opens another page at once: no preview, and only screen readers hear the column names. The row of views scrolls the selected one into sight. Filters with `more` open from a More button. `phoneHref` opens the full page from a phone row, `phoneGroup` puts a heading such as the day above the first row of each group, and `elsewhere` offers matches outside the view. Leave out `search` when the server cannot search. `fixedPageSize` hides the choice of rows per page. `rowsOnly` shows the rows of a phone at every width, for a narrow list beside what it opens (#1203). With `selection.inRow` a choice in the row selects it, without checkboxes. A filter's `error` shows under its field in the panel. A filter with `groups` instead of `options` takes several choices as checkboxes and keeps them with commas between (#1167) |
 | `AdminListPreview` | One row's facts, with its actions fixed at the bottom. It covers the page on a phone. `menu` puts a More menu after the title, for the actions that a phone has no row for (#1185). Opening a row with the keyboard moves the focus to its title; with a mouse the focus stays on the row (#959). Escape closes it and returns the focus to the row, or to the row now in its place |
 | `AdminListState` | A whole area with nothing to show: icon, reason and next step. Also the page without access |
 | `AdminListFailure` | A list that did not load: what is safe, "Copy support ID" when the answer had one, and "Try again" |
@@ -232,6 +233,10 @@ In `src/app/admin/customers/`, styled by `customers.css`; the page of one custom
 In `src/app/admin/pickers/`. It is built from the parts of Customers and imports `customers.css` for them; `pickers.css` holds only the Can come choices, the age question of the form and the list of names in the dialog for old pickers (`old-pickers.tsx`, #1187). [pickers.md](../product/pickers.md) says how it behaves.
 
 Trips (`trips/`, #1189) uses the layout, panel, figures and form dialogs of [Seasons](#seasons-954) and imports `seasons.css`; `trips.css` holds only the list of pickers on a trip. Stories are under Admin / Trips.
+
+### Inbox (#1203)
+
+In `src/app/admin/inbox/`, styled by `inbox.css`. [inbox.md](../product/inbox.md#the-screen-admininbox-1203) says how it behaves. `InboxWorkspace` is an `AdminList` with `rowsOnly`, 330 px wide, beside the conversation and the customer. `use-inbox.ts` does all the asking. The customer's messages are white and at the left, staff's are green and at the right, and notes are yellow and say "only staff see it". On a phone the open conversation covers the page and its tabs, so it shows "No connection" itself (`useLostConnection`).
 
 ### Products (#952)
 

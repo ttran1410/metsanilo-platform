@@ -1,0 +1,210 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { ArrowLeft, Check, Clock, FileQuestion, Inbox, Lock, RotateCcw, TriangleAlert, User } from "lucide-react";
+import { INBOX_VIEWS } from "@/domain/inbox/inbox-values";
+import { saveInboxDraft } from "@/lib/browser-storage";
+import { languageText } from "../customers/customer-presentation";
+import { orderMoment } from "../orders/list/order-presentation";
+import { useAdminListAddress } from "../shared/use-admin-list";
+import { AdminButton, AdminIconButton } from "../ui/admin-controls";
+import { AdminList, AdminListFailure, AdminListState, usePhone } from "../ui/admin-list";
+import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import type { Attempts } from "./composer";
+import { Conversation } from "./conversation";
+import { CustomerPanel } from "./customer-panel";
+import { ConversationRow, EMPTY, shownName, VIEW_LABELS, type Me } from "./inbox-presentation";
+import { changeConversation, codeOf, inboxFailure, markConversation, stopWatching, watchToday, type Change, type ConversationDetail, type InboxFailure } from "./inbox-requests";
+import { LaterDialog } from "./later-dialog";
+import { inboxListQuery, INBOX_ADDRESS } from "./url-state";
+import { useInbox } from "./use-inbox";
+import { WatchLine } from "./watch-line";
+import "../customers/customers.css";
+import "./inbox.css";
+
+const focusRow = (id: string) => ([...document.querySelectorAll<HTMLElement>(".ui-list-rows [data-row]")].find((row) => row.dataset.row === id) ?? document.querySelector<HTMLElement>(".ui-list-rows :is([data-row], h2)"))?.focus();
+
+/** The inbox: who waits, the conversation, and the customer beside it (#1203). */
+export function InboxWorkspace({ me }: { me: Me }) {
+  const [address, change] = useAdminListAddress(INBOX_ADDRESS);
+  const phone = usePhone();
+  const openId = address.open;
+  const inbox = useInbox(inboxListQuery(address), openId);
+  const { conversation, reload } = inbox;
+  const detail = conversation?.detail;
+  const covering = !!openId && address.filters.customer === "1";
+  const [busy, setBusy] = useState<string | null>(null);
+  const [later, setLater] = useState<ConversationDetail | null>(null);
+  const [failure, setFailure] = useState<(InboxFailure & { id: string }) | null>(null);
+  const attempts = useRef<Attempts>(new Map());
+  const openedByKey = useRef(false);
+  const customerPushed = useRef(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // A deleted conversation can never get its reply.
+  const gone = conversation === null;
+  useEffect(() => { if (gone) saveInboxDraft(me.id, openId, ""); }, [gone, me.id, openId]);
+
+  const close = useCallback(() => change({ open: "", filters: { customer: "" }, page: address.page }), [address.page, change]);
+  /** A step of its own, so Back returns to the conversation. */
+  function openCustomer() {
+    const params = new URLSearchParams(window.location.search);
+    params.set("customer", "1");
+    customerPushed.current = true;
+    window.history.pushState(null, "", `${window.location.pathname}?${params}`);
+  }
+  const closeCustomer = useCallback(() => {
+    if (customerPushed.current) { customerPushed.current = false; window.history.back(); return; }
+    change({ filters: { customer: "" }, open: openId, page: address.page });
+  }, [address.page, change, openId]);
+
+  const escapeRef = useRef<() => void>(() => undefined);
+  useEffect(() => { escapeRef.current = covering ? closeCustomer : close; }, [close, closeCustomer, covering]);
+  useEffect(() => {
+    if (!openId) return;
+    const onEscape = (event: KeyboardEvent) => {
+      // A dialog, menu or field that is open takes the key first.
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("[aria-modal=true], [role=menu]") || (event.target as Element).closest?.("input, textarea, select")) return;
+      escapeRef.current();
+    };
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, [openId]);
+
+  const act = async (id: string, step: string, title: string, run: () => Promise<unknown>) => {
+    if (busy) return false;
+    setBusy(step);
+    setFailure(null);
+    try { await run(); return true; }
+    catch (error) { setFailure({ ...inboxFailure(error, title), id }); return false; }
+    finally { setBusy(null); reload(); }
+  };
+
+  /** Undo reverses the change that was saved. When somebody changed the conversation since, it changes nothing and says so. */
+  const undo = async (target: { id: string; version: number }, back: Change) => {
+    try { await changeConversation(target, back); showAdminToast("Undone"); setFailure(null); }
+    catch (error) { setFailure({ ...inboxFailure(error, "Not undone."), id: target.id, ...(codeOf(error) === "STALE_VERSION" && { text: "Somebody changed this conversation meanwhile, so it stays as it is now." }) }); }
+    finally { reload(); }
+  };
+  /** Close and Later take the conversation away, so the next one can be opened. */
+  async function putAway(target: ConversationDetail, change: Extract<Change, { action: "close" | "snooze" }>, done: string, title: string) {
+    let version = 0;
+    if (!await act(target.id, change.action, title, async () => { version = (await changeConversation(target, change)).version; })) return false;
+    const stillLater = target.snoozedUntil && Date.parse(target.snoozedUntil) > Date.now();
+    showAdminToast(done, { label: "Undo", onClick: () => void undo({ id: target.id, version }, stillLater ? { action: "snooze", until: target.snoozedUntil! } : { action: "reopen" }) });
+    if (new URLSearchParams(window.location.search).get("open") === target.id) close();
+    return true;
+  }
+  async function markUnread(target: ConversationDetail) {
+    // Closed first: an open conversation would count as seen again.
+    close();
+    if (await act(target.id, "unread", "Not marked as unread.", () => markConversation(target.id, { unread: true }))) showAdminToast("Marked as unread");
+  }
+  const watcher = inbox.latest?.watcher ?? null;
+  const watch = (stop: boolean) => act("", "watch", "Not saved.", async () => {
+    try { await (stop ? stopWatching() : watchToday(watcher?.userId ?? null)); }
+    // The line says who watches after the refresh.
+    catch (error) { if (codeOf(error) === "WATCH_CHANGED") showAdminToast("Somebody else was first. Look who watches today."); else throw error; }
+  });
+
+  if (inbox.forbidden) return <main><AdminListState icon={<Lock aria-hidden="true" />} title="You can no longer open Inbox" text="Your rights have changed. Ask an admin if you need this page."><AdminButton kind="main" onClick={inbox.retry}>Try again</AdminButton></AdminListState></main>;
+
+  const { list, latest, canReply } = inbox;
+  const summary = latest?.summary;
+  const row = list?.items.find(({ id }) => id === openId);
+  const name = detail ?? row ? shownName((detail ?? row)!.name) : gone ? "Conversation" : "Loading…";
+  const note = failure && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} supportId={failure.supportId} onClose={() => setFailure(null)} />;
+  const failureHere = failure?.id === openId ? note : null;
+  const steps = detail && canReply && !detail.blocked;
+  // The saved language may be another person's.
+  const language = detail?.customer?.language && (detail.customerLink.checked || detail.customerLink.nameFits !== false) ? languageText(detail.customer.language) : "";
+  const about = detail && [detail.snoozedUntil ? `Until ${orderMoment(detail.snoozedUntil)}, website chat` : "Website chat", language && `in ${language}`, detail.assignee && `with ${detail.assignee.id === me.id ? "you" : detail.assignee.name}`, detail.status === "CLOSED" && "closed"].filter(Boolean).join(", ");
+
+  const reopen = detail && (() => void act(detail.id, "reopen", "Not opened again.", () => changeConversation(detail, { action: "reopen" })));
+
+  let body: ReactNode;
+  if (detail) body = <Conversation key={detail.id} open={conversation!} me={me} visible={inbox.visible && !(phone && covering)} attempts={attempts} failure={failureHere} onReload={reload} />;
+  else if (gone) body = <AdminListState icon={<FileQuestion aria-hidden="true" />} title="This conversation is gone" text="It was deleted, or its messages are too old to keep."><AdminButton onClick={close}>Back to the list</AdminButton></AdminListState>;
+  else if (inbox.failure) body = <AdminListFailure many="the messages" failure={inbox.failure} onRetry={inbox.retry} />;
+  else body = <div className="ui-inbox-loading" aria-hidden="true">{[46, 60, 38].map((width) => <i key={width} className="ui-list-shape" style={{ width: `${width}%` }} />)}</div>;
+
+  return (
+    <main className="contents">
+      <div className="ui-inbox" data-open={openId ? "" : undefined} onClickCapture={(event) => { openedByKey.current = event.detail === 0; }}>
+        <AdminList
+          one="conversation"
+          many="conversations"
+          rowsOnly
+          fixedPageSize
+          views={INBOX_VIEWS.map((id) => ({ id, label: VIEW_LABELS[id], count: summary?.[id] }))}
+          view={address.view}
+          search={{ label: "Name, phone or words", value: address.q }}
+          rows={list?.items ?? null}
+          total={list?.total ?? 0}
+          page={list?.page ?? address.page}
+          pageSize={address.pageSize}
+          failure={list ? null : inbox.failure}
+          onRetry={inbox.retry}
+          onChange={({ view, q, page, open = "" }) => change({ ...(view !== undefined && { view }), ...(q !== undefined && { q }), page: page ?? (open ? address.page : 1), open, filters: { customer: "" } })}
+          rowId={({ id }) => id}
+          columns={[]}
+          phoneRow={(item) => <ConversationRow row={item} me={me} now={now} />}
+          empty={EMPTY[address.view]}
+          notice={<>
+            {latest && <WatchLine watcher={watcher} me={me} canReply={canReply} busy={busy === "watch"} onWatch={() => void watch(false)} onStop={() => void watch(true)} />}
+            {!failureHere && note}
+            {list && inbox.failure && inbox.failure.status !== 0 && <div className="ui-note ui-note-needs" role="status"><Clock aria-hidden="true" /><p>New messages did not load. The page keeps trying.</p></div>}
+          </>}
+          openId={openId}
+          preview={openId
+            ? <ConversationPane key={openId} id={openId} name={name} about={about} phone={phone} lost={inbox.lost} openedByKey={openedByKey} onClose={close}
+              tools={<>
+                {detail && <AdminIconButton className="ui-inbox-person" kind={phone ? "quiet" : "second"} label="Show the customer" icon={<User aria-hidden="true" />} aria-expanded={covering} onClick={openCustomer} />}
+                {steps && detail.status !== "CLOSED" && <>
+                  {!phone && <AdminIconButton label="Set for later" icon={<Clock aria-hidden="true" />} onClick={() => setLater(detail)} />}
+                  {phone ? <AdminIconButton kind="quiet" label="Close the conversation" icon={<Check aria-hidden="true" />} onClick={() => void putAway(detail, { action: "close" }, `Closed: ${name}`, "Not closed.")} />
+                    : <AdminButton icon={<Check aria-hidden="true" />} saving={busy === "close"} onClick={() => void putAway(detail, { action: "close" }, `Closed: ${name}`, "Not closed.")}>Close</AdminButton>}
+                </>}
+                {steps && detail.status !== "OPEN" && (phone && detail.status === "SNOOZED" ? null : <AdminButton icon={<RotateCcw aria-hidden="true" />} saving={busy === "reopen"} onClick={reopen}>{detail.status === "CLOSED" ? "Open again" : "Bring back now"}</AdminButton>)}
+              </>}
+              customer={detail && <CustomerPanel detail={detail} me={me} canReply={canReply && !detail.blocked} phone={phone} covering={covering} busy={busy} onClose={closeCustomer}
+                onTake={() => void act(detail.id, "assign", "Not taken.", () => changeConversation(detail, { action: "assign", userId: me.id }))}
+                onUnread={() => void markUnread(detail)}
+                onLater={phone && steps && detail.status !== "CLOSED" ? () => setLater(detail) : undefined}
+                onBringBack={phone && steps && detail.status === "SNOOZED" ? reopen : undefined} />}
+            >{body}</ConversationPane>
+            : !phone && <div className="ui-inbox-none"><AdminListState icon={<Inbox aria-hidden="true" />} title="Choose a conversation" text="It opens here." /></div>}
+        />
+      </div>
+      {later && <LaterDialog name={shownName(later.name)} busy={busy === "snooze"} onClose={() => setLater(null)} onChoose={(until) => {
+        void putAway(later, { action: "snooze", until: until.toISOString() }, `${shownName(later.name)} comes back ${orderMoment(until.toISOString())}`, "Not set for later.").finally(() => setLater(null));
+      }} />}
+    </main>
+  );
+}
+
+/** The open conversation beside the list, or the whole page on a phone. Opened with the keyboard, or on a phone, it takes the focus; closed, it gives it back to the row. */
+function ConversationPane({ id, name, about, phone, lost, openedByKey, tools, customer, onClose, children }: { id: string; name: string; about?: string; phone: boolean; /** The open conversation covers the page's own bar on a phone. */ lost: boolean; openedByKey: RefObject<boolean>; tools: ReactNode; customer?: ReactNode; onClose: () => void; children: ReactNode }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // Turning a phone or tablet must not take the focus out of the writing box.
+    if ((phone || openedByKey.current) && !document.activeElement?.closest(".ui-inbox-open")) title.current?.focus({ preventScroll: true });
+  }, [openedByKey, phone]);
+  useEffect(() => () => { setTimeout(() => { if (document.activeElement === document.body && !new URLSearchParams(window.location.search).get("open")) focusRow(id); }, 0); }, [id]);
+  return <div className="ui-inbox-open">
+    <section className="ui-inbox-conversation" aria-label={`Conversation with ${name}`}>
+      <header>
+        {phone && <AdminIconButton kind="quiet" label="Back to the list" icon={<ArrowLeft aria-hidden="true" />} onClick={onClose} />}
+        <div><h2 ref={title} tabIndex={-1}>{name}</h2>{about && !phone && <p>{about}</p>}</div>
+        {tools}
+      </header>
+      {phone && lost && <div className="ui-connection-bar" role="status"><TriangleAlert aria-hidden="true" /><p><strong>No connection.</strong> New messages are not shown.</p></div>}
+      {children}
+    </section>
+    {customer}
+  </div>;
+}

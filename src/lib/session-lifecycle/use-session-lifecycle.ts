@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { clearInboxDrafts } from "@/lib/browser-storage";
 import type { SessionLifecycleState } from "./types";
 import { SessionLifecycleController } from "./controller";
 import { createBrowserClockPort, createBrowserNavigationPort, createBrowserSyncBusPort, createBrowserTimerPort, createBrowserTransportPort } from "./browser-ports";
@@ -24,7 +25,11 @@ export function useSessionLifecycle() {
       syncBus: createBrowserSyncBusPort(), navigation: createBrowserNavigationPort(router),
     });
     controllerRef.current = controller;
-    const unsubscribe = controller.subscribe(setState);
+    const unsubscribe = controller.subscribe((next) => {
+      // Also when another tab signed out: this one hears it from the server or that tab.
+      if (next.hasEnded) clearInboxDrafts();
+      setState(next);
+    });
     const activity = () => { if (!document.hidden) controller.handleActivity(); };
     const refresh = () => { if (!document.hidden) void controller.refreshStatus(); };
     const events = ["keydown", "mousedown", "touchstart", "submit"];

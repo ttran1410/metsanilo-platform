@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db/client";
 import { currentUser, listUserPermissions, type Permission } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
+import { hasConversations } from "@/domain/inbox/views";
 import { shopLocation } from "@/domain/shop-location";
 import type { AdminNavigationItem } from "./shared/admin-links";
 import { ADMIN_REQUESTED_PATH_HEADER, adminLoginPath, getSafeAdminRedirect } from "@/lib/safe-redirect";
@@ -32,6 +33,12 @@ const loadAdminPermissions = cache(async (): Promise<ReadonlySet<Permission>> =>
 
 /** The shop's country, usual city and time zone, read once per page. */
 export const adminLocation = cache(async () => shopLocation(db(), (await adminContext()).actor.shopId));
+
+/** Every admin page asks for its menu, so a failed lookup leaves the inbox out instead of failing the page. */
+const shopHasConversations = cache(async () => {
+  const { actor } = await loadAdminSession();
+  return actor ? hasConversations(db(), actor.shopId).catch(() => false) : false;
+});
 
 /** `firstPassword` is for the one page that somebody with a first password may open. */
 export async function adminContext({ firstPassword = false } = {}) {
@@ -79,6 +86,8 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
       ...(readsPayments ? [{ id: "unpaid", label: "Unpaid", href: "/admin/orders?view=UNPAID" }] : []),
       ...(await can("waiting_list.read") ? [{ id: "waiting-list", label: "Waiting list", href: "/admin/waiting-list" }] : []),
     ] },
+    // An empty inbox stays out of the menu, so nobody sees it before the first message (#1203).
+    { id: "inbox", label: "Inbox", group: "Daily work", enabled: await can("inbox.read") && await shopHasConversations() },
     { id: "availability", label: "Availability", group: "Daily work", enabled: await can("availability.read"), shortcuts: await can("availability.write") ? [{ id: "plan-capacity", label: "Plan capacity", href: "/admin/availability?plan=1" }] : [] },
     { id: "manual-orders", label: "New order", enabled: await can("orders.create") },
     { id: "customers", label: "Customers", group: "Daily work", enabled: await can("customers.read"), shortcuts: [

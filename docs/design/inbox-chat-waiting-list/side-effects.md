@@ -58,9 +58,9 @@ Planned, not built. Start with [README.md](README.md). On 30 December 2026 the p
 
 | What we found in the code | What could go wrong | What we do | Issue |
 |---|---|---|---|
-| Rights are worked out at each request | Everybody sees an empty Inbox right after the release | The Inbox shows only when messages to staff are on or a conversation exists | [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203) |
+| Rights are worked out at each request | Everybody sees an empty Inbox right after the release | **Built:** the Inbox shows only when a conversation exists. The switch for messages to staff comes with [#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206) | [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203) |
 | Manager gets every right except a short list | Managers can delete conversations and edit the bot | Wanted: `inbox.manage` is for Admin and Manager | [#1201](https://github.com/ttran1410/metsanilo-platform/issues/1201) |
-| The menu numbers are asked every 30 seconds | More work for the free database plan | No query when nobody waits, one query when somebody does | [#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197), [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203) |
+| The menu numbers are asked every 30 seconds | More work for the free database plan | One query for each count, also when nobody waits: the inbox can only know that by asking | [#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197), [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203) |
 | "Needs you now" and the bell know only orders, days and reviews | Rows for people do not fit | A new kind of row and a new kind of alert, without personal data | [#1197](https://github.com/ttran1410/metsanilo-platform/issues/1197), [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203) |
 
 ## Shop

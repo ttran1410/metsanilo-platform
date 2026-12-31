@@ -11,6 +11,7 @@ import { PUT as READ } from "@/app/api/admin/inbox/conversations/[id]/read/route
 import { DELETE as REMOVE, GET as ONE, PATCH as CHANGE } from "@/app/api/admin/inbox/conversations/[id]/route";
 import { GET as LIST } from "@/app/api/admin/inbox/conversations/route";
 import { DELETE as UNBLOCK, POST as BLOCK } from "@/app/api/admin/inbox/contacts/[id]/block/route";
+import { GET as SUMMARY } from "@/app/api/admin/navigation-summary/route";
 import { GET as UPDATES } from "@/app/api/admin/inbox/updates/route";
 import { DELETE as STOP, PUT as WATCH } from "@/app/api/admin/inbox/watch/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
@@ -18,7 +19,7 @@ import { auditEntries, channelContacts, conversations, customers, inboxWatch, me
 import type { AdminActionContext } from "@/domain/admin-action-context";
 import { answerWhoIsWriting } from "@/domain/inbox/contacts";
 import { receiveCustomerMessage, sendReply, snoozeConversation } from "@/domain/inbox/conversations";
-import { inboxUpdates, listConversations, type DetailRights } from "@/domain/inbox/views";
+import { countNeedingReply, hasConversations, inboxUpdates, listConversations, type DetailRights } from "@/domain/inbox/views";
 import { watchToday } from "@/domain/inbox/watch";
 import { resetEnvForTests } from "@/lib/env";
 import { addCalendarMonths } from "@/lib/format";
@@ -224,7 +225,8 @@ describe("without customers.read", () => {
     expect((await list("reader", "?view=all&q=Pekka")).body.data.total).toBe(1);
     expect((await list("reader", "?view=all&q=mustikoita")).body.data.total).toBe(1);
     expect((await list("admin", "?view=all&q=Liisa")).body.data.total).toBe(1);
-    expect((await list("admin", "?view=all")).body.data.items[0]).toMatchObject({ name: "Liisa Koski", customerLink: { customerId: "liisa", nameFits: false } });
+    expect((await list("admin", "?view=all")).body.data.items[0]).toMatchObject({ name: "Pekka Niemi", customerLink: { customerId: "liisa", nameFits: false } });
+    expect((await detail("admin", id)).body.data).toMatchObject({ name: "Pekka Niemi", customer: { name: "Liisa Koski" } });
     expect((await answer("reader", id, { expectedVersion: 1, answer: { answer: "NOT_THEM" } })).status).toBe(403);
   });
 });
@@ -366,6 +368,61 @@ describe("storage", () => {
     expect(await bodies(both)).toEqual(["tuoretta", "vanhavanha"]);
     expect((await detail("admin", old)).status).toBe(200);
     expect((await list("admin", "?view=all&q=vanhavanha")).body.data.total).toBe(1);
+  });
+
+  it("deletes messages past their 24 months when somebody opens the inbox, not when it asks again", async () => {
+    const { token } = (await call(UPDATES, "GET", "/updates", "staff")).body.data;
+    const tooOld = new Date(`${addCalendarMonths(new Date().toISOString().slice(0, 10), -25)}T10:00:00.000Z`);
+    await write("pia", "unohdettu", { name: "Pia Laine", phone: "040 555 0102", now: tooOld });
+    await call(UPDATES, "GET", `/updates?since=${token}`, "staff");
+    expect(await database.select().from(messages)).toHaveLength(1);
+    await call(UPDATES, "GET", "/updates", "staff");
+    expect(await database.select().from(messages)).toEqual([]);
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "data.cleaned_up"));
+    expect(JSON.parse(entry.detailsJson!)).toEqual({ startedBy: "INBOX", inboxMessages: 1 });
+  });
+});
+
+describe("the menu", () => {
+  it("counts people who wait like the list, with one query that writes nothing", async () => {
+    expect(await hasConversations(database, "shop-main")).toBe(false);
+    expect(await countNeedingReply(database, as("admin"))).toBe(0);
+    const waits = await write("kaisa", "Hei", { name: "Kaisa Virta", phone: "040 555 0101" });
+    await write("kaisa", "Onko mustikoita?");
+    const later = await write("sari", "Hei");
+    const answered = await write("tom", "Hello");
+    const closed = await write("marja", "Kiitos");
+    // Older than 24 months: never shown, and counted only while the customer has a hold.
+    const old = await write("vanha", "Hei", { name: "Ville Vanha", phone: "040 555 0109", now: new Date(`${addCalendarMonths(new Date().toISOString().slice(0, 10), -25)}T10:00:00.000Z`) });
+    const now = Date.now();
+    await snoozeConversation(database, as("admin"), later.conversationId, { until: new Date(now + 3 * 3_600_000).toISOString(), expectedVersion: (await conversation(later.conversationId)).version });
+    await sendReply(database, as("admin"), answered.conversationId, { body: "Yes", idempotencyKey: key(), lastSeenMessageId: answered.messageId });
+    await call(CHANGE, "PATCH", `/conversations/${closed.conversationId}`, "admin", { action: "close", expectedVersion: (await conversation(closed.conversationId)).version }, closed.conversationId);
+    expect(await hasConversations(database, "shop-main")).toBe(true);
+    expect(await hasConversations(database, "shop-other")).toBe(false);
+
+    const select = vi.spyOn(database, "select");
+    const update = vi.spyOn(database, "update");
+    expect(await countNeedingReply(database, as("admin"))).toBe(1);
+    expect(select).toHaveBeenCalledTimes(1);
+    // The answer nobody saw in 10 minutes, then the later time.
+    expect(await countNeedingReply(database, as("admin"), new Date(now + 11 * 60_000))).toBe(2);
+    const evening = new Date(now + 4 * 3_600_000);
+    expect(await countNeedingReply(database, as("admin"), evening)).toBe(3);
+    expect(update).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    expect((await conversation(later.conversationId)).status).toBe("SNOOZED");
+    await database.update(customers).set({ retentionHoldUntil: "2999-01-01" }).where(eq(customers.id, (await contactOf(old.conversationId)).customerId!));
+    expect(await countNeedingReply(database, as("admin"), evening)).toBe(4);
+    const { summary } = await listConversations(database, as("admin"), { q: "", page: 1, pageSize: 25, offset: 0 }, "needs_reply", everything, evening);
+    expect(summary.needs_reply).toBe(4);
+    expect((await conversation(waits.conversationId)).status).toBe("OPEN");
+  });
+
+  it("follows inbox.read", async () => {
+    await write("kaisa", "Hei");
+    expect((await call(SUMMARY, "GET", "/navigation-summary", "staff")).body.data.inboxCount).toBe(1);
+    expect((await call(SUMMARY, "GET", "/navigation-summary", "content")).body.data).not.toHaveProperty("inboxCount");
   });
 });
 

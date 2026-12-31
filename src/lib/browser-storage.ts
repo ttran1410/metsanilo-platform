@@ -3,7 +3,7 @@ import type { Locale } from "./format";
 type StoredItem = {
   /** For a cookie without the `__Secure-` that browsers get over https. */
   key: string;
-  kind: "cookie" | "localStorage";
+  kind: "cookie" | "localStorage" | "sessionStorage";
   who: "customer" | "staff";
   purpose: Record<Locale, string>;
   time: Record<Locale, string>;
@@ -13,6 +13,7 @@ type StoredItem = {
 export const TRY_LOOK_COOKIE = "metsanilo-try-look";
 
 const untilCleared = { fi: "Kunnes selaimen tiedot tyhjennetään", en: "Until the browser's data is cleared" };
+const draftsKey = "metsanilo-admin-inbox-drafts";
 
 /**
  * Everything the shop stores in a browser (#1251). The Cookies page and Settings show this list, and
@@ -26,6 +27,7 @@ export const BROWSER_STORAGE = [
   { key: "metsanilo-admin-rail", kind: "localStorage", who: "staff", purpose: { fi: "Muistaa, onko valikko kapea vai leveä", en: "Remembers whether the menu is narrow or wide" }, time: untilCleared },
   { key: "metsanilo-admin-menu-opened", kind: "localStorage", who: "staff", purpose: { fi: "Muistaa, mitkä valikon ryhmät ovat auki", en: "Remembers which menu groups are open" }, time: untilCleared },
   { key: "metsanilo-admin-closed-notes", kind: "localStorage", who: "staff", purpose: { fi: "Muistaa, mitkä ilmoitukset on suljettu", en: "Remembers which notes were closed" }, time: untilCleared },
+  { key: draftsKey, kind: "sessionStorage", who: "staff", purpose: { fi: "Säilyttää keskeneräiset vastaukset tässä välilehdessä", en: "Keeps unfinished replies in this tab" }, time: { fi: "Kunnes vastaus lähetetään tai poistetaan, kirjautuminen päättyy tai välilehti suljetaan", en: "Until the reply is sent or deleted, the sign-in ends or the tab closes" } },
 ] as const satisfies readonly StoredItem[];
 
 type LocalStorageKey = Extract<(typeof BROWSER_STORAGE)[number], { kind: "localStorage" }>["key"];
@@ -33,3 +35,31 @@ type LocalStorageKey = Extract<(typeof BROWSER_STORAGE)[number], { kind: "localS
 /** The only way to browser storage, so everything stored is on the list. Both throw when the browser stores nothing. */
 export const readStored = (key: LocalStorageKey) => window.localStorage.getItem(key);
 export const writeStored = (key: LocalStorageKey, value: string) => window.localStorage.setItem(key, value);
+
+/**
+ * Replies that staff have not sent (#1203), in this tab only and for one person. They hold the text and the conversation's
+ * ID, never a name or number. Without storage the text stays in the writing box.
+ */
+const DRAFTS_KEPT = 20;
+export function clearInboxDrafts() {
+  try { window.sessionStorage.removeItem(draftsKey); } catch { /* Nothing was stored. */ }
+}
+
+function readInboxDrafts(userId: string): Array<[string, string]> {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(draftsKey) ?? "null") as { userId?: unknown; drafts?: unknown } | null;
+    if (saved && saved.userId === userId && Array.isArray(saved.drafts)) return saved.drafts.filter((draft): draft is [string, string] => Array.isArray(draft) && draft.length === 2 && draft.every((part) => typeof part === "string"));
+    // Somebody else's, or not readable.
+    if (saved) clearInboxDrafts();
+  } catch { clearInboxDrafts(); }
+  return [];
+}
+export const readInboxDraft = (userId: string, conversationId: string) => readInboxDrafts(userId).find(([id]) => id === conversationId)?.[1] ?? "";
+
+/** An empty text removes the draft. */
+export function saveInboxDraft(userId: string, conversationId: string, text: string) {
+  const drafts = readInboxDrafts(userId).filter(([id]) => id !== conversationId);
+  if (text.trim()) drafts.push([conversationId, text]);
+  if (!drafts.length) { clearInboxDrafts(); return; }
+  try { window.sessionStorage.setItem(draftsKey, JSON.stringify({ userId, drafts: drafts.slice(-DRAFTS_KEPT) })); } catch { /* It stays in the writing box. */ }
+}

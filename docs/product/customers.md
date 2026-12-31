@@ -215,7 +215,7 @@ Settings → Customer data tells staff these periods as text (#1120). Customers 
 
 ## Cleanup of old data (`src/domain/data-cleanup.ts`, #1194)
 
-`cleanUpOldData` deletes what is too old ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). Nothing schedules it: it runs each time the [dashboard](reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) loads its figures, and in `scripts/customer-retention.ts`.
+`cleanUpOldData` deletes what is too old ([ADR-0025](../decisions/0025-storage-times-for-messages-and-waiting-list.md)). Nothing schedules it: it runs each time the [dashboard](reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard) loads its figures, when staff open the [waiting list](waiting-list.md) or the [inbox](inbox.md), and in `scripts/customer-retention.ts`.
 
 | What | Too old | Built in |
 | --- | --- | --- |
@@ -225,7 +225,7 @@ Settings → Customer data tells staff these periods as text (#1120). Customers 
 | Website chat counts (`chat_daily_counts`): how often each topic was asked on a day, and how often the answer helped | 15 months after their day | #1199 |
 | Questions the website chat did not understand (`chat_unknown_questions`), without numbers, addresses and words that look like names | 30 days after the day they were first asked, however often they are asked again. A name typed in lowercase can stay, which is why they go so soon ([chatbot](../design/inbox-chat-waiting-list/chatbot.md)) | #1199 |
 
-- The deletion and one audit entry are one transaction, so a run that stops in the middle changes nothing and can be started again. The entry `data.cleaned_up` is by `system` and holds what started the run (`DASHBOARD`, `WAITING_LIST` or `SCRIPT`) and the counts. A run that deletes nothing writes no entry. Completing or deleting a harvest deletes its places without a day in its own transaction, with the same entry and `SEASON_COMPLETED` or `HARVEST_DELETED` as the start ([waiting list](waiting-list.md#storage-and-personal-data)).
+- The deletion and one audit entry are one transaction, so a run that stops in the middle changes nothing and can be started again. The entry `data.cleaned_up` is by `system` and holds what started the run (`DASHBOARD`, `WAITING_LIST`, `INBOX` or `SCRIPT`) and the counts. A run that deletes nothing writes no entry. Completing or deleting a harvest deletes its places without a day in its own transaction, with the same entry and `SEASON_COMPLETED` or `HARVEST_DELETED` as the start ([waiting list](waiting-list.md#storage-and-personal-data)).
 - A trial run (`dryRun`, or `--dry-run` in the script) only counts.
 - A new kind of old data is one step in `STEPS`. The type check then asks for its words in the audit log (`audit-words.ts`) and in Settings (`customer-data.tsx`).
 
