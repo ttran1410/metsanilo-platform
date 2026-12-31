@@ -30,24 +30,38 @@ export type NewOrderPermissions = {
   canReadProducts?: boolean;
 };
 type SavedOrder = { id: string; publicReference: string };
+/** The place in line this order answers. It closes with the order, also for another day (#1197). */
+export type FromWaiting = { id: string; version: number; productId: string; packageId: string; quantity: number; fulfillmentDate: string | null; name: string; phone: string; language: "fi" | "en"; source: string };
 type NewStatus = "NEW" | "CONFIRMED";
 
 /** Starts again with an empty form after an order that this person cannot open. */
-export function NewOrder(props: { products: FormProduct[]; webShopPause?: { id: string } | null; /** The form was opened from this customer's page. */ forCustomer?: CustomerRow } & NewOrderPermissions) {
+export function NewOrder(props: { products: FormProduct[]; webShopPause?: { id: string } | null; /** The form was opened from this customer's page. */ forCustomer?: CustomerRow; fromWaiting?: FromWaiting } & NewOrderPermissions) {
   const [round, setRound] = useState(0);
-  return <NewOrderForm key={round} {...props} forCustomer={round === 0 ? props.forCustomer : undefined} onAgain={() => setRound(round + 1)} />;
+  return <NewOrderForm key={round} {...props} forCustomer={round === 0 ? props.forCustomer : undefined} fromWaiting={round === 0 ? props.fromWaiting : undefined} onAgain={() => setRound(round + 1)} />;
+}
+
+/** What the place fills in. A size that is no longer sold leaves the form's own choice. */
+function waitingValues(products: FormProduct[], place: FromWaiting, today: string) {
+  const sold = products.some(({ product, packages }) => product.id === place.productId && packages.some(({ id }) => id === place.packageId));
+  return {
+    customerName: place.name, mobile: place.phone, locale: place.language, orderSource: place.source,
+    ...(sold && { productId: place.productId, packageId: place.packageId, quantity: place.quantity }),
+    ...(place.fulfillmentDate && place.fulfillmentDate >= today && { fulfillmentDate: place.fulfillmentDate }),
+  };
 }
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;
 
-function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; onAgain: () => void } & NewOrderPermissions) {
+function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; fromWaiting?: FromWaiting; onAgain: () => void } & NewOrderPermissions) {
   const router = useRouter();
   const phone = usePhone();
   const today = shopToday();
   /** One opened form makes one order, whatever is edited between attempts. */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const { draft, set, startWith, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...customerValues(forCustomer ?? null) });
-  const who = useOrderCustomer(draft, set, { start: forCustomer, canRead: canSearchCustomers });
+  const { draft, set, startWith, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...customerValues(forCustomer ?? null), ...(fromWaiting && waitingValues(products, fromWaiting, today)) });
+  /** A saved customer chosen for a place in line keeps the language the person asked in. */
+  const setFromCustomer: SetDraft = (change) => set(fromWaiting && "locale" in change ? { ...change, locale: fromWaiting.language } : change);
+  const who = useOrderCustomer(draft, setFromCustomer, { start: forCustomer, canRead: canSearchCustomers });
   const { customer } = who;
   /** The customer whose profile must stay as it is. */
   const [notSavedFor, setNotSavedFor] = useState<string | null>(null);
@@ -62,7 +76,7 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
   const sources = useOrderSources();
   const { days, check, reload } = useOrderStock(draft, from);
   /** Somebody decided something about the berries, their day or price, or went on with them, or the litres have come. From then on nothing changes the berry by itself. */
-  const [berryIsSet, setBerryIsSet] = useState(false);
+  const [berryIsSet, setBerryIsSet] = useState(!!fromWaiting);
   const choose: SetDraft = (change) => { setBerryIsSet(true); set(change); };
   if (!berryIsSet && days && "data" in days) {
     setBerryIsSet(true);
@@ -104,6 +118,7 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
     reload();
     say("Order not created.", failure.code === "CAPACITY_CHANGED" ? `Another order just took ${berry} for that day. Choose fewer litres or another day.`
       : failure.code === "IDEMPOTENCY_CONFLICT" ? "Your first try did save an order, with the details you had then. Find it in Orders and change it there."
+      : fromWaiting && (failure.code === "NOT_FOUND" || failure.text.includes("place in line")) ? "The place in line was changed or deleted meanwhile. Go back to the waiting list and look at it again."
       : failure.code === "STALE_VERSION" ? "The customer's profile has changed. Find the customer again, or do not save to the profile."
       : failure.text);
   }
@@ -121,12 +136,14 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
     const result = await saveOrderForm<SavedOrder>("/api/admin/orders/external", "POST", {
       idempotencyKey, status, source: draft.orderSource, productId, packageId, quantity, fulfillmentDate, fulfillmentMethod, locale, ...contactValues(draft), ...deliveryValues(draft),
       customerId: customer?.id, ...(who.answers.length > 0 && { customerAnswers: who.answers }), expectedCustomerVersion: customer?.version, profileSaveIntent: savesProfile ? "SAVE" : "ORDER_ONLY",
+      ...(fromWaiting && { waitingEntry: { id: fromWaiting.id, expectedVersion: fromWaiting.version } }),
       ...(override && { allowDateOverride: true }), ...(price.isAgreed && { agreedItemSubtotalCents: price.cents, adjustmentReason: price.reason }),
     });
     running.current = false;
     setSaving(null);
     if ("failure" in result) return explain(result.failure, status);
     const { id, publicReference } = result.saved;
+    if (fromWaiting) window.dispatchEvent(new Event("metsanilo:waiting-list-updated"));
     if (!canReadOrders) { showAdminToast(`Order ${publicReference} created`); onAgain(); return; }
     // On a phone the order itself is the next screen.
     if (phone) { showAdminToast(`Order created for ${orderDay(fulfillmentDate)}`); router.replace(`/admin/orders/${encodeURIComponent(id)}`); return; }
@@ -162,7 +179,10 @@ function NewOrderForm({ products, webShopPause, forCustomer, canSearchCustomers 
   return (
     <OrderFormPage
       phone={phone} label="New order" banner={banner}
-      note={webShopPause && step === 0 && <AdminNote kind="warning" id={`web-shop-paused-${webShopPause.id}`} title="The web shop is paused." text="Customers cannot order there now. You can still enter orders here." />}
+      note={step === 0 && (fromWaiting || webShopPause) && <>
+        {fromWaiting && <AdminNote kind="information" id={`waiting-order-${fromWaiting.id}`} title="From the waiting list." text={`Saving the order closes ${fromWaiting.name}'s place in line, also on another day.`} />}
+        {webShopPause && <AdminNote kind="warning" id={`web-shop-paused-${webShopPause.id}`} title="The web shop is paused." text="Customers cannot order there now. You can still enter orders here." />}
+      </>}
       unsaved={changed || price.isAgreed} step={step} onStep={(next) => void goTo(next)} cancelHref={canReadOrders ? "/admin/orders" : "/admin"} onSubmit={() => void create("NEW")}
       total={total} nextDisabled={step === 1 && cannotSave}
       mainButton={phone ? createButton : <>{profile}{createButton}{confirmButton}</>}

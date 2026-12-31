@@ -12,12 +12,16 @@ code:
   - src/app/api/admin/pickers
   - src/app/admin/pickers
   - src/app/admin/shared/record-note.tsx
+  - src/app/api/public/picker-applications
+  - src/app/[locale]/become-a-picker
+  - src/app/[locale]/_shop/picker-sign-up.tsx
+  - src/app/[locale]/_shop/picker-words.ts
 last_verified: 2026-12-31
 ---
 
 # Pickers
 
-People who want to pick berries with the shop (#1182). An admin or manager sees everybody who wants to pick, answers them, and adds a person who called. This is the first step of the [picker team plan](../design/pickers/plan.md) (#1185). The page in the shop, the private link, trips and purchases come in later issues.
+People who want to pick berries with the shop (#1182). Somebody signs up on the page "Become a picker" in the shop (#1186), and an admin or manager sees everybody who wants to pick, answers them, and adds a person who called (#1185). This is the first step of the [picker team plan](../design/pickers/plan.md). The private link, trips and purchases come in later issues.
 
 ## Who sees it
 
@@ -36,11 +40,38 @@ Staff and Content creator have neither, and the server refuses them. Without `pi
 | `mobile` | As [`readPhone`](customers.md) saves it, such as `+358405550141`. One number belongs to one picker in the shop, whatever way it was typed |
 | `weekdays`, `evenings`, `weekends` | When the person can come. At least one |
 | `hasCar`, `experience` | `OFTEN` (shown as "A lot"), `SOMETIMES` or `NEVER` |
-| `message` | What the person wrote in the shop's form. Empty until the form exists (#1186) |
+| `message` | What the person wrote in the shop's form, if anything |
+| `language` | `fi` or `en`: the language of the shop's form. Empty for a person added by hand |
+| `pendingAnswersJson`, `pendingAt` | The answers of a later sign-up from the same number, and when it came: see [Signing up again](#signing-up-again) |
+| `applicationKey` | The request key of the last sign-up from the form, so sending again never signs up twice. Never shown in the admin |
 | `note` | Only for the admin. The picker never sees it |
 | `status` | `NEW` (New), `CALLED` (Called), `TEAM` (In the team), `DECLINED` (Not now) |
 
-Being 18 or over and living in Finland is a rule, not a field: New picker asks for it, and the server refuses a person without it (`confirmedAdultInFinland`). Language, the answers of somebody who signs up again, and the private link come with #1186 and #1190.
+Being 18 or over and living in Finland is a rule, not a field: New picker and the shop's form ask for it, and the server refuses a person without it (`confirmedAdultInFinland`). The private link comes with #1190.
+
+## The page in the shop (#1186)
+
+"Become a picker" (`/fi/become-a-picker`, `/en/become-a-picker`) says what the team is, which berries the shop buys, with the two quality texts from [Picker prices](#picker-prices-1188), and why it pays less than the shop price. Its form asks in three steps: name, phone with the country and town; when, car and experience; a message and the age and home. Back keeps what was typed, and so does a change of language. The page and form are shared by every look (`_shop/picker-sign-up.tsx`); each look gives only its frame and classes (`picker` in `Look`). The link stands at the bottom of every page, next to About us, never in the menu at the top.
+
+**On and off.** The tick "Become a picker" in Settings, Storefront, Pages (`shops.pickersVisible`, off after the release). The page, its link and the route read it on the server through `getStorefrontShop`, also while the web shop is paused; only `true` counts as on.
+
+| While it is off | What happens |
+|---|---|
+| Links in the shop | None, in either language and any look |
+| The address | The shop's normal "page not found", without a title of its own |
+| Somebody filling in the form | Sending answers `NOT_AVAILABLE`: "We take no new pickers now". What they typed stays |
+| The team, and people who applied | Nothing changes |
+| Pickers in the admin | A note says the page is hidden, with a button to Settings for readers of Settings |
+
+**What a stranger can learn.** Nothing about who is a picker. A new number, a known number in any status, and a sign-up the trap field caught all get the same `201 { received: true }`. Only a number that is wrong in itself is told (`fieldErrors.mobile`: too short, too long, a service number). The same request key again changes nothing, whatever it carries. The route allows 5 sends in 15 minutes from one connection (`limitRequests`), and a hidden field named so that no browser fills it in (`PICKER_TRAP_FIELD`) catches robots.
+
+### Signing up again
+
+A sign-up from a known number keeps the details as they are. Its answers (name, town, times, car, experience, message, language) wait in `pendingAnswersJson`, and a later one replaces them. Somebody in Not now goes back to New, with `picker.status_changed` by `public`; that is the only way back to New. New, Called and In the team keep their status. The list shows "New answers" in place of the status, and the preview shows "Signed up again" with each changed answer, such as "**Pori**, was Nakkila". "Use new answers" or "Keep old" ends it.
+
+### The notification
+
+Every sign-up, from a new or a known number, makes one notification "New picker application", "Somebody signed up in the shop.", without a name. It opens the person (`/admin/pickers?open=`), and after the picker is deleted it stays without a link. Only readers with `pickers.read` see it: the list, its count, the bell, opening it and marking it read leave it out for everybody else ([notifications](notifications-and-automation.md)).
 
 ### Kept apart from customers
 
@@ -55,7 +86,7 @@ A picker who is also a customer is two records with nothing between them. Changi
 | In the team | Not now ("Take out of the team", after a question) |
 | Not now | In the team |
 
-Nothing goes back to New: only the shop's form will give it. A person added by hand starts as Called. Any other move answers `INVALID_TRANSITION`.
+Nothing goes back to New, except a sign-up in the shop from somebody in Not now. A person added by hand starts as Called. Any other move answers `INVALID_TRANSITION`.
 
 ### Deleting
 
@@ -67,14 +98,14 @@ The privacy notice has a part "Pickers" (Poimijat) in Finnish and English. It sh
 
 | Who | Old when | Counted from |
 |---|---|---|
-| Never in the team (New, Called, Not now) | More than 12 months | The later of the day they were added and their last status change ("our last answer"). A note or a changed detail does not count |
-| Was in the team, now Not now | More than 24 months | The last day they left the team |
+| Never in the team (New, Called, Not now) | More than 12 months | The latest of the day they were added, their last status change ("our last answer") and their last sign-up in the shop (`pendingAt`). A note or a changed detail does not count |
+| Was in the team, now Not now or New | More than 24 months, or 12 months after a later sign-up | The last day they left the team, or their last sign-up, whichever keeps them longer |
 | In the team | Never | |
 
 Days are the shop's days, counted like customers (`addCalendarMonths`): kept on the last day, old the next. Who was ever in the team, and when they left, comes from the `from` and `to` of `picker.status_changed`, which nothing deletes. Nothing is deleted by itself.
 
 - To readers with `pickers.manage`, the list shows a yellow note in All, To decide and Not now: "**2 applications are older than 12 months.** The privacy notice says that they are deleted." When some of them were in the team it says "3 pickers are past the time in the privacy notice." It is a warning that can wait ([rules](../design/admin-redesign/rules.md#messages)): it can be closed and comes back the next day. The picture has no close button.
-- See and delete lists the names with the day they were added, last answered or left the team. Delete for good sends the pickers shown with their versions. The server decides again in one transaction and deletes only those still old. If any of them changed meanwhile, for example joined the team, it deletes nothing and answers `STALE_VERSION`.
+- See and delete lists the names with the day they were added, last answered, signed up again or left the team (`reason`: `ADDED`, `ANSWERED`, `SIGNED_UP_AGAIN`, `LEFT_TEAM`). Delete for good sends the pickers shown with their versions. The server decides again in one transaction and deletes only those still old. If any of them changed meanwhile, for example joined the team, it deletes nothing and answers `STALE_VERSION`.
 - Until trips and purchases exist, nobody has anything that must be kept, so old pickers are deleted. #1190 and #1191 change this: see [technical design](../design/pickers/technical.md#deleting-old-pickers).
 
 ## Screen (`/admin/pickers`)
@@ -92,12 +123,13 @@ It works like [Customers](customers.md): the same list, preview, note and dialog
 
 | Route | Permission | Does |
 |---|---|---|
-| `GET /api/admin/pickers` | `pickers.read` | List: `q`, `view` (`all`, `decide`, `team`, `declined`), `canCome` (`weekdays`, `evenings`, `weekends`), `car` (`yes`, `no`), `page`, `pageSize`. Answers `items`, `total`, the page, and `summary` with the count of each view |
+| `GET /api/admin/pickers` | `pickers.read` | List: `q`, `view` (`all`, `decide`, `team`, `declined`), `canCome` (`weekdays`, `evenings`, `weekends`), `car` (`yes`, `no`), `page`, `pageSize`. Answers `items`, `total`, the page, `summary` with the count of each view, and `pageVisible`: whether people can sign up in the shop |
 | `POST /api/admin/pickers` | `pickers.manage` | Adds a picker as Called. Needs `confirmedAdultInFinland: true` |
 | `GET /api/admin/pickers/{id}` | `pickers.read` | One picker |
-| `PATCH /api/admin/pickers/{id}` | `pickers.manage` | `action`: `update` (every detail), `note`, or `status`. Each needs `expectedVersion` and takes `expectedUpdatedAt` |
+| `PATCH /api/admin/pickers/{id}` | `pickers.manage` | `action`: `update` (every detail), `note`, `status`, or `answers` with `choice` `use` or `keep`. Each needs `expectedVersion` and takes `expectedUpdatedAt` |
 | `DELETE /api/admin/pickers/{id}?expectedVersion=N` | `pickers.manage` | Deletes for good |
-| `GET /api/admin/pickers/old` | `pickers.manage` | `items`: the old pickers with `id`, `name`, `version`, `reason` (`ADDED`, `ANSWERED`, `LEFT_TEAM`) and `since`, the shop's day the time counts from |
+| `GET /api/admin/pickers/old` | `pickers.manage` | `items`: the old pickers with `id`, `name`, `version`, `reason` (`ADDED`, `ANSWERED`, `SIGNED_UP_AGAIN`, `LEFT_TEAM`) and `since`, the shop's day the time counts from |
+| `POST /api/public/picker-applications` | None; same origin, 16 KB, 5 in 15 minutes | The shop's form. Answers `201 { received: true }`, `NOT_AVAILABLE` (404) while the page is off, or `VALIDATION_ERROR` (422) |
 | `DELETE /api/admin/pickers/old` | `pickers.manage` | Body `pickers: [{ id, expectedVersion }]`, 1 to 500. Answers `deleted`, the number deleted |
 
 | Code | When |
@@ -105,11 +137,12 @@ It works like [Customers](customers.md): the same list, preview, note and dialog
 | `PICKER_PHONE_TAKEN` (409) | Another picker has the number. `detail.pickerId` names them |
 | `STALE_VERSION` (409) | Somebody saved first. `detail` names who and which fields |
 | `INVALID_TRANSITION` (409) | The status cannot follow the current one |
+| `NO_NEW_ANSWERS` (409) | Use or keep, but somebody already chose |
 | `VALIDATION_ERROR` (422) | Wrong input, a wrong phone number (`fieldErrors.mobile`), or no confirmation of age and home |
 
 ## Audit
 
-`picker.created`, `picker.updated` (field names only), `picker.note_saved`, `picker.status_changed` (from and to), `picker.deleted` and `picker.old_deleted` (`count`, `applications`, `formerTeam`, and no picker IDs), with the real actor. They never hold the name, phone, town, message or note. Their details show only to readers with `pickers.read`, the audit log's area Pickers filters them, and they are in the Personal data view.
+`picker.created`, `picker.applied` and `picker.applied_again` (by `public`, with the status), `picker.answers_used` (field names only), `picker.answers_kept`, `picker.updated` (field names only), `picker.note_saved`, `picker.status_changed` (from and to), `picker.deleted` and `picker.old_deleted` (`count`, `applications`, `formerTeam`, and no picker IDs), with the real actor. They never hold the name, phone, town, message or note. Their details show only to readers with `pickers.read`, the audit log's area Pickers filters them, and they are in the Personal data view.
 
 ## Picker prices (#1188)
 
@@ -135,4 +168,4 @@ What the shop usually pays a picker for one litre of each berry, by the two qual
 
 ## Release
 
-Release #1185 together with #1187, so the privacy notice speaks about pickers when the first one is saved.
+Release #1185 together with #1187, so the privacy notice speaks about pickers when the first one is saved. #1186 goes out with the page off; the owner accepted its three privacy sentences on 31 December 2026.

@@ -1,0 +1,3 @@
+/* The rest comes from customers.css and admin-list.css. Archive gets a row of its own under the two main steps, as in the plan's pictures. */
+.ui-list-preview > footer:has(> .ui-waiting-archive) { flex-wrap: wrap; }
+.ui-list-preview > footer > .ui-waiting-archive:not(:first-child) { flex: 1 0 100%; }

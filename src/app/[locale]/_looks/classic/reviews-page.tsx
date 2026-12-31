@@ -5,6 +5,7 @@ import { LocaleDocument } from "../../_shop/locale-document";
 import type { Look } from "../look";
 import { MobileNav } from "./mobile-nav";
 import { ReviewsHub } from "./reviews-hub";
+import { PickerLink } from "./picker-page";
 
 const navCopy = {
   fi: { home: "Etusivu", how: "Miten toimii", reviews: "Arvostelut", about: "Meistä", reserve: "Varaa marjoja", contact: "Yhteys" },
@@ -89,6 +90,7 @@ export const ReviewsPage: Look["ReviewsPage"] = ({ locale, theme, shop, timezone
               {howItWorksVisible && <Link href={`/${locale}/how-it-works`}>{nav.how}</Link>}
               <Link href={`/${locale}/reviews`}>{nav.reviews}</Link>
               {aboutUsVisible && <Link href={`/${locale}/about`}>{nav.about}</Link>}
+              <PickerLink shop={shop} locale={locale} />
               <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"}>{locale === "fi" ? "Tietosuojaseloste" : "Privacy notice"}</Link>
               <Link href={locale === "fi" ? "/fi/evasteet" : "/en/cookies"}>{locale === "fi" ? "Evästeet" : "Cookies"}</Link>
             </nav>

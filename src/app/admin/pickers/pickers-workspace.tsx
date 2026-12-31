@@ -12,22 +12,22 @@ import { formatAdminQueryError } from "../shared/admin-query-result";
 import type { NoteDraft } from "../shared/record-note";
 import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/use-admin-list";
 import { useListDraft } from "../shared/use-list-draft";
-import { AdminButton, initials } from "../ui/admin-controls";
+import { AdminButton, AdminButtonLink, initials } from "../ui/admin-controls";
 import { AdminHeaderActions } from "../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState, type AdminListColumn } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
 import { OldPickersDialog, OldPickersNote } from "./old-pickers";
 import { PickerForm } from "./picker-form";
-import { canComeText, PickerStatusBadge, yesNo, type PickerPermissions } from "./picker-presentation";
+import { canComeText, PickerRowBadge, yesNo, type PickerPermissions } from "./picker-presentation";
 import { PickerPreview } from "./picker-preview";
-import { deletePicker, movePicker, OLD_PICKERS_PATH, pickerFailure, pickerPath, type PickerFailure } from "./picker-requests";
+import { deletePicker, movePicker, OLD_PICKERS_PATH, pickerFailure, pickerPath, settleAnswers, type PickerFailure } from "./picker-requests";
 import { CAN_COME_OPTIONS, CAR_OPTIONS, PICKERS_ADDRESS, pickersRequestPath } from "./url-state";
 import "../customers/customers.css";
 import "./pickers.css";
 
 /** The counts cover the whole shop, not the search. */
-type PickerPage = { items: Picker[]; total: number; summary: { all: number; decide: number; team: number; declined: number } };
+type PickerPage = { items: Picker[]; total: number; summary: { all: number; decide: number; team: number; declined: number }; /** Whether people can sign up in the shop. */ pageVisible: boolean };
 
 const EMPTY: Record<PickerView, { title: string; text: string; done?: boolean }> = {
   all: { title: "No pickers yet", text: "Add a person who calls you. People who sign up in the shop come here too." },
@@ -40,7 +40,7 @@ const EMPTY: Record<PickerView, { title: string; text: string; done?: boolean }>
 type Question = { kind: "out" | "delete"; picker: Picker };
 const MOVED: Partial<Record<PickerStatus, (name: string) => string>> = { CALLED: () => "Saved as called", TEAM: (name) => `${name} is in the team`, DECLINED: (name) => `${name}: not now` };
 
-export function PickersWorkspace({ permissions: { canManage } }: { permissions: PickerPermissions }) {
+export function PickersWorkspace({ permissions: { canManage, canOpenSettings } }: { permissions: PickerPermissions }) {
   const [latest, change] = useAdminListAddress(PICKERS_ADDRESS);
   const { address, draft, onDraft, question: leaving } = useListDraft<NoteDraft, typeof latest>(latest, change);
   const list = useAdminListData<PickerPage>(pickersRequestPath(address), "pickers-list", "Pickers");
@@ -65,11 +65,15 @@ export function PickersWorkspace({ permissions: { canManage } }: { permissions: 
   const openAnywhere = (id: string) => { setForm(null); setFailure(null); change({ view: "all", q: "", filters: { canCome: "", car: "" }, open: id }); };
 
   async function move(target: Picker, status: PickerStatus) {
+    await step(target, async () => { await movePicker(target, status); return MOVED[status]!(target.name); });
+  }
+
+  /** One step on one picker, with its toast; a refusal shows in the preview. */
+  async function step(target: Picker, run: () => Promise<string>) {
     setBusy(target.id);
     setFailure(null);
     try {
-      await movePicker(target, status);
-      showAdminToast(MOVED[status]!(target.name));
+      showAdminToast(await run());
     } catch (error) {
       const refused = pickerFailure(error, "Not saved.");
       setFailure({ ...refused, ...(refused.changed && { text: `${refused.changed} Look at the picker again and choose.` }), id: target.id });
@@ -101,7 +105,7 @@ export function PickersWorkspace({ permissions: { canManage } }: { permissions: 
     { id: "town", label: "Town", width: "15%", cell: (item) => item.town },
     { id: "times", label: "Can come", wide: true, cell: canComeText },
     { id: "car", label: "Has a car", width: "12%", cell: (item) => yesNo(item.hasCar) },
-    { id: "status", label: "Status", width: "136px", cell: (item) => <PickerStatusBadge status={item.status} /> },
+    { id: "status", label: "Status", width: "136px", cell: (item) => <PickerRowBadge picker={item} /> },
     { id: "more", label: "", width: "52px", align: "right", cell: (item) => <AdminRowActionMenu compact="row" label={`More actions for ${item.name}`} items={menuItems(item)} /> },
   ];
 
@@ -135,17 +139,22 @@ export function PickersWorkspace({ permissions: { canManage } }: { permissions: 
         phoneRow={(item) => <span className="ui-customer-phone-row">
           <span className="ui-account-initials" aria-hidden="true">{initials(item.name)}</span>
           <span><span className="ui-customer-name"><strong>{item.name}</strong></span><small>{item.town}, {canComeText(item).toLowerCase()}</small></span>
-          <span><PickerStatusBadge status={item.status} /></span>
+          <span><PickerRowBadge picker={item} /></span>
         </span>}
         empty={{ ...EMPTY[address.view], action: address.view === "all" ? canManage && <AdminButton onClick={() => setForm({})}>New picker</AdminButton> : address.view === "decide" ? <AdminButton onClick={() => change({ view: "team" })}>See the team</AdminButton> : <AdminButton onClick={() => change({ view: "all" })}>All pickers</AdminButton> }}
-        notice={canManage
-          ? address.view !== "team" && !!old.latest?.items.length && <OldPickersNote old={old.latest.items} onOpen={() => setDeletingOld(true)} />
-          : <AdminNote kind="information" id="pickers-view-only" title="You can look, but not change pickers." text={`Ask an admin for the permission “${permissionLabel("pickers.manage")}”.`} />}
+        notice={<>
+          {list.latest?.pageVisible === false && <AdminNote kind="information" id="pickers-page-hidden" title="The page “Become a picker” is hidden in the shop." text="Nobody can sign up there. Your team still sees its own pages."
+            action={canOpenSettings && <AdminButtonLink size="small" href="/admin/settings?section=storefront">Settings</AdminButtonLink>} />}
+          {canManage
+            ? address.view !== "team" && !!old.latest?.items.length && <OldPickersNote old={old.latest.items} onOpen={() => setDeletingOld(true)} />
+            : <AdminNote kind="information" id="pickers-view-only" title="You can look, but not change pickers." text={`Ask an admin for the permission “${permissionLabel("pickers.manage")}”.`} />}
+        </>}
         openId={address.open}
         preview={address.open && (picker
           ? <PickerPreview picker={picker} canManage={canManage} menu={<AdminRowActionMenu compact="row" label={`More actions for ${picker.name}`} items={menuItems(picker, { inPreview: true })} />}
             failure={failure?.id === picker.id ? failure : null} busy={busy === picker.id} draft={draft} onDraft={onDraft} onChanged={reload}
-            onTeam={() => void move(picker, "TEAM")} onCalled={() => void move(picker, "CALLED")} onClose={close} />
+            onTeam={() => void move(picker, "TEAM")} onCalled={() => void move(picker, "CALLED")}
+            onAnswers={(choice) => void step(picker, async () => { await settleAnswers(picker, choice); return choice === "use" ? "New answers used" : "Old answers kept"; })} onClose={close} />
           : detail.failure && <AdminListPreview id={address.open} title="Picker" onClose={close}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This picker does not exist" : "The picker did not load"} text={missing ? "The picker may have been deleted." : formatAdminQueryError(detail.failure, "The picker did not load")}>{missing ? <AdminButton onClick={close}>Back to pickers</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}

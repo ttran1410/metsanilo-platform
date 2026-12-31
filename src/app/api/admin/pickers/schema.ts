@@ -25,6 +25,7 @@ export const changePickerSchema = z.discriminatedUnion("action", [
   pickerDetailsSchema.extend(expectedSchema.shape).extend({ action: z.literal("update") }).refine(atLeastOneTime, { path: ["weekdays"], message: "Choose at least one" }),
   expectedSchema.extend({ action: z.literal("note"), note: z.string().max(2000).nullable() }),
   expectedSchema.extend({ action: z.literal("status"), status: z.enum(PICKER_STATUSES) }),
+  expectedSchema.extend({ action: z.literal("answers"), choice: z.enum(["use", "keep"]) }),
 ]);
 
 export const createPickerCommand = pickerDetailsSchema.extend({ confirmedAdultInFinland: z.boolean() }).refine(atLeastOneTime, { path: ["weekdays"], message: "Choose at least one" });

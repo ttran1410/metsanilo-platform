@@ -8,7 +8,7 @@ export default async function PickersPage() {
   if (!(await hasAdminPermission("pickers.read"))) return <AdminRouteFrame permission="pickers.read" title="Pickers">{null}</AdminRouteFrame>;
   return (
     <AdminRouteFrame permission="pickers.read" title="Pickers">
-      <PickersWorkspace permissions={{ canManage: await hasAdminPermission("pickers.manage") }} />
+      <PickersWorkspace permissions={{ canManage: await hasAdminPermission("pickers.manage"), canOpenSettings: await hasAdminPermission("settings.read") }} />
     </AdminRouteFrame>
   );
 }

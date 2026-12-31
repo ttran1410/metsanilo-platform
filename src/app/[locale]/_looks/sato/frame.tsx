@@ -3,6 +3,7 @@ import Link from "next/link";
 import { formatPhone } from "@/domain/phone-number";
 import type { Locale } from "@/lib/format";
 import type { ShopInfo } from "../../_shop/load";
+import { pickerPagePath, pickerWords } from "../../_shop/picker-words";
 import { LocaleDocument } from "../../_shop/locale-document";
 import { LanguageLink, PhoneMenu } from "./header-controls";
 import { LegalLinks } from "./contact";
@@ -29,6 +30,9 @@ function pagesOf(shop: ShopInfo, locale: Locale) {
 function Links({ shop, locale, current }: { shop: ShopInfo; locale: Locale; current?: PageKey }) {
   return pagesOf(shop, locale).map(({ key, label, href }) => <Link key={key} href={href} prefetch={false} aria-current={key === current ? "page" : undefined}>{label}</Link>);
 }
+
+/** Only at the bottom, so that customers still see "Reserve" first at the top (#1186). */
+const PickerLink = ({ shop, locale }: { shop: ShopInfo; locale: Locale }) => shop.pickersVisible ? <Link href={pickerPagePath(locale)} prefetch={false}>{pickerWords[locale].link}</Link> : null;
 
 /** The top of a page and its colours. `current` is the page itself in the menu, `otherLanguage` its address in the other language when only that differs. */
 export function Frame({ shop, locale, theme, current, otherLanguage, children }: { shop: ShopInfo; locale: Locale; theme: string; current?: PageKey; otherLanguage?: string; children: ReactNode }) {
@@ -57,7 +61,7 @@ export function Footer({ shop, locale, today }: { shop: ShopInfo; locale: Locale
         {shop.contactPhone && <a href={`tel:${shop.contactPhone}`}>{formatPhone(shop.contactPhone)}</a>}
         {shop.contactEmail && <a href={`mailto:${shop.contactEmail}`}>{shop.contactEmail}</a>}
       </div>
-      <nav aria-label={t.footer}><Links shop={shop} locale={locale} /><LegalLinks locale={locale} /></nav>
+      <nav aria-label={t.footer}><Links shop={shop} locale={locale} /><PickerLink shop={shop} locale={locale} /><LegalLinks locale={locale} /></nav>
     </div>
   </footer>;
 }

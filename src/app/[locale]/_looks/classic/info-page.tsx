@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import type { ComponentProps, ReactNode } from "react";
 import { ChevronDown, Mail, MessageSquare, Phone, ShieldCheck } from "lucide-react";
 import { paymentText } from "@/domain/payment-method-names";
 import { formatPhone, phoneDigits } from "@/domain/phone-number";
@@ -7,6 +8,7 @@ import { isLocale, type Locale } from "@/lib/format";
 import { LocaleDocument } from "../../_shop/locale-document";
 import type { Look } from "../look";
 import { MobileNav } from "./mobile-nav";
+import { PickerLink } from "./picker-page";
 
 const navCopy = {
   fi: { home: "Etusivu", how: "Miten toimii", reviews: "Arvostelut", about: "Meistä", reserve: "Varaa marjoja", contact: "Yhteys" },
@@ -24,9 +26,12 @@ const content = {
   },
 } as const;
 
-export const InfoPage: Look["InfoPage"] = ({ locale, kind, shop, theme, paymentMethods }) => {
+/** Also the frame of "Become a picker" (#1186): the shared page comes as `children`, between the menu and the footer. */
+type InfoProps = ComponentProps<Look["InfoPage"]> | (Omit<ComponentProps<Look["InfoPage"]>, "kind"> & { kind: "become-a-picker"; children: ReactNode });
+
+export const InfoPage = ({ locale, kind, shop, theme, paymentMethods, ...rest }: InfoProps) => {
   const { contactEmail, contactPhone, reviewsVisible = true, howItWorksVisible = true, aboutUsVisible = true, logoUrl } = shop ?? {};
-  const t = content[locale][kind];
+  const t = content[locale][kind === "become-a-picker" ? "about" : kind];
   const nav = navCopy[locale];
   const other = locale === "fi" ? "en" : "fi";
   const whatsappNumber = contactPhone && phoneDigits(contactPhone);
@@ -54,7 +59,7 @@ export const InfoPage: Look["InfoPage"] = ({ locale, kind, shop, theme, paymentM
           </nav>
           <MobileNav
             locale={locale}
-            active={kind === "how-it-works" ? "how" : "about"}
+            active={kind === "how-it-works" ? "how" : kind === "about" ? "about" : undefined}
             reviewsVisible={reviewsVisible}
             howItWorksVisible={howItWorksVisible}
             aboutUsVisible={aboutUsVisible}
@@ -64,6 +69,7 @@ export const InfoPage: Look["InfoPage"] = ({ locale, kind, shop, theme, paymentM
           </Link>
         </div>
       </header>
+      {"children" in rest && <section className="shell">{rest.children}</section>}
       {kind === "how-it-works" && (
         <>
           <section className="shell info-hero" aria-labelledby="info-title">
@@ -179,6 +185,7 @@ export const InfoPage: Look["InfoPage"] = ({ locale, kind, shop, theme, paymentM
               {howItWorksVisible && <Link href={`/${locale}/how-it-works`}>{nav.how}</Link>}
               {reviewsVisible && <Link href={`/${locale}/reviews`}>{nav.reviews}</Link>}
               {aboutUsVisible && <Link href={`/${locale}/about`}>{nav.about}</Link>}
+              <PickerLink shop={shop} locale={locale} />
               <Link href={locale === "fi" ? "/fi/tietosuoja" : "/en/privacy"}>{locale === "fi" ? "Tietosuojaseloste" : "Privacy notice"}</Link>
               <Link href={locale === "fi" ? "/fi/evasteet" : "/en/cookies"}>{locale === "fi" ? "Evästeet" : "Cookies"}</Link>
             </nav>

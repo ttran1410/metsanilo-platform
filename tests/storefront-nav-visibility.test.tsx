@@ -16,6 +16,7 @@ import ReservePage from "@/app/[locale]/reserve/page";
 import ReviewsPage from "@/app/[locale]/reviews/page";
 import HowItWorksPage from "@/app/[locale]/how-it-works/page";
 import AboutPage from "@/app/[locale]/about/page";
+import BecomeAPickerPage from "@/app/[locale]/become-a-picker/page";
 import EnglishCookiesPage from "@/app/en/cookies/page";
 import EnglishPrivacyNoticePage from "@/app/en/privacy/page";
 import FinnishCookiesPage from "@/app/fi/evasteet/page";
@@ -23,6 +24,8 @@ import FinnishPrivacyNoticePage from "@/app/fi/tietosuoja/page";
 import { BROWSER_STORAGE } from "@/lib/browser-storage";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+// Sato's language link reads the address.
+vi.mock("next/navigation", async (importOriginal) => ({ ...await importOriginal<object>(), usePathname: () => "/en", useSearchParams: () => new URLSearchParams() }));
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-nav-visibility-"));
 let database: Database;
@@ -56,18 +59,19 @@ const pages = {
   reviews: () => ReviewsPage({ params: Promise.resolve({ locale: "en" }) }),
   "how-it-works": () => HowItWorksPage({ params: Promise.resolve({ locale: "en" }) }),
   about: () => AboutPage({ params: Promise.resolve({ locale: "en" }) }),
+  "become-a-picker": () => BecomeAPickerPage({ params: Promise.resolve({ locale: "en" }) }),
 };
 type PageName = keyof typeof pages;
 
 // The setting that turns a page itself off; it then answers 404.
-const ownSetting: Partial<Record<PageName, keyof Visibility>> = { reviews: "reviewsVisible", "how-it-works": "howItWorksVisible", about: "aboutUsVisible" };
+const ownSetting: Partial<Record<PageName, keyof Visibility>> = { reviews: "reviewsVisible", "how-it-works": "howItWorksVisible", about: "aboutUsVisible", "become-a-picker": "pickersVisible" };
 
 // Counts links across desktop navigation, the mobile menu and the footer.
 const linkCount = (html: string, path: string) => html.split(`href="/en/${path}"`).length - 1;
 
-type Visibility = { reviewsVisible: boolean; howItWorksVisible: boolean; aboutUsVisible: boolean };
+type Visibility = { reviewsVisible: boolean; howItWorksVisible: boolean; aboutUsVisible: boolean; pickersVisible: boolean };
 const combinations: Visibility[] = [true, false].flatMap((reviewsVisible) => [true, false].flatMap((howItWorksVisible) =>
-  [true, false].map((aboutUsVisible) => ({ reviewsVisible, howItWorksVisible, aboutUsVisible }))));
+  [true, false].flatMap((aboutUsVisible) => [true, false].map((pickersVisible) => ({ reviewsVisible, howItWorksVisible, aboutUsVisible, pickersVisible })))));
 
 it("gives the reservation form the shop's country and usual city (#1172)", async () => {
   const form = async () => {
@@ -87,25 +91,34 @@ it("gives the reservation form the shop's country and usual city (#1172)", async
 });
 
 // Pausing the web shop (`active: false`) only stops web orders; the page settings and contact details stay (#1158).
-describe.each([{ active: true }, { active: false }])("storefront pages follow page-visibility settings (shop active: $active)", ({ active }) => {
+// In every look: the shop before the redesign, and Sato (#1186).
+describe.each(["classic", "sato"].flatMap((storefrontLook) => [{ active: true, storefrontLook }, { active: false, storefrontLook }]))("storefront pages follow page-visibility settings (look $storefrontLook, shop active: $active)", ({ active, storefrontLook }) => {
+  afterAll(() => database.update(shops).set({ storefrontLook: "classic" }).where(eq(shops.id, "shop-main")));
   it.each(Object.keys(pages) as PageName[])("the %s page links only visible pages, shows the contact details and is 404 when off", async (page) => {
     for (const visibility of combinations) {
-      await database.update(shops).set({ ...visibility, active }).where(eq(shops.id, "shop-main"));
-      const label = `${page} ${JSON.stringify({ ...visibility, active })}`;
+      await database.update(shops).set({ ...visibility, active, storefrontLook }).where(eq(shops.id, "shop-main"));
+      const label = `${page} ${JSON.stringify({ ...visibility, active, storefrontLook })}`;
       const setting = ownSetting[page];
       if (setting && !visibility[setting]) {
         await expect(pages[page](), label).rejects.toHaveProperty("digest", "NEXT_HTTP_ERROR_FALLBACK;404");
         continue;
       }
       const html = renderToStaticMarkup(await pages[page]());
+      // Sato's reservation shows its footer only after the steps.
+      const footer = !(storefrontLook === "sato" && page === "reserve" && active);
+      const shown = footer ? 3 : 2;
 
-      expect(linkCount(html, "reviews"), label).toBe(visibility.reviewsVisible ? 3 : 0);
-      expect(linkCount(html, "how-it-works"), label).toBe(visibility.howItWorksVisible ? 3 : 0);
-      expect(linkCount(html, "about"), label).toBe(visibility.aboutUsVisible ? 3 : 0);
+      expect(linkCount(html, "reviews"), label).toBe(visibility.reviewsVisible ? shown : 0);
+      expect(linkCount(html, "how-it-works"), label).toBe(visibility.howItWorksVisible ? shown : 0);
+      expect(linkCount(html, "about"), label).toBe(visibility.aboutUsVisible ? shown : 0);
+      // Only at the bottom, never in the menu at the top (#1186).
+      expect(linkCount(html, "become-a-picker"), label).toBe(visibility.pickersVisible && footer ? 1 : 0);
+      if (visibility.pickersVisible && footer) expect(html.slice(html.indexOf("<footer")), label).toContain('href="/en/become-a-picker"');
       expect(html, label).toContain('href="tel:+358401234567"');
-      expect(html, label).toContain('href="mailto:shop@example.test"');
+      // The steps of Sato's reservation show the phone, and the email only without one.
+      if (footer) expect(html, label).toContain('href="mailto:shop@example.test"');
       // Always at the bottom, whatever is hidden (#1251).
-      expect(html.slice(html.indexOf("<footer")), label).toMatch(/href="\/en\/privacy".*href="\/en\/cookies"/);
+      if (footer) expect(html.slice(html.indexOf("<footer")), label).toMatch(/href="\/en\/privacy".*href="\/en\/cookies"/);
     }
   });
 });
@@ -125,7 +138,7 @@ it("shows the chosen reviews on the home and reservation pages only while the sh
 });
 
 it("gives a look only the settings it may show, because a look can pass them to the browser", async () => {
-  const shown = ["aboutUsVisible", "contactEmail", "contactPhone", "howItWorksVisible", "logoUrl", "reviewsVisible", "storefrontLook", "storefrontTheme"];
+  const shown = ["aboutUsVisible", "contactEmail", "contactPhone", "howItWorksVisible", "logoUrl", "pickersVisible", "reviewsVisible", "storefrontLook", "storefrontTheme"];
   expect(Object.keys((await loadHome("en"))!.shop).sort()).toEqual(shown);
   expect(Object.keys((await loadReserve("en", {}))!.shop).sort()).toEqual(shown);
 });

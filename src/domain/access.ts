@@ -78,6 +78,12 @@ export async function hasUserPermission(
   return (await listUserPermissions(database, actor)).includes(normalized);
 }
 
+/** Which notifications somebody with `notifications.read` may also see: those about orders and those about pickers (#1186). */
+export async function notificationAccess(database: Database, actor: { id: string; shopId: string; role: Role }) {
+  const permissions = await listUserPermissions(database, actor);
+  return { canReadOrders: permissions.includes("orders.read"), canReadPickers: permissions.includes("pickers.read") };
+}
+
 export async function requirePermission(database: Database, request: Request, permission: Permission) {
   const actor = await currentUser(database, request);
   const allowed = await hasUserPermission(database, actor, permission);

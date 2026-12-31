@@ -1,5 +1,5 @@
 import type { orders } from "@/db/schema";
-import { formatShortEuros as euros, formatLitres, formatStorefrontDate } from "@/lib/format";
+import { formatShortEuros as euros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 
 /** What staff tell the customer about: the order is confirmed, ready, or on its way. */
 export type MessageMoment = "CONFIRMED" | "READY" | "OUT_FOR_DELIVERY";
@@ -44,4 +44,36 @@ export function orderMessage(order: MessageOrder, moment: MessageMoment, today: 
   }
   // A text message with a no-break space is sent as a longer kind of message.
   return `${fi ? "Hei" : "Hello"} ${firstName(order.customerName)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`.replace(/[\u00a0\u202f]/g, " ");
+}
+
+export type MessagePlace = { language: Locale; name: string; productName: Record<Locale, string>; wantedMl: number; fulfillmentDate: string | null };
+
+/**
+ * The message to somebody on the waiting list (#1197), in their language: the day they wanted has litres, or, with `days`,
+ * which other days have enough now. Nothing is held for them, so it asks for an answer soon.
+ */
+export function waitingMessage(place: MessagePlace, { days }: { days?: string[] } = {}) {
+  const locale = place.language;
+  const fi = locale === "fi";
+  const berries = `${place.productName[locale]} ${formatLitres(place.wantedMl, locale)} l`;
+  /** "perjantaina 6.8." or "on Friday 6 August": every Finnish weekday takes the same ending. */
+  const onDay = (day: string) => {
+    const date = formatStorefrontDate(day, locale, fi ? { day: "numeric", month: "numeric" } : { day: "numeric", month: "long" });
+    const weekday = formatStorefrontDate(day, locale, { weekday: "long" });
+    return fi ? `${weekday}na ${date}` : `on ${weekday} ${date}`;
+  };
+  const lines: string[] = [];
+  if (days) {
+    const named = days.map(onDay);
+    const list = named.length > 1 ? `${named.slice(0, -1).join(", ")} ${fi ? "ja" : "and"} ${named.at(-1)}` : named[0] ?? "";
+    if (place.fulfillmentDate) lines.push(fi ? `Toivomasi päivä ${formatStorefrontDate(place.fulfillmentDate, locale, { day: "numeric", month: "numeric" })} on yhä täynnä.` : `The day you wanted, ${formatStorefrontDate(place.fulfillmentDate, locale, { weekday: "long", day: "numeric", month: "long" })}, is still full.`);
+    lines.push(sentence(fi ? `Meillä on vapaana ${berries}` : `We have ${berries} free`, list));
+    lines.push(named.length > 1
+      ? fi ? "Sopisiko jokin näistä päivistä? Kerro päivä, niin teemme varauksen." : "Would one of these days suit you? Tell us the day, and we will make the reservation."
+      : fi ? "Sopisiko se? Vastaa kyllä, niin teemme varauksen." : "Would that suit you? Answer yes, and we will make the reservation.");
+  } else if (place.fulfillmentDate) {
+    lines.push(sentence(fi ? `Meillä on nyt vapaana ${berries}` : `We now have ${berries} free`, onDay(place.fulfillmentDate)));
+    lines.push(fi ? "Haluatko ne vielä? Vastaathan pian, koska marjoja voi varata myös verkkokaupasta." : "Do you still want them? Please answer soon, because the berries can also be reserved online.");
+  }
+  return `${fi ? "Hei" : "Hello"} ${firstName(place.name)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`.replace(/[\u00a0\u202f]/g, " ");
 }
