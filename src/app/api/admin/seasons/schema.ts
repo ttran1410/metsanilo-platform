@@ -77,10 +77,23 @@ const assignProductSchema = z.object({
   litres: z.strictObject({ capacityMl: z.number().int().positive(), dates: z.array(seasonDateSchema).min(1).max(AVAILABILITY_PLAN_LIMITS.maxDatesPerPlan) }).optional(),
 });
 
+const uniqueProducts = (items: { productId: string }[]) => new Set(items.map((item) => item.productId)).size === items.length;
+
 /** Products that join a season together, each at most once. */
 export const assignProductsSchema = z.object({
-  items: z.array(assignProductSchema).min(1).max(100).refine((items) => new Set(items.map((item) => item.productId)).size === items.length, "Each product can be listed only once"),
+  items: z.array(assignProductSchema).min(1).max(100).refine(uniqueProducts, "Each product can be listed only once"),
 });
+
+/**
+ * A new season, and from the guided setup its berries with their litres, all saved upcoming (#830). The form makes `id`,
+ * so the same request again returns the same season. `sourceSeasonId` is the season it copies.
+ */
+export const seasonSetupSchema = createSharedSeasonSchema.extend({
+  id: z.uuid().optional(),
+  sourceSeasonId: z.string().min(1).optional(),
+  /** One save of 20 berries with 1 000 days of litres takes about 2 s at 5 ms a database call; 100 berries would pass Turso's 5 s (#842). */
+  products: z.array(assignProductSchema.omit({ status: true }).strict()).max(AVAILABILITY_PLAN_LIMITS.maxPlans, `At most ${AVAILABILITY_PLAN_LIMITS.maxPlans} berries can be set up together`).refine(uniqueProducts, "Each product can be listed only once").optional(),
+}).refine((input) => !input.products?.length || (input.status ?? "UPCOMING") === "UPCOMING", { path: ["status"], message: "A season with berries starts as upcoming" });
 
 export const seasonMemberCommandSchema = z.discriminatedUnion("action", [
   z.object({

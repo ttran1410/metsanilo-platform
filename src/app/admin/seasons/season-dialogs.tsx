@@ -26,7 +26,7 @@ type Errors = Record<string, string | undefined>;
 type DialogProps = { title: string; description?: string; /** After someone else's change. */ onLoadLatest?: () => void; onClose: () => void };
 
 /** The first wrong field of the form on top, once the messages are on the page. A closed calendar has its button instead. */
-const showFirst = () => setTimeout(() => [...document.querySelectorAll(":is(.ui-season-form, .ui-season-add)")].at(-1)?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')?.focus());
+export const showFirst = () => setTimeout(() => [...document.querySelectorAll(":is(.ui-season-form, .ui-season-add)")].at(-1)?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid]')?.focus());
 
 /** `busy` stays on after success, because the dialog then closes or the page changes and must not save twice. */
 export function useDialogForm(wrong: () => Errors, save: () => Promise<void>) {
@@ -63,13 +63,13 @@ type DayNames = readonly [first: string, last: string];
 const DAY_NAMES: DayNames = ["startDate", "endDate"];
 
 /** Without a free day the calendar has nothing to choose, so the message is why. */
-function wrongDays({ startDate, endDate }: DateRange, names = DAY_NAMES, limits: CalendarLimits = {}): Errors {
+export function wrongDays({ startDate, endDate }: DateRange, names = DAY_NAMES, limits: CalendarLimits = {}): Errors {
   if (!isSupportedCalendarDate(startDate)) return { [names[0]]: noFreeDay(limits) ?? "Choose the first and the last day." };
   return isSupportedCalendarDate(endDate) ? {} : { [names[1]]: "Choose the last day." };
 }
 
 /** A first and a last day in one calendar. */
-function DaysField({ label, names = DAY_NAMES, values, errors, onChange, ...calendar }: { label: string; names?: DayNames; values: DateRange; limits: CalendarLimits; opensOn?: string; firstFocus?: boolean; errors: Errors; onChange: (days: DateRange) => void; onSeasonDays?: () => void }) {
+export function DaysField({ label, names = DAY_NAMES, values, errors, onChange, ...calendar }: { label: string; names?: DayNames; values: DateRange; limits: CalendarLimits; opensOn?: string; firstFocus?: boolean; errors: Errors; onChange: (days: DateRange) => void; onSeasonDays?: () => void }) {
   const id = useId();
   const error = errors[names[0]] ?? errors[names[1]];
   return <div className="ui-field">
@@ -86,7 +86,7 @@ function DaysButton({ name, values, open, controls, invalid, describedBy, disabl
 }
 
 /** Staff seldom write one, so it opens from a link. */
-function NotesField({ value, error, onChange }: { value: string; error?: string; onChange: (notes: string) => void }) {
+export function NotesField({ value, error, onChange }: { value: string; error?: string; onChange: (notes: string) => void }) {
   const [open, setOpen] = useState(value !== "");
   if (!open) return <div><AdminButton kind="quiet" size="small" className="ui-season-link" onClick={() => setOpen(true)}>Add a note for staff</AdminButton></div>;
   return <NoteField value={value} error={error} autoFocus={!value} onChange={onChange} />;
@@ -327,19 +327,27 @@ export function CloseHarvestDialog({ action, name, removal, harvest, enforced, o
   </AdminConfirmDialog>;
 }
 
-type ProductOption = Awaited<ReturnType<typeof listSeasonProductOptions>>[number];
+export type ProductOption = Awaited<ReturnType<typeof listSeasonProductOptions>>[number];
 
 const optionName = (product: ProductOption) => product.nameEn || product.nameFi;
 
-type NewHarvest = ReturnType<typeof newHarvest>;
+export type NewHarvest = ReturnType<typeof newHarvest>;
 /** What to fix before a berry can join, and at which of its fields. */
 type BerryProblem = { field: "days" | "litres" | "target"; text: string };
 
 /** Days taken since they were chosen, else why the server refused the berry. */
-function refusedDays(values: NewHarvest, { taken = [] }: CalendarLimits, failure: FormFailure | undefined): BerryProblem | undefined {
+export function refusedDays(values: NewHarvest, { taken = [] }: CalendarLimits, failure: FormFailure | undefined): BerryProblem | undefined {
   const holder = values.endDate && taken.find((harvest) => overlaps(harvest, values));
   if (holder) return { field: "days", text: `These days are taken. ${holder.by} on ${shortRange(holder.startDate, holder.endDate)}.` };
   return failure && { field: "days", text: Object.values(failure.fields).join(". ") || failure.message };
+}
+
+/** What a chosen berry still lacks before it can be saved, at the first field to fix. */
+export function missingForBerry(values: NewHarvest, limits: CalendarLimits, canPlanLitres: boolean, today: string): BerryProblem | undefined {
+  const { startDate, endDate, targetVolumeMl } = wrongHarvest(values, limits);
+  const days = startDate ?? endDate;
+  const litres = canPlanLitres ? wrongLitres(values, today).litres : undefined;
+  return days ? { field: "days", text: days } : litres ? { field: "litres", text: litres } : targetVolumeMl ? { field: "target", text: targetVolumeMl } : undefined;
 }
 
 /** Adds several berries at once, each with its own days and litres: all of them or none. After a refusal every choice stays, with the reason at the berry it is about. */
@@ -361,13 +369,7 @@ export function AddBerriesDialog({ season: opened, enforced, canPlanLitres, toda
   const plans = chosen.map(planOf);
   const tooMany = tooManyLitres(plans);
   const starts = opened.status === "ACTIVE" && (startNow ?? plans.some((plan) => plan !== null));
-  function missing(product: ProductOption): BerryProblem | undefined {
-    const values = selected[product.id];
-    const { startDate, endDate, targetVolumeMl } = wrongHarvest(values, limitsOf(product));
-    const days = startDate ?? endDate;
-    const litres = canPlanLitres ? wrongLitres(values, today).litres : undefined;
-    return days ? { field: "days", text: days } : litres ? { field: "litres", text: litres } : targetVolumeMl ? { field: "target", text: targetVolumeMl } : undefined;
-  }
+  const missing = (product: ProductOption) => missingForBerry(selected[product.id], limitsOf(product), canPlanLitres, today);
   const problem = (product: ProductOption) => refusedDays(selected[product.id], limitsOf(product), failure?.productId === product.id ? failure : undefined) ?? (tried ? missing(product) : undefined);
 
   /** Undefined values take the berry out again. A refusal was about the old values, so it goes with them. */
@@ -424,7 +426,8 @@ export function AddBerriesDialog({ season: opened, enforced, canPlanLitres, toda
   {changing && <ChangeSeasonDaysDialog seasonId={opened.id} enforced={enforced} onClose={() => setChanging(false)} onSaved={seasonSaved} />}</>;
 }
 
-function BerryRow({ product, values, limits, plan, canPlanLitres, problem, disabled, open, onToggle, onChange, onSeasonDays }: { product: ProductOption; values: NewHarvest | undefined; limits: CalendarLimits; plan: ReturnType<typeof litresPlan>; canPlanLitres: boolean; problem: BerryProblem | undefined; disabled: boolean; open: boolean; onToggle: () => void; onChange: (values: NewHarvest | undefined) => void; onSeasonDays: () => void }) {
+/** One berry in a list of berries to add: ticked, with its days, litres and weekdays. `note` says what happened to its days. */
+export function BerryRow({ product, values, limits, plan, canPlanLitres, problem, note, disabled, open, onToggle, onChange, onSeasonDays }: { product: ProductOption; values: NewHarvest | undefined; limits: CalendarLimits; plan: ReturnType<typeof litresPlan>; canPlanLitres: boolean; problem: BerryProblem | undefined; note?: string; disabled: boolean; open: boolean; onToggle: () => void; onChange: (values: NewHarvest | undefined) => void; onSeasonDays: () => void }) {
   const name = optionName(product);
   const id = `season-add-${product.id}`;
   const free = wholeSeason(limits);
@@ -438,6 +441,7 @@ function BerryRow({ product, values, limits, plan, canPlanLitres, problem, disab
       <label><span>On</span><AdminSelect disabled={disabled} value={values.on} onChange={(event) => onChange({ ...values, on: event.target.value as LitresValues["on"] })}><LitresDaysOptions /></AdminSelect></label>
     </>}
     {problem && problem.field !== "target" && <p id={`${id}-problem`} className="ui-field-error" role="alert"><TriangleAlert aria-hidden="true" />{problem.text}</p>}
+    {values && note && <p className="ui-field-hint">{note}</p>}
     {!values && !free && <p className="ui-field-hint">{noFreeDay(limits)}</p>}
     {values && open && <div id={`${id}-days`}><AdminCalendar label={`${name} days`} value={values} limits={limits} onChange={(days) => onChange({ ...values, ...days })} onSeasonDays={onSeasonDays} /></div>}
     {values && canPlanLitres && !at("litres") && <p id={`${id}-litres`} className="ui-field-hint" role="status">{litresSummary(plan)}</p>}
@@ -450,7 +454,7 @@ export function HowSeasonsWorkDialog({ enforced, onClose }: { enforced: boolean;
   const facts: Array<[string, string]> = [
     ["1. Name and dates", "Customers see nothing yet."],
     ["2. Berries", "Each berry has its own harvest days inside the season."],
-    ["3. Litres", "Plan them for each day in Availability. A day without litres cannot be ordered."],
+    ["3. Litres", "Plan them with each berry, or change single days in Availability. A day without litres cannot be ordered."],
     ["4. Start", enforced ? "Customers can order a berry when both the season and its harvest have started." : "Seasons do not control sales yet: a day with litres sells before the season starts too."],
     ["Pause", "Stops every new order on its days, also by phone. Orders you already have go on."],
     ["Complete", enforced ? "Stops new orders and new plans. All its orders must be finished first." : "Does not stop orders yet. All its orders must be finished first."],

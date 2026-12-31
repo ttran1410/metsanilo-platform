@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, orders, products, seasons } from "@/db/schema";
-import { addCalendarYears } from "@/lib/calendar-date";
+import { auditEntries, availability, harvestSeasons, orders, packages, products, seasons, shops } from "@/db/schema";
+import { harvestDayMover } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
 import { listLegacyReservations } from "./availability";
 import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
-import { loadHarvestSales } from "./harvest-sale-state";
+import { loadHarvestSales, productSaleGaps } from "./harvest-sale-state";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { assertHarvestLitres, insertSeasonHarvests, type SeasonProductInput } from "./harvest-litres";
 import { shopToday } from "./shop-time";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
-import { addDaysToDateStr, assertSeasonVersion, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
+import { assertSeasonVersion, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -61,12 +61,8 @@ async function audit(tx: SeasonTransaction, actor: string, action: string, seaso
   });
 }
 
-export async function createSharedSeason(database: Database, input: SharedSeasonInput, actor: string) {
-  return database.transaction((tx) => insertSharedSeason(tx, input, actor));
-}
-
-/** Inserts one shared season with its audit entry, inside the caller's transaction. */
-export async function insertSharedSeason(tx: SeasonTransaction, input: SharedSeasonInput & { id?: string }, actor: string) {
+/** Inserts one shared season with its audit entry, inside the caller's transaction. A copy (`sourceSeasonId`) is audited as `season.cloned`, as Duplicate is. */
+export async function insertSharedSeason(tx: SeasonTransaction, { sourceSeasonId, ...input }: SharedSeasonInput & { id?: string; sourceSeasonId?: string }, actor: string) {
   assertValidWindow(input.startDate, input.endDate);
   const now = new Date().toISOString();
   const season = {
@@ -84,7 +80,7 @@ export async function insertSharedSeason(tx: SeasonTransaction, input: SharedSea
     updatedAt: now,
   };
   await tx.insert(seasons).values(season);
-  await audit(tx, actor, "season.created", season.id, season, now);
+  await audit(tx, actor, sourceSeasonId ? "season.cloned" : "season.created", season.id, sourceSeasonId ? { sourceSeasonId, ...season } : season, now);
   return season;
 }
 
@@ -254,27 +250,38 @@ function heldDays(harvest: HarvestAssignmentRow, season: { nameEn: string } | nu
  * dates, archived ones too, because a new harvest may not share a day with any of them (R4, #826). With `includeLitres`
  * it also comes with the days, from today on, where orders without a harvest already hold litres (#703).
  */
-export async function listSeasonProductOptions(database: Database, seasonId: string, { includeLitres }: { includeLitres: boolean }) {
-  const { SHOP_ID } = env();
-  const season = await database.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, SHOP_ID)) });
+export async function listSeasonProductOptions(database: Database, seasonId: string, options: { includeLitres: boolean }) {
+  const season = await database.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, env().SHOP_ID)) });
   if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
+  return listProductOptions(database, season, options);
+}
+
+/**
+ * The same for a season that is not saved yet, by its days (#830). `saleGaps` is what keeps each product off sale
+ * whatever its harvest does, by the rule of the season page (#820). Without `id`, no product is a member.
+ */
+export async function listProductOptions(database: Database, season: { id?: string; startDate: string; endDate: string }, { includeLitres }: { includeLitres: boolean }) {
+  const { SHOP_ID } = env();
   const today = includeLitres ? await shopToday(database, SHOP_ID) : null;
-  const [productRows, harvestRows, legacyRows] = await Promise.all([
-    database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn, color: products.color }).from(products)
+  const [productRows, harvestRows, legacyRows, packaged, shop] = await Promise.all([
+    database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn, color: products.color, active: products.active, showOnReserve: products.showOnReserve }).from(products)
       .where(and(eq(products.shopId, SHOP_ID), eq(products.active, true))).orderBy(asc(products.sortOrder), asc(products.nameFi)),
     database.select({ harvest: harvestSeasons, season: seasons }).from(harvestSeasons)
       .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
       .where(and(eq(harvestSeasons.shopId, SHOP_ID), lte(harvestSeasons.startDate, season.endDate), gte(harvestSeasons.endDate, season.startDate)))
       .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id)),
     today === null ? [] : listLegacyReservations(database, { startDate: today > season.startDate ? today : season.startDate, endDate: season.endDate }),
+    database.selectDistinct({ productId: packages.productId }).from(packages).where(and(eq(packages.shopId, SHOP_ID), eq(packages.active, true))),
+    database.query.shops.findFirst({ where: eq(shops.id, SHOP_ID), columns: { active: true } }),
   ]);
   // A member's harvest lies inside the season, so the date filter keeps it.
-  const members = new Set(harvestRows.filter(({ harvest }) => harvest.sharedSeasonId === seasonId).map(({ harvest }) => harvest.productId));
-  return productRows.filter((product) => !members.has(product.id)).map((product) => ({
+  const members = new Set(harvestRows.filter(({ harvest }) => season.id && harvest.sharedSeasonId === season.id).map(({ harvest }) => harvest.productId));
+  return productRows.filter((product) => !members.has(product.id)).map(({ active, showOnReserve, ...product }) => ({
     ...product,
     harvests: harvestRows.filter(({ harvest }) => harvest.productId === product.id)
       .map(({ harvest, season: parent }) => heldDays(harvest, parent)),
     legacyReservations: legacyRows.filter(({ productId }) => productId === product.id).map(({ date, reservedMl, remainingMl }) => ({ date, reservedMl, remainingMl })),
+    saleGaps: productSaleGaps({ active, showOnReserve }, packaged.some(({ productId }) => productId === product.id), Boolean(shop?.active)),
   }));
 }
 
@@ -476,10 +483,6 @@ export async function listProductHarvests(database: Database, productId: string,
   }));
 }
 
-function daysBetween(from: string, to: string) {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-}
-
 /**
  * Copies a season's configuration into a new UPCOMING season: names, notes, and each unarchived product's
  * window (moved with the season start), target and notes. Windows start UPCOMING. `copyProducts: false` leaves the new
@@ -519,10 +522,7 @@ export async function cloneSharedSeason(
     };
     await tx.insert(seasons).values(season);
 
-    // A season on the same calendar day of another year keeps its harvests' calendar days too, across leap years (#736).
-    const years = Number(input.startDate.slice(0, 4)) - Number(source.startDate.slice(0, 4));
-    const days = daysBetween(source.startDate, input.startDate);
-    const move = (date: string) => addCalendarYears(source.startDate, years) === input.startDate ? addCalendarYears(date, years) : addDaysToDateStr(date, days);
+    const move = harvestDayMover(source.startDate, input.startDate);
     const assignments = [];
     for (const member of members) {
       assignments.push(await insertHarvestSeason(tx, {

@@ -17,6 +17,16 @@ export type SaleGap =
 /** `state` is the first of `missing`, else on sale; a harvest that is over has nothing missing. */
 export type HarvestSale = { state: "ON_SALE" | "ENDED" | "COMPLETED" | "ARCHIVED" | SaleGap; missing: SaleGap[] };
 
+/** What stops a product from selling whatever its harvest does, in the order of `SaleGap`. The setup checks a new season with it too (#830). */
+export function productSaleGaps(product: { active: boolean; showOnReserve: boolean } | undefined, hasPackage: boolean, shopActive: boolean): SaleGap[] {
+  const gaps: SaleGap[] = [];
+  if (!product?.active) gaps.push("PRODUCT_INACTIVE");
+  if (!hasPackage) gaps.push("NO_PACKAGE");
+  if (product && !product.showOnReserve) gaps.push("STAFF_ONLY");
+  if (!shopActive) gaps.push("SHOP_PAUSED");
+  return gaps;
+}
+
 /**
  * Whether customers can order each harvest now, and if not, why (#820). A sellable day is found as the storefront finds
  * it: from today, open, with litres left, before the same-day cutoff, from the row `selectSaleRow` picks. With the
@@ -62,10 +72,7 @@ export async function loadHarvestSales(database: Database, entries: { harvest: A
     if (salePause(harvest, undefined)) missing.push("HARVEST_PAUSED");
     if (!planned.length) missing.push("NO_CAPACITY");
     else if (!open.length) missing.push("NO_OPEN_DAY");
-    if (!product?.active) missing.push("PRODUCT_INACTIVE");
-    if (!productRows.some((row) => row.product.id === harvest.productId && row.packageId)) missing.push("NO_PACKAGE");
-    if (product && !product.showOnReserve) missing.push("STAFF_ONLY");
-    if (!shop?.active) missing.push("SHOP_PAUSED");
+    missing.push(...productSaleGaps(product, productRows.some((row) => row.product.id === harvest.productId && row.packageId), Boolean(shop?.active)));
     return { state: missing[0] ?? "ON_SALE", missing };
   }
 

@@ -13,13 +13,13 @@ import { addDaysToDateStr, archiveHarvestSeason, createHarvestSeason, deleteHarv
 import {
   archiveSharedSeason,
   assignProductsToSeason,
-  createSharedSeason,
   deleteSharedSeason,
   getSharedSeason,
   listProductHarvests,
   setSharedSeasonStatus,
   updateSharedSeason,
 } from "@/domain/shared-seasons";
+import { createSeasonWithHarvests } from "@/domain/season-setup";
 
 // #478: shared season lifecycle, membership and safe removal, on a disposable database per test.
 const SHOP = "shop-seasons";
@@ -31,7 +31,7 @@ let closeDatabase: () => void;
 let testNumber = 0;
 
 const season = (nameEn: string, startDate: string, endDate: string, status: "UPCOMING" | "ACTIVE" = "ACTIVE") =>
-  createSharedSeason(database, { nameFi: nameEn, nameEn, startDate, endDate, status }, ACTOR);
+  createSeasonWithHarvests(database, { nameFi: nameEn, nameEn, startDate, endDate, status }, ACTOR);
 const assign = (seasonId: string, productId: string, startDate: string, endDate: string, status: "ACTIVE" | "PAUSED" = "ACTIVE") =>
   assignProductsToSeason(database, seasonId, [{ productId, startDate, endDate, status }], ACTOR).then(([added]) => added);
 const reload = async (id: string) => (await database.query.seasons.findFirst({ where: eq(seasons.id, id) }))!;

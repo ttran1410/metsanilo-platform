@@ -13,6 +13,7 @@ import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { SeasonFormDialog } from "./season-dialogs";
 import { seasonDates, sendSeasonCommand, targetProgress, type SeasonListItem, type SharedSeason } from "./season-model";
 import { SeasonPanel, type SeasonAccess } from "./season-panel";
+import { latestSeason, SeasonSetupDialog } from "./season-setup";
 import { seasonState, StateBadge } from "./season-parts";
 import { seasonUrl, type SeasonForm } from "./season-url";
 import "./seasons.css";
@@ -41,7 +42,13 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
   const list = useAdminListData<SeasonListItem[]>("/api/admin/seasons", "seasons-list", "Seasons");
   // Loaded apart from the list, so a failure only leaves out the number.
   const review = useAdminListData<{ waiting: number }>(canLinkOrders ? "/api/admin/seasons/reconciliation/count" : null, "season-review-count", "The orders to review");
-  const [creating, setCreating] = useState(asked === "new" && canManage);
+  /** A new season: with seasons in control of sales the guided setup, from a copy or empty, else today's form (#830). */
+  const [creating, setCreating] = useState<{ startsWith: "copy" | "empty"; sourceId?: string; berryId?: string } | null>(() => {
+    const berryId = address.get("berry") ?? undefined;
+    if (!canManage) return null;
+    if (asked === "new") return { startsWith: "empty", berryId };
+    return enforced && asked === "copy" && chosen ? { startsWith: "copy", sourceId: chosen, berryId } : null;
+  });
   const [showsArchived, setShowsArchived] = useState(false);
   const seasons = list.data ?? list.latest;
   const openId = chosen || (seasons && seasonToShow(seasons, today)?.id) || "";
@@ -67,13 +74,13 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
   return <main className="ui-seasons">
     <AdminHeaderActions>
       {!phone && reviewLink}
-      {canManage && <AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setCreating(true)}><span>New<span> season</span></span></AdminButton>}
+      {canManage && <AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setCreating({ startsWith: "copy" })}><span>New<span> season</span></span></AdminButton>}
     </AdminHeaderActions>
     {!seasons ? list.failure
       ? <AdminListFailure many="seasons" failure={list.failure} onRetry={list.retry} />
       : <div className="ui-seasons-loading" role="status"><span className="sr-only">Loading the seasons</span><div className="ui-seasons-list" /><div className="ui-season-side"><div className="ui-season-loading"><i /><i /><i /></div></div></div>
       : seasons.length === 0
-        ? <AdminListState icon={<CalendarPlus aria-hidden="true" />} title="No seasons yet" text={canManage ? "Give the season a name and its days. Then add the berries you harvest in it." : "Nobody has made a season yet."}>{canManage && <AdminButton kind="main" onClick={() => setCreating(true)}>New season</AdminButton>}</AdminListState>
+        ? <AdminListState icon={<CalendarPlus aria-hidden="true" />} title="No seasons yet" text={canManage ? "Give the season a name and its days. Then add the berries you harvest in it." : "Nobody has made a season yet."}>{canManage && <AdminButton kind="main" onClick={() => setCreating({ startsWith: "empty" })}>New season</AdminButton>}</AdminListState>
         : <>
           <nav ref={row} className="ui-seasons-list" aria-label="Seasons">
             <ul ref={rows}>{listed.map((season) => <li key={season.id}><a href={seasonUrl(season.id)} aria-current={season.id === openId || undefined} onClick={follow(season.id)}>
@@ -85,13 +92,20 @@ export function SeasonsWorkspace({ access, enforced, today }: { access: SeasonAc
           <div className="ui-season-side">
             {list.failure && <AdminNote kind="blocking-error" title="The list of seasons may be out of date." text={formatAdminQueryError(list.failure, "Seasons did not load")} action={<AdminButton size="small" onClick={list.reload}>Try again</AdminButton>} />}
             {!canManage && <AdminNote kind="information" id="seasons-view-only" title="You can look, but not change seasons." text={`Ask an admin for the permission “${permissionLabel("catalog.product.write")}”.`} />}
-            <SeasonPanel key={openId} seasonId={openId} access={access} enforced={enforced} today={today} startsWithCopy={asked === "copy"} onChanged={list.reload} onOpen={(id) => { list.reload(); open(id); }} />
+            <SeasonPanel key={openId} seasonId={openId} access={access} enforced={enforced} today={today} startsWithCopy={!enforced && asked === "copy"} onChanged={list.reload} onOpen={(id) => { list.reload(); open(id); }} />
             {phone && reviewLink}
           </div>
         </>}
-    {creating && <SeasonFormDialog title="New season" initial={{ nameFi: "", nameEn: "", startDate: "", endDate: "", notes: "" }} opensOn={today} submitLabel="Create season" onClose={() => setCreating(false)} onSave={async (values) => {
+    {creating && enforced && seasons && <SeasonSetupDialog source={creating.sourceId ? seasons.find((season) => season.id === creating.sourceId) ?? null : latestSeason(seasons)} startsWith={creating.startsWith} berryId={creating.berryId} canPlanLitres={access.canPlanCapacity} today={today}
+      onClose={() => setCreating(null)} onDone={(id, message) => {
+        setCreating(null);
+        if (message) showAdminToast(message);
+        list.reload();
+        open(id);
+      }} />}
+    {creating && !enforced && <SeasonFormDialog title="New season" initial={{ nameFi: "", nameEn: "", startDate: "", endDate: "", notes: "" }} opensOn={today} submitLabel="Create season" onClose={() => setCreating(null)} onSave={async (values) => {
       const season = await sendSeasonCommand<SharedSeason>("", "POST", values);
-      setCreating(false);
+      setCreating(null);
       showAdminToast(`${season.nameEn} created. Customers see nothing yet.`);
       list.reload();
       open(season.id);

@@ -105,6 +105,23 @@
 .ui-season-add fieldset > label:not(.ui-season-check):not(#_) { display: block; min-height: 0; }
 .ui-season-add fieldset > :is(label:not(.ui-season-check), .ui-season-days) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
+/* Guided setup (#830): the steps as three bars, and the check as one row per berry. */
+.ui-dialog:has(.ui-season-setup-steps):not(#_) { max-width: 660px; }
+.ui-dialog :is(.ui-season-setup-steps, .ui-season-setup-check, .ui-season-setup-sum):not(#_) { margin: 0; padding: 0; list-style: none; }
+.ui-season-setup-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ui-season-setup-steps li { padding-top: 8px; border-top: 3px solid var(--ui-line); color: var(--ui-ink-quiet); font-size: 13px; font-weight: 600; }
+.ui-season-setup-steps li[data-done] { border-color: var(--ui-selected-line); }
+.ui-season-setup-steps li[aria-current] { border-color: var(--ui-action); color: var(--ui-ink); }
+.ui-season-setup-check { display: grid; }
+.ui-season-setup-check li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) auto; align-items: center; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--ui-line); }
+.ui-season-setup-check li:last-child { border-bottom: 0; }
+.ui-season-setup-check li > .ui-badge { justify-self: end; }
+.ui-season-setup-check small { display: block; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
+.ui-season-setup-check li > small { grid-column: 1 / -1; text-align: right; }
+.ui-dialog .ui-season-setup-sum:not(#_) { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--ui-radius-card); background: var(--ui-good-soft); }
+.ui-season-setup-sum svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--ui-good); stroke-width: 1.75; }
+@media (min-width: 640px) { .ui-season-setup-back:not(#_) { margin-right: auto; } }
+
 /* Review orders */
 .ui-link-help:not(#_) { color: var(--ui-ink-quiet); }
 .ui-link-why { display: block; margin-top: 2px; line-height: 1.35; overflow-wrap: anywhere; }
@@ -169,6 +186,11 @@
   .ui-season-add fieldset > .ui-season-days { grid-column: 1 / -1; }
   .ui-dialog .ui-season-moves > fieldset:not(#_) { grid-template-columns: minmax(0, 1fr); }
   .ui-season-add > fieldset > .ui-season-check { grid-column: 1 / -1; }
+  .ui-season-setup-steps { gap: 8px; }
+  .ui-season-setup-check li:not(#_) { grid-template-columns: minmax(0, 1fr) max-content; }
+  .ui-season-setup-check li > :is(span:not(.ui-product), small):not(#_) { grid-column: 1 / -1; text-align: left; }
+  .ui-season-setup-check li > .ui-product:not(#_) { grid-area: 1 / 1; }
+  .ui-season-setup-check li > .ui-badge:not(#_) { grid-area: 1 / 2; }
   .ui-dialog .ui-season-add > fieldset[data-chosen]:not(#_):not(:last-child) { padding-bottom: 12px; border-bottom: 1px solid var(--ui-line); }
   .ui-season-add fieldset > :is(label:not(.ui-season-check), .ui-season-days) > span { position: static; display: block; width: auto; height: auto; margin-bottom: 4px; clip-path: none; font-size: 13px; font-weight: 600; }
   .ui-harvests { font-size: 15px; }

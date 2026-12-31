@@ -276,16 +276,17 @@ describe("product harvests panel (#485)", () => {
     const links = () => [...dialog().querySelectorAll("a")].map((link) => [shownText(link), link.getAttribute("href")]);
     await plan([season("y25", { status: "COMPLETED", startDate: "2025-06-01", endDate: "2025-08-31" }), season("y26", { status: "COMPLETED", startDate: "2026-06-01", endDate: "2026-08-31" })]);
     expect(dialog().textContent).toContain("A harvest belongs to a season, and there is no season to plan for yet.");
-    expect(dialog().textContent).toContain("Then add blueberry there");
-    expect(links()).toEqual([["Start an empty season", "/admin/seasons?form=new"], ["Copy y26", "/admin/seasons?open=y26&form=copy"]]);
+    // The guided setup ticks it (#830).
+    expect(dialog().textContent).toContain("and blueberry is added for you");
+    expect(links()).toEqual([["Start an empty season", "/admin/seasons?form=new&berry=blue"], ["Copy y26", "/admin/seasons?open=y26&form=copy&berry=blue"]]);
     await click("Cancel", dialog());
     await plan([]);
-    expect(links()).toEqual([["Start an empty season", "/admin/seasons?form=new"]]);
+    expect(links()).toEqual([["Start an empty season", "/admin/seasons?form=new&berry=blue"]]);
   });
 
-  it.each([[null, "come along, blueberry too."], ["2027-07-09", "come along. Then add blueberry there."]])("says whether this berry comes along with the copy, which an archived harvest does not (#1247): %s", async (archivedAt, said) => {
+  it.each([[null, true, "come along, blueberry too."], ["2027-07-09", true, "come along, and blueberry is added for you."], ["2027-07-09", false, "come along. Then add blueberry there."]])("says whether this berry comes along with the copy, which an archived harvest does not (#1247): %s, seasons in control %s", async (archivedAt, enforced, said) => {
     const last = season("y26", { status: "COMPLETED" });
-    await plan([last], [harvest("july", { season: last, archivedAt })]);
+    await plan([last], [harvest("july", { season: last, archivedAt })], [], { enforced });
     expect(dialog().textContent).toContain(said);
   });
 
