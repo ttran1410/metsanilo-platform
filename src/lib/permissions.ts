@@ -138,7 +138,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "picking.pay": "See what pickers are owed, pay, buy without a trip, cancel records, download the list and delete old records",
   "inbox.read": "See conversations with customers",
   "inbox.reply": "Answer, assign, close and set conversations for later",
-  "inbox.manage": "Block visitors and delete conversations",
+  "inbox.manage": "Block visitors, delete conversations and change the bot's answers",
   "reviews.read": "See reviews",
   "reviews.create": "Add reviews",
   "reviews.moderate": "Publish and reject reviews",

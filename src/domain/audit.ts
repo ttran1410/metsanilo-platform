@@ -159,7 +159,7 @@ const ENTITY_NAMES: Readonly<Record<string, string>> = {
   order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review", picker: "Picker", waiting_list_entry: "Place in line", conversation: "Conversation",
   picker_price: "Picker price", picker_levels: "Picker levels", picking_trip: "Picking trip", berry_purchase: "Purchase",
   shop: "Shop", storefront_theme: "Storefront theme", notification: "Notifications", automation_run: "Daily run", shop_payment_method: "Payment method",
-  data_cleanup: "Storage times",
+  data_cleanup: "Storage times", chat_answer: "Chat answer", chat_question: "Chat question",
 };
 
 function auditTarget(row: AuditRow, targets: Map<string, AuditTarget>, details: Record<string, unknown>): AuditTarget {
@@ -218,6 +218,7 @@ export const AUDIT_ACTION_SEVERITY: Readonly<Record<string, Exclude<AuditSeverit
   "waiting_list.deleted": "HIGH",
   "conversation.deleted": "HIGH",
   "contact.blocked": "HIGH",
+  "chat_answer.deleted": "HIGH",
   "auth.canary_rotated": "HIGH",
   "auth.cutover_executed": "HIGH",
   "auth.cutover_lock_recovered": "HIGH",

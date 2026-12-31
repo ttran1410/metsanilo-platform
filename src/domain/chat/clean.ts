@@ -1,4 +1,4 @@
-import { knowsWord, type BerryWords } from "./match";
+import { knowsWord, NO_STAFF_WORDS, type BerryWords } from "./match";
 
 /** Email and web addresses and @names, also inside a sentence. */
 const ADDRESSES = /\S+@\S+|@\S+|https?:\/\/\S+|www\.\S+|\b[\p{L}\d-]+\.(?:fi|com|net|org|eu|se|io)\b\S*/giu;
@@ -20,12 +20,12 @@ const plain = (token: string) => token.toLowerCase().normalize("NFC").replace(/[
  * A name typed in lowercase away from such a phrase, as in "voiko maija hakea", stays: no rule finds every name without a list of
  * all names. That is why the questions are deleted after 30 days (chatbot.md, Limits and personal data).
  */
-export function cleanQuestion(question: string, berries: BerryWords[]) {
+export function cleanQuestion(question: string, berries: BerryWords[], staff = NO_STAFF_WORDS) {
   const kept: string[] = [];
   for (const sentence of question.replace(ADDRESSES, " ").split(/(?<=[.!?])\s+|\n+/u)) {
     const tokens = sentence.split(/\s+/u).filter(Boolean);
     const words = tokens.map(plain);
-    const known = words.map((word) => knowsWord(word, berries));
+    const known = words.map((word) => knowsWord(word, berries, staff));
     const drop = words.map((word, index) => !word || /\d/u.test(word) || word.includes(" ") || (/^\p{Lu}/u.test(tokens[index].replace(/^\P{L}+/u, "")) && !known[index]));
     const dropUnknown = (from: number, step: 1 | -1) => {
       for (let index = from, taken = 0; index >= 0 && index < words.length && taken < NAME_WORDS && !known[index]; index += step, taken++) drop[index] = true;

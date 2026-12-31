@@ -547,6 +547,13 @@
       "when": 1798743142063,
       "tag": "0077_chat_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "6",
+      "when": 1798745562244,
+      "tag": "0078_chat_answers_by_staff",
+      "breakpoints": true
     }
   ]
 }

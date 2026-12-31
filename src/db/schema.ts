@@ -50,6 +50,9 @@ export const shops = sqliteTable("shops", {
   chatEnabled: integer("chat_enabled", { mode: "boolean" }).notNull().default(false),
   /** Whether customers may write to staff in the chat (#1205). Only while `chat_enabled` is on; staff can always finish. Off until Settings has its tick. */
   chatStaffEnabled: integer("chat_staff_enabled", { mode: "boolean" }).notNull().default(false),
+  /** When staff usually answer, as the customer reads it before and after writing to them (#1206). */
+  chatPromiseFi: text("chat_promise_fi").notNull().default("Vastaamme yleensä saman päivän aikana."),
+  chatPromiseEn: text("chat_promise_en").notNull().default("We usually answer the same day."),
   /** Whether the private links of orders work (#1217). Off until Settings has its tick (#1218). */
   orderPageVisible: integer("order_page_visible", { mode: "boolean" }).notNull().default(false),
   /** What the two quality levels mean; pickers read them next to the price (#1188). See `src/domain/picker-prices.ts`. */
@@ -372,7 +375,7 @@ export const berryPurchases = sqliteTable(
     /** With `recordNumber` the number people read, such as 2027-014: the shop's year when it was written, and a running number in it. Never used again. */
     recordYear: integer("record_year").notNull(),
     recordNumber: integer("record_number").notNull(),
-    /** Always filled now. It may be empty so that the details of a former picker can go while the purchase stays. */
+    /** Empty after the picker was deleted: the details of a former picker go, and the purchase stays (#1191). */
     pickerId: text("picker_id").references(() => pickers.id),
     /** The name when it was written. It stays as long as the purchase, for the bookkeeping. */
     sellerName: text("seller_name").notNull(),
@@ -972,12 +975,34 @@ export const requestLimits = sqliteTable("request_limits", {
 export const chatDailyCounts = sqliteTable("chat_daily_counts", {
   shopId: text("shop_id").notNull().references(() => shops.id),
   day: text("day").notNull(),
-  /** A topic of the chat, or what it did with a question that has none: `none`, `off`, `staff`, `which`, `other`, `hello`, `thanks`. */
+  /** A topic of the chat, also one of the shop's own (`custom:…`), or what it did with a question that has none: `none`, `off`, `staff`, `which`, `other`, `hello`, `thanks`. */
   topic: text("topic").notNull(),
   asked: integer("asked").notNull().default(0),
   helped: integer("helped").notNull().default(0),
   notHelped: integer("not_helped").notNull().default(0),
 }, (table) => [primaryKey({ columns: [table.shopId, table.day, table.topic] })]);
+
+/**
+ * Only what staff changed or added in the chat's answers (#1206); the first texts are in `src/domain/chat/words.ts`. `key` is a
+ * topic, `off` for words that are not about the shop, or `custom:<id>` for the shop's own answer. A row of a built-in topic
+ * is never deleted, so its version never starts again and an old open form is always noticed.
+ */
+export const chatTopics = sqliteTable("chat_topics", {
+  shopId: text("shop_id").notNull().references(() => shops.id),
+  key: text("key").notNull(),
+  /** Only of an own answer; the other questions are fixed. */
+  questionFi: text("question_fi"),
+  questionEn: text("question_en"),
+  /** Of a live topic the sentence after its facts. Empty means the original text, or no sentence. */
+  answerFi: text("answer_fi"),
+  answerEn: text("answer_en"),
+  /** The words staff added, beside those in the code. */
+  wordsJson: text("words_json").notNull().default("[]"),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  version: integer("version").notNull().default(1),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [primaryKey({ columns: [table.shopId, table.key] })]);
 
 /**
  * A question the chat did not understand, cleaned of numbers, email and web addresses and words that look like names (#1199).

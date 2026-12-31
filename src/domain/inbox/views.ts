@@ -6,6 +6,7 @@ import { channelAccounts, channelContacts, conversationReads, conversations, cus
 import { todayInTimezone } from "@/lib/format";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { assertAdminActionContext, type AdminActionContext } from "../admin-action-context";
+import { ownAnswerNames } from "../chat/staff-answers";
 import { TOPICS } from "../chat/words";
 import { nameFits } from "../customer-search";
 import { DomainError } from "../errors";
@@ -36,7 +37,7 @@ const notFound = () => new DomainError("NOT_FOUND", "Conversation not found", 40
 const chatEnded = and(eq(channelAccounts.channel, "WEB_CHAT"), isNull(channelContacts.externalId))!;
 const metaOf = (metaJson: string | null) => metaJson ? JSON.parse(metaJson) as MessageMeta : {};
 /** What a topic of the bot is called for staff. Without one the bot had no answer, or left it to a person. */
-const topicLabel = (topic: string | null) => TOPICS.find(({ key }) => key === topic)?.question.en ?? (topic === "berry" ? "One berry" : "No answer");
+const topicLabel = (topic: string | null, own?: ReadonlyMap<string, string>) => topic?.startsWith("custom:") ? own?.get(topic) ?? "A deleted answer" : TOPICS.find(({ key }) => key === topic)?.question.en ?? (topic === "berry" ? "One berry" : "No answer");
 
 /** A website answer that nobody has seen in 10 minutes shows under Needs reply, not Answered. After the visitor ended the chat it does at once. */
 function answerNotSeenAt(now: Date) {
@@ -264,13 +265,15 @@ export async function listMessages(database: Database, context: AdminActionConte
     .where(and(eq(messages.shopId, clock.shopId), eq(messages.conversationId, id), clock.kept(messages.createdAt),
       before ? sql`(${messages.createdAt}, ${messages.id}) < (${before.createdAt}, ${before.id})` : undefined))
     .orderBy(desc(messages.createdAt), desc(messages.id)).limit(limit + 1);
+  // Read only when a customer reached an answer of the shop's own (#1206).
+  const own = rows.some(({ message }) => metaOf(message.metaJson).asked?.some(({ topic }) => topic?.startsWith("custom:"))) ? await ownAnswerNames(database, clock.shopId) : undefined;
   return {
     items: rows.slice(0, limit).map(({ message, sender: name }) => { const { asked, via } = metaOf(message.metaJson); return {
       id: message.id, direction: message.direction, type: message.type, body: message.body, sentAt: message.sentAt, createdAt: message.createdAt,
       sender: message.sentVia === "PHONE_APP" ? "Phone app" : message.sentVia === "META_INBOX" ? "Meta inbox" : name ?? null,
       status: message.status, errorCode: message.errorCode, attachments: [] as never[],
       /** What the customer asked the bot before this message, in their own words (#1205). */
-      ...(asked && { asked: asked.map(({ question, topic }) => ({ question, topic: topicLabel(topic) })) }),
+      ...(asked && { asked: asked.map(({ question, topic }) => ({ question, topic: topicLabel(topic, own) })) }),
       ...(via && { via }),
     }; }),
     hasMore: rows.length > limit,

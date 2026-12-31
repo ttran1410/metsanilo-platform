@@ -10,7 +10,7 @@ import type { VisitorConversation } from "@/domain/inbox/visitor";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/en", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn() }) }));
 
-const START = { greeting: "Hello! I am an automatic assistant.", notice: null, contact: { phone: "+358401234567", email: null }, questions: [{ kind: "topic", topic: "pay", label: "Ask pay" }], writeToStaff: { country: "FI" } };
+const START = { greeting: "Hello! I am an automatic assistant.", notice: null, contact: { phone: "+358401234567", email: null }, questions: [{ kind: "topic", topic: "pay", label: "Ask pay" }], writeToStaff: { country: "FI", promise: { fi: "Vastaamme kahdessa päivässä.", en: "We answer in two days." } } };
 const PAY = { topic: "pay", blocks: [{ kind: "text", text: "Pay when you collect." }], next: [], staff: false, askHelped: true };
 const CAREFUL = { topic: null, blocks: [{ kind: "text", text: "A person always answers this." }], next: [], staff: true, askHelped: false };
 const mine = { id: "m1", from: "CUSTOMER" as const, text: "Can my son collect them?", sentAt: "2027-07-10T09:00:00.000Z" };
