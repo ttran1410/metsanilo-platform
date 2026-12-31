@@ -722,7 +722,7 @@ async function intakeOrder(
 
     await tx.insert(auditEntries).values(auditList);
     if (normalizedInput.channel === "EXTERNAL" && normalizedInput.waitingEntry) {
-      await closeWaitingPlace(tx, { ...normalizedInput.waitingEntry, shopId: normalizedInput.shopId, actor: canonicalActor, orderId, now: createdAt });
+      await closeWaitingPlace(tx, { ...normalizedInput.waitingEntry, conversationId: normalizedInput.conversationId, shopId: normalizedInput.shopId, actor: canonicalActor, orderId, now: createdAt });
     }
     if (normalizedInput.channel === "EXTERNAL" && normalizedInput.conversationId) {
       await linkNewOrder(tx, { shopId: normalizedInput.shopId, conversationId: normalizedInput.conversationId, orderId, customerId, actor: canonicalActor, now: createdAt });

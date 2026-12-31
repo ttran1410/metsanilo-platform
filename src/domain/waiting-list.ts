@@ -519,7 +519,7 @@ export async function waitingToContact(reader: Reader, shopId: string, only?: Fr
   })
     .sort((a, b) => a.day.localeCompare(b.day) || Number(!a.entry.fulfillmentDate) - Number(!b.entry.fulfillmentDate) || a.place - b.place)
     /** `fulfillmentDate`: the day they can have now, which for "any new day" is the one found. */
-    .map(({ entry, day }) => ({ id: entry.id, name: entry.name, productId: entry.productId, productNameEn: entry.productNameEn, wantedMl: entry.volumeMl * entry.quantity, fulfillmentDate: day }));
+    .map(({ entry, day }) => ({ id: entry.id, name: entry.name, productId: entry.productId, productNameEn: entry.productNameEn, wantedMl: entry.volumeMl * entry.quantity, fulfillmentDate: day, /** Never for the screen: only a reader of the inbox may know. */ conversationId: entry.conversationId }));
 }
 
 /** The menu's number: the people under To contact. */
@@ -639,7 +639,7 @@ export async function changeWaitingPlace(database: Database, context: AdminActio
         if (!change.via) throw new DomainError("VALIDATION_ERROR", "Say how the person was asked", 422, { via: "REQUIRED" });
         // Without a day no day is another one, and an offer of "another" would come back to To contact at once.
         details = { via: change.via, otherDay: change.otherDay === true && before.fulfillmentDate !== null };
-        values = { askedAt: now, askedVia: change.via, askedOtherDay: details.otherDay === true, noAnswerAt: null };
+        values = { askedAt: now, askedVia: change.via, askedOtherDay: details.otherDay === true, askedMessageId: null, noAnswerAt: null };
         break;
       case "NO_ANSWER":
         if (!open || !before.askedAt) throw notNow("Only a person who was asked can be marked as not answering.");
@@ -696,10 +696,10 @@ export async function deleteWaitingPlace(database: Database, context: AdminActio
   });
 }
 
-/** Closes the place with the order that answers it, inside the order's transaction (#1195). A changed place refuses the order. */
-export async function closeWaitingPlace(tx: Transaction, input: { id: string; expectedVersion: number; shopId: string; actor: string; orderId: string; now: string }) {
+/** Closes the place with the order that answers it, inside the order's transaction (#1195). A changed place, or one no longer linked to the order's conversation (#1207), refuses the order. */
+export async function closeWaitingPlace(tx: Transaction, input: { id: string; expectedVersion: number; conversationId?: string; shopId: string; actor: string; orderId: string; now: string }) {
   const [closed] = await tx.update(waitingListEntries).set({ archivedAt: input.now, orderId: input.orderId, version: input.expectedVersion + 1, updatedAt: input.now })
-    .where(and(eq(waitingListEntries.id, input.id), eq(waitingListEntries.shopId, input.shopId), eq(waitingListEntries.version, input.expectedVersion), isNull(waitingListEntries.archivedAt)))
+    .where(and(eq(waitingListEntries.id, input.id), eq(waitingListEntries.shopId, input.shopId), eq(waitingListEntries.version, input.expectedVersion), isNull(waitingListEntries.archivedAt), input.conversationId ? eq(waitingListEntries.conversationId, input.conversationId) : undefined))
     .returning({ id: waitingListEntries.id });
   if (!closed) {
     const exists = await tx.query.waitingListEntries.findFirst({ columns: { id: true }, where: and(eq(waitingListEntries.id, input.id), eq(waitingListEntries.shopId, input.shopId)) });

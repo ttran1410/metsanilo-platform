@@ -20,6 +20,7 @@ import type { ConversationDetail, Message, OrderToLink } from "@/app/admin/inbox
 import type { Place } from "@/app/admin/waiting-list/waiting-list-requests";
 import { InboxWorkspace } from "@/app/admin/inbox/inbox-workspace";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import type { PlaceConversation } from "@/domain/inbox/views";
 import { INBOX_VIEWS } from "@/domain/inbox/inbox-values";
 import { readInboxDraft, saveInboxDraft } from "@/lib/browser-storage";
 import "./shop-location-setup";
@@ -50,6 +51,9 @@ const aPlace = (id: string, name: string, values: Partial<Place> = {}): Place =>
   fulfillmentDate: "2027-08-06", suggestedDate: null, name, phone: "+358405550131", language: "fi", source: "WEBSITE", place: 2, fits: true, dayOpen: true, dayClosedBecause: null, freeMl: 10000, passedOver: [],
   askedAt: null, askedVia: null, askedOtherDay: false, noAnswerAt: null, noAnswerDue: false, archivedAt: null, orderId: null, createdAt: at(120), deletesOn: null, ...values,
 });
+type LinkedPlace = NonNullable<ConversationDetail["waiting"]>["places"][number];
+/** A place linked to Mikko's conversation, where the customer waits. */
+const linkedPlace = (values: Partial<Place> = {}, chat: Partial<PlaceConversation> = {}): LinkedPlace => ({ ...aPlace("p1", "Mikko Koski", values), conversation: { linked: { id: "mikko", state: "WAITS", waits: true, lastMessageId: "mikko-1", closed: null, asked: null, ...chat }, suggested: null } });
 const formProducts = [{ product: { id: "blue", nameEn: "Bilberry", color: "blue" as const, active: true }, packages: [{ id: "five", labelEn: "5 L", volumeMl: 5000, priceCents: 2000, active: true }] }];
 
 let container: HTMLDivElement;
@@ -926,7 +930,7 @@ describe("the waiting list beside a conversation (#1207)", () => {
   });
 
   it("shows the place, unlinks it, and Undo sends the version it got", async () => {
-    waits({ places: [aPlace("p1", "Mikko Koski")] });
+    waits({ places: [linkedPlace()] });
     await open("?open=mikko");
     expect(card()).toContain("Bilberry 10 L6 Aug, 2nd in line");
     expect(card()).not.toContain("Mikko Koski");
@@ -951,16 +955,61 @@ describe("the waiting list beside a conversation (#1207)", () => {
   });
 
   it("has no buttons for somebody who may only look, or while the visitor is blocked", async () => {
-    waits({ canChange: false, places: [aPlace("p1", "Mikko Koski")], suggested: aPlace("p2", "Pekka Esimerkki") });
-    await open("?open=mikko", { products: formProducts });
-    const buttons = () => ["Unlink Bilberry 10 L", "Same person", "Somebody else", "Add to waiting list"].filter((label) => control(label));
+    waits({ canChange: false, places: [linkedPlace()], suggested: aPlace("p2", "Pekka Esimerkki") });
+    await open("?open=mikko", { products: formProducts, canCreateOrders: true });
+    const buttons = () => ["Unlink Bilberry 10 L", "Write", "Make the order", "Same person", "Somebody else", "Add to waiting list"].filter((label) => control(label));
     expect(buttons()).toEqual([]);
     find("mikko").detail.waiting!.canChange = true;
     await wait(6000);
-    expect(buttons()).toHaveLength(4);
+    expect(buttons()).toHaveLength(6);
     Object.assign(find("mikko").detail, { blocked: true });
     await wait(6000);
     expect(buttons()).toEqual([]);
+  });
+
+  it("asks in the chat with the ready words, and stops when the customer wrote meanwhile", async () => {
+    waits({ places: [linkedPlace()] });
+    await open("?open=mikko", { canCreateOrders: true });
+    expect(control("Make the order")!.getAttribute("href")).toBe("/admin/manual-orders?waiting=p1&conversation=mikko");
+    await press("Write");
+    const dialog = () => shownText(document.querySelector('[role="dialog"]')!)!;
+    // The message is on the screen beside it, so nobody is sent to read it first.
+    expect(dialog()).toContain("Mikko has a chat with us, so you can ask there.");
+    expect(control("Open conversation")).toBeUndefined();
+    instead["POST conversations/mikko/messages"] = () => {
+      find("mikko").messages.push(message("mikko-2", 0));
+      waits({ places: [linkedPlace({}, { lastMessageId: "mikko-2" })] });
+      return refusal("CONVERSATION_MOVED_ON");
+    };
+    await press("Send in the chat");
+    expect(dialog()).toContain("Not sent. Mikko or a colleague wrote while you were writing. Read it, then send again.");
+    await press("Send in the chat");
+    const [first, second] = sent("POST conversations/mikko/messages");
+    expect(first).toMatchObject({ lastSeenMessageId: "mikko-1", waitingEntry: { id: "p1", expectedVersion: 7, otherDay: false } });
+    expect(first.body).toContain("Mustikka 10 l");
+    expect(second).toEqual({ ...first, lastSeenMessageId: "mikko-2" });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(text()).toContain("Sent. Mikko is marked as asked.");
+    expect(control("Undo")).toBeUndefined();
+  });
+
+  it("offers for each state the steps the list has, and saves a text message with Undo", async () => {
+    const steps = () => ["Write", "Make the order", "Offer another day"].filter((label) => control(label));
+    waits({ places: [linkedPlace({ view: "contacted", askedAt: at(20), askedVia: "CHAT" })] });
+    await open("?open=mikko", { canCreateOrders: true });
+    expect(steps()).toEqual(["Make the order"]);
+    waits({ places: [linkedPlace({ view: "waiting" })] });
+    await wait(6000);
+    expect(steps()).toEqual(["Offer another day"]);
+    waits({ places: [linkedPlace()] });
+    await wait(6000);
+    await press("Write");
+    // A link to the phone's own app would leave the page.
+    document.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    await press("Text message");
+    expect(sent("PATCH waiting-list/p1")).toEqual([{ action: "ASKED", expectedVersion: 7, via: "TEXT", otherDay: false }]);
+    await press("Undo");
+    expect(sent("PATCH waiting-list/p1")[1]).toEqual({ action: "KEEP_WAITING", expectedVersion: 8 });
   });
 
   it("puts what happened between the messages by time, and never among them for the server", async () => {

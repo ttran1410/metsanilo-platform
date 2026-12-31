@@ -25,7 +25,7 @@ last_verified: 2026-12-31
 
 # Waiting list
 
-People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Customers join from a full day in the shop (#1196), or from the website chat's "Tell me if Friday frees up" (#1200). While a berry has nothing free, or its harvest has not started, they can also wait without a day, for any new day of that harvest (#1209). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). A place can be [linked to a conversation](#the-conversation-of-the-same-person-1207). **Not built yet:** asking in the chat from here, and one order that closes the place and is linked to the conversation (part 2 of [#1207](https://github.com/ttran1410/metsanilo-platform/issues/1207)). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
+People who want litres of a full day leave a name and a number, and staff write to them when litres come free (#1195). Customers join from a full day in the shop (#1196), or from the website chat's "Tell me if Friday frees up" (#1200). While a berry has nothing free, or its harvest has not started, they can also wait without a day, for any new day of that harvest (#1209). Staff work through it at Orders, Waiting list, and are told when litres come free for somebody in line (#1197). A place can be [linked to a conversation](#the-conversation-of-the-same-person-1207), where staff then ask and make the order (#1207). The plan is in [design/inbox-chat-waiting-list](../design/inbox-chat-waiting-list/README.md).
 
 ## In the shop (#1196)
 
@@ -112,17 +112,17 @@ People who wait without a day come after everybody who wants exactly that day (#
 | View | Buttons in the preview |
 |---|---|
 | To contact | Write, Make the order, Archive |
-| Contacted | Make the order, then No answer, or Keep waiting after No answer; Archive |
+| Contacted | Make the order, then No answer, or Keep waiting after No answer or an answer in the chat; Archive |
 | Waiting | Offer another day (not without a day: a day that fits moves them to To contact), Archive |
 | Archive | Put back (not after an order), Delete now |
 
 Somebody who waits without a day has "Any new day" as the day, and "Suggested day" when one fits. The list, its date filter, Write, Make the order, the bell, the dashboard and Availability all use the suggested day.
 
 - The preview shows litres wanted, free now and the place in line, one note for the state, who is before but wants more, and the request. A day that cannot be asked for says why (`dayClosedBecause`: sold out by hand, closed, or the berry or size not sold).
-- **Write** and **Offer another day** open a ready message in the person's language (`waitingMessage`). Offer another day names up to three days in the next two weeks that have enough litres now (`GET .../{id}/other-days`), and says the wanted day is still full only when it takes orders and has too few litres. Pressing Text message or WhatsApp opens the app and saves `ASKED` in the same click, with Undo (`KEEP_WAITING`) for somebody not contacted before; for anybody else Undo would also take back the first question, so there is none. The link opens also when the save fails; the preview then says so. "Copy the message" saves nothing.
+- **Write** and **Offer another day** open a ready message in the person's language (`waitingMessage`). Offer another day names up to three days in the next two weeks that have enough litres now (`GET .../{id}/other-days`), and says the wanted day is still full only when it takes orders and has too few litres. Somebody with a linked chat can be [asked there](#asking-in-the-chat-1207). Pressing Text message or WhatsApp opens the app and saves `ASKED` in the same click, with Undo (`KEEP_WAITING`) for somebody not contacted before; for anybody else Undo would also take back the first question, so there is none. The link opens also when the save fails; the preview then says so. "Copy the message" saves nothing.
 - **More** has "Mark as asked by phone, by text message, by WhatsApp" for every number (somebody already asked keeps what they were asked about), Keep waiting, Copy phone number, and the Archive steps.
 - Two hours after a question without an answer, the note says: "Two hours have passed. Press “No answer”, then write to the next in line." Nothing runs by itself (`noAnswerDue`, worked out on reading).
-- **Make the order** opens New order with `?waiting=ID` ([orders](orders.md)). Saving it closes the place.
+- **Make the order** opens New order with `?waiting=ID` ([orders](orders.md)). Saving it closes the place, and links the order to the place's [conversation](#one-order-for-both-1207).
 - **Archive** has Undo (Put back). Put back shows only for a place staff archived, without an order, whose day has not passed. **Delete now** asks for a reason and warns not to write names or numbers in it.
 
 ## The conversation of the same person (#1207)
@@ -143,12 +143,26 @@ A place has at most one conversation, in `conversation_id`. `src/domain/inbox/wa
 - **In the preview**, "Conversation" stands above Request: Waits for your reply, Answered, Later or Closed, with **Open conversation**, or the suggestion. The part is left out when there is neither. In the inbox the place stands [beside the conversation](inbox.md#the-waiting-list-beside-a-conversation-1207).
 - **Rights.** Seeing it needs `inbox.read`; a suggestion also needs `customers.read`, because it says that the number is known. Changing needs `waiting_list.write` and `inbox.reply`, and an answer to a suggestion `customers.read` too, checked before anything is looked up.
 
+### Asking in the chat (#1207)
+
+Write and Offer another day, here and in the inbox, have **Send in the chat** as the main button when the place is linked and the person has `inbox.reply`. Text message and WhatsApp stay beside it.
+
+- **The message and "asked" are saved together or not at all** (`askInChat`): `asked_via = CHAT` and `asked_message_id`. The place must be open, unchanged and linked to that conversation. The same key again sends and changes nothing. There is no Undo, because the customer may have read it; asking another way later forgets the message.
+- **A newer message stops it**, from a colleague *or the customer* (`CONVERSATION_MOVED_ON`), and the text stays. A plain reply stops only for a colleague.
+- **A question that waits is read first.** While the customer waits for an answer, the list's main button is **Open conversation**, because a reply would take their question out of Needs reply unread. In the inbox it is on the screen already.
+- **Nobody is asked where they could not answer.** When messages to staff are off (`CHAT_OFF`), the customer ended the chat, it is older than 30 days, or they are blocked, the dialog says so and offers the other two. The server checks again when staff press Send. Whether the waiting list itself is on in the shop does not matter.
+- **Afterwards** the place says "Asked at 14.10, in the chat", with "Not seen yet" or "Seen", and "Has answered" once the customer wrote after the question. That wins over the two hours. Somebody without `inbox.read` sees only that they were asked in the chat, and is told to ask a colleague.
+
+### One order for both (#1207)
+
+New order opened from a linked place closes the place and links the order in one transaction, and one reply waits in the conversation, as for [any order from there](inbox.md#orders-in-a-conversation-1204). The server finds the conversation from the place; `conversation=ID` in the address only says where Cancel goes. The place says who orders: the conversation's saved customer is filled in only when the place's number and name are theirs. When the link changed meanwhile, no order is saved (`STALE_VERSION`). Without `inbox.reply` the order closes the place, and nothing is linked or promised.
+
 ## When litres come free
 
 The people under To contact are the same everywhere: the menu number, the dashboard rows and the alert all use `waitingToContact`.
 
 - **The bell.** Inside the transaction that frees litres (an order cancelled, declined, rejected or a no-show; an order moved to another day or deleted; a day's litres raised, a day reopened or a plan applied; a harvest activated that has free days), `noteFreedLitres` adds the notification `WAITING_LIST_FREE` when somebody on that berry and day is to be contacted now: "2 people on the waiting list can get bilberry for Fri 6 Aug." It holds no name or number. Its event key is made from the people, so the same people ring once however often the litres change; somebody new to contact rings again. Only people with `waiting_list.read` see it ([notifications](notifications-and-automation.md)).
-- **The dashboard.** Needs you now starts with one row per person to contact, "Free on 6 Aug" (or today, tomorrow), with Where "Waiting list", the name, the berries and **Write** (or **Open** without `waiting_list.write`), which opens the place. The rows need `waiting_list.read` only ([dashboard](reports-and-dashboard.md)).
+- **The dashboard.** Needs you now starts with one row per person to contact, "Free on 6 Aug" (or today, tomorrow), with Where "Waiting list", the name, the berries and **Write** (or **Open** without `waiting_list.write`), which opens the place. Somebody who also waits for an answer in the linked conversation has only the inbox's row, "Wrote, and berries are free" (#1207). The rows need `waiting_list.read` only ([dashboard](reports-and-dashboard.md)).
 - **Availability.** A day with people waiting says "2 waiting" under its numbers, and on a phone "Waiting: 2 people, 30 L". The day panel has the line Waiting and **See who can get them** (to To contact, the main button) or **See who waits** (to Waiting) ([availability](availability.md)).
 - **The message after a change.** After litres are saved or a day reopened in Availability, and after an order is cancelled or deleted on its page, the message adds "1 person who waits can get them" with **See who**, when somebody can. It asks `GET .../days` for that berry and day; without an answer the message stays as it was.
 - **How many wait in all** (#1209). After a day is saved or reopened, or a plan applied, in Availability, the message first says "3 people are waiting": everybody in line for the berry, also those no day fits yet. On a phone the open day sheet repeats it, because the message stands behind the sheet.
@@ -176,6 +190,6 @@ The public route works only when `shops.waiting_list_visible` is on: the tick "W
 - A place without a day (#1209, migration 0075) is deleted the day after its harvest's last day, or 7 days after staff archived it, whichever is first. Completing the harvest or its season, or deleting the harvest, deletes all its places without a day at once, also archived ones, in the same transaction (`forgetPlacesIn`). The audit entry `data.cleaned_up` then has `startedBy` `SEASON_COMPLETED` or `HARVEST_DELETED`.
 - Erasing a customer deletes the places with the customer's number or a number the profile holds a claim on, and the places linked to their conversations (#1207). A linked place can have another number and be for somebody else, so the erase dialog says how many before the person confirms. Joining customers changes nothing, because a place has no customer.
 - While one of a customer's numbers has an active place, that customer's data has no end ([customers](customers.md#retention-and-anonymization), #1201). An archived place, or one whose day has passed, does not count.
-- `conversation_id` and `asked_message_id` are emptied when the conversation or message is deleted; the place stays (`src/domain/inbox/waiting-link.ts`). A row of `waiting_list_refused_links` (migration 0079) goes with its place or its conversation. Nothing sets `asked_message_id` before part 2 of #1207.
+- `conversation_id` and `asked_message_id` are emptied when the conversation or message is deleted; the place stays (`src/domain/inbox/waiting-link.ts`). A row of `waiting_list_refused_links` (migration 0079) goes with its place or its conversation.
 - A product or size that a place uses, also an archived one, cannot be deleted.
 - Audit actions `waiting_list.created`, `.updated`, `.asked`, `.no_answer`, `.kept_waiting`, `.archived`, `.put_back`, `.ordered`, `.linked`, `.unlinked`, `.link_refused`, `.refusal_undone` and `.deleted` (HIGH), under Orders and Personal data. A link that nobody pressed is by `system`. They hold IDs, the berry, the day, litres and how staff asked, never the name or the number. Without `waiting_list.read` their details are hidden.

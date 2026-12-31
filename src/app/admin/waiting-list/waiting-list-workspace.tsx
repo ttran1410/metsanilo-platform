@@ -17,7 +17,7 @@ import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../ui/admin-row-action-menu";
 import { AddDialog, DeleteDialog, WriteDialog } from "./waiting-dialogs";
 import { changeLink, changePlace, placeFailure, placePath, type AskedVia, type Place, type PlaceFailure } from "./waiting-list-requests";
-import { canPutBack, firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, VIA, type WaitingPermissions } from "./waiting-presentation";
+import { askedHow, canPutBack, firstName, ordinal, PlaceBadge, PlaceBerries, placeDay, VIA, type WaitingPermissions } from "./waiting-presentation";
 import { WaitingPreview } from "./waiting-preview";
 import { WAITING_LIST_ADDRESS, waitingListRequestPath } from "./url-state";
 import "../customers/customers.css";
@@ -112,7 +112,7 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
     { id: "name", label: "Customer", width: "26%", cell: (item) => <><strong>{item.name}</strong><small>{formatPhone(item.phone)}</small></> },
     { id: "berries", label: "Berries", wide: true, cell: (item) => <PlaceBerries place={item} products={products} /> },
     { id: "day", label: view === "to_contact" ? "Free on" : "Day", width: "14%", cell: (item) => item.suggestedDate ? <>{placeDay(item)}<small className="ui-waiting-suggested">Suggested day</small></> : placeDay(item) },
-    view === "contacted" ? { id: "how", label: "How", width: "14%", cell: (item) => item.askedVia ? VIA[item.askedVia as AskedVia] : "–" }
+    view === "contacted" ? { id: "how", label: "How", width: "14%", cell: askedHow }
       : view === "archive" ? { id: "deletes", label: "Deleted on", width: "14%", cell: (item) => item.deletesOn ? orderDay(item.deletesOn, { names: false }) : "–" }
       : { id: "place", label: "In line", width: "10%", cell: (item) => item.place ? ordinal(item.place) : "–" },
     { id: "status", label: "Status", width: "176px", cell: (item) => <PlaceBadge place={item} /> },
@@ -161,7 +161,12 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
           </AdminListPreview>)}
       />
 
-      {writing && <WriteDialog place={writing.place} otherDay={writing.otherDay} onClose={() => setWriting(null)} onSent={(via) => {
+      {writing && <WriteDialog place={writing.place} otherDay={writing.otherDay} chat={permissions.canReply ? (list.data?.items.find(({ id }) => id === writing.place.id) ?? (place?.id === writing.place.id ? place : writing.place)).conversation?.linked : null} onClose={() => setWriting(null)} onFailed={reload} onAsked={() => {
+        setWriting(null);
+        setFailure(null);
+        showAdminToast(`Sent. ${firstName(writing.place.name)} is marked as asked.`);
+        reload();
+      }} onSent={(via) => {
         // The link opens in the same click; the save follows it, and a failure shows in the preview.
         setWriting(null);
         void run(writing.place, "ASKED", { via, otherDay: writing.otherDay });

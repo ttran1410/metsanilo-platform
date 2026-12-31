@@ -8,8 +8,8 @@ import { normalizeMobile } from "../order-input";
 import { shopCountry } from "../shop-location";
 import { addToWaitingList, audit, currentPlace, isOpen, joinWaitingList, notNow, placeChanged, placeLinked, readPlaces, shopClock, type WaitingPlace } from "../waiting-list";
 import type { WaitingLinkAction } from "../waiting-list-values";
-import { loadConversation } from "./conversations";
-import { findOpen } from "./visitor";
+import { loadConversation, sendReply, type Reply } from "./conversations";
+import { assertStaffChat, findOpen } from "./visitor";
 
 /**
  * What knows both the inbox and the waiting list (#1201, #1207). `src/domain/waiting-list.ts` never imports the inbox, so
@@ -110,6 +110,24 @@ export async function changeWaitingLink(database: Database, context: AdminAction
   });
 }
 
+/**
+ * Asks somebody in line in their own chat (#1207). The message and "asked" are saved together or not at all, so the place must
+ * be open, as the person saw it, and linked to this very conversation. Nobody is asked where they could not answer.
+ */
+export async function askInChat(database: Database, context: AdminActionContext, conversationId: string, reply: Reply, place: { id: string; expectedVersion: number; /** Another day than the one they wanted. */ otherDay?: boolean }) {
+  return sendReply(database, context, conversationId, reply, async (tx, { messageId, now }) => {
+    const shopId = context.shop.id;
+    const before = await currentPlace(tx, shopId, place.id, place.expectedVersion);
+    if (before.conversationId !== conversationId) throw placeChanged();
+    if (!isOpen(before, (await shopClock(tx, shopId)).today)) throw notNow("This place is in the Archive. Put it back first.");
+    await assertStaffChat(tx);
+    const askedOtherDay = place.otherDay === true && before.fulfillmentDate !== null;
+    await tx.update(waitingListEntries).set({ askedAt: now, askedVia: "CHAT", askedOtherDay, askedMessageId: messageId, noAnswerAt: null, version: before.version + 1, updatedAt: now })
+      .where(and(eq(waitingListEntries.id, before.id), eq(waitingListEntries.shopId, shopId)));
+    await audit(tx, shopId, context.actor.id, "asked", before.id, { via: "CHAT", otherDay: askedOtherDay, messageId }, now);
+  });
+}
+
 /** One grey line between the messages, read from the place and never saved. */
 export type WaitingLine = {
   id: string; at: string; kind: "JOINED" | "ADDED" | "ASKED" | "NO_ANSWER" | "ORDERED" | "LEFT";
@@ -151,14 +169,14 @@ export async function waitingBeside(database: Database, context: AdminActionCont
   };
 }
 
-/** For the waiting list: the conversation each place is linked to, the open ones without a link, and the pairs that staff refused. */
+/** For the waiting list: the conversation each place is linked to, the message it was asked in, and the pairs that staff refused. */
 export async function linksOfPlaces(database: Database, shopId: string, ids: string[]) {
-  if (!ids.length) return { linked: new Map<string, string | null>(), refused: new Set<string>() };
+  if (!ids.length) return { linked: new Map<string, string | null>(), askedIn: new Map<string, string | null>(), refused: new Set<string>() };
   const [rows, pairs] = await Promise.all([
-    database.select({ id: waitingListEntries.id, conversationId: waitingListEntries.conversationId }).from(waitingListEntries).where(and(eq(waitingListEntries.shopId, shopId), inArray(waitingListEntries.id, ids))),
+    database.select({ id: waitingListEntries.id, conversationId: waitingListEntries.conversationId, askedMessageId: waitingListEntries.askedMessageId }).from(waitingListEntries).where(and(eq(waitingListEntries.shopId, shopId), inArray(waitingListEntries.id, ids))),
     database.select({ entryId: waitingListRefusedLinks.entryId, conversationId: waitingListRefusedLinks.conversationId }).from(waitingListRefusedLinks).where(and(eq(waitingListRefusedLinks.shopId, shopId), inArray(waitingListRefusedLinks.entryId, ids))),
   ]);
-  return { linked: new Map(rows.map((row) => [row.id, row.conversationId])), refused: new Set(pairs.map(({ entryId, conversationId }) => pairKey(entryId, conversationId))) };
+  return { linked: new Map(rows.map((row) => [row.id, row.conversationId])), askedIn: new Map(rows.map((row) => [row.id, row.askedMessageId])), refused: new Set(pairs.map(({ entryId, conversationId }) => pairKey(entryId, conversationId))) };
 }
 export const pairKey = (entryId: string, conversationId: string) => `${entryId}|${conversationId}`;
 

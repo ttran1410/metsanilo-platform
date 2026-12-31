@@ -115,6 +115,12 @@
 .ui-inbox-customer li[data-linked] > * { grid-area: 1 / 1; }
 .ui-inbox-customer li[data-linked] > a { padding-right: 44px; }
 .ui-inbox-customer li[data-linked] > :not(a) { margin: 6px; place-self: start end; }
+/* A place with steps is one card, and the steps stand under what opens it. */
+.ui-inbox-customer li[data-linked]:has(> .ui-inbox-steps) { border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); }
+.ui-inbox-customer li[data-linked]:has(> .ui-inbox-steps) > a { border: 0; }
+.ui-inbox-customer li[data-linked]:has(> .ui-inbox-steps) > a:hover { background: none; }
+.ui-inbox-customer li[data-linked]:has(> .ui-inbox-steps) > a:hover > .ui-inbox-linked { color: var(--ui-ink); text-decoration: underline; }
+.ui-inbox-customer li[data-linked] > .ui-inbox-steps { grid-area: 2 / 1; margin: 0 12px 12px; place-self: start; }
 .ui-inbox-customer li > a > .ui-badge { justify-self: start; margin: 2px 0; }
 .ui-inbox-linked { display: flex; align-items: center; gap: 5px; color: var(--ui-ink-quiet); font-size: var(--ui-text-label); }
 .ui-inbox-linked > svg { width: 14px; height: 14px; flex: none; stroke-width: 1.75; }

@@ -12,7 +12,11 @@ export const viewSchema = z.object({ view: z.enum(INBOX_VIEWS).default("needs_re
 export const updatesSchema = viewSchema.extend({ conversationId: id.optional(), since: z.string().max(64).optional() });
 export const messagesQuerySchema = z.object({ before: id.optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
 
-export const replySchema = z.object({ body: z.string().max(20_000), idempotencyKey: id, lastSeenMessageId: id, sendAnyway: z.boolean().optional() });
+export const replySchema = z.object({
+  body: z.string().max(20_000), idempotencyKey: id, lastSeenMessageId: id, sendAnyway: z.boolean().optional(),
+  /** "Send in the chat" for a place in line (#1207): it is marked as asked with the message, or neither is saved. */
+  waitingEntry: z.object({ id, expectedVersion: z.number().int().positive(), otherDay: z.boolean().optional() }).optional(),
+});
 export const noteSchema = z.object({ kind: z.enum(["NOTE", "CALL"]), body: z.string().max(20_000).nullable().optional(), via: z.literal("TEXT").optional(), idempotencyKey: id })
   .refine(({ kind, via }) => !via || kind === "CALL", { path: ["via"], message: "ONLY_CALL" });
 

@@ -6,7 +6,7 @@ export type WaitingListAction = (typeof WAITING_LIST_ACTIONS)[number];
 /** Whether a place and a conversation are the same person (#1207). */
 export const WAITING_LINK_ACTIONS = ["LINK", "REFUSE_LINK", "UNLINK", "UNDO_LINK"] as const;
 export type WaitingLinkAction = (typeof WAITING_LINK_ACTIONS)[number];
-/** How staff asked. `CHAT` waits for the link to a conversation (#1207). */
+/** How staff say that they asked. `CHAT` is saved only with the message itself (#1207). */
 export const WAITING_LIST_ASKED_VIA = ["TEXT", "WHATSAPP", "PHONE"] as const;
 export const WAITING_LIST_STAFF_SOURCES = ["PHONE", "SMS", "WHATSAPP", "FACEBOOK", "OTHER"] as const;
 
