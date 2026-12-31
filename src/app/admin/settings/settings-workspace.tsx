@@ -26,7 +26,7 @@ import { ShopLocation, type TimeZones } from "./shop-location";
 import { parseSettingsSection, settingsUrl, type SettingsSection } from "./url-state";
 import "./settings.css";
 
-export type SettingsPermissions = { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canReadMedia: boolean; canManageMedia: boolean; canManageTheme: boolean; canReadCustomers: boolean; canReadPickers: boolean; canManagePickers: boolean; canReadProducts: boolean };
+export type SettingsPermissions = { canManageSettings: boolean; canReadFulfillment: boolean; canManageFulfillment: boolean; canReadSources: boolean; canManageSources: boolean; canReadMedia: boolean; canManageMedia: boolean; canManageTheme: boolean; canReadCustomers: boolean; canReadPickers: boolean; canManagePickers: boolean; canReadProducts: boolean; canReadInbox: boolean };
 type Conflict = Pick<RecordChanges, "part" | "key"> & { fields: string[] };
 type Banner = { title: string; text: string; conflicts?: Conflict[]; supportId?: string };
 
@@ -48,7 +48,7 @@ const FORM = "settings-form";
 const SAVE = "settings-save";
 
 export function SettingsWorkspace({ permissions, timeZones, towns }: { permissions: SettingsPermissions; timeZones: TimeZones; towns: string[] }) {
-  const { canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers, canReadPickers, canManagePickers, canReadProducts } = permissions;
+  const { canManageSettings, canReadFulfillment, canManageFulfillment, canReadSources, canManageSources, canReadMedia, canManageMedia, canManageTheme, canReadCustomers, canReadPickers, canManagePickers, canReadProducts, canReadInbox } = permissions;
   const router = useRouter();
   const phone = usePhone();
   const reads = useCallback((part: SettingsPart) => part === "places" ? canReadFulfillment : part === "sources" ? canReadSources : pickers(part) ? canReadPickers : true, [canReadFulfillment, canReadSources, canReadPickers]);
@@ -275,7 +275,7 @@ export function SettingsWorkspace({ permissions, timeZones, towns }: { permissio
       // Two parts: the prices, and what the levels mean.
       case "pickerPrices": return partContent("pickerLevels", () => <PickerPrices form={settingsForm} canReadProducts={canReadProducts} />);
       case "channels": return <OrderSources form={settingsForm} onAdd={() => setAdding("sources")} onDelete={(source: Source) => askDelete("sources", source.id, source.labelEn)} />;
-      case "chat": return <WebsiteChat form={settingsForm} />;
+      case "chat": return <WebsiteChat form={settingsForm} canReadInbox={canReadInbox} />;
       case "limits": return <Limits form={settingsForm} />;
       case "levels": return <CustomerLevels form={settingsForm} canReadCustomers={canReadCustomers} />;
       case "data": return <CustomerData />;

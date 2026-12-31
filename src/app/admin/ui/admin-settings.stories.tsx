@@ -37,7 +37,7 @@ function answer({ conflict = false, fails = false, waits = false } = {}) {
   };
 }
 const section = (name?: string) => ({ nextjs: { appDirectory: true, navigation: { pathname: "/admin/settings", query: name ? { section: name } : {} } } });
-const everything = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true, canReadCustomers: true, canReadPickers: true, canManagePickers: true, canReadProducts: true };
+const everything = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true, canReadCustomers: true, canReadPickers: true, canManagePickers: true, canReadProducts: true, canReadInbox: true };
 
 const meta = {
   title: "Admin / Settings", component: SettingsWorkspace,

@@ -197,9 +197,15 @@ export async function countNeedingReply(database: Database, context: AdminAction
   return rows.filter(({ lastMessageAt, holdUntil }) => lastMessageAt >= keptFrom || (holdUntil !== null && holdUntil > today)).length;
 }
 
-/** Whether the inbox has anything to show, for the menu: an empty inbox stays out of it (#1203). */
+/** Whether the inbox has a conversation to show (#1203). */
 export async function hasConversations(database: Database, shopId: string) {
   return (await database.select({ id: conversations.id }).from(conversations).where(eq(conversations.shopId, shopId)).limit(1)).length > 0;
+}
+
+/** Whether the menu shows the inbox: the chat is on, or somebody has written before it was turned off (#1206). */
+export async function inboxInUse(database: Database, shopId: string) {
+  const shop = await database.query.shops.findFirst({ columns: { chatEnabled: true }, where: eq(shops.id, shopId) });
+  return shop?.chatEnabled === true || hasConversations(database, shopId);
 }
 
 /** One conversation for the screen: the row, the contact, whether the person may answer, the customer, the question and orders. */

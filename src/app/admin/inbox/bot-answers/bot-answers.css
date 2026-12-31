@@ -1,0 +1,43 @@
+/* The bot's answers (#1206). The list, preview and dialogs are the shared ones; phone rows come from customers.css. */
+.ui-list .ui-customer-phone-row.ui-bot-phone-row > span:first-child { display: grid; min-width: 0; flex: 1; gap: 2px; }
+
+/* The title is a whole question, so it takes the lines it needs. */
+.ui-list-preview:has(.ui-bot-part, .ui-bot-asked) > header h2:not(#_) { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
+
+/* What the customer reads */
+.ui-bot-say { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--ui-line); border-radius: 10px; background: var(--ui-canvas); overflow-wrap: anywhere; }
+.ui-bot-say :is(p, ul):not(#_) { margin: 0; padding: 0; color: inherit; list-style: none; }
+.ui-bot-say p { white-space: pre-line; }
+.ui-bot-say strong:not(#_) { color: inherit; font-weight: 650; }
+.ui-bot-say li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; padding: 4px 0; font-variant-numeric: tabular-nums; }
+.ui-bot-say li + li { border-top: 1px solid var(--ui-line); }
+.ui-bot-part { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--ui-line); }
+.ui-bot-part h3:not(#_) { margin: 0; color: var(--ui-ink-quiet); font-family: inherit; font-size: var(--ui-text-label); font-weight: 650; letter-spacing: 0; line-height: 1.45; }
+
+/* The dialogs: Finnish and English side by side, one below the other on a phone */
+.ui-dialog:has(.ui-bot-form):not(#_) { max-width: 680px; }
+.ui-bot-form { display: grid; gap: 14px; }
+.ui-bot-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ui-bot-pair > div { display: grid; align-content: start; gap: 14px; }
+.ui-bot-check:not(#_), .ui-bot-words label:not(#_) { display: flex; min-height: 36px; align-items: center; gap: 8px; margin: 0; color: var(--ui-ink); font-size: inherit; font-weight: 500; cursor: pointer; }
+.ui-bot-check input:not(#_), .ui-bot-words input:not(#_) { width: 18px; height: 18px; min-height: 0; flex: none; margin: 0; accent-color: var(--ui-action); }
+.ui-bot-theirs { overflow-wrap: anywhere; white-space: pre-line; }
+
+/* Teaching: the words of the question to tick */
+.ui-bot-words:not(#_) { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ui-bot-words > legend:not(#_) { margin-bottom: 6px; padding: 0; color: var(--ui-ink); font-size: 13px; font-weight: 600; }
+.ui-bot-words > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui-bot-words label:not(#_) { padding: 0 11px; border: 1px solid var(--ui-line-button); border-radius: var(--ui-radius-control); overflow-wrap: anywhere; }
+.ui-bot-words label:has(:checked):not(#_) { border-color: var(--ui-action); background: var(--ui-selected); }
+.ui-bot-words label:has(:focus-visible) { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+
+@media (pointer: coarse), (max-width: 639px) {
+  .ui-bot-check:not(#_), .ui-bot-words label:not(#_) { min-height: 44px; }
+}
+@media (max-width: 639px) {
+  .ui-bot-pair { grid-template-columns: minmax(0, 1fr); }
+}
+/* Three buttons beside a missed question, and two long choices, need a second line on the smallest phones. */
+@media (max-width: 359px) {
+  .ui-list-preview:has(.ui-bot-asked) > footer, .ui-bot-language > .ui-segmented { flex-wrap: wrap; }
+}

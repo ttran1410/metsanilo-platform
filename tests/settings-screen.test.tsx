@@ -22,7 +22,7 @@ import { CONTACT_CONFIRMATION_MONTHS, PROFILE_KEPT_MONTHS } from "@/domain/custo
 import { shownText } from "./shown-text";
 
 type Row = Record<string, unknown>;
-const everything: SettingsPermissions = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true, canReadCustomers: true, canReadPickers: true, canManagePickers: true, canReadProducts: true };
+const everything: SettingsPermissions = { canManageSettings: true, canReadFulfillment: true, canManageFulfillment: true, canReadSources: true, canManageSources: true, canReadMedia: true, canManageMedia: true, canManageTheme: true, canReadCustomers: true, canReadPickers: true, canManagePickers: true, canReadProducts: true, canReadInbox: true };
 const nothing = Object.fromEntries(Object.keys(everything).map((name) => [name, false])) as SettingsPermissions;
 
 let container: HTMLDivElement;
@@ -208,6 +208,14 @@ describe("one save button", () => {
     await press("Save changes");
     expect(lists.sources[1].labelFi).toBe("Puhelu");
     expect(text(".ui-toast")).toBe("Phone: Name in Finnish saved");
+  });
+
+  it("leads to the bot's answers also while the chat is off, for somebody who may read the inbox (#1206)", async () => {
+    const link = () => container.querySelector('a[href="/admin/inbox/bot-answers"]');
+    await open("chat");
+    expect(link()?.textContent).toBe("Open bot answers");
+    await open("chat", { ...everything, canReadInbox: false });
+    expect(link()).toBeNull();
   });
 
   it("turns the website chat on with the rest of the shop's settings (#1199)", async () => {
