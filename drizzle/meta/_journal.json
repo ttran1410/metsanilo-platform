@@ -526,6 +526,13 @@
       "when": 1798732542115,
       "tag": "0074_picker_links",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1798739109955,
+      "tag": "0075_waiting_new_days",
+      "breakpoints": true
     }
   ]
 }
