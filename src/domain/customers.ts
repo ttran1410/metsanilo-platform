@@ -20,6 +20,8 @@ import { reportingHarvestId } from "./season-reporting";
 import { customerIncludes, isSameName, matchCustomer, type CustomerSearchField } from "./customer-search";
 import { shopCountry } from "./shop-location";
 import { shopTimezone, shopToday } from "./shop-time";
+import { lastMessageTimes } from "./inbox/conversations";
+import { customersWaiting } from "./waiting-list";
 
 export type ContactConfirmationChannel = "WHATSAPP" | "SMS" | "PHONE" | "OTHER" | "MIGRATION";
 
@@ -75,9 +77,10 @@ export async function findRetentionEligibleCustomers(database: Database, now = n
       .from(orders).where(and(eq(orders.shopId, SHOP_ID), isNotNull(orders.customerId))).groupBy(orders.customerId, orders.status),
   ]);
   const ordersOf = Map.groupBy(lastOrders, ({ customerId }) => customerId);
+  const [lastMessages, waiting] = await Promise.all([lastMessageTimes(database, SHOP_ID), customersWaiting(database, SHOP_ID, now)]);
   return people.filter(isCustomerLinkEligible)
     .flatMap((customer) => {
-      const dataEnd = customerDataEnd(customer, ordersOf.get(customer.id) ?? [], timezone);
+      const dataEnd = customerDataEnd(customer, ordersOf.get(customer.id) ?? [], timezone, { lastMessageAt: lastMessages.get(customer.id) ?? null, waiting: waiting.has(customer.id) });
       return dataEnd && dataEnd.on < today ? [{ customerId: customer.id, dataEnd }] : [];
     })
     .sort((one, other) => one.dataEnd.on.localeCompare(other.dataEnd.on) || one.customerId.localeCompare(other.customerId));
@@ -486,7 +489,9 @@ export async function getCustomerProfile(database: Database, customerId: string)
     /** Reviews that lose their name when the customer is erased. */
     erasableReviewCount: erasable.count,
     /** Null for an erased customer, and while an order is open. */
-    dataEnd: anonymized ? null : customerDataEnd(customer, customerOrders, await shopTimezone(database, SHOP_ID)),
+    dataEnd: anonymized ? null : customerDataEnd(customer, customerOrders, await shopTimezone(database, SHOP_ID), {
+      lastMessageAt: (await lastMessageTimes(database, SHOP_ID, [customerId])).get(customerId) ?? null, waiting: (await customersWaiting(database, SHOP_ID)).has(customerId),
+    }),
     orders: customerOrders,
     reviews: customerReviews,
     timelineBySeason,

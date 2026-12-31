@@ -15,9 +15,13 @@ const NOTHING_ABOUT_A_CUSTOMER = [
   "audit_entries", "notification_reads",
   // A visitor is a hash with a key that lasts a day, and no customer (#1194).
   "request_limits", "request_limit_keys",
+  // The website chat itself, not a person (#1201).
+  "channel_accounts",
 ];
 /** They follow their order, which stays after an erase. Personal details in old orders are #1267. */
 const FOLLOWS_THE_ORDER = ["order_notes", "order_payments", "notifications", "outbox_jobs"];
+/** They follow their contact in `channel_contacts`, which erasing deletes and joining moves (#1201). */
+const FOLLOWS_THE_CONTACT = ["conversations", "messages", "conversation_orders", "conversation_reads"];
 /**
  * People who may also be customers, kept apart on purpose: erasing or joining a customer never touches them, even with the
  * same phone number (#1185). A request to delete everything is looked up in both ([pickers](docs/product/pickers.md)).
@@ -28,7 +32,7 @@ const tables = Object.values(schema as Record<string, unknown>).filter((value): 
 
 // A place in line has no customer ID, only a phone number (#1195). So a new table must be sorted by a person, not found by its links.
 it("says for every table what erasing and joining customers do with it (#1194)", () => {
-  const sorted = ["customers", ...Object.keys(CUSTOMER_RECORDS), ...NOTHING_ABOUT_A_CUSTOMER, ...FOLLOWS_THE_ORDER, ...KEPT_APART];
+  const sorted = ["customers", ...Object.keys(CUSTOMER_RECORDS), ...NOTHING_ABOUT_A_CUSTOMER, ...FOLLOWS_THE_ORDER, ...FOLLOWS_THE_CONTACT, ...KEPT_APART];
   expect(sorted.toSorted(), "Add a new table to CUSTOMER_RECORDS in src/domain/customer-records.ts, or to a list in this test when it holds nothing about a customer").toEqual(tables.map(getTableName).toSorted());
 });
 

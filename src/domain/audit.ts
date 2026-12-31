@@ -17,13 +17,14 @@ export type { AuditCategory, AuditDateRange } from "./audit-query";
 export type AuditSeverity = "HIGH" | "MEDIUM" | "STANDARD";
 
 /** Whose data the reader may see: `customers.read`, `orders.read` (#1051), `pickers.read` and `waiting_list.read`. */
-export type AuditAccess = { customers: boolean; orders: boolean; pickers: boolean; waitingList: boolean };
+export type AuditAccess = { customers: boolean; orders: boolean; pickers: boolean; waitingList: boolean; inbox: boolean };
 
 const DETAIL_PERMISSIONS: Readonly<Record<string, { access: keyof AuditAccess; permission: Permission }>> = {
   customer: { access: "customers", permission: "customers.read" },
   order: { access: "orders", permission: "orders.read" },
   picker: { access: "pickers", permission: "pickers.read" },
   waiting_list_entry: { access: "waitingList", permission: "waiting_list.read" },
+  conversation: { access: "inbox", permission: "inbox.read" },
 };
 
 /** The permission the reader lacks for this entry's details, if any. The entry itself is always shown. */
@@ -151,7 +152,7 @@ async function loadTargets(database: Database, shopId: string, access: AuditAcce
 
 /** What a record without a name of its own is called. */
 const ENTITY_NAMES: Readonly<Record<string, string>> = {
-  order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review", picker: "Picker", waiting_list_entry: "Place in line",
+  order: "Order", customer: "Customer", user: "User", product: "Product", package: "Package", availability: "Day", season: "Season", harvest_season: "Harvest", review: "Review", picker: "Picker", waiting_list_entry: "Place in line", conversation: "Conversation",
   picker_price: "Picker price", picker_levels: "Picker levels",
   shop: "Shop", storefront_theme: "Storefront theme", notification: "Notifications", automation_run: "Daily run", shop_payment_method: "Payment method",
   data_cleanup: "Storage times",
@@ -241,7 +242,7 @@ export function getAuditSeverity(action: string): AuditSeverity {
 const AUDIT_CATEGORY_ENTITY_TYPES: Readonly<Record<Exclude<AuditCategory, "SYSTEM">, readonly string[]>> = {
   ORDERS: ["order", "waiting_list_entry"],
   USERS: ["user", "permission", "role"],
-  CUSTOMERS: ["customer"],
+  CUSTOMERS: ["customer", "conversation"],
   PICKERS: ["picker", "picker_price", "picker_levels"],
   AVAILABILITY: ["product", "availability", "package", "season", "harvest_season"],
 };

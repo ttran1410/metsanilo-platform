@@ -3,6 +3,7 @@ import type { Database } from "@/db/client";
 import { customerIdentityKeys, orderCustomerIdentityReviews, orders, reviews } from "@/db/schema";
 import { forgetDistinctPairs } from "./customer-duplicates";
 import { forgetSecondNames } from "./customer-second-names";
+import { eraseConversationsOf, joinConversations } from "./inbox/retention";
 import { forgetWaitingPlacesOf } from "./waiting-list";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -51,6 +52,11 @@ export const CUSTOMER_RECORDS = {
     // A place has no customer, only a number (#1195). Erasing deletes the places with one of the customer's numbers.
     erase: (tx, { shopId, customerId }) => forgetWaitingPlacesOf(tx, shopId, customerId),
     join: async () => 0,
+  },
+  channel_contacts: {
+    // With their conversations, messages, read marks and order links (#1201). Matches numbers, so it runs before the claims go.
+    erase: (tx, { shopId, customerId }) => eraseConversationsOf(tx, shopId, customerId),
+    join: (tx, { shopId, primaryId, duplicateId }) => joinConversations(tx, shopId, primaryId, duplicateId),
   },
   customer_identity_keys: {
     erase: async (tx, { shopId, customerId }) => (await tx.delete(customerIdentityKeys).where(and(eq(customerIdentityKeys.shopId, shopId), eq(customerIdentityKeys.customerId, customerId)))).rowsAffected,
