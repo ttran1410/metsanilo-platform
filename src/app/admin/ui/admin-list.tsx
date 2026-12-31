@@ -363,8 +363,8 @@ export function AdminListPreview({ id, title, lead, badge, menu, onClose, action
   const openPlace = useContext(OpenPlace);
   const latestId = useRef(id);
   useEffect(() => { latestId.current = id; }, [id]);
-  // A phone always moves the focus, because there the list is out of sight.
-  useEffect(() => { if (phone) panel.current?.querySelector<HTMLElement>("button")?.focus(); }, [phone]);
+  // A phone always moves the focus, because there the list is out of sight. Not to the back arrow: after a link or a reload its label would show and cover the first facts (#1346).
+  useEffect(() => { if (phone) panel.current?.querySelector<HTMLElement>("h2")?.focus(); }, [phone]);
   // With the keyboard the way here would lead through every row below. A mouse needs no focus here, so it stays on the row.
   const openedByKeyRef = useContext(OpenedByKey);
   useEffect(() => {

@@ -148,6 +148,8 @@
   .ui-list-preview { position: fixed; inset: 0; z-index: 41; width: auto; border: 0; }
   .ui-list-preview > header { min-height: 60px; gap: 4px; padding: 6px 16px 6px 6px; }
   .ui-list-preview h2:not(#_) { font-size: 19px; letter-spacing: -.015em; }
+  /* It has the focus whenever the preview opens, and covers the page, so a ring would say nothing. */
+  .ui-list-preview > header h2:focus { outline: none; }
   .ui-list-preview-body { gap: 16px; padding: 16px; }
   .ui-list-preview dl { font-size: 15px; }
   .ui-list-preview dl > div { padding: 6px 0; }
