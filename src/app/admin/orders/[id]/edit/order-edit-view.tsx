@@ -119,6 +119,8 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
   const productName = (id: string) => products.find(({ product }) => product.id === id)?.product.nameEn ?? "";
   const sourceName = (key: string) => sources.find((source) => source.key === key)?.labelEn ?? key;
   const address = (values: OrderDraft) => [values.streetAddress, [values.postalCode, values.city].filter(Boolean).join(" ")].filter((part) => part.trim()).join(", ");
+  /** The server keeps no address on a pickup (#1282). */
+  const losesAddress = changed("fulfillmentMethod") && !delivery && address(start) !== "";
   const fee = (values: OrderDraft) => values.fulfillmentMethod === "PICKUP" ? "None" : values.deliveryFee.trim() ? `${values.deliveryFee.trim()} €` : "Not set";
   const compare = (label: string, differs: boolean, say: (values: OrderDraft) => string): SummaryRow[] => differs ? [{ label, old: say(start) || "Empty", value: say(draft) || "Empty" }] : [];
   /** Old and new of everything that will be saved. */
@@ -134,7 +136,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
     ...(changed("packageId") || changed("quantity") ? [{ label: "Package", old: packagesText(initial.quantity, initial.volumeMl / initial.quantity), value: packagesText(draft.quantity, volumeMl / draft.quantity) }] : []),
     ...compare("Day", changed("fulfillmentDate"), (values) => summaryDay(values.fulfillmentDate, today)),
     ...compare("Handover", changed("fulfillmentMethod"), (values) => values.fulfillmentMethod === "PICKUP" ? "Pickup" : "Delivery"),
-    ...compare("Address", delivery && (["streetAddress", "postalCode", "city"] as const).some(changed), address),
+    ...compare("Address", losesAddress || (delivery && (["streetAddress", "postalCode", "city"] as const).some(changed)), (values) => losesAddress && values === draft ? "None" : address(values)),
     ...compare("Delivery fee", fee(start) !== fee(draft), fee),
     ...(price.cents !== sold.cents ? [{ label: "Price", old: orderMoney(sold.cents), value: orderMoney(price.cents) }] : []),
   ];
