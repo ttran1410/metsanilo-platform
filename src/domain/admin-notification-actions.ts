@@ -9,5 +9,5 @@ export async function getAdminNotifications(database: Database, context: AdminAc
   return listNotifications(database, input, { actorId: context.actor.id, ...access });
 }
 
-export async function markAdminNotificationReadState(database: Database, context: AdminActionContext, id: string, read: boolean, { canReadOrders, canReadPickers }: NotificationAccess) { assertAdminActionContext(context); return markNotificationReadState(database, id, read, context.actor.id, context.actor.id, canReadOrders, canReadPickers); }
-export async function markAdminFilteredNotificationsRead(database: Database, context: AdminActionContext, filters: NotificationFilters, { canReadOrders, canReadPickers }: NotificationAccess) { assertAdminActionContext(context); return markFilteredNotificationsRead(database, filters, context.actor.id, context.actor.id, canReadOrders, canReadPickers); }
+export async function markAdminNotificationReadState(database: Database, context: AdminActionContext, id: string, read: boolean, { canReadOrders, ...access }: NotificationAccess) { assertAdminActionContext(context); return markNotificationReadState(database, id, read, context.actor.id, context.actor.id, canReadOrders, access); }
+export async function markAdminFilteredNotificationsRead(database: Database, context: AdminActionContext, filters: NotificationFilters, { canReadOrders, ...access }: NotificationAccess) { assertAdminActionContext(context); return markFilteredNotificationsRead(database, filters, context.actor.id, context.actor.id, canReadOrders, access); }

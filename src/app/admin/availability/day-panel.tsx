@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Check, LoaderCircle, Minus, Plus } from "lucide-react";
+import { Check, LoaderCircle, MessageSquare, Minus, Plus } from "lucide-react";
 import { orderLitres } from "../orders/list/order-presentation";
 import { AdminButton, AdminButtonLink, AdminHelp, AdminIconButton, AdminProductName } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
+import { waitingHref, waitingPeople, type WaitingDay } from "../waiting-list/waiting-list-requests";
 import { dayAndMonth, panelDay, parseLitres, litresText, reasonText, type BerryDay } from "./day-model";
 import type { ReactNode } from "react";
 
 type Color = Parameters<typeof AdminProductName>[0]["color"];
-export type DayPermissions = { canManage: boolean; canClose: boolean; canOverrideCutoff: boolean; canReadOrders: boolean; canReadProducts: boolean };
+export type DayPermissions = { canManage: boolean; canClose: boolean; canOverrideCutoff: boolean; canReadOrders: boolean; canReadProducts: boolean; canReadWaitingList: boolean };
 export type DayPanelProps = {
   berry: { id: string; name: string; color: Color };
   day: BerryDay;
@@ -39,6 +40,8 @@ export type DayPanelProps = {
   onDay: (date: string) => void;
   /** Why the last change did not go through. */
   failure: ReactNode;
+  /** Who waits for this berry on this day. Left out without `waiting_list.read`, and when nobody waits (#1197). */
+  waiting?: WaitingDay;
 };
 
 const STEP_ML = 5_000;
@@ -108,7 +111,14 @@ function Figures(props: DayPanelProps) {
     <div><dt>Reserved</dt><dd>{orderLitres(ownReservedMl)}</dd></div>
     {day.otherReservedMl > 0 && <div><dt>On other rows<AdminHelp about="other rows" text="Orders of this day that are outside this harvest. They are not part of the capacity, so leave litres for them." /></dt><dd>{orderLitres(day.otherReservedMl)}</dd></div>}
     {!day.past && <div><dt>Left to sell</dt><dd>{orderLitres(leftMl)}</dd></div>}
+    {props.waiting && <div><dt>Waiting</dt><dd>{waitingPeople(props.waiting)}</dd></div>}
   </dl>;
+}
+
+/** The main step when somebody can get the litres now. */
+function WaitingLink({ waiting, quiet = false }: { waiting?: WaitingDay; quiet?: boolean }) {
+  if (!waiting) return null;
+  return <AdminButtonLink kind={waiting.toContact ? "main" : quiet ? "quiet" : "second"} icon={<MessageSquare aria-hidden="true" />} href={waitingHref(waiting)}>{waiting.toContact ? "See who can get them" : "See who waits"}</AdminButtonLink>;
 }
 
 const CAPACITY_HELP = "The most litres you will sell that day. It cannot go below what is already reserved.";
@@ -151,6 +161,7 @@ export function DayPanel(props: DayPanelProps) {
       {editable(props) && <LitresField {...props} label="Capacity" help={CAPACITY_HELP} />}
       <Figures {...props} />
       {day.row && !day.past && (permissions.canClose || permissions.canOverrideCutoff || (day.state === "closed" && (day.sells || day.row.manualSoldOutReason))) && <div className="ui-avail-checks"><DayChecks {...props} /></div>}
+      <WaitingLink waiting={props.waiting} />
       {permissions.canReadOrders && <AdminButtonLink href={ordersHref(props)}>See the orders</AdminButtonLink>}
       {changed && <div className="ui-avail-save"><AdminButton type="submit" kind="main" saving={saving}>Save day</AdminButton><AdminButton kind="quiet" disabled={saving} onClick={onDiscard}>Discard</AdminButton></div>}
     </form>
@@ -172,6 +183,7 @@ export function DaySheet({ onClose, ...props }: DayPanelProps & { onClose: () =>
     {canSave && <LitresField {...props} large label="Litres you can sell" help={CAPACITY_HELP} />}
     <Figures {...props} />
     <DayChecks {...props} phone />
+    <WaitingLink waiting={props.waiting} quiet />
     {permissions.canReadOrders && <AdminButtonLink kind="quiet" href={ordersHref(props)}>See the orders</AdminButtonLink>}
   </AdminDialog>;
 }

@@ -86,6 +86,7 @@ function isClosedForCutover(row: typeof availability.$inferSelect | undefined) {
 
 const nowIso = () => new Date().toISOString();
 import { closedByStaff, intakeOrderCore, type OrderReceipt, toReceipt } from "./order-intake";
+import { noteFreedLitres } from "./waiting-list";
 
 export { type OrderReceipt, toReceipt };
 
@@ -437,6 +438,7 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
       if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
       const reserved = await tx.update(availability).set({ reservedMl: sql`${availability.reservedMl} + ${sold.volumeMl}`, version: sql`${availability.version} + 1`, updatedAt: now }).where(and(eq(availability.id, to!.id), gte(sql`${availability.capacityMl} - ${availability.reservedMl}`, sold.volumeMl))).run();
       if (reserved.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "Capacity changed while saving", 409);
+      await noteFreedLitres(tx, SHOP_ID, [{ productId: current.productId, dates: [current.fulfillmentDate] }]);
     }
     let location: Partial<Pick<typeof current, "pickupName" | "pickupAddress" | "pickupInstructions" | "pickupTime" | "pickupLocationSnapshotJson" | "deliveryOriginSnapshotJson">> = {};
     if (fulfillmentMethod !== current.fulfillmentMethod) {
@@ -722,6 +724,7 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
       entityType: "order", entityId: current.id,
       detailsJson: JSON.stringify({ volumeMl: current.volumeMl, reason }), createdAt: now,
     });
+    await noteFreedLitres(tx, SHOP_ID, [{ productId: current.productId, dates: [current.fulfillmentDate] }]);
   }
   let handedOverUnpaid = false;
   if (input.status === "PICKED_UP" || input.status === "DELIVERED") {
@@ -799,6 +802,7 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
         )
         .run();
       if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
+      await noteFreedLitres(tx, SHOP_ID, [{ productId: current.productId, dates: [current.fulfillmentDate] }]);
     }
 
     if (current.customerId) {

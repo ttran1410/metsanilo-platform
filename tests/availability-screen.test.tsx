@@ -28,7 +28,7 @@ type PlanBody = { productId: string; dates: string[]; capacityMl: number; capaci
 // Wednesday. The week is Mon 10 to Sun 16 August.
 const TODAY = "2099-08-12";
 const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Blueberry", color: "blue" as const }, { id: "red", nameFi: "Puolukka", nameEn: "Lingonberry", color: "red" as const }];
-const everything = { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true, canReadProducts: true };
+const everything = { canManage: true, canClose: true, canOverrideCutoff: true, canReadOrders: true, canReadProducts: true, canReadWaitingList: false };
 const harvest = { id: "h1", productId: "blue", startDate: "2099-08-01", endDate: "2099-08-31", archivedAt: null, status: "ACTIVE", effectiveStatus: "ACTIVE", pause: null };
 
 /** `sells` is the server's answer: false for a day that customers cannot order, whatever its litres (#1238). */
@@ -53,6 +53,9 @@ let refusals: Array<Response | Error>;
 /** How long a change takes. */
 let saveMs: number;
 let planEntry: (date: string) => object;
+/** Who waits, for a reader of the waiting list (#1197). */
+let waiting: Array<{ productId: string; date: string; people: number; wantedMl: number; toContact: number; freeMl: number }>;
+let waitingReads: string[];
 
 const find = (productId: string, date: string) => rows.find(({ availability: day, mask }) => mask === null && day.productId === productId && day.businessDate === date)?.availability;
 const refuse = (code: string, message: string, status = 409) => Response.json({ code, message }, { status });
@@ -60,6 +63,11 @@ const litresOf = (plan: PlanBody, date: string) => plan.capacityOverrides?.find(
 
 async function server(input: RequestInfo | URL, init?: RequestInit) {
   const url = new URL(String(input), "http://localhost");
+  if (url.pathname === "/api/admin/waiting-list/days") {
+    waitingReads.push(url.search);
+    const [from, to, productId] = ["from", "to", "productId"].map((name) => url.searchParams.get(name));
+    return Response.json({ data: { days: waiting.filter((day) => day.date >= from! && day.date <= to! && (!productId || day.productId === productId)) } });
+  }
   const path = url.pathname.replace("/api/admin/availability", "");
   if (!init?.method || init.method === "GET") {
     reads.push(url.search);
@@ -146,6 +154,8 @@ beforeEach(() => {
   refusals = [];
   saveMs = 0;
   planEntry = () => ({});
+  waiting = [];
+  waitingReads = [];
   rows = [row("2099-08-11", { reservedMl: 80_000 }), row("2099-08-12"), row("2099-08-13", { ...closed, reservedMl: 10_000 }), row("2099-08-14", { capacityMl: 30_000 }), row("2099-08-12", { id: "red-2099-08-12", productId: "red", capacityMl: 60_000, reservedMl: 5_000 })];
   vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: phone, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
   vi.spyOn(globalThis, "fetch").mockImplementation(server as typeof fetch);
@@ -397,6 +407,48 @@ describe("the capacity of one day", () => {
     await press("Save day");
     expect(panel()).toContain("The day was not changed. The harvest is completed.");
     expect(control("Save day")).toBeDefined();
+  });
+});
+
+describe("who waits for a day (#1197)", () => {
+  const reader = { ...everything, canReadWaitingList: true };
+
+  it("shows who waits on the day, in the panel and on a phone, and asks nothing without the right", async () => {
+    waiting = [{ productId: "blue", date: TODAY, people: 2, wantedMl: 30_000, toContact: 0, freeMl: 70_000 }];
+    await open();
+    expect(waitingReads).toEqual([]);
+    expect(cellText(TODAY)).not.toContain("waiting");
+
+    await open("", reader);
+    expect(waitingReads).toEqual(["?from=2099-08-10&to=2099-08-16"]);
+    expect(cellText(TODAY)).toBe("Blueberry, Today: 70 L left, 30 L of 100 L reserved, 2 waiting");
+    expect(cellText("2099-08-14")).not.toContain("waiting");
+    expect(panel()).toContain("Waiting2 people, 30 L");
+    expect(control("See who waits")!.getAttribute("href")).toBe("/admin/waiting-list?view=waiting&productId=blue");
+    await choose("2099-08-14");
+    expect(panel()).not.toContain("Waiting");
+
+    phone = true;
+    await open("", reader);
+    expect(text(".ui-avail-berries")).toContain("30 L reserved of 100 L. Waiting: 2 people, 30 L");
+  });
+
+  it("says after a save who on the list can get the litres now, and leads to them", async () => {
+    waiting = [{ productId: "blue", date: TODAY, people: 1, wantedMl: 20_000, toContact: 0, freeMl: 70_000 }];
+    await open("", reader);
+    waiting[0].toContact = 1;
+    await type("Capacity", "110");
+    await press("Save day");
+    expect(text()).toContain("Blueberry today is now 110 L. 1 person who waits can get them");
+    expect(control("See who")!.getAttribute("href")).toBe("/admin/waiting-list?view=to_contact&productId=blue");
+    // The week asks again, so the panel leads to them too.
+    expect(control("See who can get them")!.getAttribute("href")).toBe("/admin/waiting-list?view=to_contact&productId=blue");
+
+    waiting[0].toContact = 0;
+    await type("Capacity", "120");
+    await press("Save day");
+    expect(text()).toContain("Blueberry today is now 120 L");
+    expect(text()).not.toContain("can get them");
   });
 });
 
@@ -847,7 +899,7 @@ describe("without berries", () => {
 });
 
 describe("what a person may do", () => {
-  const nothing = { canManage: false, canClose: false, canOverrideCutoff: false, canReadOrders: false, canReadProducts: false };
+  const nothing = { canManage: false, canClose: false, canOverrideCutoff: false, canReadOrders: false, canReadProducts: false, canReadWaitingList: false };
   it.each([["computer", false], ["phone", true]])("says on a %s that capacity can only be looked at, and which permission changes it", async (_name, small) => {
     phone = small;
     const notice = "You can look, but not change capacity. Ask an admin for the permission “Edit capacity and dates”.";

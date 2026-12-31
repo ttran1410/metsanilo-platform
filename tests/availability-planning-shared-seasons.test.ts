@@ -343,7 +343,8 @@ describe("assignment-aware planning (#482)", () => {
     calls = 0;
     await planAvailabilityBatch(counted, { plans });
     expect(await database.select().from(availability)).toHaveLength(40);
-    expect(calls).toBeLessThanOrEqual(ids.length * 8);
+    // Eight per product, and one look at the waiting list for the whole batch (#1197).
+    expect(calls).toBeLessThanOrEqual(ids.length * 8 + 1);
     await expect(planAvailabilityBatch(database, { plans: [...plans, { ...plans[0], productId: "straw" }] })).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
   });
 

@@ -77,14 +77,14 @@ Reports, the Orders season filter, the Seasons and Products screens, and reviews
 
 ## Dashboard (`getDashboard`, `GET /api/admin/dashboard`)
 
-Page and API both need `dashboard.read`. One request loads three parts at the same time: the orders that need somebody, today's orders, and the litres. A part that fails is `null` and its cards offer to try again; the others stay. The server logs the part and the error type only.
+Page and API both need `dashboard.read`. One request loads its parts at the same time: the orders that need somebody, the people on the waiting list who can get their berries now, today's orders, and the litres. A part that fails is `null` and its cards offer to try again; the others stay. The server logs the part and the error type only.
 
 The same request also starts the [cleanup of old data](customers.md#cleanup-of-old-data-srcdomaindata-cleanupts-1194) (#1194). The page does not show it, and a cleanup that fails is only logged, as the part `cleanup`.
 
 | Card | Extra permission | Rule |
 | --- | --- | --- |
 | Stages, with litres | — | Orders planned for today. Ready includes orders on their way |
-| Needs you now | Unpaid orders: `orders.payment.read` or `.write`. Customer names: `orders.read`, else null | One row per order, on any day |
+| Needs you now | Unpaid orders: `orders.payment.read` or `.write`. Customer names: `orders.read`, else null. Waiting list rows: `waiting_list.read`, else `waitingList` is left out | One row per order, on any day, after one row per person to contact on the [waiting list](waiting-list.md#when-litres-come-free) |
 | Left to sell today, Reserved this week | — | The capacity report's rows for today and the next six days, so an old row next to a harvest is not counted twice |
 | Orders for today (money) | `orders.payment.read` or `.write`, else the card and its figures are left out | The orders planned for today. Its link opens the payments report for today, which counts the money taken today (#929) |
 
@@ -92,6 +92,7 @@ The same request also starts the [cleanup of old data](customers.md#cleanup-of-o
 
 - It holds every order of the Needs attention view, and new orders from their first minute. So its number is higher than that view while a new order is younger than 15 minutes (`TRIAGE_NEW_MINUTES`); until then the row is blue, after that yellow.
 - An order shows its most urgent reason: `OVERDUE` (its day has passed), `IDENTITY_REVIEW`, `NEW`, `ADDRESS_MISSING`, `FEE_MISSING`, `READY_UNPAID` (ready, on its way or handed over), `EXCEPTION` (customer cancelled, rejected, no-show). The rows have the same order; new orders with the longest wait first, the others by day.
+- The waiting list rows come first, by day and place in line: "Free on 6 Aug", Where "Waiting list", the name, the berries, and Write (`waiting_list.write`) or Open, which open the place. The header number counts them too, and the card is not finished while somebody is to be contacted. When this part fails (`waitingList: null`), the card keeps the order rows, says "This did not load." with Try again, and is neither finished nor empty; without `waiting_list.read` the part is left out and nothing shows. The column that names the order is called Where.
 - A new order whose day has passed or whose customer is not clear has no Confirm button, because somebody must look at it first.
 - The button is the step that solves it, or Open for a person who may not do that step: Confirm (`orders.transition`; it loads the order and asks [how the customer was contacted](orders.md#contacting-the-customer-925)), Set fee and Add address (`orders.update`), Take payment (`orders.payment.write`), Choose (`orders.transition`).
 - `total` counts all; `items` has 50 at most, and then a link leads to the rest in Orders. Archived orders are left out.

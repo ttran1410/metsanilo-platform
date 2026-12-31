@@ -10,6 +10,7 @@ import { shortDay } from "../orders/form/order-form-parts";
 import { orderLitres, type ProductLabel } from "../orders/list/order-presentation";
 import { AdminConfirmDialog } from "../presentation";
 import { useAdminListData } from "../shared/use-admin-list";
+import { waitingDaysPath, waitingPeople, whoCanGetThem, type WaitingDay } from "../waiting-list/waiting-list-requests";
 import { useLeavingPage } from "../shared/use-leaving-page";
 import { checkAdminConnection } from "../ui/admin-connection-bar";
 import { AdminButton, AdminButtonLink, AdminIconButton, AdminProductName } from "../ui/admin-controls";
@@ -42,6 +43,9 @@ export function Availability({ products, today, permissions }: { products: Produ
   const week = getStartOfWeek(date);
   const { data, failure: loadFailure, reload, retry } = useAdminListData<AvailabilityData>(`/api/admin/availability?startDate=${week}&days=7`, "availability", "Availability");
   const dates = Array.from({ length: 7 }, (_, index) => subtractCalendarDays(week, -index));
+  // Only a reader of the waiting list sees who waits. Without its answer the week shows as before.
+  const waitingList = useAdminListData<{ days: WaitingDay[] }>(permissions.canReadWaitingList ? waitingDaysPath(dates[0], dates[6]) : null, "waiting-days", "The waiting list");
+  const waitingOn = (productId: string, on: string) => waitingList.data?.days.find((item) => item.productId === productId && item.date === on);
 
   const berries: Berry[] = data ? products.flatMap((label) => {
     const product = data.products.find(({ id }) => id === label.id);
@@ -114,6 +118,7 @@ export function Availability({ products, today, permissions }: { products: Produ
       done(await request());
       setSaving({ after: shown().data ?? data, draft: savesDraft });
       reload();
+      waitingList.reload();
     } catch (reason) {
       setSaving(null);
       const outcome = outcomeOf(reason);
@@ -135,7 +140,13 @@ export function Availability({ products, today, permissions }: { products: Produ
     go({ reopen: false });
   }
 
-  const sayLitres = (capacityMl: number) => showAdminToast(`${berry.nameEn} ${onDay(date, today)} is now ${orderLitres(capacityMl)}`);
+  /** Says what was saved, and who on the waiting list can get the litres now. */
+  async function say(text: string, more?: Parameters<typeof showAdminToast>[1]) {
+    showAdminToast(text, more);
+    const who = permissions.canReadWaitingList && !more ? await whoCanGetThem(berry.id, date) : null;
+    if (who) showAdminToast(`${text}. ${who.text}`, who.next);
+  }
+  const sayLitres = (capacityMl: number) => void say(`${berry.nameEn} ${onDay(date, today)} is now ${orderLitres(capacityMl)}`);
 
   function save() {
     if (!day || !berry) return;
@@ -169,7 +180,7 @@ export function Availability({ products, today, permissions }: { products: Produ
     const { row } = day!;
     void change(() => updateDay(row!.id, { operation: "SOLD_OUT", expectedVersion: row!.version, manualSoldOut: false }), () => {
       setSheetOpen(false);
-      showAdminToast(`${date === today ? "Today" : longDay(date)} is open again for ${lowerFirst(berry.nameEn)}${day!.resumes ? `. Customers cannot order until ${day!.resumes}` : noSales(day!)}`);
+      void say(`${date === today ? "Today" : longDay(date)} is open again for ${lowerFirst(berry.nameEn)}${day!.resumes ? `. Customers cannot order until ${day!.resumes}` : noSales(day!)}`);
     });
   }
   function setCutoff(open: boolean) {
@@ -210,6 +221,7 @@ export function Availability({ products, today, permissions }: { products: Produ
     berry: { id: berry.id, name: berry.nameEn, color: berry.color }, day, today, permissions: day.canChange ? permissions : { ...permissions, canManage: false, canClose: false, canOverrideCutoff: false }, litres, error, changed, saving: saving !== null, failure: note,
     onLitres: (typed) => setDraft({ cell, litres: typed }), onStep: step, stepsWait: saving !== null && !stepping, stepState: stepping && saving && !saving.after ? "saving" : savedStep === cell && !changed ? "saved" : null,
     onSave: save, onDiscard: forget, onClosing: () => { if (isClosed) go({ reopen: true }); else setClosing(true); }, onCutoff: setCutoff, onDay: openDay,
+    waiting: waitingOn(berry.id, date),
   } : null;
 
   const heading = <AdminHeading>{phone && planOpen ? "Plan many days" : "Availability"}</AdminHeading>;
@@ -244,7 +256,7 @@ export function Availability({ products, today, permissions }: { products: Produ
           <ul className="ui-avail-berries">{berries.map((item) => { const own = item.days[dates.indexOf(date)]; return <li key={item.id}><button type="button" onClick={() => { forget(); choose(item.id, date); setSheetOpen(true); }}>
             <span className="ui-avail-line"><AdminProductName color={item.color}>{item.nameEn}</AdminProductName><strong data-closed={own.state in NO_ORDERS || undefined}>{phoneFigure(own)}</strong></span>
             <Bar day={own} color={item.color} />
-            <span className="ui-avail-quiet">{isEmpty(own) ? `No litres ${own.past ? "were" : "are"} planned` : `${orderLitres(own.reservedMl)} reserved of ${orderLitres(own.capacityMl)}`}</span>
+            <span className="ui-avail-quiet">{isEmpty(own) ? `No litres ${own.past ? "were" : "are"} planned` : `${orderLitres(own.reservedMl)} reserved of ${orderLitres(own.capacityMl)}`}{waitingOn(item.id, date) && `. Waiting: ${waitingPeople(waitingOn(item.id, date)!)}`}</span>
             <ChevronRight aria-hidden="true" />
           </button></li>; })}</ul>
           {permissions.canManage && <div className="ui-avail-plan"><AdminButton size="large" icon={<CalendarPlus aria-hidden="true" />} onClick={openPlan}>Plan many days</AdminButton></div>}
@@ -254,10 +266,11 @@ export function Availability({ products, today, permissions }: { products: Produ
             {berries.map((item) => <div role="row" key={item.id}>
               <span role="rowheader"><AdminProductName color={item.color}>{item.nameEn}</AdminProductName></span>
               {item.days.map((own) => { const chosen = item === berry && own.date === date; return <span role="gridcell" key={own.date} aria-selected={chosen}>
-                <button type="button" data-cell={`${item.id}/${own.date}`} data-state={own.past && !isEmpty(own) ? "past" : own.state} tabIndex={chosen ? 0 : -1} aria-label={`${item.nameEn}, ${shortDay(own.date, today)}: ${cellText(own)}`} onClick={() => { if (!chosen) guard(() => choose(item.id, own.date)); }}>
+                <button type="button" data-cell={`${item.id}/${own.date}`} data-state={own.past && !isEmpty(own) ? "past" : own.state} tabIndex={chosen ? 0 : -1} aria-label={`${item.nameEn}, ${shortDay(own.date, today)}: ${cellText(own)}${waitingOn(item.id, own.date) ? `, ${waitingOn(item.id, own.date)!.people} waiting` : ""}`} onClick={() => { if (!chosen) guard(() => choose(item.id, own.date)); }}>
                   <strong>{isEmpty(own) ? "No plan" : own.past ? orderLitres(own.reservedMl) : stateWord(own) ?? orderLitres(own.leftMl)}</strong>
                   <Bar day={own} color={item.color} />
                   <small>{isEmpty(own) ? "" : own.past ? `of ${orderLitres(own.capacityMl)}` : `${orderLitres(own.reservedMl).replace(" L", "")} of ${orderLitres(own.capacityMl).replace(" L", "")}`}</small>
+                  {waitingOn(item.id, own.date) && <em className="ui-avail-waiting">{waitingOn(item.id, own.date)!.people} waiting</em>}
                 </button>
               </span>; })}
             </div>)}
