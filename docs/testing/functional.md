@@ -7,7 +7,7 @@ code:
   - src/app/[locale]
   - src/domain
   - src/lib/permissions.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Functional tests by module
@@ -417,6 +417,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Needs attention | A New order at 14 and 15 minutes; the dashboard | In the Orders view from 15 minutes; on the dashboard at once, yellow from 15 minutes | OPS-01 |
 | Finished day | Hand over and pay every order of today; then leave one unpaid; a day without orders | "Everything is handled" with See tomorrow and Plan capacity, each with its permission; the unpaid order; "Nothing needs you now." | — |
 | Automation | Before and after 10:00 with a Confirmed order for today | Unchanged; Picking | OPS-03 |
+| Automation | A Confirmed order for today that somebody changes during the run, with others beside it | The others move, reminders are created, and the dashboard names the order and the reason; the next run moves it | — |
 | Automation | Before and after 19:00 with a Picking order for today | Nothing; a "Ready review" notification | — |
 | Notifications | Open one; "Mark all as read" with and without a search; an order that is gone; a role without orders | Opens the order and reads it; the dialog says how many and that the orders still wait; no button; the message with "Mark as read" | — |
 | Search everything (⌘K) | "äijälä", `040…`, a berry; each role; Enter and the arrow keys | Groups for the modules the role may open; the lists find the same | — |

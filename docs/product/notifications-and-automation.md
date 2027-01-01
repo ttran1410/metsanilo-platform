@@ -14,7 +14,7 @@ code:
   - src/app/admin/notifications
   - src/domain/waiting-list.ts
   - src/domain/inbox/conversations.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Notifications and automation
@@ -74,4 +74,5 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
   3. If hour ≥ 19: each of today's `PICKING` orders → `READY_REVIEW` notification.
 - First writes `automation.run_started` (trigger `MANUAL` or `SCHEDULED`, business date); a manual run records the operator as actor.
 - Transitions run as actor `system`; their `order.status_changed` details carry `automationRun` (run ID, trigger, initiator).
-- Returns run ID, date, hour, and counts.
+- An order that the shop refuses to move (a 4xx, such as one somebody changed during the run) does not stop the others or the reminders (#816). The next run takes it again if it is still confirmed. An unexpected failure stops the run with `500`; orders moved before it stay moved. A locked database is tried again first.
+- Returns run ID, date, hour, counts, and `notMoved`: `{ id, publicReference, code, reason }` for each order that was refused. The dashboard then shows "2 being picked, 1 not." with each number and reason, in the words of the [bulk status change](orders.md#delete-archive-batches), and a link when it is one order.

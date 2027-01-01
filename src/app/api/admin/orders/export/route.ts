@@ -61,7 +61,7 @@ export async function GET(request: Request) {
         csvTextCell(o.streetAddress || ""),
         csvTextCell(o.city ?? ""),
         csvTextCell(o.packageLabelFi || ""),
-        (o.volumeMl / 1000).toFixed(1),
+        o.volumeMl / 1000,
         csvTextCell(o.status),
         csvTextCell(o.paymentStatus ?? "UNPAID"),
         ((o.finalTotalCents ?? o.itemSubtotalCents) / 100).toFixed(2),

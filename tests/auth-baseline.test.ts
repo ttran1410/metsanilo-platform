@@ -966,6 +966,15 @@ describe("Better Auth baseline", () => {
     expect((await database.select().from(auditEntries).where(eq(auditEntries.entityId, "same-password"))).map(({ action }) => action)).not.toContain("user.password_changed");
   });
 
+  it("refuses a body that is not JSON, and changes nothing (#751)", async () => {
+    const { email, password } = await provision("not-json");
+    const { cookie } = await signIn(email, password);
+    const response = await changePassword(new Request("http://localhost:3000/api/auth/change-password", { method: "POST", headers: { "content-type": "application/json", cookie }, body: "{not json" }));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
+    expect((await signIn(email, password)).response.status).toBe(200);
+  });
+
   it("tells a wrong current password apart from an ended session, and changes nothing (#962)", async () => {
     const { email, password } = await provision("wrong-current");
     const { cookie } = await signIn(email, password);

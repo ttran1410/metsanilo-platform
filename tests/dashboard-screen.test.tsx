@@ -407,6 +407,23 @@ it("runs the automation and says what it did, or that it failed", async () => {
   expect(text()).toContain("Automation did not finish.");
 });
 
+it("names the orders that the automation could not move, and why (#816)", async () => {
+  const stale = { id: "a", publicReference: "R-a", code: "STALE_VERSION", reason: "Order changed" };
+  await render();
+  await click("Run automation");
+  await answer(pending[0], ok({ picking: 2, overdueReminders: 1, notMoved: [stale] }));
+  expect(text()).toContain("2 being picked, 1 not. R-a: changed by someone else while you were working. Reminders: 1.");
+  expect(text()).not.toContain("Moved to picking: 2.");
+  expect(control("Open the order").getAttribute("href")).toBe("/admin/orders/a");
+  expect(pending[1].url).toBe("/api/admin/dashboard");
+
+  await render(dashboard(), { ...none, canTransitionOrders: true });
+  await click("Run automation");
+  await answer(pending.at(-1)!, ok({ picking: 0, overdueReminders: 0, notMoved: [stale, { id: "b", publicReference: "R-b", code: "INVALID_TRANSITION", reason: "READY cannot transition to PICKING" }] }));
+  expect(text()).toContain("0 being picked, 2 not. R-a: changed by someone else while you were working; R-b: READY cannot transition to PICKING. Reminders: 0.");
+  expect(control("Open the order")).toBeUndefined();
+});
+
 describe("loading and failures", () => {
   it("keeps the other cards when one part failed, and loads again", async () => {
     await render(dashboard({ volume: null, lookahead: null }));

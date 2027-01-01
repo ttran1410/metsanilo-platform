@@ -120,6 +120,10 @@ async function notify(database: Database, eventKey: string, category: string, ti
 /** Who started an automation run. Transitions are always executed as `system`; a manual run also records its operator. */
 export type AutomationTrigger = { kind: "SCHEDULED" } | { kind: "MANUAL"; initiatedBy: string };
 
+/** An order the run could not move, with the code and message of the refusal. */
+export type NotMovedOrder = { id: string; publicReference: string; code: string; reason: string };
+
+/** An order that is refused, such as one somebody changed during the run, does not stop the others or the reminders. An unexpected failure stops the run. */
 export async function runAutomation(database: Database, now = new Date(), trigger: AutomationTrigger = { kind: "SCHEDULED" }) {
   const shopId = env().SHOP_ID;
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, shopId) });
@@ -127,12 +131,21 @@ export async function runAutomation(database: Database, now = new Date(), trigge
   const date = todayInTimezone(shop.timezone, now);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: shop.timezone, hour: "2-digit", hour12: false }).format(now));
   const counts = { picking: 0, overdueReminders: 0, readyReminders: 0 };
+  const notMoved: NotMovedOrder[] = [];
   const automationRun = { id: randomUUID(), trigger: trigger.kind, ...(trigger.kind === "MANUAL" ? { initiatedBy: trigger.initiatedBy } : {}) };
   // Recorded before any work so a run that fails part-way still names who started it.
   await database.insert(auditEntries).values({ id: randomUUID(), shopId, actor: trigger.kind === "MANUAL" ? trigger.initiatedBy : "system", action: "automation.run_started", entityType: "automation_run", entityId: automationRun.id, detailsJson: JSON.stringify({ trigger: trigger.kind, businessDate: date }), createdAt: nowIso() });
   if (hour >= 10) {
     const confirmed = await database.select().from(orders).where(and(eq(orders.shopId, shopId), eq(orders.fulfillmentDate, date), eq(orders.status, "CONFIRMED")));
-    for (const order of confirmed) { await transitionOrder(database, { orderId: order.id, status: "PICKING", expectedVersion: order.version, actor: "system", automationRun }); counts.picking += 1; }
+    for (const order of confirmed) {
+      try {
+        await withBusyRetry(() => transitionOrder(database, { orderId: order.id, status: "PICKING", expectedVersion: order.version, actor: "system", automationRun }));
+        counts.picking += 1;
+      } catch (error) {
+        if (!(error instanceof DomainError) || error.status >= 500) throw error;
+        notMoved.push({ id: order.id, publicReference: order.publicReference, code: error.code, reason: error.message });
+      }
+    }
   }
   const overdueAt = new Date(now.getTime() - 15 * 60 * 1000).toISOString();
   const overdue = await database.select().from(orders).where(and(eq(orders.shopId, shopId), eq(orders.status, "NEW"), lt(orders.createdAt, overdueAt)));
@@ -141,5 +154,5 @@ export async function runAutomation(database: Database, now = new Date(), trigge
     const picking = await database.select().from(orders).where(and(eq(orders.shopId, shopId), eq(orders.fulfillmentDate, date), eq(orders.status, "PICKING")));
     for (const order of picking) { await notify(database, `order:${order.id}:ready-review:v1`, "READY_REVIEW", "Ready review required", `Order ${order.publicReference} is still PICKING after the ready-review time.`, order.id); counts.readyReminders += 1; }
   }
-  return { runId: automationRun.id, date, hour, ...counts };
+  return { runId: automationRun.id, date, hour, ...counts, notMoved };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import { formatPhone, phoneDigits } from "@/domain/phone-number";
@@ -9,6 +10,7 @@ import { copy } from "@/lib/i18n";
 import { canOrderProduct, canOrderVolume } from "../../_shop/catalog";
 import { customerValidationCopy } from "../../_shop/customer-form-validation";
 import { OwnPage } from "../../_shop/own-page";
+import { reservationWords } from "../../_shop/reservation-words";
 import { useReservation, type ReservationSetup } from "../../_shop/use-reservation";
 import { CustomerAddressFields } from "./customer-address-fields";
 import { CustomerFieldError } from "./field-error";
@@ -16,13 +18,20 @@ import { PausedContactLink, PausedRefusal } from "./paused-notice";
 import { ReservationDatePicker } from "./reservation-date-picker";
 
 export function OrderForm(setup: ReservationSetup) {
-  const { locale, products, pickup, privacyNoticeUrl, contact, country, usualCity, paymentMethods } = setup;
+  const { locale, pickup, privacyNoticeUrl, contact, country, usualCity, paymentMethods } = setup;
   const {
-    closed, product, productId, changeProduct, selectedPackage, changePackage, quantity, changeQuantity,
+    closed, products, product, productId, changeProduct, selectedPackage, changePackage, quantity, changeQuantity,
     orderableDates, selectedDate, setDate, method, setMethod, subtotalCents, totalLitres,
     submit, submitting, handleFormChange, error, errorRef, fieldErrors, receipt, receiptHeadingRef,
   } = useReservation(setup);
   const t = copy[locale];
+  /** The quantity field is empty or holds "1.", which the browser also calls empty. Writing a number there would turn 1.5 into 15 (#747). */
+  const [quantityUnfinished, setQuantityUnfinished] = useState(false);
+  const typeQuantity = (value: string) => {
+    const unfinished = Number(value) < 1;
+    setQuantityUnfinished(unfinished);
+    if (!unfinished) changeQuantity(Number(value));
+  };
   const smsNumber = contact.phone.replace(/[^+\d]/g, "");
   const whatsappNumber = phoneDigits(contact.phone);
   const selectedDateLabel = selectedDate ? formatStorefrontDate(selectedDate, locale) : (locale === "fi" ? "päivä valitsematta" : "date not selected");
@@ -126,17 +135,17 @@ export function OrderForm(setup: ReservationSetup) {
         <CustomerFieldError field="packageId" error={fieldErrors.packageId} />
         </div>
         {selectedPackage?.volumeMl === 10000 && (
-          <label className="field">
-            <span>{locale === "fi" ? "Määrä" : "Quantity"}</span>
-            <div className="quantity-control"><button className="stepper" type="button" aria-label={locale === "fi" ? "Vähennä määrää" : "Decrease quantity"} onClick={() => changeQuantity(quantity - 1)}><Minus aria-hidden="true" /></button><input type="number" name="quantity" min={1} max={100} step={1} value={quantity} onChange={(event) => changeQuantity(Number(event.target.value))} required /><button className="stepper" type="button" aria-label={locale === "fi" ? "Lisää määrää" : "Increase quantity"} onClick={() => changeQuantity(quantity + 1)}><Plus aria-hidden="true" /></button></div>
-            <small>{locale === "fi" ? "10 litran pakkaukselle voit valita määrän." : "Quantity can be selected for the 10 litre package."}</small>
-          </label>
+          <div className="form-field">
+            <label htmlFor="quantity">{locale === "fi" ? "Määrä" : "Quantity"}</label>
+            <div className="quantity-control"><button className="stepper" type="button" aria-label={locale === "fi" ? "Vähennä määrää" : "Decrease quantity"} onClick={() => changeQuantity(quantity - 1)}><Minus aria-hidden="true" /></button><input id="quantity" className="form-control" type="number" name="quantity" min={1} max={100} step={1} value={quantityUnfinished ? "" : quantity} onChange={(event) => typeQuantity(event.target.value)} onBlur={() => setQuantityUnfinished(false)} required aria-describedby="quantity-help" /><button className="stepper" type="button" aria-label={locale === "fi" ? "Lisää määrää" : "Increase quantity"} onClick={() => changeQuantity(quantity + 1)}><Plus aria-hidden="true" /></button></div>
+            <small id="quantity-help">{locale === "fi" ? "10 litran pakkaukselle voit valita määrän." : "Quantity can be selected for the 10 litre package."}</small>
+          </div>
         )}
         </fieldset>
 
       <fieldset className="form-step">
         <legend><span>02</span> {t.method}</legend>
-        <div className={`field fulfillment-date-field${fieldErrors.fulfillmentDate ? " field-invalid" : ""}`} data-field="fulfillmentDate" aria-invalid={Boolean(fieldErrors.fulfillmentDate)} aria-describedby={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined}><span>{t.date}</span><ReservationDatePicker key={`${productId}:${selectedPackage?.id ?? ""}:${quantity}`} locale={locale} label={t.date} dates={orderableDates.map((item) => item.date)} selectedDate={selectedDate} onSelect={setDate} errorId={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined} />{orderableDates.length === 0 && <small className="availability-hint" aria-live="polite">{locale === "fi" ? "Valitulle määrälle ei ole riittävästi kapasiteettia. Pienennä määrää tai valitse toinen pakkaus." : "There is not enough capacity for this quantity. Reduce the quantity or choose another package."}</small>}<CustomerFieldError field="fulfillmentDate" error={fieldErrors.fulfillmentDate} /></div>
+        <div className={`field fulfillment-date-field${fieldErrors.fulfillmentDate ? " field-invalid" : ""}`} data-field="fulfillmentDate" aria-invalid={Boolean(fieldErrors.fulfillmentDate)} aria-describedby={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined}><span>{t.date}</span><ReservationDatePicker key={`${productId}:${selectedPackage?.id ?? ""}:${quantity}`} locale={locale} label={t.date} dates={orderableDates.map((item) => item.date)} selectedDate={selectedDate} onSelect={setDate} errorId={fieldErrors.fulfillmentDate ? "fulfillmentDate-error" : undefined} />{orderableDates.length === 0 && product && selectedPackage && <small className="availability-hint" aria-live="polite">{!canOrderProduct(product) ? reservationWords[locale].noDaysNow : locale === "fi" ? "Valitulle määrälle ei ole riittävästi kapasiteettia. Pienennä määrää tai valitse toinen pakkaus." : "There is not enough capacity for this quantity. Reduce the quantity or choose another package."}</small>}<CustomerFieldError field="fulfillmentDate" error={fieldErrors.fulfillmentDate} /></div>
         <div className="choice-grid">
           <label className={`choice-card${method === "PICKUP" ? " selected" : ""}`}><input type="radio" checked={method === "PICKUP"} onChange={() => setMethod("PICKUP")} /> <span><strong>{t.pickup}</strong><small>{locale === "fi" ? "Nouda sovittuna päivänä Porista" : "Collect on the agreed date in Pori"}</small></span></label>
           <label className={`choice-card${method === "DELIVERY" ? " selected" : ""}`}><input type="radio" checked={method === "DELIVERY"} onChange={() => setMethod("DELIVERY")} /> <span><strong>{t.delivery}</strong><small>{locale === "fi" ? "Sovitaan toimituksesta" : "Delivery to be agreed"}</small></span></label>

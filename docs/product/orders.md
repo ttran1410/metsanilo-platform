@@ -58,7 +58,7 @@ code:
   - src/app/admin/orders/form
   - src/app/admin/manual-orders
   - src/app/admin/orders/list
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Orders
@@ -118,7 +118,8 @@ New order, Past order, Edit order, the customer form and Settings have the same 
 - Same key + same payload fingerprint returns the original receipt with no new order or capacity effect.
 - Same key + different payload returns `409 IDEMPOTENCY_CONFLICT`.
 - The shown price and litres are not in the fingerprint. After `PACKAGE_CHANGED` the customer sends again with the same key, and a saved order still returns its receipt after a later change.
-- After a refusal the storefront form keeps the customer's details, moves to the message and says what to do in Finnish or English: choose another date (`SAME_DAY_CUTOFF`, `SOLD_OUT`, `CAPACITY_CHANGED`), another date or berry (`DATE_CLOSED`, also after a pause of the season or harvest), or contact the shop because it may already have the reservation (`IDEMPOTENCY_CONFLICT`). It never shows the server's own message (#729). When the web shop is paused (`SHOP_PAUSED`), the message has buttons to call and to send a text message, and the send button goes (in `classic` the call button takes its place); a shop without a phone number offers email instead (#917).
+- After a refusal the storefront form keeps the customer's details, moves to the message and says what to do in Finnish or English: choose another date (`SAME_DAY_CUTOFF`, `SOLD_OUT`, `CAPACITY_CHANGED`), another date or berry (`DATE_CLOSED`, also after a pause of the season or harvest), another berry or size (`NOT_AVAILABLE`), or contact the shop because it may already have the reservation (`IDEMPOTENCY_CONFLICT`). It never shows the server's own message (#729). When the web shop is paused (`SHOP_PAUSED`), the message has buttons to call and to send a text message, and the send button goes (in `classic` the call button takes its place); a shop without a phone number offers email instead (#917).
+- In `classic` the one-page form then reads the berries, sizes and days again after `DATE_CLOSED`, `SOLD_OUT`, `CAPACITY_CHANGED`, `SAME_DAY_CUTOFF` or `NOT_AVAILABLE` (#922). It chooses no other day, berry or size: Send is off until the customer does. The refused day stays chosen only while it still has room, also after the number is lowered. The form stays when the berry is gone. When the berries cannot be read, the message and the choices stay as they were. [The new looks](#reservation-in-steps-1141) go back a step instead.
 - After `PACKAGE_CHANGED` or `INVALID_QUANTITY` the page reads the catalog again, shows the new price and litres next to the old ones, says that no reservation has been made, and keeps the customer's details. The customer sends again to accept. Several buckets of a size that is no longer 10 l become one. When the chosen day has no room for the new litres, the customer chooses another day first; in `classic` Send is off until then (#1365, #1366).
 - After a sent reservation the storefront moves to the heading of the confirmation, with the reservation code right under it, and puts the focus there (#918).
 - A concurrent insert race is resolved by re-reading the winner.
@@ -567,6 +568,6 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - Creating or changing an order (edit, status, handover, price, delivery fee, new and past order) answers the order only with `orders.read`. Without it the answer is `id`, `publicReference`, `status` and `version`; a handover adds the payment it recorded (#1052).
 - Search everything (⌘K, #961) asks the lists of customers, orders, reviews and products with the same `q`, only those the person may open, and shows five of each with a link to the rest.
 - Order sources load from `GET /api/admin/order-sources` (`orders.read` or `settings.sources.read`); on failure screens fall back to `DEFAULT_ORDER_SOURCES` (`src/lib/order-sources.ts`).
-- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default. Created At and the date in the file name are the shop's (#740). The last columns are Berry, the product's Finnish name, and Came In By, the name of the order source or "Website chat" (#1210).
+- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default. Volume (L) is the order's whole volume in litres with a decimal point and every millilitre, so 250 ml is `0.25` and 10,000 ml is `10` (#773). Created At and the date in the file name are the shop's (#740). The last columns are Berry, the product's Finnish name, and Came In By, the name of the order source or "Website chat" (#1210).
 
 > Open question: Settings lets staff add custom order-source keys, but `/orders/external` and `/orders/historical` accept only the six default keys (`PHONE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `WEBSITE`, `OTHER`); only `PATCH /orders/{id}` accepts any string.

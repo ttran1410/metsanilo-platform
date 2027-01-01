@@ -25,7 +25,7 @@ code:
   - src/app/admin/audit
   - src/proxy.ts
   - src/lib/safe-redirect.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Access control, authentication, and audit
@@ -131,7 +131,7 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 - Absolute session lifetime 8 hours (no rolling refresh); idle timeout 60 minutes (`src/lib/session-timing.ts`).
 - `mustChangePassword` users are redirected to `/admin/change-password` and blocked from operational actions. That page alone calls `adminContext({ firstPassword: true })`; somebody signed out is sent from it to sign in.
 - Sign-in returns to the requested admin page (path and query) whether the browser had no session cookie (the proxy builds `next`) or an expired one (`adminContext` reads the proxy's `x-admin-requested-path` header). `next` always passes `getSafeAdminRedirect` (`src/lib/safe-redirect.ts`): only same-origin `/admin` paths other than login and change-password; anything else returns to `/admin`. The forced password change keeps the same `next`.
-- Password rule: ≥ 8 chars with upper, lower, digit, and special character (`src/domain/passwords.ts`). Hashing is scrypt. A wrong current password is `401` with `fieldErrors.currentPassword`; an ended session is `401` without it. The current password as the new one is `422` with `fieldErrors.newPassword`, so the first change cannot keep the password that an admin knows. Changing the password ends every session.
+- Password rule: ≥ 8 chars with upper, lower, digit, and special character (`src/domain/passwords.ts`). Hashing is scrypt. A wrong current password is `401` with `fieldErrors.currentPassword`; an ended session is `401` without it. The current password as the new one is `422` with `fieldErrors.newPassword`, so the first change cannot keep the password that an admin knows. A body that is not JSON is `422 VALIDATION_ERROR` (#751). Changing the password ends every session.
 - A wrong password gets the same `401 INVALID_EMAIL_OR_PASSWORD` for a known and an unknown email, also when it breaks the password rule (#1107). The rule applies only where a password is set.
 - A person ends their own sessions with `DELETE /api/auth/session`: `scope` `current`, `others`, or `single` with a `sessionId` (#962). A session of somebody else, or one that has ended, is `404 NOT_FOUND` and leaves no audit entry. It needs the same origin, and works before a first password is changed.
 - Role changes revoke the user's sessions. MFA, email verification, and self-service password recovery are not built.

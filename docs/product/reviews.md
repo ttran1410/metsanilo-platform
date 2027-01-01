@@ -28,7 +28,7 @@ code:
   - src/app/[locale]/_shop/review-words.ts
   - src/app/[locale]/_shop/order-page.tsx
   - src/app/[locale]/order
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Reviews
@@ -56,6 +56,7 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 | Manual import | `POST /api/admin/reviews` (`reviews.create`) | `PENDING` with acknowledgement, else `PENDING_CONFIRMATION` | Staff record the acknowledgement source |
 
 - A review never creates a customer. A contact that matches nothing is kept with the review, which stays unlinked. `crmConsent` from an old page is ignored.
+- A `productId` that is not a product of this shop is refused with `404 NOT_FOUND`, and nothing is saved (#751).
 - The public `POST` answers only `{ id, status }`, so it never tells whether an order or a customer was found.
 - The public form without a link saves the contact (a phone number in its international form, an order number in capitals) and, when the contact belongs to exactly one customer, that customer. It never saves an order or a verified buyer: see below.
 - Staff send the order they chose as `orderId` (its ID or number), or a saved customer without one as `customerId`. A phone number or an email is not accepted there: `NOT_FOUND`.
@@ -95,7 +96,7 @@ For a review that waits or was rejected, has a contact, and has no order or veri
 
 | Page | Rules |
 | --- | --- |
-| `classic`: popup on `/{locale}/reviews` | Five stars are chosen beforehand and the permission to publish is a ticked box (#748, #930). `/{locale}/reviews/write` redirects to the Reviews page |
+| `classic`: popup on `/{locale}/reviews` | Five stars are chosen beforehand and the permission to publish is a ticked box (#930). Every field has its label, and each star button says its rating and whether it is chosen (#748). `/{locale}/reviews/write` redirects to the Reviews page |
 | Sato: `/{locale}/reviews/write`, the shared form `_shop/review-form.tsx` | No star is chosen beforehand. Sending is the permission, said above the button. **Publish without a name** replaces the name field, and the typed name is not sent. Contact is optional |
 | Every look: the [page of an order](orders.md#the-customers-page-1218), the same shared form | No contact field. The name is filled in with the short name and can be changed. When the send is refused because the review was sent already, the form or the link is gone, or the order is not handed over, the page changes to say so |
 
