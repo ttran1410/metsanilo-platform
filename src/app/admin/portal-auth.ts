@@ -92,6 +92,8 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
       { id: "needs-reply", label: "Needs reply", href: "/admin/inbox" },
       { id: "bot-answers", label: "Bot answers", href: "/admin/inbox/bot-answers" },
     ] },
+    // A phone has Orders as a tab, without its shortcuts, so there the waiting list is a menu item of its own (#1211).
+    { id: "waiting-list", label: "Waiting list", group: "Daily work", phoneOnly: true, enabled: await can("waiting_list.read") },
     { id: "availability", label: "Availability", group: "Daily work", enabled: await can("availability.read"), shortcuts: await can("availability.write") ? [{ id: "plan-capacity", label: "Plan capacity", href: "/admin/availability?plan=1" }] : [] },
     { id: "manual-orders", label: "New order", enabled: await can("orders.create") },
     { id: "customers", label: "Customers", group: "Daily work", enabled: await can("customers.read"), shortcuts: [

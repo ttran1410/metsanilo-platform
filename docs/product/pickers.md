@@ -130,7 +130,7 @@ It works like [Customers](customers.md): the same list, preview, note and dialog
 - Pickers is in the menu under Daily work, after Customers, with To decide and its number (`pickersToDecideCount` from `/api/admin/navigation-summary`). On a phone it opens from Menu.
 - Views: All, To decide (New and Called), In the team, Not now. Search by name, phone or town; filters Can come and Car. The counts are for the whole shop.
 - Rows come New first, then Called, In the team and Not now, the newest first in each, as in the prototype.
-- The preview has the phone with Call and Text message, the message, the note, the details, and the next step: Add to the team, and Mark as called for New. Its ⋮ menu and the row's have Edit details, Copy phone number, Not now, Take out of the team and Delete for good, by status. On a phone the preview is the whole page.
+- The preview has the phone with Call and Text message (only Call for a [landline](waiting-list.md)), the message, the note, the details, and the next step: Add to the team, and Mark as called for New. Its ⋮ menu and the row's have Edit details, Copy phone number, Not now, Take out of the team and Delete for good, by status. On a phone the preview is the whole page.
 - A number that another picker has is refused with "Open picker".
 - A change somebody else saved first says who changed what, keeps what was typed here, and shows the other change. The note works as the customer's note (`RecordNote`).
 

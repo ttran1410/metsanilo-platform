@@ -31,6 +31,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
   const showTriage = canReadOrders && !items.some((item) => item.id === "dashboard" && item.enabled);
   const canReadReviews = items.some((item) => item.id === "reviews" && item.enabled);
   const canReadInbox = items.some((item) => item.id === "inbox" && item.enabled);
+  const canReadWaitingList = items.some((item) => item.id === "waiting-list" && item.enabled);
   // Possible duplicates and Data ends soon.
   const countsCustomers = items.some((item) => item.id === "customers" && item.enabled && Boolean(item.shortcuts?.length));
   const countsProducts = items.some((item) => item.id === "products" && item.enabled);
@@ -38,7 +39,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
   const canCreateOrders = items.some((item) => item.id === "manual-orders" && item.enabled);
 
   const refreshBadges = useCallback(async () => {
-    if (!canReadInbox && !canReadOrders && !canReadNotifications && !canReadReviews && !countsCustomers && !countsProducts && !countsPickers) {
+    if (!canReadInbox && !canReadWaitingList && !canReadOrders && !canReadNotifications && !canReadReviews && !countsCustomers && !countsProducts && !countsPickers) {
       // Nothing to count, but this person must also hear that the server cannot be reached.
       void checkAdminConnection();
       return;
@@ -68,7 +69,7 @@ export function AdminNavigation({ role, displayName, items, title, back }: { rol
     } finally {
       if (summaryRequestRef.current === request) summaryRequestRef.current = null;
     }
-  }, [canReadInbox, canReadOrders, canReadNotifications, canReadReviews, countsCustomers, countsProducts, countsPickers]);
+  }, [canReadInbox, canReadWaitingList, canReadOrders, canReadNotifications, canReadReviews, countsCustomers, countsProducts, countsPickers]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {

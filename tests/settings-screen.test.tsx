@@ -1007,6 +1007,13 @@ describe("sections", () => {
     expect(card.textContent).toContain("Places in the waiting list: 7 days after they move to the Archive.");
   });
 
+  it("ends every line of what browsers store with one full stop (#1211)", async () => {
+    await open("storefront");
+    const lines = [...document.querySelectorAll(".ui-settings-stored small")].map(({ textContent }) => textContent);
+    expect(lines).toContain("Cookie better-auth.session_token. Until sign-out or until the browser closes. The sign-in works for at most 8 hours.");
+    for (const line of lines) expect(line).toMatch(/[^.]\.$/);
+  });
+
   it("keeps the address, older links too", async () => {
     await open("danger");
     expect(text(".ui-settings-nav [aria-current]")).toBe("Refunds and cutoff");

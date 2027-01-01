@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeEmail, normalizeMobile } from "@/domain/order-input";
-import { formatPhone } from "@/domain/phone-number";
+import { formatPhone, isLandline } from "@/domain/phone-number";
 
 describe("customer contact normalization", () => {
   it.each([
@@ -118,6 +118,12 @@ describe("customer contact normalization", () => {
     ["ask at the farm", "ask at the farm"],
   ])("shows %s as %s", (saved, shown) => {
     expect(formatPhone(saved)).toBe(shown);
+  });
+
+  it("calls only Finnish numbers that are no mobile a landline (#1211)", () => {
+    for (const landline of ["+35825550170", "02 555 0170", "+35895550170", "+358495550170"]) expect(isLandline(landline), landline).toBe(true);
+    // The first and the last mobile codes, a number of another country, and what is no number.
+    for (const other of ["+358405550131", "+358485550131", "+358505550131", "040 555 0131", "+4685550170", "ask at the farm", ""]) expect(isLandline(other), other).toBe(false);
   });
 
   it("trims and lowercases email without altering provider semantics", () => {

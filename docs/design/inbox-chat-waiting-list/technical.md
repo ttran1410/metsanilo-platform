@@ -11,11 +11,11 @@ last_verified: 2026-12-31
 
 # Technical design
 
-Planned, not built. Approved by the owner on 30 December 2026. Start with [README.md](README.md).
+Built for the waiting list, the website chat and the inbox. Approved by the owner on 30 December 2026. Start with [README.md](README.md).
 
 The inbox is one new domain module with a small adapter per channel, inside the existing Next.js app and Turso database. Messenger and WhatsApp can share one Meta app, one signature check and most of one adapter, so the second channel is a small step. No new service or queue is needed; the website chat needs no timer and no files, and Messenger needs both.
 
-**Built now:** the waiting list, the website chat and the inbox. **Later, in a feature of its own:** everything about Messenger, WhatsApp, SMS, webhooks, files, providers and the timer. Those parts are kept here so that the first tables fit them, and nobody builds them now.
+**Built:** the waiting list, the website chat and the inbox. **Later, in a feature of its own:** everything about Messenger, WhatsApp, SMS, webhooks, files, providers and the timer. Those parts are kept here so that the first tables fit them, and nobody builds them now.
 
 ## Structure
 
@@ -285,7 +285,7 @@ Everything is under `/api/admin/inbox`, uses `success` and `failure`, and is nev
 | `GET /updates?view&q&page&pageSize&conversationId&since` | `inbox.read` | The list and the open conversation, with a fingerprint `token`; nothing more while `since` is that token. Catches what does not change `updated_at` and wakes later times |
 | `POST /conversations/{id}/messages` | `inbox.reply` | Send |
 | `POST /conversations/{id}/notes` | `inbox.reply` | Note or phone call. A call can have `via: "TEXT"`, an answer sent as a text message |
-| `PATCH /conversations/{id}` | `inbox.reply` | Status, later, assign; needs `expectedVersion` |
+| `PATCH /conversations/{id}` | `inbox.reply` | Status, later, assign; needs `expectedVersion`. The screen assigns only to yourself; giving it to a colleague has no button yet ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)) |
 | PUT /conversations/{id}/read | inbox.read | Your own mark: seen up to a message, or unread again |
 | `PUT /conversations/{id}/customer` | `inbox.reply` and `customers.read`; `SHARED` and `NEW_OWNER` also `customers.write` | The answers of website orders, `NOT_THEM` and `UNDO`; `expectedVersion` is the contact's |
 | `GET`, `POST`, `DELETE /conversations/{id}/orders` | `inbox.reply` and `orders.read`; the suggestions of `GET` also `customers.read`, else none | Orders with the typed number; link one by `orderId` or `publicReference`; unlink |

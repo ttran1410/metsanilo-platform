@@ -3,10 +3,16 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft, TriangleAlert, X } from "lucide-react";
 import { formatPhone } from "@/domain/phone-number";
+import { ContactButtons } from "../customers/customer-presentation";
 import { AdminButton, AdminButtonLink, AdminIconButton } from "../ui/admin-controls";
 import { shownName, type Me } from "./inbox-presentation";
 import type { ConversationDetail, InboxFailure } from "./inbox-requests";
 import { WhoIsWriting } from "./who-is-writing";
+
+/** A name with its number, and the ways to reach it. They only open the phone: a call is written down in the writing box. */
+function Person({ name, phone, label, buttons = true }: { name: string; phone: string | null; label?: string; buttons?: boolean }) {
+  return <div>{label && <small>{label}</small>}<strong>{name}</strong><div className="ui-customer-contact"><p>{phone ? formatPhone(phone) : "No phone number"}</p>{buttons && <ContactButtons customer={{ name, mobile: phone }} />}</div></div>;
+}
 
 /** Who writes, their orders and who has the conversation. Beside the conversation on a wide screen, over it on a tablet, and the whole page on a phone. */
 export function CustomerPanel({ detail, me, orders, waiting, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onReload, failure, onFailure, onBlock, onDelete, onClose }: {
@@ -41,11 +47,12 @@ export function CustomerPanel({ detail, me, orders, waiting, canReply, phone, co
     <div className="ui-inbox-customer-body">
       {failure}
       <section aria-label="Contact">
-        {(!customer || otherName) && <div><strong>{shownName(contact.name)}</strong><p>{contact.phone ? formatPhone(contact.phone) : "No phone number"}</p></div>}
+        {(!customer || otherName) && <Person name={shownName(contact.name)} phone={contact.phone} />}
         {customer === null && <p>{status === "SUGGESTED" ? "Several saved customers have this number, so nobody is linked." : "Not linked to a saved customer."}</p>}
         {customer && <>
           {!checked && !detail.madeHere && !asks && <p className="ui-inbox-unchecked"><TriangleAlert aria-hidden="true" />Nobody has checked that this is the customer</p>}
-          <div>{otherName && <small>Saved customer</small>}<strong>{customer.name}</strong><p>{customer.phone ? formatPhone(customer.phone) : "No phone number"}</p></div>
+          {/* The same number has its buttons once, beside the name the visitor typed. */}
+          <Person name={customer.name} phone={customer.phone} label={otherName ? "Saved customer" : undefined} buttons={!otherName || customer.phone !== contact.phone} />
           {customer.note && <p className="ui-customer-note-text">{customer.note}</p>}
           <AdminButtonLink href={`/admin/customers/${encodeURIComponent(customer.id)}`}>Open profile</AdminButtonLink>
         </>}

@@ -11,7 +11,7 @@ last_verified: 2026-12-31
 
 # How the three parts work together
 
-Planned, not built. Approved by the owner on 30 December 2026. Start with [README.md](README.md).
+Built. Approved by the owner on 30 December 2026. Start with [README.md](README.md), which says what waits until after the release.
 
 The three belong in one plan, but they stay three parts with one link between them. A place in line lives only in the waiting list. A conversation lives only in the inbox. The person connects them, so nothing is saved twice. The chatbot is a door to both.
 
@@ -75,7 +75,7 @@ A message goes into the website chat only when the place is linked: by the same 
 4. The customer answers where the question came. A chat answer is in Needs reply.
 5. No: staff press Archive. Nothing in two hours: No answer, and the next person is asked.
 6. Yes: **staff press Make the order**. New order opens, already filled in.
-7. The place in line closes, the order is linked to the chat, and a ready reply waits. Staff send it.
+7. The place in line closes, the order is linked to the chat, and a ready reply waits. Staff send it. Without a linked chat nothing reminds staff to tell the customer.
 
 The two steps in bold are the ones only staff can do. The admin finds the person and prepares the texts, but it never sends a question or makes an order alone.
 
@@ -83,12 +83,12 @@ The two steps in bold are the ones only staff can do. The admin finds the person
 
 | Screen | What is new |
 | --- | --- |
-| Menu | Inbox is its own item with the number of people who need a reply. Waiting list is under Orders with the number of people to write to |
-| Dashboard, “Needs you now” | Two kinds of rows: “Free on Fri 6 Aug, Kaisa wants 10 L” and “Kaisa wrote to you”. One person is never in both. If they wrote and berries are free, the inbox row says both. After they answer in the chat, only the inbox row stays |
-| Orders, Waiting list | A line shows if the person has a conversation, with “Open conversation”. “Write” offers In the chat, Text message and WhatsApp |
+| Menu | Inbox is its own item with the number of people who need a reply. Waiting list is under Orders with the number of people to write to. A phone's menu leaves out Orders, so there Waiting list is its own item |
+| Dashboard, “Needs you now” | Two kinds of rows: “Free on 6 Aug, Kaisa wants 10 L” and “Kaisa wrote to you”. One person is never in both. If they wrote and berries are free, the inbox row says both. After they answer in the chat, only the inbox row stays |
+| Orders, Waiting list | “Conversation” shows if the person has one, with “Open conversation”, and is left out if not. “Write” offers In the chat, Text message and WhatsApp. For a landline it offers a call in place of the last two |
 | Inbox, customer panel | A “Waiting list” card beside the open orders: berry, day, litres, place in line and status, with Write and Make the order |
 | Inbox, conversation | Small grey lines: joined, asked, no answer, reserved. They are read from the waiting list, not saved as messages |
-| After a cancellation | “10 L free on Friday. 1 person can get them. See who” |
+| After a cancellation | “10 L free on Friday. 1 person can get them. See who”. Moving an order to another day does not say it; the bell and the dashboard then tell staff |
 
 The waiting list stays under Orders because it ends as an order and uses the day’s litres. The inbox is for words, so it does not get a second list inside it.
 
@@ -127,7 +127,7 @@ The system never decides that “yes” means yes. “Yes, but only 5 litres” 
 | Case | Rule |
 | --- | --- |
 | The message in the chat is not seen in 10 minutes | The conversation comes back to Needs reply, marked “Answer not seen”. The inbox offers “Send as text message”, with the same words |
-| No answer in about two hours | Staff press “No answer” and write to the next person |
+| No answer in about two hours | Contacted says so. Staff press “No answer” and write to the next person. **Not built yet** ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)): a row on the dashboard, and “Ask again” for somebody marked “No answer” when litres are free |
 | They say yes, but the berries are gone | The order is refused as today. The place stays, and staff can offer another day |
 | They wait for two days | Two places, two cards, one conversation |
 | They want to stop waiting | Staff press “Archive”. The conversation stays |

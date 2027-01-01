@@ -250,6 +250,34 @@ describe("reading", () => {
   });
 });
 
+describe("calling from the customer's part (#1211)", () => {
+  const ways = () => [...document.querySelectorAll('.ui-inbox-customer a:is([href^="tel:"], [href^="sms:"])')].map((item) => [item.getAttribute("aria-label"), item.getAttribute("href")]);
+  const saved = { id: "liisa", name: "Liisa Koskinen", phone: "+358405550131", language: "fi" as const, note: null };
+  const otherName = { customerLink: { status: "LINKED", checked: false, customerId: "liisa", nameFits: false } } as const;
+
+  it("has Call and a message beside each number, once for the same number, and only Call for a landline", async () => {
+    talks = [
+      talk("mikko", "Mikko Koski"),
+      talk("olavi", "Olavi Heino", { customer: null, contact: { id: "o", version: 1, name: "Olavi Heino", phone: "+35825550170", blocked: false } }),
+      talk("pekka", "Pekka Niemi", { customer: saved, ...otherName }),
+      talk("sari", "Sari Laine", { customer: { ...saved, phone: "+358405550139" }, ...otherName }),
+      talk("nobody", "Eero Salo", { customer: null, contact: { id: "e", version: 1, name: "Eero Salo", phone: null, blocked: false } }),
+    ];
+    const at = async (id: string) => { await act(async () => root.unmount()); root = createRoot(container); await open(`?open=${id}`); return ways(); };
+    expect(await at("mikko")).toEqual([["Call Mikko Koski", "tel:+358405550131"], ["Send a message to Mikko Koski", "sms:+358405550131"]]);
+    expect(await at("olavi")).toEqual([["Call Olavi Heino", "tel:+35825550170"]]);
+    expect(await at("pekka")).toEqual([["Call Pekka Niemi", "tel:+358405550131"], ["Send a message to Pekka Niemi", "sms:+358405550131"]]);
+    expect(await at("sari")).toEqual([["Call Sari Laine", "tel:+358405550131"], ["Send a message to Sari Laine", "sms:+358405550131"], ["Call Liisa Koskinen", "tel:+358405550139"], ["Send a message to Liisa Koskinen", "sms:+358405550139"]]);
+    expect(await at("nobody")).toEqual([]);
+  });
+
+  it("gives somebody without the right to read customers only the number the visitor typed", async () => {
+    talks = [talk("mikko", "Mikko Koski", { customer: undefined })];
+    await open("?open=mikko");
+    expect(ways()).toEqual([["Call Mikko Koski", "tel:+358405550131"], ["Send a message to Mikko Koski", "sms:+358405550131"]]);
+  });
+});
+
 describe("answering", () => {
   it("stops the first Send after a colleague's answer, keeps the text, and sends it once with a choice", async () => {
     await open("?open=mikko");

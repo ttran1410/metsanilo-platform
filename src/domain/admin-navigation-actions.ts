@@ -54,8 +54,7 @@ export async function getAdminNavigationSummary(database: Database, context: Adm
     permissions.products ? listManagerProducts(database, undefined, context.shop.id) : undefined,
     permissions.pickers ? countPickersToDecide(database, context.shop.id) : undefined,
     permissions.purchases ? countPurchasesToPay(database, context.shop.id) : undefined,
-    // The shortcut is under Orders.
-    permissions.orders && permissions.waitingList ? countWaitingToContact(database, context.shop.id) : undefined,
+    permissions.waitingList ? countWaitingToContact(database, context.shop.id) : undefined,
     permissions.inbox ? countNeedingReply(database, context) : undefined,
     permissions.inbox && permissions.botAnswers ? countUnknownQuestions(database, context.shop.id) : undefined,
   ]);

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEve
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  BarChart3, CalendarDays, CalendarRange, ChevronDown, ChevronRight, ChevronUp, Circle, Ellipsis, Inbox, Keyboard, KeyRound, LayoutDashboard, LifeBuoy, Menu, MessageSquareQuote,
+  BarChart3, CalendarDays, CalendarRange, ChevronDown, ChevronRight, ChevronUp, Circle, Ellipsis, Inbox, Keyboard, KeyRound, LayoutDashboard, LifeBuoy, ListOrdered, Menu, MessageSquareQuote,
   Package, PackageOpen, PanelLeftClose, PanelLeftOpen, ScrollText, Settings, ShoppingBag, Store, Trees, User, UserCog, Users, type LucideIcon,
 } from "lucide-react";
 import type { Role } from "@/domain/access";
@@ -18,7 +18,7 @@ import "./ui/admin-menu.css";
 /** Which rules it follows: docs/design/admin-redesign/rules.md#left-menu. */
 
 const ICONS: Record<string, LucideIcon> = {
-  dashboard: LayoutDashboard, orders: ShoppingBag, inbox: Inbox, availability: CalendarDays, customers: Users, pickers: Trees, products: Package, seasons: CalendarRange,
+  dashboard: LayoutDashboard, orders: ShoppingBag, inbox: Inbox, "waiting-list": ListOrdered, availability: CalendarDays, customers: Users, pickers: Trees, products: Package, seasons: CalendarRange,
   reviews: MessageSquareQuote, storefront: Store, reports: BarChart3, users: UserCog, audit: ScrollText, settings: Settings,
 };
 const ROLE_NAMES: Record<Role, string> = { ADMIN: "Admin", MANAGER: "Manager", STAFF: "Staff", CONTENT_CREATOR: "Content creator" };
@@ -232,7 +232,7 @@ export function AdminMenu({ items, counts, role, displayName, onOpenShortcutHelp
   const opened = useSyncExternalStore(subscribeToLayout, () => readSetting(OPENED_KEY), () => "").split(",");
   const [phoneMenuOpen, setPhoneMenuOpen] = useState(false);
   const menuTabRef = useRef<HTMLButtonElement>(null);
-  const modules = items.filter((item) => item.enabled && item.group);
+  const modules = items.filter((item) => item.enabled && item.group && (!item.phoneOnly || layout === "phone"));
   const collapsed = layout === "collapsed";
 
   // A link can lead to the page you are on, and then nothing else closes the menu.
@@ -255,7 +255,7 @@ export function AdminMenu({ items, counts, role, displayName, onOpenShortcutHelp
   const pickup = shortcutTab("pickup", "Pickup", Store);
   const tabs = [
     ...(modules.some(({ id }) => id === "dashboard") ? [{ id: "today", label: "Today", Icon: LayoutDashboard, href: "/admin", current: pathname === "/admin", waiting: null }] : []),
-    ...(orders ? [{ id: "orders", label: "Orders", Icon: ShoppingBag, href: "/admin/orders", current: isInside(orders, pathname) && ![...packing, ...pickup].some(({ current }) => current), waiting: waitingFor("orders", counts) }] : []),
+    ...(orders ? [{ id: "orders", label: "Orders", Icon: ShoppingBag, href: "/admin/orders", current: isInside(orders, pathname) && !pathname.startsWith("/admin/waiting-list") && ![...packing, ...pickup].some(({ current }) => current), waiting: waitingFor("orders", counts) }] : []),
     ...packing, ...pickup,
   ];
 

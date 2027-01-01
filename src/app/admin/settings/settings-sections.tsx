@@ -184,7 +184,7 @@ export function StorefrontPages({ form, canReadMedia, canManageTheme }: { form: 
       </div>
     </Block>}
     <Block title="Stored in browsers" help="Customers read this on the Cookies page.">
-      {([["customer", "Customers: nothing until they write to staff in the chat. Then:"], ["staff", "Staff who sign in:"]] as const).map(([group, title]) => <div key={group} className="ui-settings-wide"><p>{title}</p><ul className="ui-settings-stored">{BROWSER_STORAGE.filter(({ who }) => who === group).map(({ key, kind, purpose, time }) => <li key={key}><b>{purpose.en}</b><small>{kind === "cookie" ? "Cookie" : "Browser storage"} {key}. {time.en}.</small></li>)}</ul></div>)}
+      {([["customer", "Customers: nothing until they write to staff in the chat. Then:"], ["staff", "Staff who sign in:"]] as const).map(([group, title]) => <div key={group} className="ui-settings-wide"><p>{title}</p><ul className="ui-settings-stored">{BROWSER_STORAGE.filter(({ who }) => who === group).map(({ key, kind, purpose, time }) => <li key={key}><b>{purpose.en}</b><small>{kind === "cookie" ? "Cookie" : "Browser storage"} {key}. {time.en.replace(/\.$/, "")}.</small></li>)}</ul></div>)}
       <div className="ui-settings-line"><AdminButtonLink href="/en/cookies" target="_blank" icon={<ExternalLink aria-hidden="true" />}>Open the Cookies page</AdminButtonLink></div>
     </Block>
     <Block title="Visits" help="Counts how many times shop pages are opened. Nothing is stored about the person.">
