@@ -42,6 +42,15 @@ Trunk-based: `main` is always releasable, every change goes through a short-live
 
 Never commit to `main` directly, never force-push `main`, never rewrite shared history.
 
+GitHub enforces this with the ruleset [main: verify must pass](https://github.com/ttran1410/metsanilo-platform/rules/31035514) (#1388): changes only through a pull request, `verify` must be green, no force push, no deletion, for the owner too. No approval is required, because GitHub does not let the owner approve their own pull request. Never skip the workflow Verify with a path filter: GitHub would then wait for `verify` forever.
+
+**In an emergency** (GitHub Actions is down, or `verify` is broken and the fix cannot wait) only the owner lifts the rule, or approves this exact command. Turn it back on right after the merge:
+
+```bash
+gh api -X PUT repos/ttran1410/metsanilo-platform/rulesets/31035514 -f enforcement=disabled
+gh api -X PUT repos/ttran1410/metsanilo-platform/rulesets/31035514 -f enforcement=active
+```
+
 ## Task classes
 
 Classify the task before starting. The class sets the minimum checks. Run them once: GitHub repeats everything, and `npm run verify:github` brings its errors back. Work is finished when that is green.
