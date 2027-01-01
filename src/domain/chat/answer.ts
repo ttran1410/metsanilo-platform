@@ -274,6 +274,8 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
     case "pickup":
       return out("pickup", [{ kind: "place", name: facts.pickup.name, address: facts.pickup.address, time: facts.pickup.time, note: facts.pickup.instructions || null }], [topic("days"), topic("delivery"), topic("pay")]);
     case "season":
+      // Nothing can be reserved now, but when a harvest starts is still true.
+      if (facts.paused && !facts.seasonOver) return out("season", [shut, ...coming.filter((product) => !berry || product === berry).map(soon)], [topic("price"), topic("pickup")]);
       return out("season", [facts.seasonOver ? say(SAY.over) : { kind: "berries", items: products.filter((product) => product.reservable && (!berry || product === berry)).map((product) => {
         const main = packageSizes(product).main;
         return { productId: product.id, name: product.name, imageUrl: null, priceCents: main?.priceCents ?? 0, volumeMl: main?.volumeMl ?? 0, state: state(product), from: product.availableFrom };

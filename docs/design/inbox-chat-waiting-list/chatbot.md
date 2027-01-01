@@ -22,7 +22,7 @@ last_verified: 2026-12-31
 
 # Website chatbot
 
-Planned. Approved by the owner on 30 December 2026. **Built so far:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Staff's own version of the answers, its page Bot answers and the promised reply time ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206)). Orders in the chat, with their own switch ([#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210)). All three switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
+Approved by the owner on 30 December 2026. A sound for new messages is not built ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)). **Built:** the answers without a screen (`src/domain/chat`, [#1198](https://github.com/ttran1410/metsanilo-platform/issues/1198)), the one payment text, and the customers' API with its limits, counts and the switch in Settings ([#1199](https://github.com/ttran1410/metsanilo-platform/issues/1199): `/start`, `/questions` and `/feedback`). The chat window of the new looks ([#1200](https://github.com/ttran1410/metsanilo-platform/issues/1200)), and writing to staff in it, with its part of the privacy notice ([#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205)), with its part in the inbox. Staff's own version of the answers, its page Bot answers and the promised reply time ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206)). Orders in the chat, with their own switch ([#1210](https://github.com/ttran1410/metsanilo-platform/issues/1210)). All three switches are off until the owner turns them on ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)).
 
 A chat on the shop’s own website. It answers by word lists and the shop’s own data, without AI, so it can never invent a price. A person is always one press away, and the phone number is always visible.
 
@@ -68,12 +68,12 @@ There are two kinds of answer. A **live** answer is built from the shop’s data
 | Is my reservation confirmed? | Always a person | – |
 | Allergy, mould, bad quality, missing or wrong order, refund | Always a person | – |
 
-When online reservations are paused or the season is over, the bot says so first and never shows days that cannot be reserved.
+When online reservations are paused or the season is over, the bot says so first and never shows days that cannot be reserved. During a pause no answer or button says “Available”; “When does the season start?” then adds only when a coming harvest starts.
 
 ### How it understands a typed question
 
 1. It looks for a word that must go to a person, such as “home” (mould) or “allergia”. If it finds one, it stops there.
-2. It looks for a berry and a day. “Lauantaina”, “tomorrow”, “5.8.”, “5. elokuuta” and “5 August” become dates. Times, prices, weights and several days together do not. A date only says when: “Can I pick up on 5 August?” is still about picking up.
+2. It looks for a berry and a day. “Lauantaina”, “keskiviikoksi”, “tomorrow”, “5.8.”, “5. elokuuta” and “5 August” become dates. Times, prices, weights and several days together do not. A date only says when: “Can I pick up on 5 August?” is still about picking up.
 3. It gives each topic points for the words it finds. Finnish endings are covered: `puhd*` finds puhdas and puhdistettu. Small typing mistakes in long words are accepted.
 4. One clear winner gives the answer. Two equal topics give “Do you mean one of these?” with buttons.
 5. No winner gives “I cannot answer that”, what the bot can answer, three common questions and the way to staff. It never asks the customer to try again and again.
@@ -97,7 +97,7 @@ In a test with 30 such questions, 27 got no shop answer. The other three were a 
 
 The bot collects the facts, shows a summary and makes the order only after the customer presses the last button, “Send reservation request”, called Confirm below. It uses the same order function as the reservation page, so the same rules decide.
 
-1. The customer writes “I would like 10 litres of bilberries for Thursday”, or presses “Reserve here”.
+1. The customer writes “I would like 10 litres of bilberries for Thursday”, or presses “Reserve here” under an answer.
 2. The bot reads the berry, the litres and the day from the words. It asks only for what is missing, one question at a time, with buttons.
 3. It asks for pickup or home delivery.
 4. It asks for a name and phone number. For delivery it also asks for the address.
@@ -206,7 +206,7 @@ It follows the rules of the approved storefront looks: normal text 19 px, nothin
 | Phone | The chat fills the screen. |
 | Computer | A panel in the corner. The page behind it still works. |
 | Top bar | The name, “Automatic assistant”, a Call button and Close. |
-| First message | Says that it is automatic, not a person, and what it can answer. Six common questions are buttons. |
+| First message | Says that it is automatic, not a person, and what it can answer. Six common questions are buttons: berries now, prices, free days, pickup, payment and delivery. A question that staff turned off is left out. |
 | Answers | Short. Prices, days and berries are shown as rows, not long sentences. |
 | After an answer | Up to three useful next steps, and “Did this help?” |
 | Write to staff | Always visible, at the bottom or as the main button. |
@@ -242,7 +242,7 @@ There is no 24-hour limit here, because the channel is our own.
 
 ### How staff notice a new message
 
-The menu number and the bell show it, and a sound plays while the admin is open. Nothing reaches a phone that is locked. Phone alerts are possible later as their own step; on an iPhone they work only after the admin is added to the Home Screen.
+The menu number and the bell show it. A sound while the admin is open is not built: the owner decided on 31 December 2026 that it waits until after the release ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)). Nothing reaches a phone that is locked. Phone alerts are possible later as their own step; on an iPhone they work only after the admin is added to the Home Screen.
 
 ## Data types and tables
 

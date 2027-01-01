@@ -112,7 +112,10 @@ export const PLAIN = new Set(("ja tai on onko ovat oli olla ole olen voi voiko v
 /** Words so general that they fit any subject: "How much is a car?" must not get the price of berries. */
 export const VAGUE = /^(paljonko|kuinka paljon|maksaa|how much|costs?|where|missä|mistä|what time|when|milloin|buy|ostaa|order|how do|miten|onko|voinko|do you have|now|nyt|kello|\d{4}-.*)$/;
 
-/** The days of the week from Sunday, as the customer writes them: "lauantaina", "lauantaiksi", "saturday". */
-export const WEEKDAYS = { fi: ["sunnuntai", "maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai"], en: ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] };
+/**
+ * The days of the week from Sunday, as the customer writes them: "lauantaina", "lauantaiksi", "saturday". The Finnish
+ * ones are the beginning that every ending keeps: "keskiviikkona", but "keskiviikoksi".
+ */
+export const WEEKDAYS = { fi: ["sunnuntai", "maanantai", "tiistai", "keskiviik", "torstai", "perjantai", "lauantai"], en: ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] };
 export const TODAY_WORDS = ["tänään", "today"];
 export const TOMORROW_WORDS = ["huomenna", "huomiseksi", "tomorrow"];

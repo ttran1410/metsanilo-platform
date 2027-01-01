@@ -155,7 +155,7 @@ describe("a live answer", () => {
 describe("words that staff add", () => {
   it.each([
     ["hinta", "What do the berries cost?"], ["maks*", "What do the berries cost?"], ["mustikka", "name of a berry"], ["home*", "always goes to a person"], ["ihminen", "always goes to a person"],
-    ["mitä hinta", "What do the berries cost?"], ["pizza", "Not about the shop"], ["onko", "already leads to"], ["mikä", "too common"], ["a*", "too short"], ["la*hja", "not a word"], ["lauantai", "too common"],
+    ["mitä hinta", "What do the berries cost?"], ["pizza", "Not about the shop"], ["onko", "already leads to"], ["mikä", "too common"], ["a*", "too short"], ["la*hja", "not a word"], ["lauantai", "too common"], ["keskiviikoksi", "too common"], ["keskiviikolle", "too common"],
   ])("refuses %s", async (word, why) => {
     expect((await add({ ...GIFT, words: [word] })).body.fieldErrors).toEqual({ words: expect.stringContaining(why) });
   });
