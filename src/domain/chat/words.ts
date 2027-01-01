@@ -35,7 +35,7 @@ export const CANCEL_ON_PAGE: Texts = { fi: "Jos sinulla on linkki varauksesi siv
 export const TOPICS: readonly TopicWords[] = [
   { key: "now", question: { fi: "Mitä marjoja on nyt?", en: "Which berries are there now?" }, words: { fi: ["valikoim*", "saatavi*", "tarjolla", "mitä marjoja", "~marjoja", "~onko", "~teillä", "~nyt", "myynnissä"], en: ["available", "which berries", "what berries", "selection", "~berries", "~now", "do you have", "in stock"] } },
   { key: "price", question: { fi: "Paljonko marjat maksavat?", en: "What do the berries cost?" }, words: { fi: ["!hin*", "paljonko", "kuinka paljon", "mitä maksaa", "~maksaa", "maksavat", "kallis*", "euro*", "~litra*"], en: ["!price*", "cost*", "how much", "expensive", "euro*", "~litre*"] } },
-  { key: "days", question: { fi: "Mikä päivä on vapaana?", en: "Which days are free?" }, words: { fi: ["vapa*", "~päiv*", "~milloin", "~koska", "jäljellä", "riittä*", "viikonlop*", "~vielä"], en: ["free day*", "free", "~day*", "~when", "left", "weekend"] } },
+  { key: "days", question: { fi: "Mikä päivä on vapaana?", en: "Which days are free?" }, words: { fi: ["vapa*", "~päiv*", "~milloin", "~koska", "jäljellä", "riittä*", "viikonlop*", "~vielä", "!valita noutopäiv*", "!valita päiv*", "!noutopäivän valita", "!päivän valita"], en: ["free day*", "free", "~day*", "~when", "left", "weekend", "!choose the day*", "!choose a day*", "!choose the pickup day*", "!choose the pick up day*"] } },
   { key: "pickup", question: { fi: "Mistä ja milloin haen marjat?", en: "Where and when do I collect?" }, words: { fi: ["nou*", "haen", "hakea", "haetaan", "haku*", "osoit*", "tori*", "missä", "~mistä", "mihin aikaan", "monelta", "kello*"], en: ["pick up", "pickup", "collect*", "address", "where", "what time", "market", "located"] } },
   {
     key: "delivery", question: { fi: "Tuotteko marjat kotiin?", en: "Do you deliver?" },
@@ -85,8 +85,8 @@ export const TOPICS: readonly TopicWords[] = [
   },
 ];
 
-/** These always go to a person. The chat never tries to answer them. */
-export const CAREFUL: Words = { fi: ["allerg*", "homee*", "homei*", "huono*", "=pilaan*", "valit*", "reklam*", "hyvit*", "takaisin", "sairas*", "virhe*", "puuttu*", "pettyn*", "pilal*", "mätä*", "mätiä", "mädän*", "mädät", "mato", "matoa", "matoj*", "matoi*"], en: ["allerg*", "mould*", "mold*", "bad", "rotten", "complain*", "refund", "money back", "sick", "wrong", "missing", "disappoint*", "spoil*", "worm*"] };
+/** These always go to a person. The chat never tries to answer them. "Valita" (choose) and "valittu" are no complaints, so "valittaa" stands here in its forms (#1424). */
+export const CAREFUL: Words = { fi: ["allerg*", "homee*", "homei*", "huono*", "=pilaan*", "=valitan", "=valitin", "=valitamme", "=valitus*", "=valituk*", "=valittaa*", "=valittam*", "=valittan*", "=valittais*", "=valittel*", "reklam*", "hyvit*", "takaisin", "sairas*", "virhe*", "puuttu*", "pettyn*", "pilal*", "mätä*", "mätiä", "mädän*", "mädät", "mato", "matoa", "matoj*", "matoi*"], en: ["allerg*", "mould*", "mold*", "bad", "rotten", "complain*", "refund", "money back", "sick", "wrong", "missing", "disappoint*", "spoil*", "worm*"] };
 
 /** Clearly not about the shop. Staff add words under the key `off` (#1206). */
 export const OFF: Words = { fi: ["pizza*", "=sää", "säätila", "sääennus*", "vitsi*", "runo*", "presiden*", "pääminist*", "iphone*", "tietokon*", "jalkapal*", "pääkaupun*", "läksy*", "musiik*"], en: ["weather", "joke*", "poem*", "prime minister", "computer*", "football", "homework", "music", "capital of"] };

@@ -1,9 +1,13 @@
 import { knowsWord, NO_STAFF_WORDS, type BerryWords } from "./match";
+import { HELLO } from "./words";
 
 /** Email and web addresses and @names, also inside a sentence. */
 const ADDRESSES = /\S+@\S+|@\S+|https?:\/\/\S+|www\.\S+|\b[\p{L}\d-]+\.(?:fi|com|net|org|eu|se|io)\b\S*/giu;
 /** A name usually follows these: "nimeni on Maija", "terveisin Maija Virtanen", "my name is John". */
-const NAME_AFTER = ["nimeni on", "minun nimeni on", "minä olen", "olen", "terveisin", "ystävällisin terveisin", "t", "yst", "kiitos", "my name is", "i am", "im", "this is", "regards", "best regards", "thanks", "thank you"];
+const NAME_AFTER = ["nimeni on", "minun nimeni on", "minä olen", "olen", "terveisin", "ystävällisin terveisin", "t", "yst", "kiitos", "nimi on", "nimeni", "oon", "terkuin", "terkut", "terv", "terveisiä", "my name is", "my names", "name is", "i am", "im", "this is", "regards", "best regards", "thanks", "thank you"];
+/** The same only at the start or after a greeting: "hei tässä maija", "hi it's John". Elsewhere they mean a place or a thing: "onko täällä jäätelöä" (#1423). */
+const NAME_AFTER_AT_START = ["tässä", "tässä on", "täällä", "täällä on", "its", "it is"];
+const GREETINGS = [...HELLO.fi, ...HELLO.en];
 /** A name usually comes before these: "Maija täällä", "maija tässä", "John here". */
 const NAME_BEFORE = ["täällä", "tässä", "here"];
 /** At most this many words around a name phrase are taken as the name. */
@@ -31,7 +35,8 @@ export function cleanQuestion(question: string, berries: BerryWords[], staff = N
       for (let index = from, taken = 0; index >= 0 && index < words.length && taken < NAME_WORDS && !known[index]; index += step, taken++) drop[index] = true;
     };
     for (let index = 0; index < words.length; index++) {
-      for (const phrase of NAME_AFTER) {
+      const atStart = words.slice(0, index).every((word) => !word || GREETINGS.includes(word));
+      for (const phrase of atStart ? [...NAME_AFTER, ...NAME_AFTER_AT_START] : NAME_AFTER) {
         const parts = phrase.split(" ");
         if (parts.every((part, offset) => words[index + offset] === part)) dropUnknown(index + parts.length, 1);
       }

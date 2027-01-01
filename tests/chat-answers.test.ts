@@ -9,6 +9,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { availability, harvestSeasons, packages, products, seasons, shopPaymentMethods, shops } from "@/db/schema";
 import { answerQuestion, type ChatAnswer } from "@/domain/chat";
 import { buildAnswer } from "@/domain/chat/answer";
+import { cleanQuestion } from "@/domain/chat/clean";
 import { berryWords, knowsWord, matchQuestion, type Match } from "@/domain/chat/match";
 import { readNumbers } from "@/domain/chat/read-numbers";
 import { readShop } from "@/domain/chat/shop";
@@ -91,6 +92,33 @@ describe("a typed question finds its topic", () => {
 
   it.each(NOT_THE_SHOP)("never answers %s from the shop", (question) => {
     expect(["off", "none"]).toContain(matchQuestion(question, BERRIES, TUESDAY).kind);
+  });
+
+  it.each([
+    ["Voinko valita noutopäivän?", "days"], ["Saako päivän valita itse", "days"], ["Can I choose the pickup day?", "days"],
+    ["Valitsen mustikan", "berry"], ["Valitettavasti en pääse torstaina", "change"], ["Mihin aikaan noutopäivänä voi tulla", "pickup"],
+  ])("does not take %s for a complaint (#1424)", (question, topic) => {
+    expect(reached(matchQuestion(question, BERRIES, TUESDAY))).toBe(topic);
+  });
+
+  it.each(["Haluan valittaa", "Miten voin valittaa marjoista", "Minulla on valitus", "Mihin valitukset lähetetään", "Valitan marjojen laadusta", "Haluaisin tehdä valituksen noutopäivästä", "Tulin valittamaan"])("still sends the complaint %s to a person (#1424)", (question) => {
+    expect(matchQuestion(question, BERRIES, TUESDAY).kind).toBe("careful");
+  });
+
+  it.each([
+    ["hei tässä maija virtanen onko teillä lahjakortteja", "hei tässä onko teillä lahjakortteja"],
+    ["Moi, täällä maija. Onko lahjakortteja?", "moi täällä onko lahjakortteja"],
+    // Two unknown words at most are taken as the name, also when the second is not one.
+    ["moi tässä on maija myyttekö hilloa", "moi tässä on hilloa"],
+    ["mun nimi on maija, onko lahjakortteja", "mun nimi on onko lahjakortteja"],
+    ["mä oon maija onko lahjakortteja", "mä oon onko lahjakortteja"],
+    ["onko lahjakortteja? terkuin maija virtanen", "onko lahjakortteja terkuin"],
+    ["hi it's john smith do you sell jam", "hi its do you sell jam"],
+    ["my name's john do you sell jam", "my names do you sell jam"],
+    // No name: the useful word stays.
+    ["onko täällä jäätelöä", "onko täällä jäätelöä"], ["what is its packaging", "what is its packaging"],
+  ])("keeps %s without the name (#1423)", (question, kept) => {
+    expect(cleanQuestion(question, BERRIES)).toBe(kept);
   });
 
   it("sends complaints and allergies to a person, also beside a berry or a price", () => {
