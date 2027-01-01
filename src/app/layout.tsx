@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
+import { isTestSite } from "@/lib/test-site";
 
 const description = "Käsin poimittuja ja huolellisesti puhdistettuja metsämustikoita Satakunnasta.";
 
@@ -44,7 +45,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const locale = requestHeaders.get("x-storefront-locale") === "en" ? "en" : "fi";
   return (
     <html lang={locale}>
-      <body>{children}</body>
+      <body>
+        {isTestSite() && <p className="test-site-line">Testikauppa. Tilaukset eivät ole oikeita. <span lang="en">Test shop. Orders are not real.</span></p>}
+        {children}
+      </body>
     </html>
   );
 }

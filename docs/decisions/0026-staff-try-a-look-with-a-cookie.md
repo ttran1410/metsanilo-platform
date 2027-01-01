@@ -32,7 +32,7 @@ Refused: carrying the look in every address. One forgotten link in any look woul
 - `tests/browser-storage.test.ts` allows this one route to set a cookie. Any other still fails it.
 - Since #1205 the test allows one more: customers who write to staff in the website chat get `metsanilo-chat`. The shop still stores nothing for those who look around and reserve.
 - A new look needs no work for try-outs.
-- The test site must be set up before #1148.
+- The test site must be set up before #1148 ([guide](../engineering/test-site.md)).
 
 ## Code evidence
 

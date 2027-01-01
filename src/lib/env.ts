@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PRODUCTION_ORIGIN } from "./auth-config";
+import { isTestDatabaseUrl, TEST_SITE_ORIGIN, WRONG_TEST_DATABASE } from "./test-site";
 
 const envSchema = z.object({
   TURSO_DATABASE_URL: z.string().min(1).default("file:local.db"),
@@ -71,7 +72,9 @@ export function validateRuntimeEnvironment(options?: { production?: boolean }) {
     if (!config.BETTER_AUTH_SECRET || config.BETTER_AUTH_SECRET.length < 32) errors.push("BETTER_AUTH_SECRET must be at least 32 characters");
     let betterAuthOrigin = "";
     try { betterAuthOrigin = new URL(config.BETTER_AUTH_URL ?? "").origin; } catch { /* handled below */ }
-    if (betterAuthOrigin !== PRODUCTION_ORIGIN) errors.push(`BETTER_AUTH_URL must use ${PRODUCTION_ORIGIN} in production`);
+    if (betterAuthOrigin === TEST_SITE_ORIGIN) {
+      if (!isTestDatabaseUrl(config.TURSO_DATABASE_URL)) errors.push(WRONG_TEST_DATABASE);
+    } else if (betterAuthOrigin !== PRODUCTION_ORIGIN) errors.push(`BETTER_AUTH_URL must use ${PRODUCTION_ORIGIN} in production`);
   }
   if (!config.SHOP_ID || !config.SHOP_SLUG) errors.push("SHOP_ID and SHOP_SLUG are required");
   return errors.length ? { ok: false as const, errors } : { ok: true as const, config };
