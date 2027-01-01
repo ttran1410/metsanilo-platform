@@ -8,6 +8,9 @@ export type Locale = "fi" | "en";
 const words = {
   fi: {
     tryingBar: "Ulkoasun kokeilu",
+    berryTitle: "Mitä haluat varata?",
+    help: "Tarvitsetko apua?",
+    contact: /^(Soita|Tekstiviesti|WhatsApp)/,
     dayTitle: "Mikä päivä sopii?",
     detailsTitle: "Kenelle varaus tulee?",
     sentTitle: "Varauspyyntö on lähetetty",
@@ -30,6 +33,9 @@ const words = {
   },
   en: {
     tryingBar: "Trying a look",
+    berryTitle: "What would you like?",
+    help: "Need help?",
+    contact: /^(Call|Text message|WhatsApp)/,
     dayTitle: "Which day suits you?",
     detailsTitle: "Who is it for?",
     sentTitle: "Your request has been sent",
@@ -65,6 +71,11 @@ export interface Address {
 export class NewLookReservePage {
   /** Only there while the page is really drawn in the look that staff try. */
   readonly tryingBar: Locator;
+  readonly berryHeading: Locator;
+  /** The phone number in the help line of a step. */
+  readonly helpNumber: Locator;
+  /** On the sent page: the ways to reach the shop, in their order. */
+  readonly contactLinks: Locator;
   readonly dayHeading: Locator;
   readonly detailsHeading: Locator;
   readonly sentHeading: Locator;
@@ -90,6 +101,9 @@ export class NewLookReservePage {
     const t = words[locale];
     this.words = t;
     this.tryingBar = page.getByRole("complementary", { name: t.tryingBar });
+    this.berryHeading = page.getByRole("heading", { name: t.berryTitle });
+    this.helpNumber = page.getByText(t.help).getByRole("link");
+    this.contactLinks = page.getByRole("main").getByRole("link", { name: t.contact });
     this.dayHeading = page.getByRole("heading", { name: t.dayTitle });
     this.detailsHeading = page.getByRole("heading", { name: t.detailsTitle });
     this.sentHeading = page.getByRole("heading", { name: t.sentTitle });
@@ -170,14 +184,19 @@ export class NewLookReservePage {
       .click();
   }
 
-  /** For a berry with one free day. Unlike in the old look, the customer chooses it. */
-  async fillIn(berry: string, size: string, customer: Customer) {
+  /** On the first step: presses a size of a berry, which leads to its days. */
+  async chooseBerry(berry: string, size: string) {
     const bucket = this.berryCard(berry, 2).getByRole("button", { name: size });
     // A press before the page is ready does nothing, so a customer presses again.
     await expect(async () => {
       if (await bucket.isVisible()) await bucket.click({ timeout: 2_000 });
       await expect(this.dayHeading).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
+  }
+
+  /** For a berry with one free day. Unlike in the old look, the customer chooses it. */
+  async fillIn(berry: string, size: string, customer: Customer) {
+    await this.chooseBerry(berry, size);
     await this.freeDays.click();
     await this.continueToDetails();
     await this.fillDetails(customer);

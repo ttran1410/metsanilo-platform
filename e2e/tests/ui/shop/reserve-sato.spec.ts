@@ -16,6 +16,8 @@ const texts = {
     fivePrice: "35 €",
     youCollect: "Haet varauksesi",
     weBring: "Tuomme varauksesi",
+    call: "Soita",
+    text: "Tekstiviesti",
     keptEverything: "Kaikki muu on tallessa.",
     filledUp: "ehti täyttyä",
   },
@@ -30,6 +32,8 @@ const texts = {
     fivePrice: "€35",
     youCollect: "You collect it",
     weBring: "We bring it to you",
+    call: "Call",
+    text: "Text message",
     keptEverything: "Everything else is kept.",
     filledUp: "just filled up",
   },
@@ -40,6 +44,10 @@ const address = { street: "Testikatu 2", postalCode: "28400", city: "Ulvila" };
 
 const berryName = (berry: { name: string; nameFi: string }, locale: Locale) =>
   locale === "fi" ? berry.nameFi : berry.name;
+
+/** The phone number of the test shop, as a customer reads it. */
+const shopNumber = "+358 40 123 4567";
+const callLink = "tel:+358401234567";
 
 /** The phone field and the sent page show spaces between the digits. */
 const shownNumber = (mobile: string) => new RegExp([...mobile.slice(-9)].join("\\s?"));
@@ -58,14 +66,14 @@ for (const locale of ["fi", "en"] as const) {
     // A whole flow with its own berries takes up to half a minute in Safari's engine on GitHub.
     test.slow();
 
-    test("a pickup of several 10 l buckets, from the front page to the sent page", async ({
+    test("[SHOP-01] Several buckets, pickup. Before: a day has plenty of berries, and 10 l costs 70 €. Anna takes 7 buckets, picks a day and pickup, writes name and phone, and sends. Result: she sees a reservation number, 70 l and 490 €. The shop keeps 70 l for that day.", async ({
       newLookCustomer: { page },
       orderBuilder,
       managerApi,
     }) => {
       const berry = await orderBuilder.berryForSale({ tenLitresToo: true });
       await expect(await managerApi.catalog.setCapacity(berry.productId, berry.day, 100_000)).toBeOK();
-      const customer = { name: `Aino ${berry.run}`, mobile: berry.mobile };
+      const customer = { name: `Anna ${berry.run}`, mobile: berry.mobile };
       const shop = await frontPage(page, locale);
       await shop.chooseOnFrontPage(berryName(berry, locale), 10);
 
@@ -99,7 +107,7 @@ for (const locale of ["fi", "en"] as const) {
       expect(await managerApi.catalog.reservedMl(berry.productId, berry.day)).toBe(70_000);
     });
 
-    test("a delivery of a size under 10 l, from the front page to the sent page", async ({
+    test('[SHOP-02] A small size, delivery. Before: 5 l costs 35 €. Eino picks 5 l and delivery, writes name, phone and street, and sends. Result: one bucket only for this size. The page says "We bring it to you", 35 €.', async ({
       newLookCustomer: { page },
       orderBuilder,
       managerApi,
@@ -139,7 +147,7 @@ for (const locale of ["fi", "en"] as const) {
       expect(await managerApi.catalog.reservedMl(berry.productId, berry.day)).toBe(5000);
     });
 
-    test("the berry changed on the last step: what was typed stays, and only a missing day is asked again", async ({
+    test("[SHOP-03] Changing the berry on the last step. Before: Liisa has written name, phone and address. She changes to another berry. Result: what she typed stays. Only if that berry isn't sold that day, she picks the day again.", async ({
       newLookCustomer: { page },
       orderBuilder,
       managerApi,
@@ -202,7 +210,7 @@ for (const locale of ["fi", "en"] as const) {
       expect(await managerApi.catalog.reservedMl(sameDay.productId, sameDay.day)).toBe(0);
     });
 
-    test("the day filled up before sending: no order is made, and another day can be sent", async ({
+    test("[SHOP-04] The day fills up while she types. Before: a day has 20 l left, and Anna chooses all 20. Someone else reserves them by phone, then Anna presses Send. Result: she is told the day filled up, and no order is made. Her name and phone stay, and she picks another day.", async ({
       newLookCustomer: { page },
       orderBuilder,
       managerApi,
@@ -252,6 +260,34 @@ for (const locale of ["fi", "en"] as const) {
         { quantity: 2, volumeMl: 20_000, fulfillmentDate: berry.nextDay },
       ]);
       expect(await managerApi.catalog.reservedMl(berry.productId, berry.nextDay)).toBe(20_000);
+    });
+
+    test("[SHOP-05] On every step of the reservation the shop's number is there to call. On the confirmation page the customer can call, send a text or use WhatsApp, in that order.", async ({
+      newLookCustomer: { page },
+      orderBuilder,
+    }) => {
+      const berry = await orderBuilder.berryForSale();
+      const shop = new NewLookReservePage(page, locale);
+      const expectNumberToCall = async () => {
+        await expect(shop.helpNumber).toHaveText(shopNumber);
+        await expect(shop.helpNumber).toHaveAttribute("href", callLink);
+      };
+
+      await shop.goto();
+      await expect(shop.berryHeading).toBeVisible();
+      await expectNumberToCall();
+      await shop.chooseBerry(berryName(berry, locale), t.fiveLitres);
+      await expectNumberToCall();
+      await shop.chooseFreeDay();
+      await shop.continueToDetails();
+      await expectNumberToCall();
+      await shop.fillDetails({ name: `Aino ${berry.run}`, mobile: berry.mobile });
+      await shop.send();
+
+      await expect(shop.sentHeading).toBeVisible();
+      await expect(shop.contactLinks).toHaveText([`${t.call} ${shopNumber}`, t.text, "WhatsApp"]);
+      for (const [index, address] of [callLink, "sms:+358401234567", "https://wa.me/358401234567"].entries())
+        await expect(shop.contactLinks.nth(index)).toHaveAttribute("href", address);
     });
   });
 }
