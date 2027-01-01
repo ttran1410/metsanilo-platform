@@ -20,6 +20,43 @@ concurrency:
 # build is the slowest job. Without `phones`, they run together what
 # `npm run verify:release -- origin/main` runs on one machine.
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Node.js and packages
+        uses: ./.github/actions/setup
+      # Compare against the remote-tracking ref. Creating a local `main` branch
+      # fails on push runs, where `main` is the checked-out branch (#583).
+      - name: Check types, lint, policy and migrations
+        run: node scripts/verify-local.mjs checks origin/main
+      - name: Check types, lint and format of the end-to-end tests
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund && npm run check
+
+  tests:
+    name: tests (${{ matrix.part }}/6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js and packages
+        uses: ./.github/actions/setup
+      - name: Run a sixth of the test files
+        env:
+          # Memory instead of the disk: every test creates its own database here.
+          TMPDIR: /dev/shm
+        run: npm run test -- --shard=${{ matrix.part }}/6
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -55,23 +92,56 @@ jobs:
           path: .next/cache
           key: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
 
-  # Temporary for #1476: prove the fix with the real steps, several times.
-  iphone:
-    name: iPhone fixed ${{ matrix.copy }}
+  # The API tests, and the browser tests on a laptop, against the finished shop with a new database on this machine.
+  e2e:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Run the end-to-end tests
+        uses: ./.github/actions/e2e
+        with:
+          name: laptop
+          arguments: --project=api --project=laptop
+
+  # Staff work mostly on a laptop, so these only show their result (owner, #1410): `verify` does not wait for them, and
+  # the run stays green when one fails, because a release needs a green run.
+  phones:
+    name: ${{ matrix.phone }} (does not block)
+    needs: build
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    env:
-      DEBUG: pw:browser
+        include:
+          - phone: Android phone
+            arguments: --project=phone
+          - phone: iPhone
+            iphone: "true"
     steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/e2e
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Run the browser tests
+        uses: ./.github/actions/e2e
         with:
-          name: iPhone-${{ matrix.copy }}
-          iphone: "true"
-      - if: always()
-        run: sudo coredumpctl list --no-pager || true
+          name: ${{ matrix.phone }}
+          arguments: ${{ matrix.arguments }}
+          iphone: ${{ matrix.iphone || 'false' }}
+
+  # The one result to look at, or to require before a merge.
+  verify:
+    if: always()
+    needs: [checks, tests, build, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done

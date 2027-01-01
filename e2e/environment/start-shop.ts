@@ -20,7 +20,7 @@ for (const script of ["db:migrate", "db:seed"])
   runInShop("npm", ["run", "--silent", script], { ...environment, NODE_ENV: "test" });
 
 const next = join(shopDirectory, "node_modules", "next", "dist", "bin", "next");
-const shop = spawn(process.execPath, ["--import", join(import.meta.dirname, "..", "diagnose", "server.mjs"), next, "start", "-p", String(port)], {
+const shop = spawn(process.execPath, [next, "start", "-p", String(port)], {
   cwd: shopDirectory,
   env: environment,
   stdio: "inherit",
