@@ -34,6 +34,7 @@ export const orderDetailSchema = z.object({
   audit: z.array(z.object({ action: z.string() })),
 });
 
+export const customerSchema = z.object({ id: z.string() });
 export const orderLinkSchema = z.object({ link: z.object({ path: z.string() }) });
 export const handoverSchema = z.object({ order: orderSchema, payment: paymentSchema.nullable() });
 export const productSchema = z.object({

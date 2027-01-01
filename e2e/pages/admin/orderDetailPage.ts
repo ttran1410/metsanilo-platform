@@ -40,6 +40,15 @@ export class OrderDetailPage {
     await dialog.getByRole("button", { name: "Confirm order" }).click();
   }
 
+  /** The address of the customer's private page, from the text message that staff would send. */
+  async linkInMessageTo(firstName: string) {
+    await this.takeStep(`Write to ${firstName}`);
+    const dialog = this.page.getByRole("dialog");
+    const message = await dialog.getByRole("link", { name: /text message|SMS/i }).getAttribute("href");
+    await dialog.getByRole("button", { name: "Close" }).click();
+    return new URL(/https?:\/\/\S+\/order\/[0-9a-f]+/.exec(decodeURIComponent(message!))![0]).pathname;
+  }
+
   async setDeliveryFee(amount: string) {
     await this.takeStep("Set delivery fee");
     const dialog = this.page.getByRole("dialog", { name: "Set delivery fee" });

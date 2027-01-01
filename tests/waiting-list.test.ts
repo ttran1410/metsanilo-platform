@@ -381,7 +381,7 @@ describe("the order and the place close together, or not at all", () => {
     status: "NEW", source: "PHONE", idempotencyKey: `staff-order-${Math.random().toString(36).slice(2)}`, ...body,
   }, cookie)));
 
-  it("closes the place with the order, on another day than the one wanted", async () => {
+  it("[LNK-12] An order that staff make from the waiting list closes that place together with the order", async () => {
     const { id } = (await add(kaisa)).body.data;
     const made = await order({ waitingEntry: { id, expectedVersion: 1 } });
     expect(made.status).toBe(201);

@@ -21,6 +21,7 @@ import { runAdminAutomation } from "@/domain/admin-automation-actions";
 import { CLOSED_ORDER_STATUSES, isOrderOwed, type OrderStatus } from "@/domain/order-transitions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
 import { searchManagerOrders } from "@/domain/admin-search";
+import { getReport } from "@/domain/reports";
 import { parseAdminListQuery } from "@/lib/admin-list-query";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser, setTestPermission } from "./auth-fixture";
 
@@ -1689,27 +1690,6 @@ describe("order operations", () => {
     expect(overrideOrder.fulfillmentDate).toBe("2020-01-01");
   });
 
-  it("overrides a closed day only when staff with the permission ask for it on that order (#712)", async () => {
-    const { POST } = await import("@/app/api/admin/orders/external/route");
-    const manager = await provisionAuthenticatedTestUser(database, { id: "override-manager", shopId: "shop-main", email: "override-manager@example.com", password: "Password123!", role: "MANAGER" });
-    const staff = await provisionAuthenticatedTestUser(database, { id: "override-staff", shopId: "shop-main", email: "override-staff@example.com", password: "Password123!", role: "STAFF" });
-    await database.update(availability).set({ acceptsOrders: false }).where(eq(availability.id, "availability-main"));
-    const send = async (user: typeof manager, values: Record<string, unknown>) => {
-      const response = await POST(new Request("http://localhost/api/admin/orders/external", {
-        method: "POST", headers: { "content-type": "application/json", cookie: user.headers.get("cookie")! },
-        body: JSON.stringify({ ...pickupInput(`override-${JSON.stringify(values)}-${user === staff}`.slice(0, 60)), source: "PHONE", status: "NEW", ...values }),
-      }));
-      return { status: response.status, code: (await response.json()).code };
-    };
-    expect(await send(manager, {})).toEqual({ status: 409, code: "DATE_CLOSED" });
-    expect(await send(manager, { fulfillmentDate: "2099-09-01" })).toEqual({ status: 409, code: "DATE_CLOSED" });
-    expect(await send(manager, { allowDateOverride: true, fulfillmentDate: "2099-02-31" })).toEqual({ status: 422, code: "VALIDATION_ERROR" });
-    expect(await send(staff, { allowDateOverride: true })).toEqual({ status: 403, code: "FORBIDDEN" });
-    expect(await database.select().from(orders)).toEqual([]);
-    expect((await send(manager, { allowDateOverride: true })).status).toBe(201);
-    expect(await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") })).toMatchObject({ acceptsOrders: false, capacityMl: 5000, reservedMl: 5000 });
-  });
-
   it("matches repeat customers and flags another name for review", async () => {
     const first = await submitOrder(database, pickupInput("customer-match-one"));
     const second = await submitOrder(database, { ...pickupInput("customer-match-two"), fulfillmentDate: "2099-08-14" });
@@ -2876,5 +2856,88 @@ describe("the workflows of a pickup and a delivery (#1389)", () => {
     await setDeliveryFee(database, { ...actor, orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 0 });
     await expect(pay()).resolves.toMatchObject({ amountCents: 2500 });
     expect(await walk(order, "OUT_FOR_DELIVERY")).toMatchObject({ status: "OUT_FOR_DELIVERY" });
+  });
+});
+
+describe("the phone order (#1429)", () => {
+  type Who = "manager" | "staff";
+  let cookies: Record<Who, string>;
+  beforeEach(async () => {
+    const signedIn = async (role: "MANAGER" | "STAFF") => (await provisionAuthenticatedTestUser(database, { id: `phone-${role}`, shopId: "shop-main", email: `phone-${role}@example.com`.toLowerCase(), password: "Valid!pass123", role })).headers.get("cookie")!;
+    cookies = { manager: await signedIn("MANAGER"), staff: await signedIn("STAFF") };
+  });
+  const answer = async (response: Response) => { const { code, fieldErrors, data } = await response.json(); return { status: response.status, code, fieldErrors, data }; };
+  const post = (path: string, body: object, who?: Who) => new Request(`http://localhost${path}`, { method: "POST", headers: { "content-type": "application/json", ...(who && { cookie: cookies[who] }) }, body: JSON.stringify(body) });
+  const phone = async (who: Who, values: object = {}) => answer(await (await import("@/app/api/admin/orders/external/route")).POST(post("/api/admin/orders/external", { ...pickupInput(crypto.randomUUID()), source: "PHONE", status: "NEW", ...values }, who)));
+  const days = () => database.select().from(availability).orderBy(availability.businessDate);
+  const anyway = { allowDateOverride: true };
+
+  it("[RES-03] The web shop is paused: customers cannot order, but staff can save a phone order", async () => {
+    await database.update(shops).set({ active: false });
+    const online = await answer(await (await import("@/app/api/public/orders/route")).POST(post("/api/public/orders", pickupInput("paused-online"))));
+    expect(online).toMatchObject({ status: 409, code: "SHOP_PAUSED" });
+    expect(await database.select().from(orders)).toEqual([]);
+    expect((await phone("staff")).status).toBe(201);
+  });
+
+  it("[RES-07] Only a manager can take an order on a day without planned litres, and nobody can on a day that staff closed", async () => {
+    const unplanned = { fulfillmentDate: "2099-09-01" };
+    await database.update(availability).set({ acceptsOrders: false, manualSoldOut: true, manualSoldOutReason: "Storm" }).where(eq(availability.id, "availability-main"));
+    await database.update(availability).set({ acceptsOrders: false }).where(eq(availability.id, "availability-next"));
+    const before = await days();
+    // The right alone changes nothing: a manager must ask for the exception on that order (#712).
+    for (const values of [unplanned, { fulfillmentDate: "2099-08-14" }]) expect(await phone("manager", values)).toMatchObject({ status: 409, code: "DATE_CLOSED" });
+    expect(await phone("manager", { ...anyway, fulfillmentDate: "2099-02-31" })).toMatchObject({ status: 422, code: "VALIDATION_ERROR" });
+    for (const values of [unplanned, { fulfillmentDate: "2099-08-14" }]) {
+      expect(await phone("staff", values)).toMatchObject({ status: 409, code: "DATE_CLOSED" });
+      expect(await phone("staff", { ...anyway, ...values })).toMatchObject({ status: 403, code: "FORBIDDEN" });
+    }
+    for (const values of [{}, anyway]) expect(await phone("manager", values)).toMatchObject({ status: 409, code: "DATE_CLOSED" });
+    expect((await phone("staff")).status).toBe(409);
+    expect(await database.select().from(orders)).toEqual([]);
+    expect(await days()).toEqual(before);
+
+    expect((await phone("manager", { ...anyway, ...unplanned })).status).toBe(201);
+    expect((await days()).at(-1)).toMatchObject({ businessDate: "2099-09-01", capacityMl: 5000, reservedMl: 5000, acceptsOrders: false });
+    expect((await phone("manager", { ...anyway, fulfillmentDate: "2099-08-14" })).status).toBe(201);
+    expect((await days()).find(({ id }) => id === "availability-next")).toMatchObject({ acceptsOrders: false, reservedMl: 5000 });
+  });
+
+  it("[RES-09] Nobody can sell more litres than the day has left, not even a manager", async () => {
+    await database.update(availability).set({ capacityMl: 10_000, reservedMl: 5000 }).where(eq(availability.id, "availability-main"));
+    await database.insert(packages).values({ id: "phone-10l", shopId: "shop-main", productId: "product-berries", labelFi: "10 litraa", labelEn: "10 litres", volumeMl: 10_000, priceCents: 4500, active: true, sortOrder: 9 });
+    const before = await days();
+    for (const who of ["staff", "manager"] as const) expect(await phone(who, { packageId: "phone-10l" })).toMatchObject({ status: 409, code: "CAPACITY_CHANGED" });
+    expect(await phone("manager", { ...anyway, packageId: "phone-10l" })).toMatchObject({ status: 409, code: "CAPACITY_CHANGED" });
+    expect(await days()).toEqual(before);
+    // What is left can still be sold.
+    expect((await phone("staff")).status).toBe(201);
+  });
+
+  it("[RES-10] A forgotten order can be recorded later: it counts in the sales of its day and does not change the planned litres", async () => {
+    const day = "2026-08-01";
+    await database.insert(availability).values({ id: "past-day", shopId: "shop-main", productId: "product-berries", businessDate: day, capacityMl: 5000, reservedMl: 5000, updatedAt: new Date().toISOString() });
+    const before = await days();
+    const { idempotencyKey, productId, packageId, quantity, customerName, mobile } = pickupInput("forgotten-order");
+    const past = { idempotencyKey, productId, packageId, quantity, customerName, mobile, fulfillmentDate: day, fulfillmentMethod: "PICKUP", completedStatus: "PICKED_UP", completedAt: `${day}T12:00:00+03:00`, source: "PHONE", reason: "Forgotten on Saturday" };
+    expect((await answer(await (await import("@/app/api/admin/orders/historical/route")).POST(post("/api/admin/orders/historical", past, "staff")))).status).toBe(201);
+    expect((await getReport(database, { from: day, to: day })).sales).toMatchObject({ fulfilledOrders: 1, fulfilledLitresMl: 5000, fulfilledSalesCents: 2500 });
+    expect(await days()).toEqual(before);
+  });
+
+  it.each(["PHONE", "WHATSAPP"])('[ORD-11] "Create and confirm" confirms at once, and the way the order came in counts as the contact: %s', async (source) => {
+    expect(await phone("staff", { source, status: "CONFIRMED" })).toMatchObject({ status: 201, data: { status: "CONFIRMED" } });
+    expect(await database.select().from(orders)).toMatchObject([{ status: "CONFIRMED", contactChannel: source, contactedBy: "phone-STAFF", contactedAt: expect.any(String) }]);
+  });
+
+  it("[ORD-12] Only a manager can save another price than the catalog's, and must write a reason", async () => {
+    const agreed = { agreedItemSubtotalCents: 2000, adjustmentReason: "Regular customer" };
+    expect(await phone("staff", agreed)).toMatchObject({ status: 403, code: "FORBIDDEN" });
+    expect(await phone("manager", { ...agreed, adjustmentReason: undefined })).toMatchObject({ status: 422, fieldErrors: { adjustmentReason: "REQUIRED" } });
+    expect(await database.select().from(orders)).toEqual([]);
+    expect((await phone("manager", agreed)).status).toBe(201);
+    expect(await database.select().from(orders)).toMatchObject([{ itemSubtotalCents: 2000 }]);
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "order.created"));
+    expect(JSON.parse(entry.detailsJson!)).toMatchObject({ catalogItemSubtotalCents: 2500, itemSubtotalCents: 2000, adjustmentReason: "Regular customer" });
   });
 });

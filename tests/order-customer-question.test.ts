@@ -65,10 +65,12 @@ async function asks(save: Promise<unknown>): Promise<CustomerQuestion> {
 }
 
 describe.each(BOTH)("who is ordering, in %s", (_title, save, past) => {
-  it("asks who it is when the number is Matti's and the name is not", async () => {
+  it("[LNK-11] Somebody else calls from a saved number: staff must say who is ordering before the order is saved", async () => {
     const owner = await matti();
     await save({ customerName: "Matti Virtanen", mobile: MATTI_NUMBER });
     expect(await asks(save({ customerName: "Sari", mobile: MATTI_NUMBER }))).toEqual({ kind: "OWNER", field: "mobile", customer: { id: owner.id, name: "Matti Virtanen", version: past ? 1 : 2, orders: 1 }, isSaved: true });
+    const { version } = await profile(owner.id);
+    expect(await save({ customerName: "Sari", mobile: MATTI_NUMBER, customerAnswers: [{ answer: "SHARED", customerId: owner.id, version }] })).toMatchObject({ customerId: owner.id, customerName: "Sari" });
   });
 
   it("links Matti with his own name", async () => {

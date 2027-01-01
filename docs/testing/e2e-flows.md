@@ -65,18 +65,11 @@ The steps are in [delivery-order.spec.ts](../../e2e/tests/ui/workflows/delivery-
 
 ## E2E-04 Phone order
 
-**Data:** one open day, one day to freeze, one day without a plan.
+The steps are in [phone-order.spec.ts](../../e2e/tests/ui/workflows/phone-order.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: closed and unplanned days (RES-07), a past order (RES-10), an agreed price (ORD-12), another person on a saved number (LNK-11).
 
-| # | Role | UI | API | Expected |
-|---|---|---|---|---|
-| 1 | Staff | Availability → day → **Close this day to customers** with a reason | `PUT /availability/{id}` `SOLD_OUT` | Closed; customers get `DATE_CLOSED` |
-| 2 | Staff | New order → customer → berries → open day → **Create order** | `POST /orders/external` | `201`, litres reserved |
-| 3 | Staff | Same for the day without a plan | with `allowDateOverride: true` | The day says why; no **Take this order anyway**; `403` |
-| 4 | Manager | Tick **Take this order anyway** | same | `201`; the day stays closed to customers |
-| 5 | Manager | The closed day | same | `409 DATE_CLOSED` with the reason; no **Take this order anyway** |
-| 6 | Staff | New order → **Record a past order** → **Record order** | `POST /orders/historical` | `H-` reference; no litres reserved |
+**By hand, because the tests leave it out:** on a day without a plan, staff see why and no **Take this order anyway**; a manager sees it. On a day that staff closed, nobody sees it, and the reason shows.
 
-**Variations:** each of the six channels; save details to the profile; a saved number with another name → **Who is ordering?** before the order saves; paused harvest with override → refused.
+**Variations:** each of the six channels; save details to the profile; paused harvest with override → refused.
 
 ## E2E-05 Open and pause a season
 
@@ -168,7 +161,7 @@ Restore every setting afterwards. Do not run this next to other flows.
 
 ## What was checked
 
-E2E-01 and E2E-02 run on every pull request.
+E2E-01, E2E-02 and E2E-04 run on every pull request.
 
 On 27 December 2026 at `796dde1`, on a throwaway database:
 
