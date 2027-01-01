@@ -85,15 +85,17 @@ export type OrderDetailModalKind = "pricing" | "payment" | "refund" | "exception
 /**
  * A payment is offered only while something is owed (`isOrderOwed`), the same limits `recordPayment` enforces (#653, #718).
  * A pending fee shows a 0 balance, so the status is used, not the outstanding amount.
+ * Before the handover, a refund is offered only for money that was paid too much (#600).
  */
 export function canOpenOrderDetailModal(
   kind: OrderDetailModalKind,
   capabilities: Pick<OrderDetailCapabilities, "canUpdate" | "canTransition" | "canRecordPayment" | "canRecordRefund">,
   orderStatus: string,
   paymentStatus?: string,
+  toReturnCents = 0,
 ): boolean {
   if (kind === "payment") return capabilities.canRecordPayment && isOrderOwed({ status: orderStatus, paymentStatus });
-  if (kind === "refund") return capabilities.canRecordRefund && isClosedOrderStatus(orderStatus);
+  if (kind === "refund") return capabilities.canRecordRefund && (isClosedOrderStatus(orderStatus) || toReturnCents > 0);
   if (kind === "pricing") return capabilities.canUpdate && !isClosedOrderStatus(orderStatus);
   return capabilities.canTransition;
 }

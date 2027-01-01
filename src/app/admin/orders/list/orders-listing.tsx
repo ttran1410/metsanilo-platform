@@ -399,7 +399,7 @@ function orderFromDetail({ order, paymentSummary, identityReview, handoverUnpaid
     ...order as unknown as AdminOrder,
     pendingIdentityReview: Boolean(identityReview),
     handoverUnpaid,
-    ...(paymentSummary && { paidCents: paymentSummary.paidCents, refundedCents: paymentSummary.refundedCents, outstandingCents: paymentSummary.outstandingCents, paymentStatus: paymentSummary.status }),
+    ...(paymentSummary && { paidCents: paymentSummary.paidCents, refundedCents: paymentSummary.refundedCents, outstandingCents: paymentSummary.outstandingCents, toReturnCents: paymentSummary.toReturnCents, paymentStatus: paymentSummary.status }),
     status: order.status as OrderStatus,
   };
 }

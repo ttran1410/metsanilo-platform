@@ -127,13 +127,16 @@ describe("admin order batch routes", () => {
     expect(archiveAdminOrder).toHaveBeenCalledTimes(3);
   });
 
-  it("skips an order that still has money owed, says why, and archives the others (#1169)", async () => {
-    archiveAdminOrder.mockRejectedValueOnce(new DomainError("PAYMENT_DUE", "Internal domain text", 409));
+  it.each([
+    ["PAYMENT_DUE", "Money is still owed. Take the payment first."],
+    ["MONEY_TO_RETURN", "The customer paid too much. Return the extra money first."],
+  ])("skips an order with open money, says why, and archives the others (#1169, #600): %s", async (code, reason) => {
+    archiveAdminOrder.mockRejectedValueOnce(new DomainError(code, "Internal domain text", 409));
 
     const body = await (await batchArchive(archiveRequest(JSON.stringify({ ids: ["order-1", "order-2"] })))).json();
 
     expect(body.data.outcomes).toEqual([
-      { id: "order-1", status: "skipped", code: "PAYMENT_DUE", reason: "Money is still owed. Take the payment first." },
+      { id: "order-1", status: "skipped", code, reason },
       { id: "order-2", status: "succeeded" },
     ]);
     // Not an open order, which is what this number counts.

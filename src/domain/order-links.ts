@@ -232,8 +232,9 @@ const PICKUP_STEPS: Stage[] = ["RECEIVED", "CONFIRMED", "READY", "HANDED_OVER"];
 const DELIVERY_STEPS: Stage[] = ["RECEIVED", "CONFIRMED", "ON_THE_WAY", "HANDED_OVER"];
 
 async function comingOrder(database: LinkDatabase, { order, shop }: LinkedOrder): Promise<ComingOrder> {
-  const payments = await database.select({ kind: orderPayments.kind, amountCents: orderPayments.amountCents }).from(orderPayments).where(and(eq(orderPayments.shopId, env().SHOP_ID), eq(orderPayments.orderId, order.id)));
-  const { paidCents, refundedCents, outstandingCents: leftCents } = summarizeOrderPayments(order.finalTotalCents, payments);
+  const payments = await database.select({ kind: orderPayments.kind, amountCents: orderPayments.amountCents, recordedAt: orderPayments.recordedAt }).from(orderPayments).where(and(eq(orderPayments.shopId, env().SHOP_ID), eq(orderPayments.orderId, order.id)));
+  const { paidCents, refundedCents, outstandingCents: leftCents } = summarizeOrderPayments(order, payments);
+  const keptCents = paidCents - refundedCents;
   const isPickup = order.fulfillmentMethod === "PICKUP";
   const place = (locale: "fi" | "en") => ({ pickupName: order.pickupName, pickupInstructions: order.pickupInstructions, ...(locale === order.locale ? {} : pickupPlaceIn(locale, order, shop)) });
   const [fi, en] = [place("fi"), place("en")];
@@ -245,7 +246,7 @@ async function comingOrder(database: LinkDatabase, { order, shop }: LinkedOrder)
   return {
     pickup: isPickup ? { name: { fi: fi.pickupName ?? "", en: en.pickupName ?? "" }, address: order.pickupAddress ?? "", instructions: { fi: fi.pickupInstructions ?? "", en: en.pickupInstructions ?? "" }, time: order.pickupTime ?? "" } : null,
     itemsCents: order.itemSubtotalCents, deliveryFeeCents: order.deliveryFeeCents, totalCents: order.finalTotalCents,
-    payment: refundedCents > 0 || leftCents === 0 && paidCents === 0 ? { state: "NONE" } : leftCents === 0 ? { state: "PAID" } : leftCents !== null && paidCents > 0 ? { state: "PART", leftCents } : { state: "OPEN" },
+    payment: leftCents === 0 && keptCents === 0 ? { state: "NONE" } : leftCents === 0 ? { state: "PAID" } : leftCents !== null && keptCents > 0 ? { state: "PART", leftCents } : { state: "OPEN" },
     cancel: asksToCancel(order) ? "ASKED" : canAskToCancel(order) ? "CAN_ASK" : null,
     steps: steps.map((stage, index) => {
       const done = index <= reached;

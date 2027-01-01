@@ -541,6 +541,17 @@ describe("rights", () => {
     }
   });
 
+  it("shows extra money to return and still hands the order over (#600)", async () => {
+    orders = [order("1", "READY", { ...paid, paidCents: 7000, toReturnCents: 3000 })];
+    await open("TERMINAL", {}, "&open=1");
+    const board = text(container.querySelector(".ui-board"));
+    expect(board).toContain("30 € to return");
+    expect(board).not.toContain("To collect");
+    await press("Hand over");
+    expect(posts[0].body).not.toHaveProperty("payment");
+    expect(toast()).toContain("Handed over.");
+  });
+
   it("lets somebody without orders.payment.write hand over unpaid only", async () => {
     orders = [order("1", "READY")];
     await open("TERMINAL", { canRecordPayment: false, paymentMethods: [] }, "&open=1");

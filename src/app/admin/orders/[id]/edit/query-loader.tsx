@@ -6,7 +6,7 @@ import { describeLoadFailure, ORDER_LOAD_FAILED, OrderEditLoading, OrderLoadFail
 import type { FormProduct } from "../../form/order-form-model";
 import { OrderEditForm, type Order, type OrderMoveScope } from "./order-edit-view";
 
-type EditData = { detail: { order: Order; paymentSummary?: { paidCents: number } }; products: FormProduct[]; moveScope?: OrderMoveScope; shopToday: string };
+type EditData = { detail: { order: Order; paymentSummary?: { paidCents: number; refundedCents: number } }; products: FormProduct[]; moveScope?: OrderMoveScope; shopToday: string };
 type Permissions = Pick<ComponentProps<typeof OrderEditForm>, "canOverrideDeliveryFee" | "canChangeItemPrice" | "canReadCustomers" | "canSaveProfile">;
 
 export function OrderEditQueryLoader({ orderId, ...permissions }: { orderId: string } & Permissions) {
@@ -30,5 +30,5 @@ export function OrderEditQueryLoader({ orderId, ...permissions }: { orderId: str
     const offered = packages.filter(({ id, active }) => (active && product.active) || (own && (active || id === detail.order.packageId)));
     return offered.length > 0 ? [{ product, packages: offered }] : [];
   });
-  return <OrderEditForm key={loaded.round} onLoadLatest={load} initial={detail.order} products={onOffer} hasRecordedPayment={(detail.paymentSummary?.paidCents ?? 0) > 0} moveScope={moveScope ?? null} shopToday={shopToday} {...permissions} />;
+  return <OrderEditForm key={loaded.round} onLoadLatest={load} initial={detail.order} products={onOffer} hasRecordedPayment={(detail.paymentSummary?.paidCents ?? 0) > 0} heldCents={(detail.paymentSummary?.paidCents ?? 0) - (detail.paymentSummary?.refundedCents ?? 0)} moveScope={moveScope ?? null} shopToday={shopToday} {...permissions} />;
 }

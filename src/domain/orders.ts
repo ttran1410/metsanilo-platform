@@ -190,7 +190,7 @@ export async function getManagerOrder(database: Database, orderId: string) {
   ]);
   // Entries store the person's email, else their ID. Automation and people who are gone have no name.
   const named = <T extends { actor: string }>(rows: T[]) => rows.map((row) => ({ ...row, actorName: staff.find(({ id, email }) => email === row.actor || id === row.actor)?.displayName ?? null }));
-  const summary = summarizeOrderPayments(order.finalTotalCents, payments);
+  const summary = summarizeOrderPayments(order, payments);
   // The detail applies the refund window with `isWithinRefundWindow`, the rule `recordRefund` enforces (#654).
   return { order, notes: named(notes), payments: named(payments), audit: named(audit), identityReview, refundWindowDays: shop?.refundWindowDays ?? 0, paymentSummary: { ...summary, outstandingCents: summary.outstandingCents ?? 0 } };
 }
@@ -584,8 +584,8 @@ async function recordPaymentIn(tx: OrderTransaction, input: PaymentInput) {
     }
   }
   const previous = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, order.id), eq(orderPayments.shopId, SHOP_ID)));
-  const paidCents = previous.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
-  if (paidCents + input.amountCents > effectiveTotalCents) throw new DomainError("PAYMENT_EXCEEDS_TOTAL", "Payment exceeds order total", 409);
+  const { outstandingCents } = summarizeOrderPayments({ ...order, finalTotalCents: effectiveTotalCents }, previous);
+  if (input.amountCents > outstandingCents!) throw new DomainError("PAYMENT_EXCEEDS_TOTAL", "Payment exceeds order total", 409);
   const id = randomUUID(); const recordedAt = nowIso();
   await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "PAYMENT", method: input.method, reference, recordedAt, actor: input.actor, idempotencyKey: input.idempotencyKey });
   await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.payment_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ paymentId: id, amountCents: input.amountCents, method: input.method }), createdAt: recordedAt });
@@ -593,6 +593,7 @@ async function recordPaymentIn(tx: OrderTransaction, input: PaymentInput) {
 }
 
 /**
+ * Before the handover, only money that was paid too much goes back (#600).
  * Money on an order that ended without a handover can be refunded at any time and the order keeps its status (#716).
  * On a completed order, after the shop's refund window closes, only `canOverrideRefundWindow` (`orders.refund.override`) records a refund (#654).
  * A repeated `idempotencyKey` works as in `recordPayment`.
@@ -607,23 +608,25 @@ export async function recordRefund(database: Database, input: { orderId: string;
     await assertPaymentMethodEnabled(tx, input.method);
     const order = await tx.query.orders.findFirst({ where: and(eq(orders.id, input.orderId), eq(orders.shopId, SHOP_ID)) });
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
-    if (!isClosedOrderStatus(order.status)) throw new DomainError("INVALID_ORDER", "Complete or cancel the order before refunding it", 409);
+    const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, order.id), eq(orderPayments.shopId, SHOP_ID)));
+    const { paidCents, refundedCents, toReturnCents } = summarizeOrderPayments(order, payments);
+    // Before the handover only what was paid too much goes back (#600). For more, the order is changed or cancelled first.
+    const open = !isClosedOrderStatus(order.status);
+    if (open && toReturnCents === 0) throw new DomainError("INVALID_ORDER", "Complete or cancel the order before refunding it", 409);
+    if (open && input.amountCents > toReturnCents) throw new DomainError("REFUND_EXCEEDS_PAID", "That is more than was paid too much. To return more, change or cancel the order first.", 409);
     const endedWithoutHandover = isCapacityReleasingStatus(order.status);
     const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID), columns: { refundWindowDays: true, timezone: true } });
     if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
     const refundWindowDays = refundWindowDaysFor(order.status, shop.refundWindowDays);
-    const outsideWindow = !isWithinRefundWindow(order.completedAt, refundWindowDays, shop.timezone, new Date());
+    const outsideWindow = !open && !isWithinRefundWindow(order.completedAt, refundWindowDays, shop.timezone, new Date());
     if (outsideWindow && !input.canOverrideRefundWindow) throw new DomainError("REFUND_WINDOW_CLOSED", "The refund window for this order has closed", 409);
     const lateRefund = outsideWindow ? { outsideWindow: true, windowClosedAt: refundWindowClosesAt(order.completedAt, refundWindowDays, shop.timezone)?.toISOString() ?? null } : {};
-    const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, order.id), eq(orderPayments.shopId, SHOP_ID)));
-    const paidCents = payments.filter((payment) => payment.kind === "PAYMENT").reduce((sum, payment) => sum + payment.amountCents, 0);
-    const refundedCents = payments.filter((payment) => payment.kind === "REFUND").reduce((sum, payment) => sum + payment.amountCents, 0);
     if (refundedCents + input.amountCents > paidCents) throw new DomainError("REFUND_EXCEEDS_PAID", "Refund exceeds paid amount", 409);
     const id = randomUUID(); const recordedAt = nowIso();
     await tx.insert(orderPayments).values({ id, shopId: SHOP_ID, orderId: order.id, amountCents: input.amountCents, kind: "REFUND", method: input.method, reference: input.reason.trim(), recordedAt, actor: input.actor, idempotencyKey: input.idempotencyKey });
     const fullyRefunded = refundedCents + input.amountCents >= paidCents;
-    if (fullyRefunded && !endedWithoutHandover && order.status !== "REFUNDED") await tx.update(orders).set({ status: "REFUNDED", statusReason: input.reason.trim(), version: sql`${orders.version} + 1`, updatedAt: recordedAt }).where(eq(orders.id, order.id));
-    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.refund_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ amountCents: input.amountCents, reason: input.reason.trim(), fullyRefunded, ...lateRefund }), createdAt: recordedAt });
+    if (fullyRefunded && !open && !endedWithoutHandover && order.status !== "REFUNDED") await tx.update(orders).set({ status: "REFUNDED", statusReason: input.reason.trim(), version: sql`${orders.version} + 1`, updatedAt: recordedAt }).where(eq(orders.id, order.id));
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor: input.actor, action: "order.refund_recorded", entityType: "order", entityId: order.id, detailsJson: JSON.stringify({ amountCents: input.amountCents, reason: input.reason.trim(), fullyRefunded, ...(open && { beforeHandover: true }), ...lateRefund }), createdAt: recordedAt });
     return (await tx.query.orderPayments.findFirst({ where: eq(orderPayments.id, id) }))!;
   }));
 }
@@ -733,7 +736,7 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
   let handedOverUnpaid = false;
   if (input.status === "PICKED_UP" || input.status === "DELIVERED") {
     const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, current.id), eq(orderPayments.shopId, SHOP_ID)));
-    handedOverUnpaid = (summarizeOrderPayments(current.finalTotalCents, payments).outstandingCents ?? 0) > (handover?.paymentCents ?? 0);
+    handedOverUnpaid = (summarizeOrderPayments(current, payments).outstandingCents ?? 0) > (handover?.paymentCents ?? 0);
   }
   await tx.insert(auditEntries).values({
     id: randomUUID(), shopId: SHOP_ID, actor, action: "order.status_changed",
@@ -886,9 +889,12 @@ export async function archiveManagerOrder(database: Database, orderId: string, a
     }
     // Unpaid leaves archived orders out, so the money would be forgotten (#1169).
     const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, orderId), eq(orderPayments.shopId, SHOP_ID)));
-    if (isOrderOwed({ status: current.status, paymentStatus: summarizeOrderPayments(current.finalTotalCents, payments).status })) {
+    const { status: paymentStatus, toReturnCents } = summarizeOrderPayments(current, payments);
+    if (isOrderOwed({ status: current.status, paymentStatus })) {
       throw new DomainError("PAYMENT_DUE", `Order ${current.publicReference} still has money owed. Take the payment before archiving.`, 409);
     }
+    // Needs attention leaves them out too (#600).
+    if (toReturnCents > 0) throw new DomainError("MONEY_TO_RETURN", `The customer paid too much for order ${current.publicReference}. Return the extra money before archiving.`, 409);
 
     const now = nowIso();
     await tx

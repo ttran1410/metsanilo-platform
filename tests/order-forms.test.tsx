@@ -1032,6 +1032,16 @@ describe("changing an order", () => {
     }
   });
 
+  it("says what must go back before a paid order gets cheaper is saved (#600)", async () => {
+    const box = () => shown(document.querySelector("aside")!);
+    await openEdit({}, { heldCents: order.itemSubtotalCents });
+    expect(box()).not.toContain("Return");
+    await openEdit({}, { heldCents: order.itemSubtotalCents + 3000 });
+    expect(box()).toMatch(/has paid .*\. Return 30 €\./);
+    await openEdit({ status: "PICKED_UP" }, { heldCents: order.itemSubtotalCents + 3000 });
+    expect(shown()).not.toContain("Return 30 €");
+  });
+
   it("says that the address goes when a delivery becomes a pickup, and only then (#1282)", async () => {
     const listed = () => shown(document.querySelector("aside")!);
     await openEdit(DELIVERY);

@@ -16,6 +16,9 @@ function classifySkip(operation: AdminOrderBatchOperation, error: DomainError) {
   if (operation === "archive" && error.code === "PAYMENT_DUE") {
     return { code: error.code, reason: "Money is still owed. Take the payment first." };
   }
+  if (operation === "archive" && error.code === "MONEY_TO_RETURN") {
+    return { code: error.code, reason: "The customer paid too much. Return the extra money first." };
+  }
   if (operation === "delete" && error.code === "PAYMENT_EXISTS") {
     return { code: error.code, reason: "Orders with remaining payments cannot be deleted." };
   }

@@ -40,7 +40,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | **Cancel** an order, **archive** it, **delete** it | "remove" | Cancel ends it and gives litres back. Archive only hides a closed order. Delete erases it |
 | **Pause** a harvest or season, **freeze** a day, **pause the web shop** | "close" or "stop" | Three different actions with different rights |
 | **Payment status** and **order status** | "status" | An order can be Delivered and unpaid |
-| **Refund** for money given back | "negative payment" | Refunds are their own records and never reopen a balance |
+| **Refund** for money given back | "negative payment" | Refunds are their own records; after the handover they never reopen a balance |
 | **Take this order anyway** for one order on a closed day, **cutoff override** for one day | "override" | Different permissions and effects |
 | **Opening hours** for the text customers read, **answer hours** for when staff answer the chat | "hours" for both | Opening hours are free text in Shop details. Only answer hours are counted |
 | **The switch** for `SHARED_SEASONS_ENFORCED` | "the feature" | Off: product sale dates control sales. On: active seasons and harvests do |
@@ -79,11 +79,12 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Final total | Item subtotal + delivery fee (`finalTotalCents`); `null` while the fee is pending. |
 | Payment / refund | Rows in `order_payments` with `kind` `PAYMENT` or `REFUND`, positive cents. |
 | Refund window | Shop setting `refundWindowDays` (Off, 1, 3 or 7 days): refunds of completed orders need no override until the end of day N in the shop's time zone after `completedAt`; later a late refund needs `orders.refund.override`. Orders that ended without a handover have no window ([orders](orders.md#payments-and-refunds)). |
-| Outstanding | Final total (or subtotal while fee pending) minus payments, floored at zero. Refunds do not recreate debt. |
+| Outstanding | Final total (or subtotal while fee pending) minus payments, floored at zero. Extra money returned before the handover lowers the payments; later refunds do not recreate debt. |
+| Extra money, "to return" | What a customer paid above the final total, after the order got smaller or cheaper (`toReturnCents`, #600). |
 | Owed | Payment status `UNPAID` on an order that did not end without a handover (`isOrderOwed`). Cancelled, declined, rejected and no-show orders are never owed; admin shows **Nothing owed**. |
 | Closed order | Status in `CLOSED_ORDER_STATUSES`: `PICKED_UP`, `DELIVERED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `CUSTOMER_DECLINED`, `REFUNDED`. |
 | Fulfilled | Handed over: status `PICKED_UP`, `DELIVERED` or `REFUNDED` (`FULFILLED_STATUSES`). |
-| Sales, spend, revenue | Order totals less refunds; a `REFUNDED` order adds 0 (`orderRevenueCentsSql`, [ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). |
+| Sales, spend, revenue | Order totals less refunds, except returned [extra money](orders.md#payments-and-refunds); a `REFUNDED` order adds 0 (`orderRevenueCentsSql`, [ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). |
 | Archived | Closed order hidden from the open workflow (`archived`); still counted in totals. |
 | Historical order | Completed order entered after the fact (`historicalEntry = true`); reserves no capacity. |
 | External order | Staff-entered order through `/api/admin/orders/external` (phone, SMS, etc.). |
@@ -204,7 +205,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Any | `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS` (a [request limit](../architecture/system.md#request-limits)), `STALE_VERSION` (changed since you read it), `CONFLICT` (already exists or in use), `INTERNAL_ERROR` |
 | New order | `NOT_AVAILABLE` (product or package not for sale, or, for a customer's order, the product is not on the reservation page), `SHOP_PAUSED` (a customer's order while the web shop is paused), `DATE_CLOSED`, `SOLD_OUT` (no litres), `CAPACITY_CHANGED` (too few litres), `SAME_DAY_CUTOFF`, `INVALID_QUANTITY`, `PACKAGE_CHANGED` (a customer's order: the size has another price or other litres than the page showed), `IDEMPOTENCY_CONFLICT` (same key, other data) |
 | Order change | `INVALID_TRANSITION`, `CONTACT_REQUIRED` (confirm, or keep an order the customer asked to cancel, without how the customer was contacted), `CANCEL_REQUEST_CLOSED` (the customer can no longer ask to cancel, or no request waits), `ORDER_LOCKED` (closed order), `INVALID_ORDER`, `SEASON_MISMATCH` (day or product outside the order's harvest) |
-| Money | `DELIVERY_FEE_PENDING`, `PAYMENT_EXCEEDS_TOTAL`, `PAYMENT_METHOD_DISABLED`, `PAYMENT_EXISTS` (cannot delete), `PAYMENT_DUE` (cannot archive), `REFUND_EXCEEDS_PAID`, `REFUND_WINDOW_CLOSED`, `IDEMPOTENCY_CONFLICT` (same retry key, other amount or method) |
+| Money | `DELIVERY_FEE_PENDING`, `PAYMENT_EXCEEDS_TOTAL`, `MONEY_TO_RETURN`, `PAYMENT_METHOD_DISABLED`, `PAYMENT_EXISTS` (cannot delete), `PAYMENT_DUE` (cannot archive), `REFUND_EXCEEDS_PAID`, `REFUND_WINDOW_CLOSED`, `IDEMPOTENCY_CONFLICT` (same retry key, other amount or method) |
 | Capacity | `BELOW_RESERVED`, `HISTORICAL_DATE` (past day), `OUTSIDE_PRODUCT_WINDOW`, `PLANNING_BLOCKED`, `AMBIGUOUS_AVAILABILITY`, `NO_AVAILABILITY` (the new day has no row) |
 | Season, harvest | `SEASON_WINDOW_CONFLICT` (dates overlap), `SEASON_OUTSIDE_PARENT`, `SEASON_ASSIGNMENT_EXISTS`, `SEASON_REQUIRED`, `SEASON_IN_USE`, `SEASON_HAS_UNFINISHED_ORDERS`, `SEASON_NOT_COMPLETED`, `SEASON_WINDOWS_OPEN`, `SEASON_ARCHIVED`, `IDEMPOTENCY_CONFLICT` (same form ID, other season details) |
 | Product | `DUPLICATE_PRODUCT`, `PRODUCT_IN_USE`, `PRODUCT_WINDOW_CONFLICT`, `PRODUCT_DATES_MANAGED` (harvests set the dates), `DEFAULT_PACKAGE_REQUIRED`, `PACKAGE_IN_USE`, `MEDIA_LIMIT`, `PRIMARY_MEDIA_REQUIRED` |

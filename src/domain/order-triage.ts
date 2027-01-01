@@ -13,10 +13,11 @@ export type OrderTriageInput = {
   deliveryFeeCents?: number | null;
   pendingIdentityReview?: boolean;
   paymentStatus?: string | null;
+  toReturnCents?: number;
   cancelAskedAt?: string | null;
 };
 
-type TriageCode = "CANCEL_REQUEST" | "IDENTITY_REVIEW" | "OVERDUE_NEW" | "OVERDUE_FULFILLMENT" | "ADDRESS_MISSING" | "DELIVERY_FEE_MISSING" | "PAYMENT_DUE" | "EXCEPTION_REVIEW";
+type TriageCode = "CANCEL_REQUEST" | "IDENTITY_REVIEW" | "OVERDUE_NEW" | "OVERDUE_FULFILLMENT" | "ADDRESS_MISSING" | "DELIVERY_FEE_MISSING" | "PAYMENT_DUE" | "MONEY_TO_RETURN" | "EXCEPTION_REVIEW";
 export type TriageReason = {
   code: TriageCode;
   label: string;
@@ -66,6 +67,9 @@ export function getOrderTriageReasons(order: OrderTriageInput, today: string, no
   if (TRIAGE_PAYMENT_STATUSES.some((status) => status === order.status) && order.paymentStatus === "UNPAID") {
     reasons.push({ code: "PAYMENT_DUE", label: "Payment outstanding", severity: "urgent", score: 105 });
   }
+  if (order.toReturnCents) {
+    reasons.push({ code: "MONEY_TO_RETURN", label: "Money to return", severity: "attention", score: 100 });
+  }
   if (TRIAGE_EXCEPTION_STATUSES.some((status) => status === order.status)) {
     reasons.push({ code: "EXCEPTION_REVIEW", label: "Exception needs review", severity: "attention", score: 75 });
   }
@@ -77,11 +81,11 @@ export function orderTriageScore(order: OrderTriageInput, today: string, now = n
 }
 
 /** What the dashboard's "Needs you now" says about an order, the most urgent first. */
-const NEEDS_ACTION = ["CANCEL_REQUEST", "OVERDUE", "IDENTITY_REVIEW", "NEW", "ADDRESS_MISSING", "FEE_MISSING", "READY_UNPAID", "EXCEPTION"] as const;
+const NEEDS_ACTION = ["CANCEL_REQUEST", "OVERDUE", "IDENTITY_REVIEW", "NEW", "ADDRESS_MISSING", "FEE_MISSING", "READY_UNPAID", "MONEY_TO_RETURN", "EXCEPTION"] as const;
 export type NeedsActionReason = (typeof NEEDS_ACTION)[number];
 const NEEDS_ACTION_OF: Record<TriageCode, NeedsActionReason> = {
   CANCEL_REQUEST: "CANCEL_REQUEST", OVERDUE_FULFILLMENT: "OVERDUE", IDENTITY_REVIEW: "IDENTITY_REVIEW", OVERDUE_NEW: "NEW", ADDRESS_MISSING: "ADDRESS_MISSING",
-  DELIVERY_FEE_MISSING: "FEE_MISSING", PAYMENT_DUE: "READY_UNPAID", EXCEPTION_REVIEW: "EXCEPTION",
+  DELIVERY_FEE_MISSING: "FEE_MISSING", PAYMENT_DUE: "READY_UNPAID", MONEY_TO_RETURN: "MONEY_TO_RETURN", EXCEPTION_REVIEW: "EXCEPTION",
 };
 export const needsActionRank = (reason: NeedsActionReason) => NEEDS_ACTION.indexOf(reason);
 

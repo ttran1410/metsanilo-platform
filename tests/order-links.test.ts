@@ -436,7 +436,7 @@ describe("the page before the handover (#1220)", () => {
 
   it.each<[string, Array<["PAYMENT" | "REFUND", number]>, object, number?]>([
     ["nothing paid", [], { state: "OPEN" }], ["a part paid", [["PAYMENT", 2000]], { state: "PART", leftCents: 3000 }], ["paid", [["PAYMENT", 5000]], { state: "PAID" }],
-    ["money returned", [["PAYMENT", 5000], ["REFUND", 1000]], { state: "NONE" }], ["a free order", [], { state: "NONE" }, 0],
+    ["a part returned, and the order grew again", [["PAYMENT", 5000], ["REFUND", 1000]], { state: "PART", leftCents: 1000 }], ["extra money returned", [["PAYMENT", 6000], ["REFUND", 1000]], { state: "PAID" }], ["a free order", [], { state: "NONE" }, 0],
   ])("knows what is left to pay: %s", async (_case, taken, payment, finalTotalCents = 5000) => {
     expect((await comingOf({ status: "CONFIRMED", finalTotalCents }, taken))!.payment).toEqual(payment);
   });

@@ -25,7 +25,7 @@ export type InboxWork = NonNullable<Dashboard["inbox"]>;
 const PHONE_ROWS = 4;
 
 /** Why the order is here, and whether it can still wait a moment. */
-function why({ reason, status, waitingMinutes = 0, fromChat, outstandingCents, fulfillmentDate }: NeedsActionItem): { text: string; fresh?: true } {
+function why({ reason, status, waitingMinutes = 0, fromChat, outstandingCents, toReturnCents, fulfillmentDate }: NeedsActionItem): { text: string; fresh?: true } {
   switch (reason) {
     case "NEW": {
       const time = waitingFor(waitingMinutes).replace(/ minutes?$/, " min");
@@ -38,6 +38,7 @@ function why({ reason, status, waitingMinutes = 0, fromChat, outstandingCents, f
     case "ADDRESS_MISSING": return { text: "Address missing" };
     case "FEE_MISSING": return { text: "Delivery fee missing" };
     case "READY_UNPAID": return { text: `${status === "PICKED_UP" || status === "DELIVERED" ? "Handed over" : orderStatusLabel(status as OrderStatus)}, ${orderMoney(outstandingCents ?? 0)} unpaid` };
+    case "MONEY_TO_RETURN": return { text: `${orderMoney(toReturnCents ?? 0)} to return` };
     case "EXCEPTION": return { text: `${orderStatusLabel(status as OrderStatus)}, check it` };
   }
 }

@@ -52,7 +52,7 @@ export function PickupDesk({ orders, products, phone, canTransition, methods, ca
     if (order.status !== "READY") return <OrderStatusBadge status={order.status} />;
     const dueCents = orderDueCents(order);
     if (dueCents > 0) return <strong className="ui-order-due">{orderMoney(dueCents)}<span className="sr-only"> to collect</span></strong>;
-    return phone && order.paymentStatus === "PAID" ? <AdminBadge tone="good" icon={<CircleCheck aria-hidden="true" />}>Paid</AdminBadge> : <OrderPayment order={order} />;
+    return phone && order.paymentStatus === "PAID" && !order.toReturnCents ? <AdminBadge tone="good" icon={<CircleCheck aria-hidden="true" />}>Paid</AdminBadge> : <OrderPayment order={order} />;
   }
 
   return <div className="ui-desk">

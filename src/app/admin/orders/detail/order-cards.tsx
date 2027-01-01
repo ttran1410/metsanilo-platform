@@ -111,7 +111,7 @@ export function BerriesCard({ detail: { order }, products, source, phone }: { de
 
 const needs = (text: string) => <AdminBadge tone="needs" icon={<Clock aria-hidden="true" />}>{text}</AdminBadge>;
 
-function paymentState({ paymentSummary }: OrderDetail, { feeMissing, endedWithoutHandover, heldCents = 0, owedCents }: OrderFacts): { badge: ReactNode; label: string; amount: string } | null {
+function paymentState({ paymentSummary }: OrderDetail, { feeMissing, endedWithoutHandover, heldCents = 0, owedCents, toReturnCents }: OrderFacts): { badge: ReactNode; label: string; amount: string } | null {
   if (!paymentSummary) return null;
   const { status, paidCents, refundedCents } = paymentSummary;
   if (endedWithoutHandover) {
@@ -122,8 +122,9 @@ function paymentState({ paymentSummary }: OrderDetail, { feeMissing, endedWithou
   // An unknown total is not 0 € (#923).
   if (feeMissing) return { badge: needs("Fee missing"), label: "To collect", amount: "Not known yet" };
   if (owedCents > 0) return { badge: needs("Unpaid"), label: "To collect", amount: orderMoney(owedCents) };
-  if (refundedCents > 0) return { badge: <AdminBadge icon={<RotateCcw aria-hidden="true" />}>{status === "REFUNDED" ? "Returned" : "Partly returned"}</AdminBadge>, label: "Kept", amount: orderMoney(paidCents - refundedCents) };
-  return { badge: <AdminBadge tone="good" icon={<CircleCheck aria-hidden="true" />}>Paid</AdminBadge>, label: "Paid", amount: orderMoney(paidCents) };
+  if (toReturnCents > 0) return { badge: needs(`${orderMoney(toReturnCents)} to return`), label: "To return", amount: orderMoney(toReturnCents) };
+  if (status !== "PAID" && refundedCents > 0) return { badge: <AdminBadge icon={<RotateCcw aria-hidden="true" />}>{status === "REFUNDED" ? "Returned" : "Partly returned"}</AdminBadge>, label: "Kept", amount: orderMoney(paidCents - refundedCents) };
+  return { badge: <AdminBadge tone="good" icon={<CircleCheck aria-hidden="true" />}>Paid</AdminBadge>, label: "Paid", amount: orderMoney(paidCents - refundedCents) };
 }
 
 export function PaymentCard({ detail, facts, phone, mainDialog, onOpen }: { detail: OrderDetail; facts: OrderFacts; phone: boolean; /** What the page's main button opens, so it is not offered twice. */ mainDialog: OrderDialog | null; onOpen: (dialog: OrderDialog) => void }) {
@@ -147,8 +148,8 @@ export function PaymentCard({ detail, facts, phone, mainDialog, onOpen }: { deta
       {/* On a phone they are under More. */}
       {!phone && offers("fee") && <AdminButton onClick={() => onOpen("fee")}>Set delivery fee</AdminButton>}
       {!phone && offers("payment") && <AdminButton icon={<HandCoins aria-hidden="true" />} onClick={() => onOpen("payment")}>Take payment</AdminButton>}
-      {facts.endedWithoutHandover && offers("refund") && <AdminButton kind={facts.returnIsNext ? "main" : "second"} icon={<Undo2 aria-hidden="true" />} onClick={() => onOpen("refund")}>{facts.heldCents ? `Return ${orderMoney(facts.heldCents)}` : "Return money"}</AdminButton>}
-      {facts.refundable && limited && payments?.length !== 0 && <p className="ui-order-quiet">{open ? `Money can be returned until ${lastMoment}.` : lastMoment ? `The time for returns ended ${lastMoment}.` : "The time for returns has passed: the handover has no time."}</p>}
+      {(facts.endedWithoutHandover || facts.toReturnCents > 0) && offers("refund") && <AdminButton kind={facts.returnIsNext ? "main" : "second"} icon={<Undo2 aria-hidden="true" />} onClick={() => onOpen("refund")}>{facts.toReturnCents || facts.heldCents ? `Return ${orderMoney(facts.toReturnCents || facts.heldCents!)}` : "Return money"}</AdminButton>}
+      {facts.closed && facts.refundable && limited && payments?.length !== 0 && <p className="ui-order-quiet">{open ? `Money can be returned until ${lastMoment}.` : lastMoment ? `The time for returns ended ${lastMoment}.` : "The time for returns has passed: the handover has no time."}</p>}
     </section>
   );
 }

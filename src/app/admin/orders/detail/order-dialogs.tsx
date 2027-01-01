@@ -100,15 +100,16 @@ function PaymentDialog({ detail, facts, retryKey, saving, failure, onSend, onClo
 }
 
 function RefundDialog({ detail, facts, retryKey, saving, failure, onSend, onClose }: DialogProps) {
-  const { heldCents, endedWithoutHandover, refundWindow } = facts;
+  const { heldCents, toReturnCents, returnableCents, closed, endedWithoutHandover, refundWindow } = facts;
+  const offered = toReturnCents || returnableCents;
   // The newest payment comes first.
   const paidWith = detail.payments?.find(({ kind }) => kind === "PAYMENT")?.method;
-  const [amount, setAmount] = useState(heldCents === undefined ? "" : euroText(heldCents));
-  const [reason, setReason] = useState(endedWithoutHandover ? "Order cancelled" : "");
+  const [amount, setAmount] = useState(offered === undefined ? "" : euroText(offered));
+  const [reason, setReason] = useState(endedWithoutHandover ? "Order cancelled" : toReturnCents > 0 ? "Order changed after the payment" : "");
   const [checked, setChecked] = useState(false);
   const methods = useMethod(detail, paidWith);
   const cents = parseEuros(amount);
-  const amountError = !cents ? AMOUNT_ERROR : heldCents !== undefined && cents > heldCents && !failure?.unknown ? `The shop holds only ${orderMoney(heldCents)} for this order.` : undefined;
+  const amountError = !cents ? AMOUNT_ERROR : returnableCents !== undefined && cents > returnableCents && !failure?.unknown ? closed ? `The shop holds only ${orderMoney(returnableCents)} for this order.` : `Only ${orderMoney(returnableCents)} was paid too much.` : undefined;
   const reasonError = reason.trim().length < 2 ? REASON_ERROR : undefined;
   function submit() {
     setChecked(true);
@@ -118,11 +119,11 @@ function RefundDialog({ detail, facts, retryKey, saving, failure, onSend, onClos
   return (
     <AdminDialog title="Return money" description={heldCents === undefined ? person(detail) : `${detail.order.customerName} has paid ${orderMoney(heldCents)}${paidWith ? ` with ${methodName(paidWith)}` : ""}`} busy={saving} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving} disabled={!methods.method}>{failure?.unknown ? "Try again" : cents ? `Record ${orderMoney(cents)} returned` : "Record return"}</AdminButton>}>
       <Failure failure={failure} />
-      {!refundWindow.open && <AdminNote kind="blocking-warning" title="The time for returns has passed." text="This is recorded as a late return. Say why, for example a defect or a wrong price." />}
+      {closed && !refundWindow.open && <AdminNote kind="blocking-warning" title="The time for returns has passed." text="This is recorded as a late return. Say why, for example a defect or a wrong price." />}
       <EuroField label="Amount" value={amount} onChange={setAmount} error={checked ? amountError : undefined} />
       <MethodField label="Returned with" {...methods} />
       <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <input {...control} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} />}</AdminField>
-      {methods.method && <Fact>This records the return. {methods.method === "CASH" ? "Give the money yourself." : methods.method === "OTHER" ? "Send the money yourself." : `Send the money yourself: ${methodName(methods.method)}.`}{!endedWithoutHandover && " Returning everything marks the order as refunded."}</Fact>}
+      {methods.method && <Fact>This records the return. {methods.method === "CASH" ? "Give the money yourself." : methods.method === "OTHER" ? "Send the money yourself." : `Send the money yourself: ${methodName(methods.method)}.`}{closed ? !endedWithoutHandover && " Returning everything marks the order as refunded." : " The order stays as it is."}</Fact>}
     </AdminDialog>
   );
 }
@@ -187,6 +188,7 @@ function PriceDialog({ detail, capabilities, saving, failure, onSend, onClose }:
   const { order, paymentSummary } = detail;
   const delivery = order.fulfillmentMethod === "DELIVERY";
   const paidCents = paymentSummary?.paidCents ?? 0;
+  const heldCents = paidCents - (paymentSummary?.refundedCents ?? 0);
   const feeOpen = canChangeDeliveryFee(order, paidCents > 0, capabilities.canOverrideDeliveryFee);
   const [price, setPrice] = useState(euroText(order.itemSubtotalCents));
   const [fee, setFee] = useState(order.deliveryFeeCents === null ? "" : euroText(order.deliveryFeeCents));
@@ -209,7 +211,7 @@ function PriceDialog({ detail, capabilities, saving, failure, onSend, onClose }:
       {delivery && <EuroField label="Delivery fee" value={fee} onChange={setFee} readOnly={!feeOpen} hint={!feeOpen ? DELIVERY_FEE_LOCKED_REASON : mustKeepDeliveryFee(order) ? undefined : "Leave it empty when it is not agreed yet."} error={checked ? feeError : undefined} />}
       <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <input {...control} maxLength={500} value={reason} placeholder="For example: discount for a regular customer" onChange={(event) => setReason(event.target.value)} />}</AdminField>
       <AdminDialogSum label="New total">{priceCents === null || feeCents === null ? "Not known yet" : orderMoney(priceCents + feeCents)}</AdminDialogSum>
-      {paidCents > 0 && <Fact>The customer has already paid {orderMoney(paidCents)}.</Fact>}
+      {heldCents > 0 && <Fact>The customer has already paid {orderMoney(heldCents)}.{priceCents !== null && feeCents !== null && priceCents + feeCents < heldCents && ` Return ${orderMoney(heldCents - priceCents - feeCents)} after this.`}</Fact>}
     </AdminDialog>
   );
 }

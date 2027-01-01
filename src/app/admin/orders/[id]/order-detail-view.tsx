@@ -161,7 +161,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
     // The payment card has these on a computer.
     ...(phone ? [...offer("fee", "Set delivery fee", Truck), ...offer("payment", "Take payment", HandCoins)] : []),
     ...offer("price", "Change price", Tag),
-    ...(facts.endedWithoutHandover ? [] : offer("refund", facts.refundWindow.open ? "Return money" : "Return money late", Undo2)),
+    ...(facts.endedWithoutHandover || facts.toReturnCents > 0 ? [] : offer("refund", facts.refundWindow.open ? "Return money" : "Return money late", Undo2)),
     ...offer("problem", "Delivery problem", TriangleAlert),
     ...(closed ? [] : [{ id: "print", label: "Print slip", icon: icon(Printer), onClick: () => setPrinting(true) }]),
     { id: "copy", label: "Copy order number", icon: icon(Copy), onClick: () => copyToClipboard(order.publicReference) },
