@@ -16,14 +16,14 @@ const countPlaces = (count: number) => count === 1 ? "1 place" : `${count} place
 const day = (date: string) => orderDay(date, { names: false });
 
 type PersonalDataOptions = {
-  data: Pick<CustomerProfile, "customer" | "orders" | "erasableReviewCount" | "erasablePlaces" | "erasableConversationCount">;
+  data: Pick<CustomerProfile, "customer" | "orders" | "erasableReviewCount" | "erasablePlaces" | "erasableConversationCount" | "erasableOrderLinkCount">;
   onChanged: () => void;
   /** A hold must keep the data longer than this day. */
   keptUntil?: string;
 };
 
 /** Keeping personal data longer or erasing it, with the dialogs: for the customer's page and for the list of data that ends soon (#1225). */
-export function usePersonalData({ data: { customer, orders, erasableReviewCount, erasablePlaces, erasableConversationCount = 0 }, onChanged, keptUntil }: PersonalDataOptions) {
+export function usePersonalData({ data: { customer, orders, erasableReviewCount, erasablePlaces, erasableConversationCount = 0, erasableOrderLinkCount = 0 }, onChanged, keptUntil }: PersonalDataOptions) {
   const [dialog, setDialog] = useState<"confirm" | "hold" | "release" | "erase" | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<CustomerFailure | null>(null);
@@ -67,7 +67,7 @@ export function usePersonalData({ data: { customer, orders, erasableReviewCount,
     {dialog === "erase" && <AdminConfirmDialog open title={`Erase ${customer.name}’s personal data?`} description="This cannot be undone." confirmLabel="Erase personal data" cancelLabel="Keep the data" destructive onCancel={() => show(null)} onConfirm={() => run(() => eraseCustomer(customer.id), "Personal data erased", "Not erased.")}>
       {note}
       <div className="ui-customer-erase">
-        <div><h3>Erased</h3><ul><li>Name, phone, email</li>{customer.secondNames?.length ? <li>{customer.secondNames.length === 1 ? "The name" : `The ${customer.secondNames.length} names`} under “Also orders”</li> : null}<li>Address and note</li>{erasableReviewCount > 0 && <li>Name on {erasableReviewCount === 1 ? "1 review" : `${erasableReviewCount} reviews`}</li>}{places.all > 0 && <li>{countPlaces(places.all)} on the waiting list</li>}{erasableConversationCount > 0 && <li>{erasableConversationCount === 1 ? "1 conversation" : `${erasableConversationCount} conversations`} in the inbox</li>}</ul></div>
+        <div><h3>Erased</h3><ul><li>Name, phone, email</li>{customer.secondNames?.length ? <li>{customer.secondNames.length === 1 ? "The name" : `The ${customer.secondNames.length} names`} under “Also orders”</li> : null}<li>Address and note</li>{erasableReviewCount > 0 && <li>Name on {erasableReviewCount === 1 ? "1 review" : `${erasableReviewCount} reviews`}</li>}{places.all > 0 && <li>{countPlaces(places.all)} on the waiting list</li>}{erasableConversationCount > 0 && <li>{erasableConversationCount === 1 ? "1 conversation" : `${erasableConversationCount} conversations`} in the inbox</li>}{erasableOrderLinkCount > 0 && <li>Private link of {countOrders(erasableOrderLinkCount)}</li>}</ul></div>
         <div><h3>Stays</h3><ul><li>{orders.length === 1 ? "1 order and its total" : `${countOrders(orders.length)} and their totals`}</li>{erasableReviewCount > 0 && <li>Review text and stars</li>}<li>Details written on old orders</li></ul></div>
       </div>
       {erasableReviewCount > 0 && <AdminNote kind="blocking-warning" text={erasableReviewCount === 1 ? "Read the review first. It may mention a name." : "Read the reviews first. They may mention a name."} />}

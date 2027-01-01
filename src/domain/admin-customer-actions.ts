@@ -13,7 +13,7 @@ import { linkAccess } from "./admin-order-actions";
 import { placesOfCustomer } from "./customer-records";
 import { conversationsOfCustomer } from "./inbox/conversation-orders";
 import { countErasableConversations } from "./inbox/retention";
-import { customerLinks } from "./order-links";
+import { countOrderLinksOf, customerLinks } from "./order-links";
 import { withoutFields } from "./without-fields";
 
 function actorId(context: AdminActionContext) { assertAdminActionContext(context); return context.actor.id; }
@@ -42,7 +42,7 @@ export async function getAdminCustomerProfile(database: Database, context: Admin
   if (!profile) return null;
   // The private link of each order is for people who may open the order itself (#1217).
   const links = options.canReadOrders ? await customerLinks(database, profile.orders.map(({ id: orderId }) => orderId), await linkAccess(database, context)) : null;
-  return { ...profile, orders: profile.orders.map((order) => ({ ...order, customerLink: links?.get(order.id) })), customer: withoutFields(profile.customer, UNSHOWN_FIELDS), reviews: options.canReadReviews ? profile.reviews : undefined, dataEnd: options.canManageRetention ? profile.dataEnd : undefined, conversations: options.canReadInbox ? await conversationsOfCustomer(database, context.shop.id, id) : undefined, erasablePlaces: options.canErase && !profile.anonymized ? await erasablePlaces(database, context.shop.id, id) : undefined, erasableConversationCount: options.canErase && !profile.anonymized ? await countErasableConversations(database, context.shop.id, id) : undefined };
+  return { ...profile, orders: profile.orders.map((order) => ({ ...order, customerLink: links?.get(order.id) })), customer: withoutFields(profile.customer, UNSHOWN_FIELDS), reviews: options.canReadReviews ? profile.reviews : undefined, dataEnd: options.canManageRetention ? profile.dataEnd : undefined, conversations: options.canReadInbox ? await conversationsOfCustomer(database, context.shop.id, id) : undefined, erasablePlaces: options.canErase && !profile.anonymized ? await erasablePlaces(database, context.shop.id, id) : undefined, erasableConversationCount: options.canErase && !profile.anonymized ? await countErasableConversations(database, context.shop.id, id) : undefined, erasableOrderLinkCount: options.canErase && !profile.anonymized ? await countOrderLinksOf(database, context.shop.id, id) : undefined };
 }
 
 /** The places in line that an erase deletes, for its dialog (#1207). */

@@ -30,6 +30,8 @@ export type CustomerProfile = {
   erasablePlaces?: { all: number; otherNumber: number };
   /** The conversations that an erase deletes. For everybody who may erase, also without `inbox.read`: it is only a number (#1401). */
   erasableConversationCount?: number;
+  /** The private order links that an erase deletes. For everybody who may erase, also without `orders.read` (#1479). */
+  erasableOrderLinkCount?: number;
   timelineBySeason: SeasonTimelineGroup[];
   /** `actorName` is null for the customer, automation and people whose account is gone. */
   audit: Array<{ id: string; action: string; actor: string; actorName: string | null; detailsJson: string; createdAt: string }>;
