@@ -35,7 +35,12 @@ setup("create the people, sign them in and open every page", async ({ playwright
     await (await signIn(person, created.temporaryPassword)).close();
   }
   // Every page of the shop is on, so each can be tested. The new look is only for staff who try it.
-  const pages = { howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true };
+  const pages = {
+    howItWorksVisible: true,
+    aboutUsVisible: true,
+    reviewsVisible: true,
+    waitingListVisible: true,
+  };
   await expect(
     await admin.shop.settings.update({ ...pages, pickersVisible: true, orderPageVisible: true }),
   ).toBeOK();

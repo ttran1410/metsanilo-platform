@@ -52,7 +52,15 @@ export const settingsSchema = z.object({
 export const paymentMethodsSchema = z.array(z.object({ method: z.string(), enabled: z.boolean() }));
 export const daysSchema = z.object({
   rows: z.array(
-    z.object({ availability: z.object({ productId: z.string(), reservedMl: z.number().int() }) }),
+    z.object({
+      availability: z.object({
+        id: z.string(),
+        version: z.number().int(),
+        productId: z.string(),
+        capacityMl: z.number().int(),
+        reservedMl: z.number().int(),
+      }),
+    }),
   ),
 });
 export const newUserSchema = z.object({ temporaryPassword: z.string() });
