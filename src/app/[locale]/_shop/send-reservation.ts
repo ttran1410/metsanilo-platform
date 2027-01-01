@@ -2,6 +2,9 @@ import type { SentOrder } from "@/domain/orders";
 import type { Locale } from "@/lib/format";
 import type { PublicProduct } from "./catalog";
 import { copy } from "@/lib/i18n";
+import { reservationWords } from "./reservation-words";
+
+const gone = (locale: Locale) => `${reservationWords[locale].lost.gone.title()}. ${reservationWords[locale].lost.gone.text}`;
 
 /** What the customer can do after a refusal, by server code. The server's own message can be meant for staff. */
 const refusalCopy = {
@@ -9,6 +12,7 @@ const refusalCopy = {
     SAME_DAY_CUTOFF: "Saman päivän varaukset ovat sulkeutuneet. Valitse toinen päivä.",
     SOLD_OUT: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
     CAPACITY_CHANGED: "Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä.",
+    NOT_AVAILABLE: gone("fi"),
     DATE_CLOSED: "Tätä päivää ei voi enää varata. Valitse toinen päivä tai marja, tai ota meihin yhteyttä.",
     IDEMPOTENCY_CONFLICT: "Olemme ehkä jo saaneet varauksesi. Ota meihin yhteyttä ennen kuin lähetät uuden pyynnön.",
   },
@@ -16,6 +20,7 @@ const refusalCopy = {
     SAME_DAY_CUTOFF: "Same-day reservations are closed. Please choose another date.",
     SOLD_OUT: "There is no longer enough capacity for this date. Please choose another date.",
     CAPACITY_CHANGED: "There is no longer enough capacity for this date. Please choose another date.",
+    NOT_AVAILABLE: gone("en"),
     DATE_CLOSED: "This date can no longer be reserved. Please choose another date or berry, or contact us.",
     IDEMPOTENCY_CONFLICT: "We may already have your reservation. Please contact us before you send another request.",
   },

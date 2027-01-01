@@ -198,8 +198,9 @@ export function ReviewsHub({
         </div>
 
         <div className="flex items-center gap-2 text-xs font-semibold">
-          <label className="muted">{copy.sortLabel}</label>
+          <label className="muted" htmlFor="reviews-sort">{copy.sortLabel}</label>
           <select
+            id="reviews-sort"
             className="bg-[var(--store-surface)] border border-[var(--store-line)] rounded-lg px-3 py-1.5 text-xs text-[var(--store-ink)] cursor-pointer"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value === "highest" ? "highest" : "newest")}

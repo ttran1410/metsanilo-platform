@@ -3,7 +3,7 @@ status: current
 area: engineering
 code:
   - src/app
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Manual end-to-end test plan
@@ -69,8 +69,9 @@ Dashboard, notifications, reports, audit ◄── all of the above
 | SF-08 | Invalid selection link | `/en/reserve?package=<id>` without a product | Invalid-selection notice |
 | SF-09 | Closed shop | No orderable product | Closed card with phone and email in place of the form |
 | SF-09b | Paused web shop | Open and fill in `/fi/reserve`; pause public reservations in Settings; send the form; then open `/fi`, `/en`, `/fi/reserve` and `/en/reserve` | The form says that reservations are paused, has buttons to call and to send a message, shows Call instead of Send and keeps the details; no order is made. Every page says it at the top with the same buttons, and has its menu and contact details but nothing to reserve. The home page keeps the berries with all their sizes and prices, also more than three, each berry marked as paused, without next pickup or litres left (#917) |
-| SF-10 | Quantity stepper | Switch between 5 L and 10 L packages | Stepper only for 10 L; switching resets quantity and date |
+| SF-10 | Quantity stepper | Switch between 5 L and 10 L packages | Stepper only for 10 L; switching resets quantity and date. Pressing the word Quantity changes nothing; typing 1.5 gives 1, never 15 (#747) |
 | SF-11 | Capacity-aware dates | Raise 10 L quantity beyond remaining capacity | Dates that cannot fit disappear or a reduce-quantity hint shows |
+| SF-11b | Refused day or berry in `classic` | Fill in `/fi/reserve` and `/en/reserve`; before sending close the day, fill it, or archive the berry or the size; send | The message, the days and berries as they are now, no other one chosen, Send off until the customer chooses; typed text kept (#922) |
 | SF-12 | Client validation | Submit empty name and phone | Banner "check the highlighted fields", field errors, focus on first field |
 | SF-13 | Delivery address rules | Choose Delivery; empty street; postal `123` | Street required; postal code must be 5 digits. In a shop outside Finland `0155` and `SW1A 1AA` are fine and `01` is not (#1172) |
 | SF-14 | Phone formats | Try `040 123 4567`, `40 123 4567`, `+358401234567`, `+358 (0)40 123 4567`, `00358401234567`, `358401234567`; then `040 555`, `040 123 45` and `0600 123 456` | The first six are saved as `+358401234567`; the next two say that the number is too short, the last one that it is a service number |

@@ -56,7 +56,7 @@ export function HighlightReviews({
         </div>
 
         <div className="inline-flex items-center gap-2.5 bg-[var(--store-primary-soft)] border border-[var(--store-primary-soft-strong)] px-4 py-2 rounded-full text-xs font-bold text-[var(--store-ink)] shadow-xs">
-          <span className="text-amber-500 text-sm">★★★★★</span>
+          <span className="text-amber-500 text-sm" aria-hidden="true">{"★".repeat(Math.round(ratingAvg))}{"☆".repeat(5 - Math.round(ratingAvg))}</span>
           <span className="font-extrabold">{copy.score}</span>
           <span className="text-[var(--store-line)]">·</span>
           <span className="text-[var(--store-muted)]">{copy.countNote}</span>
