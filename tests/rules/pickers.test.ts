@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, expect, it } from "vitest";
 import { PATCH as patchPurchase } from "@/app/api/admin/berry-purchases/[id]/route";
+import { POST as postPurchase } from "@/app/api/admin/berry-purchases/route";
 import { POST as postLink } from "@/app/api/admin/pickers/[id]/link/route";
 import { PATCH as patchPicker } from "@/app/api/admin/pickers/[id]/route";
 import { GET as getPickers, POST as postPicker } from "@/app/api/admin/pickers/route";
@@ -14,7 +15,7 @@ import { POST as postTrip } from "@/app/api/admin/picking-trips/route";
 import { POST as signUp } from "@/app/api/public/picker-applications/route";
 import { GET as getOwnPage } from "@/app/api/public/picker/[token]/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { availability, packages, products, shops } from "@/db/schema";
+import { availability, packages, pickerPrices, products, shops } from "@/db/schema";
 import { getPublicCatalog } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 import { dateKeyInTimezone } from "@/lib/format";
@@ -23,6 +24,7 @@ import { provisionAuthenticatedTestUser } from "../auth-fixture";
 // The rules about pickers that the owner approved (#1496). Older tests in `tests/` prove the others and carry their IDs.
 const SHOP = "shop-main";
 const ZONE = "Europe/Helsinki";
+const AT = "2026-08-01T08:00:00.000Z";
 const TODAY = dateKeyInTimezone(ZONE, new Date());
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-pickers-rules-"));
 let database: Database;
@@ -119,7 +121,7 @@ it("[PICK-18] A picker can come back to the team later, and then needs a new lin
 
 it("[LNK-32] The shop buys litres from a picker: the litres for sale do not change", async () => {
   await database.insert(packages).values({ id: "five", shopId: SHOP, productId: "blue", labelFi: "5 litraa", labelEn: "5 litres", volumeMl: 5_000, priceCents: 3_500 });
-  await database.insert(availability).values({ id: "today", shopId: SHOP, productId: "blue", businessDate: TODAY, capacityMl: 20_000, reservedMl: 5_000, updatedAt: "2026-08-01T08:00:00.000Z" });
+  await database.insert(availability).values({ id: "today", shopId: SHOP, productId: "blue", businessDate: TODAY, capacityMl: 20_000, reservedMl: 5_000, updatedAt: AT });
   const forSale = async () => ({ days: await database.select().from(availability), shop: await getPublicCatalog(database) });
   const before = await forSale();
   expect(JSON.stringify(before.shop)).toContain('"reservedMl":5000');
@@ -132,5 +134,11 @@ it("[LNK-32] The shop buys litres from a picker: the litres for sale do not chan
   expect(await forSale()).toEqual(before);
   const purchase = bought.body.data.id as string;
   expect((await patchPurchase(request(`berry-purchases/${purchase}`, "PATCH", { action: "pay", method: "MOBILEPAY", paidOn: TODAY, expectedVersion: 1 }), params({ id: purchase }))).status).toBe(200);
+  expect(await forSale()).toEqual(before);
+
+  // The same for berries that somebody picked without a trip.
+  await database.insert(pickerPrices).values({ id: "price", shopId: SHOP, productId: "blue", cleanCents: 250, needsCleaningCents: 150, createdAt: AT, updatedAt: AT });
+  const alone = await postPurchase(request("berry-purchases", "POST", { pickerId: id, productId: "blue", businessDate: TODAY, priceVersion: 1, cleanMl: 3_000, needsCleaningMl: 0, qualityPassed: true, idempotencyKey: "litres-without-trip" }));
+  expect(alone.status).toBe(201);
   expect(await forSale()).toEqual(before);
 });

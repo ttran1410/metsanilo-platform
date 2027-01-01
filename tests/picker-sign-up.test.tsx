@@ -83,6 +83,15 @@ it("sends what was typed with a key, and leaves the trap field empty", async () 
   expect(text()).toContain("040 555 0132");
 });
 
+it("sends nothing until the person confirms to be 18 or over and to live in Finland (PICK-01)", async () => {
+  await fillIn();
+  // The second click takes the tick away.
+  await click(byLabel("Olen täyttänyt 18 vuotta ja asun Suomessa"));
+  await click(button("Lähetä"));
+  expect(sent).toEqual([]);
+  expect(text()).toContain("Voit ilmoittautua, jos olet täyttänyt 18 vuotta ja asut Suomessa.");
+});
+
 it("after a lost connection says so, and sends again with the same key", async () => {
   await fillIn();
   await click(button("Lähetä"));
