@@ -512,7 +512,7 @@ describe("when litres come free for somebody in line (#1197)", () => {
   }
   const alerts = () => database.select().from(notifications).where(eq(notifications.category, "WAITING_LIST_FREE"));
 
-  it("rings the bell once, without the name or number, when a cancel frees the litres, and not again when more come free", async () => {
+  it("[LNK-14] Cancelling an order on a full day tells staff that somebody on the waiting list can get berries", async () => {
     const { order } = await fullDay();
     expect(await alerts()).toEqual([]);
     await transitionOrder(database, { orderId: order.id, status: "CANCELLED", expectedVersion: order.version, reason: "Customer called", actor: "admin" });

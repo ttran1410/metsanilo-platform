@@ -24,7 +24,7 @@ export class ReservePage {
     await this.page.goto("/en/reserve");
   }
 
-  /** The first free day is chosen by itself, and a berry of the tests has only one. */
+  /** The first free day is chosen by itself, and a berry of the tests has only one, unless a test asks for more. */
   async fillIn(berry: string, customer: Customer, address?: { street: string; city: string }) {
     await choose(this.page, new RegExp(berry));
     if (address) {
@@ -34,6 +34,12 @@ export class ReservePage {
     }
     await this.page.getByLabel(/^Name/).fill(customer.name);
     await this.page.getByLabel(/^Phone number/).fill(customer.mobile);
+  }
+
+  /** For a berry with more sizes and days. `day`: its number in the month. */
+  async chooseSizeAndDay(size: string, day: number) {
+    await choose(this.page, new RegExp(`^${size}`));
+    await choose(this.page, new RegExp(`^\\w+ 0?${day}/`));
   }
 
   async send() {

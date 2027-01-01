@@ -3,10 +3,21 @@ import { choose } from "@helpers/choose";
 
 /** The private page of one order. The customer comes here from the link, without an account or a code. */
 export class OwnOrderPage {
-  constructor(private readonly page: Page) {}
+  /** The berries, the day, the place and the price. */
+  readonly reservation: Locator;
+
+  constructor(private readonly page: Page) {
+    this.reservation = page.getByRole("region", { name: "Your reservation" });
+  }
 
   heading(text: string | RegExp): Locator {
     return this.page.getByRole("heading", { name: text });
+  }
+
+  /** The page asks once more, and only asks the shop: staff cancel the order. */
+  async askToCancel() {
+    await this.page.getByRole("button", { name: "I can’t come" }).click();
+    await this.page.getByRole("button", { name: "Yes, ask to cancel" }).click();
   }
 
   async review(rating: string, text: string) {

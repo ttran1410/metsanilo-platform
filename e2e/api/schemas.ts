@@ -8,6 +8,7 @@ export const orderSchema = z.object({
   customerId: z.string().nullable(),
   status: z.string(),
   version: z.number().int(),
+  fulfillmentDate: z.string(),
   fulfillmentMethod: z.enum(["PICKUP", "DELIVERY"]),
   itemSubtotalCents: z.number().int(),
   deliveryFeeCents: z.number().int().nullable(),
@@ -39,7 +40,7 @@ export const orderLinkSchema = z.object({ link: z.object({ path: z.string() }) }
 export const handoverSchema = z.object({ order: orderSchema, payment: paymentSchema.nullable() });
 export const productSchema = z.object({
   product: z.object({ id: z.string() }),
-  packages: z.tuple([z.object({ id: z.string() })]),
+  packages: z.tuple([z.object({ id: z.string() })]).rest(z.object({ id: z.string() })),
 });
 export const seasonListSchema = z.array(z.object({ id: z.string(), nameEn: z.string(), status: z.string() }));
 export const settingsSchema = z.object({

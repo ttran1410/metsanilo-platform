@@ -15,7 +15,7 @@ last_verified: 2027-01-01
 
 # End-to-end flows
 
-Nine flows cover how the shop earns money and stays safe. E2E-01, E2E-02 and E2E-04 are automated, and their steps are in the tests. In the others each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
+Nine flows cover how the shop earns money and stays safe. E2E-01, E2E-02, E2E-04 and E2E-07 are automated, and their steps are in the tests. In the others each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
 
 | Flow | Business value | Roles | Run it |
 |---|---|---|---|
@@ -25,7 +25,7 @@ Nine flows cover how the shop earns money and stays safe. E2E-01, E2E-02 and E2E
 | E2E-04 Phone order | Sales outside the website | Staff, Manager | Every release |
 | E2E-05 Open and pause a season | Set up, start and stop sales | Manager, Customer | Season or capacity changes |
 | E2E-06 Unclear customer | Right person, right order | Customer, Staff, Admin | Customer changes |
-| E2E-07 Change an order | Correct mistakes safely | Staff, Manager | Order changes |
+| E2E-07 Change or cancel an order | Correct mistakes safely | Customer, Staff, Manager | Order changes |
 | E2E-08 Settings reach the shop | The owner controls the shop | Admin, Customer | Setting changes |
 | E2E-09 Daily run and records | Morning work and bookkeeping | Staff, Manager, Admin | Every release |
 
@@ -117,20 +117,13 @@ The steps are in [phone-order.spec.ts](../../e2e/tests/ui/workflows/phone-order.
 
 **Variations:** order with A's phone and another name: **they share the number** (the next such order is linked at once); **new owner of the number** (asks once more); A's name as the answer (the next one waits again); merge A and B, then order with the old email of B and A's name → linked to the merged profile.
 
-## E2E-07 Change an order
+## E2E-07 Change or cancel an order
 
-**Data:** New order of 5 L; another open day in the same harvest.
+The steps are in [change-and-cancel.spec.ts](../../e2e/tests/ui/workflows/change-and-cancel.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: two staff at once (ORD-05), old prices (ORD-07), a full or closed day (ORD-13, ORD-14), another berry (ORD-15), the request to cancel (LNK-03, LNK-13) and the waiting list (LNK-14).
 
-| # | Role | UI | API | Expected |
-|---|---|---|---|---|
-| 1 | Staff | **Edit order**: other day, 2 × 10 L | `PATCH /orders/{id}` | Old day 0 L, new day 20 L |
-| 2 | Staff | Save from an old tab | same, old version | `409 STALE_VERSION` |
-| 3 | Staff | Another berry | same | Product is locked; `409 SEASON_MISMATCH` |
-| 4 | Staff | Change the item price | `PUT /orders/{id}/pricing` | Locked; `403` |
-| 5 | Manager | Price 140 € with a reason | same | New total |
-| 6 | Staff | Finish the order; change quantity, then phone | `PATCH /orders/{id}` | `409 ORDER_LOCKED`; phone saved |
+**By hand, because the tests leave it out:** staff save from an old tab and load the newest version; the berry is locked in **Edit order**; a manager changes the price with a reason, and staff cannot.
 
-**Variations:** package archived since the order; frozen day; day in the past; another name in **Edit order** → **Who is ordering?** before saving; **Change customer** on the finished order → `PUT /orders/{id}/customer`.
+**Variations:** package archived since the order; day in the past; another name in **Edit order** → **Who is ordering?** before saving; **Change customer** on the finished order → `PUT /orders/{id}/customer`.
 
 ## E2E-08 Settings reach the shop
 
@@ -161,7 +154,7 @@ Restore every setting afterwards. Do not run this next to other flows.
 
 ## What was checked
 
-E2E-01, E2E-02 and E2E-04 run on every pull request.
+E2E-01, E2E-02, E2E-04 and E2E-07 run on every pull request.
 
 On 27 December 2026 at `796dde1`, on a throwaway database:
 
@@ -170,7 +163,6 @@ On 27 December 2026 at `796dde1`, on a throwaway database:
 | E2E-03 | Steps 1, 3 to 5 | — |
 | E2E-05 | Steps 1 to 9 | Activating the harvest in step 4 |
 | E2E-06 | All steps | — |
-| E2E-07 | Steps 1 to 5 | — |
 | E2E-08 | Steps 1 to 5 | — |
 | E2E-09 | Steps 1 (without the waiting order), 3, 5 and 6 | — |
 
