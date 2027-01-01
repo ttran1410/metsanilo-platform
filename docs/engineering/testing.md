@@ -55,7 +55,7 @@ Vitest runs its tests in the Node environment, four test files at a time. Files 
 | `tests (1/6)` to `tests (6/6)` | A sixth of the test files each, with their databases in memory: `npm run test -- --shard=1/6` |
 | `build` | `node scripts/verify-local.mjs build`: the production build, starting from the build cache of `main`. It also checks the types of pages and route handlers, which `checks` cannot |
 | `e2e` | The API tests, and the browser tests on a laptop, on the shop that `build` made. After a failure, the run keeps a report for 7 days |
-| `phone (does not block)`, `iphone (does not block)` | The browser tests on a phone, in Chrome and in Safari's engine. A failure is red on the job itself, but `verify` and the whole run stay green |
+| `Android phone (does not block)`, `iPhone (does not block)` | The browser tests on a phone, in Chrome and in Safari's engine. A failure is red on the job itself, but `verify` and the whole run stay green |
 | `verify` | Passes only when every job except the two phone jobs passed |
 
 Every job reuses the installed packages of an earlier run while `package-lock.json` and `.nvmrc` are the same (`.github/actions/setup`).

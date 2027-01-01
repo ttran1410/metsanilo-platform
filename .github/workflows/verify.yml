@@ -119,9 +119,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - phone: phone
+          - phone: Android phone
             arguments: --project=phone
-          - phone: iphone
+          - phone: iPhone
             iphone: "true"
     steps:
       - name: Checkout repository
