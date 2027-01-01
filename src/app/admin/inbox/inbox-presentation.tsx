@@ -53,7 +53,7 @@ export function ConversationRow({ row, me, now }: { row: InboxRow; me: Me; now: 
     <span className="ui-account-initials" aria-hidden="true">{initials(name)}</span>
     <strong>{name}</strong>
     {row.answerNotSeen ? <b>Answer not seen</b>
-      : row.waitingSince && row.late ? <b data-late=""><Clock aria-hidden="true" />Late, waiting {waitedFor(row.waitingSince, now)}</b>
+      : row.waitingSince && row.lateSince ? <b data-late=""><Clock aria-hidden="true" />Late, waiting {waitedFor(row.lateSince, now)}</b>
       : row.waitingSince ? <b>Waiting {waitedFor(row.waitingSince, now)}</b>
       : <small>{row.status === "CLOSED" ? "Closed" : row.snoozedUntil ? `Until ${orderMoment(row.snoozedUntil)}` : orderMoment(row.lastMessageAt)}</small>}
     <span className="ui-inbox-words">{previewOf(row, me)}</span>

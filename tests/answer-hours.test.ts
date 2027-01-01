@@ -4,8 +4,7 @@ import { answerHoursColumns, answerHoursOf, assertAnswerHours, waitsTooLong, typ
 const everyDay: AnswerHours = { days: [1, 2, 3, 4, 5, 6, 7], from: "08:00", to: "20:00" };
 const weekdays: AnswerHours = { days: [1, 2, 3, 4, 5], from: "09:00", to: "17:00" };
 
-/** The times are the shop's own clock in Helsinki, as an offset. */
-const late = (since: string, now: string, hours = everyDay) => waitsTooLong(new Date(since).toISOString(), hours, "Europe/Helsinki", new Date(now));
+const late = (since: string, now: string, hours = everyDay, timezone = "Europe/Helsinki") => waitsTooLong(new Date(since).toISOString(), { timezone, ...answerHoursColumns(hours) }, new Date(now));
 
 describe("waiting too long for an answer (#1438)", () => {
   // Each wait is not late one minute before, and late on the minute.
@@ -22,6 +21,12 @@ describe("waiting too long for an answer (#1438)", () => {
     const moment = Date.parse(new Date(from).toISOString());
     expect(late(since, new Date(moment - 60_000).toISOString(), hours)).toBe(false);
     expect(late(since, new Date(moment).toISOString(), hours)).toBe(true);
+  });
+
+  it("goes by the shop's own clock", () => {
+    // 10:00 in Helsinki and 9:00 in Stockholm.
+    expect(late("2027-07-01T04:00Z", "2027-07-01T07:00Z")).toBe(true);
+    expect(late("2027-07-01T04:00Z", "2027-07-01T07:00Z", everyDay, "Europe/Stockholm")).toBe(false);
   });
 
   it("is never late before it was written", () => expect(late("2027-07-01T12:00+03:00", "2027-07-01T11:00+03:00")).toBe(false));

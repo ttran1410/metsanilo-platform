@@ -116,7 +116,7 @@ export async function blockContact(database: Database, context: AdminActionConte
     const now = new Date().toISOString();
     const updated = await writeContact(tx, contact, { blockedAt: now, blockedBy: me }, now);
     if (conversationId) {
-      await tx.update(conversations).set({ status: "CLOSED", waitingSince: null, snoozedUntil: null, closedAt: now, closedBy: me, version: sql`${conversations.version} + 1`, updatedAt: now })
+      await tx.update(conversations).set({ status: "CLOSED", waitingSince: null, unansweredSince: null, snoozedUntil: null, closedAt: now, closedBy: me, version: sql`${conversations.version} + 1`, updatedAt: now })
         .where(and(eq(conversations.shopId, shopId), eq(conversations.id, conversationId), ne(conversations.status, "CLOSED")));
     }
     await audit(tx, shopId, me, "contact.blocked", conversationId ?? id, { contactId: id }, now);

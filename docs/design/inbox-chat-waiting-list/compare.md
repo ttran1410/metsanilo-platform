@@ -4,7 +4,7 @@ area: design
 code:
   - src/app/admin
   - src/app/[locale]
-last_verified: 2026-12-30
+last_verified: 2027-01-01
 ---
 
 # Compare what was built with the plan
@@ -72,7 +72,7 @@ Try each case at 1440 × 900 and 390 × 844. Try the shop in Finnish and English
 |---|---|---|
 | Customer writes to staff | Message, number and name are required | [PhStaff1](screens/PhStaff1.webp) [PhStaff2](screens/PhStaff2.webp) |
 | Two people, one phone number | Four answers in the yellow box of the order forms; nothing changes before one is given | [Inbox7](screens/Inbox7.webp) |
-| 10 minutes pass, answer not seen | Back under Needs reply, with Call, "I called" and Sent as text | [Inbox10](screens/Inbox10.webp) |
+| 10 minutes pass, answer not seen | Back under Needs reply, with Call, Write as text message, "I called" and Sent as text | [Inbox10](screens/Inbox10.webp) |
 | Customer closes the page | The same, after 10 minutes. At once only after "End the chat on this device" | only in the prototype |
 
 ## Bot answers and settings ([#1206](https://github.com/ttran1410/metsanilo-platform/issues/1206))
@@ -128,6 +128,7 @@ Found in the comparison of 31 December 2026 ([#1211](https://github.com/ttran141
 - The preview of the waiting list leaves out Conversation when the person has none. After Make the order, nothing reminds staff to tell a customer without a linked chat.
 - Moving an order to another day does not say "1 person can get them". The bell and the dashboard tell staff.
 - For a landline, Write offers a call, not a text message or WhatsApp.
+- The pictures have no "Write as text message", no late mark and no hours in Settings (#1438).
 
 **Not built yet** ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)): the row "No answer in 2 hours" on the dashboard, "Ask again", the sound for a new message, and giving a conversation to a colleague. Smaller differences that will be fixed are in [#1376](https://github.com/ttran1410/metsanilo-platform/issues/1376).
 

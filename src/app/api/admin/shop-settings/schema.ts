@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TIME_OF_DAY } from "@/domain/answer-hours";
 import { LEVEL_PERIOD_MONTHS } from "@/domain/customer-levels";
 import { readPhone, type PhoneCountry } from "@/domain/phone-number";
 import { isRefundWindowDays } from "@/domain/refund-window";
@@ -18,12 +19,12 @@ export const customerLevelsSchema = z.object({
   regularMinOrders: atLeastOne,
 }).refine((rule) => rule.regularMinOrders < rule.vipMinOrders, { path: ["regularMinOrders"], message: "Use fewer orders than for a VIP." });
 
-const answerTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Write a time such as 15:00.");
+const timeOfDay = z.string().regex(TIME_OF_DAY, "Write a time such as 15:00.");
 /** When staff answer the website chat (#1438). */
 export const answerHoursSchema = z.object({
   days: z.array(z.number().int().min(1).max(7)).min(1, "Choose at least one day."),
-  from: answerTime,
-  to: answerTime,
+  from: timeOfDay,
+  to: timeOfDay,
 }).refine(({ from, to }) => from < to, { path: ["to"], message: "Choose a later time than the first one." });
 
 /** `country` is the one that is saved now: a number without a code was typed beside its code, also when the same save moves the shop. */
@@ -62,7 +63,7 @@ export const shopSettingsFields = (country: PhoneCountry) => z.object({
   answerHours: answerHoursSchema.optional(),
   active: z.boolean().optional(),
   sameDayCutoffEnabled: z.boolean().optional(),
-  sameDayCutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Write a time such as 15:00.").optional(),
+  sameDayCutoffTime: timeOfDay.optional(),
   refundWindowDays: z.number().refine(isRefundWindowDays, "Choose off, 1, 3 or 7 days.").optional(),
   customerLevels: customerLevelsSchema.optional(),
 });

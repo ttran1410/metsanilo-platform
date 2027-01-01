@@ -37,7 +37,7 @@ const talk = (id: string, name: string, values: Partial<ConversationDetail> = {}
   messages: [message(`${id}-1`, 185, { body: `Hei, ${name} kysyy` })],
   detail: {
     id, version: 1, channel: "WEB_CHAT", name, preview: { kind: "TEXT", text: `Hei, ${name} kysyy`, from: "CUSTOMER", sender: null }, status: "OPEN", waitingSince: at(185), snoozedUntil: null, lastMessageAt: at(185),
-    assignee: null, unread: 1, answerNotSeen: false, late: false, blocked: false, customerLink: { status: "LINKED", checked: false, customerId: `c-${id}`, nameFits: true },
+    assignee: null, unread: 1, answerNotSeen: false, lateSince: null, blocked: false, customerLink: { status: "LINKED", checked: false, customerId: `c-${id}`, nameFits: true },
     contact: { id: `contact-${id}`, version: 1, name, phone: "+358405550131", blocked: false }, reply: { allowed: true, until: null },
     pickup: { fi: { name: "Kauppatori", address: "Pori", instructions: "", time: "20:00" }, en: { name: "Market square", address: "Pori", instructions: "", time: "20:00" } },
     customer: { id: `c-${id}`, name, phone: "+358405550131", language: "fi", note: null }, question: null, suggestedCustomers: 0, openOrders: [], linkedOrders: [], ...values,
@@ -658,7 +658,8 @@ describe("an answer the customer has not seen (#1205)", () => {
   });
 
   it("says in the list who has waited too long (#1438)", async () => {
-    find("mikko").detail.late = true;
+    // Back from Later just now: the mark still counts from the message.
+    Object.assign(find("mikko").detail, { waitingSince: at(5), lateSince: at(185) });
     await open();
     expect(shownText(row("mikko"))).toContain("Late, waiting 3 h 5 min");
     expect(shownText(row("sari"))).not.toContain("Late");

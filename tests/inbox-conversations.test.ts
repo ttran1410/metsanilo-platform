@@ -311,11 +311,11 @@ describe("new, for each person", () => {
 });
 
 describe("late (#1438)", () => {
-  it("marks who has waited 2 hours of the time when the shop answers, also after staff set it for later, until staff answer", async () => {
+  it("marks who has waited 2 hours of the time when the shop answers, until staff answer", async () => {
     // 19:00 in Helsinki. The shop answers from 8 to 20.
     at("2027-07-01T16:00:00.000Z");
     const { conversationId, messageId } = await first("kaisa", "Kaisa Virta", "040 555 0101");
-    const marks = async (view: "needs_reply" | "answered" = "needs_reply") => (await list(anna, view)).items.map(({ late }) => late);
+    const marks = async (view: "needs_reply" | "answered" = "needs_reply") => (await list(anna, view)).items.map(({ lateSince }) => lateSince !== null);
     at("2027-07-02T05:59:00.000Z");
     expect(await marks()).toEqual([false]);
     at("2027-07-02T06:00:00.000Z");
@@ -326,6 +326,36 @@ describe("late (#1438)", () => {
     await database.update(shops).set({ chatAnswerFrom: "08:00" }).where(eq(shops.id, "shop-main"));
     await reply(anna, conversationId, messageId);
     expect(await marks("answered")).toEqual([false]);
+  });
+
+  it("counts from the customer's message after Later, and not at all for a reminder of somebody who has an answer", async () => {
+    const lateSince = async () => (await list(anna, "needs_reply")).items.map((item) => [item.id, item.lateSince]);
+    at("2027-07-01T09:00:00.000Z");
+    const kaisa = await first("kaisa", "Kaisa Virta", "040 555 0101");
+    const timo = await first("timo", "Timo Ranta", "040 555 0104");
+    at("2027-07-01T09:05:00.000Z");
+    await reply(anna, timo.conversationId, timo.messageId);
+    await database.update(messages).set({ status: "READ" }).where(eq(messages.direction, "OUT"));
+    for (const { conversationId } of [kaisa, timo]) await snoozeConversation(database, anna, conversationId, { expectedVersion: (await conversation(conversationId)).version, until: "2027-07-01T12:00:00.000Z" });
+    at("2027-07-01T15:00:00.000Z");
+    expect(Object.fromEntries(await lateSince())).toEqual({ [kaisa.conversationId]: "2027-07-01T09:00:00.000Z", [timo.conversationId]: null });
+    // Writing again while it was set for later does not start it again either.
+    await snoozeConversation(database, anna, kaisa.conversationId, { expectedVersion: (await conversation(kaisa.conversationId)).version, until: "2027-07-02T12:00:00.000Z" });
+    await write("kaisa", "Haloo?");
+    expect(Object.fromEntries(await lateSince())[kaisa.conversationId]).toBe("2027-07-01T09:00:00.000Z");
+  });
+
+  it("starts again with the next message after Close, and goes back with Undo", async () => {
+    at("2027-07-01T09:00:00.000Z");
+    const { conversationId } = await first("kaisa", "Kaisa Virta", "040 555 0101");
+    at("2027-07-01T12:00:00.000Z");
+    const closed = await closeConversation(database, anna, conversationId, { expectedVersion: (await conversation(conversationId)).version });
+    const undone = await reopenConversation(database, anna, conversationId, { expectedVersion: closed.version });
+    expect((await list(anna, "needs_reply")).items[0].lateSince).toBe("2027-07-01T09:00:00.000Z");
+    await closeConversation(database, anna, conversationId, { expectedVersion: undone.version });
+    at("2027-07-03T09:00:00.000Z");
+    await write("kaisa", "Uusi asia");
+    expect((await list(anna, "needs_reply")).items[0].lateSince).toBeNull();
   });
 });
 

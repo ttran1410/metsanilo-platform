@@ -2,12 +2,12 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { channelAccounts, channelContacts, conversations, messages, shops } from "@/db/schema";
 import { env } from "@/lib/env";
-import { answerHoursOf, waitsTooLong } from "../answer-hours";
+import { ANSWER_COLUMNS, waitsTooLong } from "../answer-hours";
 import { DomainError } from "../errors";
 import { normalizeMobile } from "../order-input";
 import { withBusyRetry } from "../payment-retry";
 import { shopCountry } from "../shop-location";
-import { conversationEnded, firstUnanswered, receiveCustomerMessage, visitorHash, visitorKeyWorks, type CustomerMessage } from "./conversations";
+import { conversationEnded, receiveCustomerMessage, visitorHash, visitorKeyWorks, type CustomerMessage } from "./conversations";
 
 /**
  * The customer's side of a website conversation (#1205). The visitor's key is the only way in: no function takes a
@@ -46,7 +46,7 @@ export async function assertStaffChat(database: Pick<Database, "query">) {
 export async function findOpen(database: Database, key: string | null, now = new Date()) {
   if (!key || !VISITOR_KEY.test(key)) return undefined;
   const { SHOP_ID: shopId } = env();
-  const [found] = await database.select({ id: conversations.id, contactId: channelContacts.id, phone: channelContacts.phone, status: conversations.status, lastInboundAt: conversations.lastInboundAt, blockedAt: channelContacts.blockedAt, account: channelAccounts.status }).from(channelContacts)
+  const [found] = await database.select({ id: conversations.id, contactId: channelContacts.id, phone: channelContacts.phone, unansweredSince: conversations.unansweredSince, lastInboundAt: conversations.lastInboundAt, blockedAt: channelContacts.blockedAt, account: channelAccounts.status }).from(channelContacts)
     .innerJoin(conversations, eq(conversations.contactId, channelContacts.id))
     .innerJoin(channelAccounts, eq(channelAccounts.id, channelContacts.channelAccountId))
     .where(and(eq(channelContacts.shopId, shopId), eq(channelContacts.externalId, visitorHash(key)), eq(channelAccounts.channel, "WEB_CHAT"), eq(channelAccounts.provider, "OWN")));
@@ -82,24 +82,19 @@ async function wasSaved(database: Database, key: string, { idempotencyKey, body 
   return prior?.body === body.trim();
 }
 
-async function waitsForAnswer(database: Database, conversation: { id: string; shopId: string }) {
-  const [since, shop] = await Promise.all([firstUnanswered(database, conversation), database.query.shops.findFirst({ columns: { timezone: true, chatAnswerDays: true, chatAnswerFrom: true, chatAnswerTo: true }, where: eq(shops.id, conversation.shopId) })]);
-  return since !== null && shop !== undefined && waitsTooLong(since, answerHoursOf(shop), shop.timezone, new Date());
-}
-
 /** What the customer may see: their own messages and the answers. */
 export async function readVisitorConversation(database: Database, key: string | null): Promise<VisitorConversation> {
-  const { id, shopId, status, blockedAt, account } = await open(database, key);
+  const { id, shopId, unansweredSince, blockedAt, account } = await open(database, key);
   const answers = and(eq(messages.shopId, shopId), eq(messages.conversationId, id), eq(messages.type, "TEXT"));
   const rows = await database.select({ id: messages.id, direction: messages.direction, body: messages.body, sentAt: messages.sentAt }).from(messages)
     .where(and(answers, inArray(messages.direction, ["IN", "OUT"]), sql`${messages.status} != 'FAILED'`)).orderBy(desc(messages.createdAt), desc(messages.id)).limit(SHOWN);
+  const shop = await database.query.shops.findFirst({ columns: ANSWER_COLUMNS, where: eq(shops.id, shopId) });
   const canWrite = blockedAt === null && account === "CONNECTED" && await staffChat(database);
   return {
     messages: rows.toReversed().map((row) => ({ id: row.id, from: row.direction === "IN" ? "CUSTOMER" : "STAFF", text: row.body ?? "", sentAt: row.sentAt })),
     unseen: await database.$count(messages, and(answers, eq(messages.direction, "OUT"), inArray(messages.status, ["SENT", "DELIVERED"]))),
     canWrite,
-    // Also after staff set it for later: the customer still waits. Closing it says that no answer is needed.
-    late: canWrite && status !== "CLOSED" && await waitsForAnswer(database, { id, shopId }),
+    late: canWrite && unansweredSince !== null && shop !== undefined && waitsTooLong(unansweredSince, shop, new Date()),
   };
 }
 

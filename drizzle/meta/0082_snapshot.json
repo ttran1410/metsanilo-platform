@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8469eb32-5f7b-4f7e-a64b-224dafca3ccf",
+  "id": "8f723977-806b-437b-8e75-2ce84ef9432a",
   "prevId": "f3bedbef-8091-4c93-b965-f5c9ab602027",
   "tables": {
     "audit_entries": {
@@ -1744,6 +1744,13 @@
         },
         "waiting_since": {
           "name": "waiting_since",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "unanswered_since": {
+          "name": "unanswered_since",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

@@ -248,6 +248,22 @@ describe("when nobody has answered for 2 hours (#1438)", () => {
     const [{ version: now }] = await database.select().from(conversations);
     await closeConversation(database, anna, id, { expectedVersion: now });
     expect(await late(key)).toBe(false);
+    // A new question days later starts a new wait.
+    vi.setSystemTime(new Date("2027-07-12T09:00:00.000Z"));
+    await write(key);
+    expect(await late(key)).toBe(false);
+  });
+
+  it("counts from the first unanswered message, in the shop's own hours", async () => {
+    await database.update(shops).set({ chatAnswerFrom: "13:00" });
+    const { key } = await opened();
+    vi.setSystemTime(new Date("2027-07-10T11:30:00.000Z"));
+    await write(key);
+    vi.setSystemTime(new Date("2027-07-10T11:59:00.000Z"));
+    expect(await late(key)).toBe(false);
+    vi.setSystemTime(new Date("2027-07-10T12:00:00.000Z"));
+    expect(await late(key)).toBe(true);
+    await database.update(shops).set({ chatAnswerFrom: "08:00" });
   });
 });
 

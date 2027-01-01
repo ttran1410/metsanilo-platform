@@ -1124,6 +1124,8 @@ export const conversations = sqliteTable(
     status: text("status", { enum: ["OPEN", "SNOOZED", "CLOSED"] }).notNull().default("OPEN"),
     assignedUserId: text("assigned_user_id").references(() => users.id, { onDelete: "set null" }),
     waitingSince: text("waiting_since"),
+    /** When the customer started to wait for an answer (#1438). Unlike `waitingSince`, Later keeps it; an answer or Close ends it. */
+    unansweredSince: text("unanswered_since"),
     snoozedUntil: text("snoozed_until"),
     /** When a later time last came back. It still counts as waiting until an answer comes after it, also after Undo. */
     remindedAt: text("reminded_at"),

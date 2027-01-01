@@ -73,6 +73,7 @@ Repeat INT-12 with two orders at the same moment for the last 5 L: one is accept
 | INT-27 | Pause the web shop | Public and phone order | The public order is refused, the phone order is saved; open orders can still be finished |
 | INT-28 | Change the default pickup location | New and old order in admin; reserve page; receipt | The reserve page, the new receipt and the new order in admin show the new location, in Finnish and English. The old order keeps its location |
 | INT-29 | Take a permission from a signed-in user | Their next request; then sign in again | `401`; then `403`, and the button is gone |
+| INT-31 | Set the answer hours so that they include, then leave out, the last 2 hours; a customer has waited that long | Inbox row, dashboard, the customer's open chat | "Late, waiting …", "Waiting over 2 hours" and "We have not answered yet"; then none of them |
 
 ## Checks for every link
 

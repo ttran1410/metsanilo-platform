@@ -401,6 +401,7 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Leaving | Follow a menu link with a change | Leave and lose it, stay, or save and leave | ST-10 |
 | Two people, different fields | Both save | Both saved | — |
 | Refund window | 0, 1, 3, 7 and 2 days | `422` for 2 | OP-07 |
+| Answer hours | No day; To not later than From | A message on the wrong field; nothing is saved | — |
 | Payment methods | Turn off the last one | Refused | ST-03 |
 | Channel key | Used twice; delete `WEBSITE` | `409 CONFLICT` | ST-05 |
 | Default location | Delete it | Refused | ST-04 |

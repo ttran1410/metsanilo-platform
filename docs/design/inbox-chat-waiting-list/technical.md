@@ -6,7 +6,7 @@ code:
   - src/lib/permissions.ts
   - src/domain/customer-identity.ts
   - src/domain/customers.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Technical design
@@ -204,6 +204,7 @@ Unread is personal and worked out on reading. It is the number of IN messages th
 - **A new colleague** has no mark. They see only unanswered messages as new, never the whole history.
 - **waiting_since does not change** when somebody reads. Only an answer, Close or Later clears it.
 - **Answer not seen.** A website chat also counts as Needs reply when it is OPEN, the last OUT message is older than 10 minutes and not READ, and staff have not written down a call or text. After the customer ended the chat on their device it counts at once (#1205). This is worked out on reading, so it needs no timer.
+- **Late (#1438).** A customer who has waited 2 hours, counted in the shop's answer hours from `unanswered_since`, has `lateSince`. Worked out on reading ([inbox](../../product/inbox.md#waiting-too-long-1438)).
 - **No audit entry** for reading. The mark says only how far a person has read, and it is not used to follow staff.
 
 ## Receiving
@@ -308,6 +309,7 @@ type ConversationRow = {
   name: string;                 // customer name, else the channel's name for them
   preview: { kind: MessageType; text: string | null; from: "CUSTOMER" | "STAFF" | "NOTE" };
   waitingSince: string | null;
+  lateSince: string | null;     // when they started to wait, once it is too long
   snoozedUntil: string | null;
   status: "OPEN" | "SNOOZED" | "CLOSED";
   assignee: { id: string; name: string } | null;
