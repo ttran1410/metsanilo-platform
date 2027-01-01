@@ -15,10 +15,11 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 
-# The jobs run side by side to stay under 3 minutes. Only `e2e` and `iphone`
-# wait: they start the shop that `build` made. More test parts do not help: the build is the
-# slowest job. Together they run what `npm run verify:release -- origin/main`,
-# `npm --prefix e2e run check` and `npm --prefix e2e test` run on one machine.
+# The jobs run side by side to stay under 3 minutes. Only `e2e` and `phones`
+# wait: they start the shop that `build` made. More test parts do not help: the
+# build is the slowest job. Together they run what
+# `npm run verify:release -- origin/main`, `npm --prefix e2e run check` and
+# `npm --prefix e2e test` run on one machine.
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -92,43 +93,45 @@ jobs:
           path: .next/cache
           key: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
 
-  # API and browser tests against the finished shop, on a new database on this machine.
+  # The API tests, and the browser tests on a laptop, against the finished shop with a new database on this machine.
   e2e:
-    name: e2e (${{ matrix.project }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - project: phone
-            arguments: --project=api --project=phone
-          - project: laptop
-            arguments: --project=laptop
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
       - name: Run the end-to-end tests
         uses: ./.github/actions/e2e
         with:
-          name: ${{ matrix.project }}
-          arguments: ${{ matrix.arguments }}
+          name: laptop
+          arguments: --project=api --project=laptop
 
-  # Shows its result but does not hold up `verify`: it is the slowest job, and with it a run takes over 3 minutes (#1410).
-  iphone:
-    name: iphone (does not block)
+  # Staff work mostly on a laptop, so these only show their result (owner, #1410): `verify` does not wait for them, and
+  # the run stays green when one fails, because a release needs a green run.
+  phones:
+    name: ${{ matrix.phone }} (does not block)
     needs: build
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - phone: phone
+            arguments: --project=phone
+          - phone: iphone
+            iphone: "true"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Run the browser tests in Safari's engine
+      - name: Run the browser tests
         uses: ./.github/actions/e2e
         with:
-          name: iphone
-          iphone: "true"
+          name: ${{ matrix.phone }}
+          arguments: ${{ matrix.arguments }}
+          iphone: ${{ matrix.iphone || 'false' }}
 
   # The one result to look at, or to require before a merge.
   verify:
