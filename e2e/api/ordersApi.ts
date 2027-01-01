@@ -11,7 +11,9 @@ export interface PhoneOrder {
   fulfillmentDate: string;
   fulfillmentMethod: "PICKUP" | "DELIVERY";
   customerName: string;
-  email: string;
+  /** One of the two, so the customer can be reached. */
+  mobile?: string;
+  email?: string;
   streetAddress?: string;
   postalCode?: string;
   city?: string;

@@ -4,6 +4,7 @@ import { newUserSchema } from "@api/schemas";
 import { ShopApi } from "@api/shopApi";
 import { people, type Person } from "@data/people";
 import { OrderBuilder, season } from "@data/orderBuilder";
+import { saveEmptyShop } from "@environment/own-shop";
 import { baseURL, newPassword, sessionFile } from "@environment/settings";
 
 /** Every first password must be changed, so each person signs in twice. The second sign-in is saved for the tests. */
@@ -48,6 +49,7 @@ setup("create the people, sign them in and open every page", async ({ playwright
     await admin.shop.settings.chooseLookToTry({ lookKey: "sato", themeKey: "forest-harvest" }),
   ).toBeOK();
   await expect(await admin.shop.catalog.createSeason(season)).toBeOK();
+  await saveEmptyShop();
   // So the lists of orders, customers and berries are never empty.
   await new OrderBuilder(admin.shop).create({ delivery: { feeCents: null } });
   await admin.close();

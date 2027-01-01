@@ -1,9 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { shopDirectory } from "./settings.ts";
 
 /** `.env.example` has names only. Every other one can hold real settings. */
 export const isEnvFile = (name: string) => name.startsWith(".env") && name !== ".env.example";
+
+/** Starts the built shop: `next start`. */
+export const nextProgram = join(shopDirectory, "node_modules", "next", "dist", "bin", "next");
 
 /** Runs one command in the shop's folder and stops when it fails. */
 export function runInShop(command: string, args: string[], env: NodeJS.ProcessEnv) {

@@ -2,8 +2,10 @@ import { test as base, type APIRequestContext, type Page } from "@playwright/tes
 import { ShopApi } from "@api/shopApi";
 import { OrderBuilder } from "@data/orderBuilder";
 import type { Person } from "@data/people";
-import { baseURL, sessionFile } from "@environment/settings";
+import { sessionFile } from "@environment/settings";
 import { CustomerProfilePage } from "@pages/admin/customerProfilePage";
+import { DashboardPage } from "@pages/admin/dashboardPage";
+import { DayBoardPage } from "@pages/admin/dayBoardPage";
 import { EditOrderPage } from "@pages/admin/editOrderPage";
 import { NewOrderPage } from "@pages/admin/newOrderPage";
 import { OrderDetailPage } from "@pages/admin/orderDetailPage";
@@ -32,6 +34,8 @@ interface ShopFixtures {
     editOrderPage: EditOrderPage;
     orderDetailPage: OrderDetailPage;
     customerProfilePage: CustomerProfilePage;
+    dashboardPage: DashboardPage;
+    dayBoardPage: DayBoardPage;
     waitingListPage: WaitingListPage;
   };
   manager: { orderDetailPage: OrderDetailPage; seasonsPage: SeasonsPage };
@@ -44,12 +48,12 @@ export const test = base.extend<
     openBrowser: (person?: Person) => Promise<Page>;
   }
 >({
-  openApi: async ({ playwright }, use) => {
+  openApi: async ({ playwright, baseURL }, use) => {
     const opened: APIRequestContext[] = [];
     await use(async (person) => {
       const context = await playwright.request.newContext({
         baseURL,
-        extraHTTPHeaders: { origin: baseURL },
+        extraHTTPHeaders: { origin: baseURL! },
         // Without a person: an explicitly empty sign-in, never one from the project's settings.
         storageState: person ? sessionFile(person) : { cookies: [], origins: [] },
       });
@@ -90,6 +94,8 @@ export const test = base.extend<
       editOrderPage: new EditOrderPage(page),
       orderDetailPage: new OrderDetailPage(page),
       customerProfilePage: new CustomerProfilePage(page),
+      dashboardPage: new DashboardPage(page),
+      dayBoardPage: new DayBoardPage(page),
       waitingListPage: new WaitingListPage(page),
     });
   },
