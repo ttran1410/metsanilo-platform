@@ -124,15 +124,17 @@ describe("users and their rights", () => {
     expect(await person("liisa")).toEqual(before);
   });
 
-  it.each([
-    ["a new role", access("CONTENT_CREATOR", defaultPermissionsForRole("CONTENT_CREATOR"))],
-    ["one right more", access("STAFF", [...STAFF, "orders.refund"])],
-    ["one right less", access("STAFF", without(STAFF, "orders.create"))],
-  ])("[USR-06] A new role or new rights sign the person out: %s", async (_change, wanted) => {
+  it.each<[string, () => Promise<{ status: number }>]>([
+    ["a new role", () => save("sanna", access("CONTENT_CREATOR", defaultPermissionsForRole("CONTENT_CREATOR")))],
+    ["a new role from somebody who may not change rights", () => change("sanna", { action: "role", role: "CONTENT_CREATOR" }, admin)],
+    ["one right more", () => save("sanna", access("STAFF", [...STAFF, "orders.refund"]))],
+    ["one right less", () => save("sanna", access("STAFF", without(STAFF, "orders.create")))],
+    ["the rights of the role again", () => change("sanna", { action: "reset_permissions" }, admin)],
+  ])("[USR-06] A new role or new rights sign the person out: %s", async (_change, saveIt) => {
     const cookie = await signIn("sanna", "STAFF");
     const open = async () => (await answer(getOrders(request("orders", "GET", cookie)))).status;
     expect(await open()).toBe(200);
-    expect((await save("sanna", wanted)).status).toBe(200);
+    expect((await saveIt()).status).toBe(200);
     expect(await open()).toBe(401);
   });
 

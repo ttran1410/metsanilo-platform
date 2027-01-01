@@ -967,6 +967,14 @@ describe("Better Auth baseline", () => {
       mustChangePassword: false,
       active: true,
     });
+
+    // 8. Also when an admin gives the new password
+    const admin = await provision("password-giver");
+    const { cookie } = await signIn(admin.email, admin.password);
+    const { POST: givePassword } = await import("@/app/api/admin/users/[id]/password/route");
+    const given = await givePassword(new Request("http://localhost:3000/api/admin/users/temp-lifecycle-user/password", { method: "POST", headers: { cookie } }), { params: Promise.resolve({ id: "temp-lifecycle-user" }) });
+    expect(given.status).toBe(200);
+    await expect(currentUser(database, newReq)).rejects.toMatchObject({ code: "UNAUTHORIZED", status: 401 });
   });
 
   it("refuses the current password as the new one, so the first change cannot keep a first password", async () => {
