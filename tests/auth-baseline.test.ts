@@ -12,6 +12,7 @@ import { hashPassword, PASSWORD_RULE } from "@/domain/passwords";
 import { createBetterAuthInstance, resetBetterAuthForTests } from "@/lib/better-auth";
 import { reconcileBootstrapAdmin, revokeSessionById, touchBetterAuthSession } from "@/lib/auth-integration";
 import { resetEnvForTests } from "@/lib/env";
+import { defaultPermissionsForRole } from "@/lib/permissions";
 import { POST as changePassword } from "@/app/api/auth/change-password/route";
 import { GET as betterAuthGet, POST as betterAuthPost } from "@/app/api/auth/better/[...all]/route";
 import { POST as touchSession, DELETE as deleteSession } from "@/app/api/auth/session/route";
@@ -323,11 +324,11 @@ describe("Better Auth baseline", () => {
   });
 
   it.each([
-    ["meets the password rule", "WrongPassword123!"],
-    ["is empty", ""],
-    ["is short", "abc"],
-    ["has no special character", "WrongPassword123"],
-  ])("gives a known and an unknown email the same answer when the wrong password %s (#1107)", async (_, password) => {
+    ["the wrong password meets the password rule", "WrongPassword123!"],
+    ["it is empty", ""],
+    ["it is short", "abc"],
+    ["it has no special character", "WrongPassword123"],
+  ])("[USR-02] A wrong email and a wrong password get the same answer, so nobody can find out who works here: %s", async (_, password) => {
     const { email } = await provision("same-answer");
     const answers = await Promise.all([email, "nobody@example.test"].map(async (address) => {
       const { response, cookie } = await signIn(address, password);
@@ -607,7 +608,7 @@ describe("Better Auth baseline", () => {
     }), { params: Promise.resolve({ id: "policy-admin" }) })).status).toBe(403);
   });
 
-  it.each(["STAFF", "MANAGER"] as const)("limits %s user management to assigning non-privileged roles", async (actorRole) => {
+  it.each(["STAFF", "MANAGER"] as const)("[USR-03] Only an admin can make somebody a manager or an admin: %s", async (actorRole) => {
     const delegate = await provision("role-delegate", "shop-main", true, actorRole);
     await provision("role-target", "shop-main", true, "STAFF");
     await database.insert(userPermissions).values({ id: "delegate-manage", shopId: "shop-main", userId: "role-delegate", permission: "shop_users.manage", granted: true, updatedAt: new Date().toISOString() });
@@ -623,8 +624,16 @@ describe("Better Auth baseline", () => {
       body: JSON.stringify({ action, role }),
     }), { params: Promise.resolve({ id: "role-target" }) });
 
-    for (const role of ["ADMIN", "MANAGER"]) {
-      for (const response of [await create(role), await update("role", role), await update("update", role)]) {
+    // The button of the Users screen saves the role together with the rights.
+    await database.insert(userPermissions).values({ id: "delegate-assign", shopId: "shop-main", userId: "role-delegate", permission: "shop_permissions.assign", granted: true, updatedAt: new Date().toISOString() });
+    const { PUT } = await import("@/app/api/admin/users/[id]/access/route");
+    const save = (role: "ADMIN" | "MANAGER") => PUT(new Request("http://localhost:3000/api/admin/users/role-target/access", {
+      method: "PUT", headers: { "content-type": "application/json", cookie: signedIn.cookie },
+      body: JSON.stringify({ role, permissions: defaultPermissionsForRole(role), expected: { role: "STAFF", permissions: defaultPermissionsForRole("STAFF") } }),
+    }), { params: Promise.resolve({ id: "role-target" }) });
+
+    for (const role of ["ADMIN", "MANAGER"] as const) {
+      for (const response of [await create(role), await update("role", role), await update("update", role), await save(role)]) {
         expect(response.status).toBe(403);
         expect(await response.json()).toMatchObject({ code: "FORBIDDEN", correlationId: expect.any(String) });
       }
@@ -635,6 +644,16 @@ describe("Better Auth baseline", () => {
     expect(await database.select().from(auditEntries)).toHaveLength(0);
     for (const role of ["STAFF", "CONTENT_CREATOR"]) expect((await create(role)).status).toBe(201);
     expect((await update("role", "CONTENT_CREATOR")).status).toBe(200);
+
+    const admin = await provision("role-admin");
+    const { cookie } = await signIn(admin.email, admin.password);
+    for (const role of ["ADMIN", "MANAGER"]) {
+      const made = await POST(new Request("http://localhost:3000/api/admin/users", {
+        method: "POST", headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ email: `${role.toLowerCase()}-by-admin@example.test`, displayName: "Created Member", role }),
+      }));
+      expect((await made.json()).data.user.role).toBe(role);
+    }
   });
 
   it.each(["role", "update"])("requires fresh ADMIN review of ambiguous legacy overrides through %s", async (action) => {
@@ -858,7 +877,7 @@ describe("Better Auth baseline", () => {
     });
   });
 
-  it("completes full password change lifecycle: revokes Better Auth sessions, clears cookie, rejects old password, and authenticates with new password", async () => {
+  it("[USR-10] A new password signs the person out on every device", async () => {
     const credentials = await provision("temp-lifecycle-user");
     const issued = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
@@ -875,7 +894,8 @@ describe("Better Auth baseline", () => {
     const signedIn = await signIn(credentials.email, credentials.password);
     expect(signedIn.response.status).toBe(200);
     expect(signedIn.cookie).toContain("better-auth.session_token=");
-    expect(await database.select().from(authSessions)).toHaveLength(1);
+    const phone = await signIn(credentials.email, credentials.password);
+    expect(await database.select().from(authSessions)).toHaveLength(2);
 
     // 2. Perform password change using current session cookie
     const changeReq = new Request("http://localhost:3000/api/auth/change-password", {
@@ -920,7 +940,8 @@ describe("Better Auth baseline", () => {
     const subsequentReq = new Request("http://localhost:3000/api/admin/orders", {
       headers: { cookie: signedIn.cookie },
     });
-    await expect(currentUser(database, subsequentReq)).rejects.toMatchObject({
+    const onPhone = new Request("http://localhost:3000/api/admin/orders", { headers: { cookie: phone.cookie } });
+    for (const old of [subsequentReq, onPhone]) await expect(currentUser(database, old)).rejects.toMatchObject({
       code: "UNAUTHORIZED",
       status: 401,
     });
@@ -946,6 +967,14 @@ describe("Better Auth baseline", () => {
       mustChangePassword: false,
       active: true,
     });
+
+    // 8. Also when an admin gives the new password
+    const admin = await provision("password-giver");
+    const { cookie } = await signIn(admin.email, admin.password);
+    const { POST: givePassword } = await import("@/app/api/admin/users/[id]/password/route");
+    const given = await givePassword(new Request("http://localhost:3000/api/admin/users/temp-lifecycle-user/password", { method: "POST", headers: { cookie } }), { params: Promise.resolve({ id: "temp-lifecycle-user" }) });
+    expect(given.status).toBe(200);
+    await expect(currentUser(database, newReq)).rejects.toMatchObject({ code: "UNAUTHORIZED", status: 401 });
   });
 
   it("refuses the current password as the new one, so the first change cannot keep a first password", async () => {

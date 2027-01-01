@@ -16,6 +16,7 @@ export const season = {
 
 /** The steps an order goes through before the wanted status. */
 const STEPS = {
+  NEW: [],
   CONFIRMED: [],
   READY: ["PICKING", "READY"],
   PICKED_UP: ["PICKING", "READY", "PICKED_UP"],
@@ -106,7 +107,7 @@ export class OrderBuilder {
         email: `qa-${run}@example.com`,
         ...(delivery && { streetAddress: "Testikatu 2", postalCode: "28100", city: "Pori" }),
         ...(delivery?.feeCents != null && { deliveryFeeCents: delivery.feeCents }),
-        status: "CONFIRMED",
+        status: status === "NEW" ? "NEW" : "CONFIRMED",
         source: "PHONE",
       }),
       orderSchema,

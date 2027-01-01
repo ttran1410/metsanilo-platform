@@ -144,7 +144,7 @@ describe("saving a role and permissions together", () => {
     expect(await sessions("pekka")).toHaveLength(1);
   });
 
-  it("refuses a page that shows an older role or older permissions", async () => {
+  it("[USR-07] Two admins change the same person: the second change is refused, so nothing is lost", async () => {
     await setOverride("pekka", "orders.refund", true);
     const seen = [...STAFF, "orders.refund"];
     for (const expected of [{ role: "STAFF" as const, permissions: STAFF }, { role: "MANAGER" as const, permissions: seen }, { role: "STAFF" as const, permissions: [...STAFF, "orders.gone"] }]) {

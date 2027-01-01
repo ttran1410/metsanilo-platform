@@ -96,12 +96,20 @@ export class OrderDetailPage {
     await dialog.getByRole("button", { name: `Take ${total} and ${step.toLowerCase()}` }).click();
   }
 
-  async returnMoney(amount: string, reason: string) {
-    await this.page.getByRole("button", { name: "More actions" }).click();
-    await this.page
+  get moreActions(): Locator {
+    return this.page.getByRole("button", { name: "More actions" });
+  }
+
+  /** Only after `moreActions`, and only for who may return money. */
+  get returnMoneyAction(): Locator {
+    return this.page
       .getByRole("menuitem", { name: "Return money" })
-      .or(this.page.getByRole("button", { name: "Return money" }))
-      .click();
+      .or(this.page.getByRole("button", { name: "Return money" }));
+  }
+
+  async returnMoney(amount: string, reason: string) {
+    await this.moreActions.click();
+    await this.returnMoneyAction.click();
     const dialog = this.page.getByRole("dialog", { name: "Return money" });
     await dialog.getByLabel("Amount €").fill(amount);
     await dialog.getByLabel("Reason").fill(reason);
