@@ -15,6 +15,8 @@ export type PublicProduct = {
   availableThrough?: string;
   /** The harvest a customer can wait in without a day. Missing while the list is off or the shop paused, and when no harvest goes on or comes (#1209). */
   newDays?: { window: string; /** The harvest has not started. */ coming: boolean };
+  /** Staff paused its harvest. Their reason stays with them (#1463). */
+  harvestPaused?: boolean;
   media: Array<{ id: string; url: string; alt: string; isPrimary: boolean }>;
   packages: Array<{ id: string; label: string; volumeMl: number; priceCents: number; isDefault?: boolean; sortOrder?: number }>;
   /** `soldOut`: marked sold out or nothing left. `markedSoldOut`: staff marked it, so nobody can wait for it either (#1196). */
@@ -22,7 +24,7 @@ export type PublicProduct = {
 };
 
 /** `seasonEnded`: staff completed or archived the last harvest, maybe before its last day (#784). */
-export type HomeProduct = PublicProduct & { seasonEnded?: boolean; /** Staff paused its harvest. Their reason stays with them (#1463). */ harvestPaused?: boolean; /** Off: only staff take orders for it, so its card asks customers to get in touch (#745). */ reservable: boolean };
+export type HomeProduct = PublicProduct & { seasonEnded?: boolean; /** Off: only staff take orders for it, so its card asks customers to get in touch (#745). */ reservable: boolean };
 
 type Catalog = NonNullable<Awaited<ReturnType<typeof getPublicCatalog>>>;
 type CatalogRow = Catalog["rows"][number];
@@ -40,6 +42,7 @@ function publicProducts<Extra extends object>(data: Catalog, locale: Locale, sho
         name: fi ? row.product.nameFi : row.product.nameEn,
         description: fi ? row.product.descriptionFi : row.product.descriptionEn,
         ...(newDays && { newDays: { window: newDays.key, coming: data.today < newDays.startDate } }),
+        harvestPaused: data.pausedProducts.has(row.product.id),
         media: data.media.filter((image) => image.productId === row.product.id).map((image) => ({ id: image.id, url: image.url, alt: fi ? image.altFi : image.altEn, isPrimary: image.isPrimary })),
         packages: [],
         dates: [],
@@ -76,7 +79,6 @@ const saleFacts = (data: Catalog) => (product: CatalogRow["product"]) => ({
   availableFrom: data.saleWindows ? data.saleWindows[product.id]?.startDate : product.availableFrom,
   availableThrough: data.saleWindows ? data.saleWindows[product.id]?.endDate : product.availableThrough,
   seasonEnded: data.saleWindows?.[product.id]?.ended,
-  harvestPaused: data.pausedProducts.has(product.id),
   reservable: product.showOnReserve,
 });
 
@@ -99,6 +101,9 @@ const hasOffer = (product: PublicProduct, day: PublicProduct["dates"][number]) =
 
 export const canOrderProduct = (product: PublicProduct) => product.dates.some((day) => hasOffer(product, day));
 
+/** "Reservations paused" for this berry only. Another harvest of it can still sell days (#1463). */
+export const isHarvestPaused = (product: PublicProduct) => !!product.harvestPaused && !canOrderProduct(product);
+
 /** "Tell me when there are new days", only while no size of the berry fits any day (#1209). */
 export const newDaysOffer = (product: PublicProduct) => canOrderProduct(product) ? undefined : product.newDays;
 
@@ -112,7 +117,7 @@ export type AvailabilityStatus = "paused" | "upcoming" | "available" | "ask" | "
 
 /** The state of a product, or of one of its packages when `volumeMl` is given. `from` is the first day of a harvest that has not started yet, also of one sold in advance (#1449). */
 export function availabilityStatus(product: HomeProduct, today: string, paused: boolean, volumeMl?: number): { status: AvailabilityStatus; from?: string } {
-  if (paused || (product.harvestPaused && !canOrderProduct(product))) return { status: "paused" };
+  if (paused || isHarvestPaused(product)) return { status: "paused" };
   const { availableFrom, availableThrough: through } = product;
   const from = availableFrom && today < availableFrom ? availableFrom : undefined;
   if (from && !canOrderProduct(product)) return { status: "upcoming", from };

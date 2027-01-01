@@ -10,7 +10,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
 import { getPublicCatalog } from "@/domain/availability";
 import { setSharedSeasonStatus } from "@/domain/shared-seasons";
-import { shopDays, type PublicProduct } from "@/domain/storefront-offer";
+import { availabilityStatus, shopDays, type PublicProduct } from "@/domain/storefront-offer";
 import { resetEnvForTests } from "@/lib/env";
 
 const SHOP = "shop-main";
@@ -114,7 +114,26 @@ describe("a pause of the season or of one berry (#1463)", () => {
     else await database.update(harvestSeasons).set({ status: "PAUSED", notes: reason }).where(eq(harvestSeasons.id, "summer-blue"));
     expect(await berry()).toMatchObject({ harvestPaused: true, dates: [] });
     expect(await berry()).not.toHaveProperty("newDays");
+    expect((await loadReserve("fi", {}))!.reservation!.products).toMatchObject([{ id: "blue", harvestPaused: true }]);
     expect(JSON.stringify([await loadHome("fi"), await loadReserve("fi", {})])).not.toContain("Secret");
+  });
+});
+
+describe("a harvest paused before its first day, with a later one of the berry (#1463)", () => {
+  it("offers no waiting for the later one, and sells it once it has days", async () => {
+    await database.update(shops).set({ waitingListVisible: true });
+    await database.delete(harvestSeasons);
+    const later = season("later", "2027-08-01", "2027-08-31", "ACTIVE");
+    await database.insert(seasons).values(later);
+    const first = harvest("blue", { ...summer, startDate: "2027-07-20" });
+    await database.insert(harvestSeasons).values([first, harvest("blue", later)]);
+    const read = async () => { const catalog = (await getPublicCatalog(database))!; return [catalog.pausedProducts.has("blue"), !!catalog.newDayWindows.blue]; };
+    expect(await read()).toEqual([false, true]);
+    await database.update(harvestSeasons).set({ status: "PAUSED" }).where(eq(harvestSeasons.id, first.id));
+    expect(await read()).toEqual([true, false]);
+    await database.insert(availability).values({ id: "day", shopId: SHOP, productId: "blue", seasonId: "later-blue", businessDate: "2027-08-02", capacityMl: 20_000, updatedAt: now });
+    const blue = (await loadHome("fi"))!.products.find(({ id }) => id === "blue")!;
+    expect(availabilityStatus(blue, "2027-07-10", false)).toMatchObject({ status: "available" });
   });
 });
 

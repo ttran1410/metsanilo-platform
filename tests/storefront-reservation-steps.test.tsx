@@ -136,6 +136,15 @@ describe("the steps", () => {
     expect(await sizes([day("2027-08-05", 7)])).toEqual(["Täynnä", "Mustikka, 5 l, 25 €"]);
   });
 
+  it("says that reservations are paused for a berry whose harvest is, and offers no way to reserve or wait (#1463)", async () => {
+    for (const [locale, said] of [["fi", "Varaukset tauolla"], ["en", "Reservations paused"]] as const) {
+      await open({ locale, products: [{ ...blue, dates: [], harvestPaused: true }], initialProductId: undefined, initialPackageId: undefined, idempotencyKey: crypto.randomUUID() });
+      const list = document.querySelector(".sato-berry-list")!;
+      expect(list.querySelector(".sato-choice small")!.textContent).toBe(said);
+      expect([...list.querySelectorAll("button")].map((button) => button.disabled)).toEqual([true]);
+    }
+  });
+
   it("keeps what was typed with Back and Forward", async () => {
     await open();
     await toDetails();

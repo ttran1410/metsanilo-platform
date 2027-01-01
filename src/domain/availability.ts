@@ -329,7 +329,7 @@ export async function getPublicCatalog(database: Pick<Database, "select" | "quer
     : listed.length > 0 && listed.every((product) => product.availableThrough < today));
   const newDayWindows = Object.fromEntries(shop.active && shop.waitingListVisible && !seasonOver
     ? listed.flatMap((product) => {
-        const window = product.showOnReserve && newDayWindow(product, seasonsByProduct.get(product.id) ?? [], parentSeasons, today, SHARED_SEASONS_ENFORCED);
+        const window = product.showOnReserve && !pausedProducts.has(product.id) && newDayWindow(product, seasonsByProduct.get(product.id) ?? [], parentSeasons, today, SHARED_SEASONS_ENFORCED);
         return window ? [[product.id, window] as const] : [];
       })
     : []);

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Like Next, useSearchParams follows pushState, replaceState and Back.
@@ -15,6 +16,7 @@ vi.mock("next/navigation", async () => {
   return { useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)), usePathname: () => "/admin/inbox/bot-answers" };
 });
 
+import { Say } from "@/app/admin/inbox/bot-answers/bot-presentation";
 import { BotAnswersWorkspace } from "@/app/admin/inbox/bot-answers/bot-answers-workspace";
 import type { AnswerItem, MissedQuestion } from "@/app/admin/inbox/bot-answers/bot-requests";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
@@ -218,4 +220,10 @@ describe("Bot answers (#1206)", () => {
     expect(text(".ui-list-preview")).toContain("onko lahjakortteja");
     expect(["Save", "New answer", "Ignore"].map(control)).toEqual([undefined, undefined, undefined]);
   });
+});
+
+it("shows staff the same words for a paused berry as the customer reads (#1463)", () => {
+  const berries = [{ kind: "berries" as const, items: [{ productId: "blue", name: "Bilberry", imageUrl: null, priceCents: 4700, volumeMl: 10_000, state: "paused" as const }] }];
+  const said = (["fi", "en"] as const).map((locale) => renderToStaticMarkup(createElement(Say, { blocks: berries, locale })));
+  expect([said[0].includes("Varaukset tauolla"), said[1].includes("Reservations paused")]).toEqual([true, true]);
 });

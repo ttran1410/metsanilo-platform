@@ -47,6 +47,12 @@ it.each([["pickup", { pickup: { name: "Tori", address: "Tori 1", instructions: "
   expect(plain("section").match(/([NT][a-z]+päivä): /)![1]).toBe(name);
 });
 
+it("says that reservations are paused for a berry whose harvest is, and it cannot be chosen (#1463)", async () => {
+  await act(async () => root.render(<OrderForm key="paused" locale="fi" products={[berry(10, 40, { dates: [], harvestPaused: true }), berry(10, 40, { id: "other" })]} pickup={{ name: "Tori", address: "Tori 1", instructions: "", time: "17:00" }} idempotencyKey="key-2" contact={{ phone: "", email: "", hours: "" }} country="FI" usualCity="" paymentMethods={["CASH"]} today="2027-08-03" />));
+  expect(plain(".reserve-product-card")).toContain("Varaukset tauolla");
+  expect(document.querySelector<HTMLInputElement>('[name="productId"]')!.disabled).toBe(true);
+});
+
 it("says that the pickup time is the latest one, in the form and on the receipt (#1421)", async () => {
   expect(plain(".pickup-card")).toContain("Klo 17.00 mennessä");
   receipt = { publicReference: "R-1", productName: "Mustikka", packageLabel: "10 l", volumeMl: 10_000, itemSubtotalCents: 4000, fulfillmentDate: "2027-08-04", pickup: { name: "Tori", address: "Tori 1", instructions: "", time: "17:00" }, delivery: null };

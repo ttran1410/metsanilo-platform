@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { formatLitres } from "@/lib/format";
-import { canOrderVolume, canTakeSeveral, canWaitForBerry, isSizeFull, mostBuckets, newDaysOffer, packageSizes, photosOf, type PublicProduct } from "../../_shop/catalog";
+import { canOrderVolume, canTakeSeveral, canWaitForBerry, isHarvestPaused, isSizeFull, mostBuckets, newDaysOffer, packageSizes, photosOf, type PublicProduct } from "../../_shop/catalog";
 import { newDaysLabel, waitingWords } from "../../_shop/waiting-words";
 import { price, reservationWords } from "../../_shop/reservation-words";
 import type { StepProps } from "./reservation";
@@ -24,7 +24,7 @@ export function BerryList({ setup: { locale }, steps, onChosen }: StepProps & { 
       <h2>{product.name}</h2>
       {main && <button type="button" className="sato-choice" aria-pressed={isChosen(main.id)} disabled={!isFree(main.volumeMl)} onClick={() => choose(product, main.id)}>
         <strong>{quantity > 1 && `${quantity} × `}{t.bucket(formatLitres(main.volumeMl, locale))}</strong><span>{price(main.priceCents * quantity, locale)}</span>
-        {!isFree(main.volumeMl) ? <small>{isSizeFull(product, main.volumeMl) ? t.full : t.noDaysNow}</small> : !steps.keepsDay(product, main.volumeMl * quantity) && <small>{t.otherDay}</small>}
+        {!isFree(main.volumeMl) ? <small>{isHarvestPaused(product) ? t.berryPaused : isSizeFull(product, main.volumeMl) ? t.full : t.noDaysNow}</small> : !steps.keepsDay(product, main.volumeMl * quantity) && <small>{t.otherDay}</small>}
       </button>}
       {newDays && main && <button type="button" className="sato-button sato-quiet sato-new-days" onClick={() => steps.openNewDays(product)}><span className="sr-only">{product.name}: </span>{newDaysLabel(newDays, locale)}</button>}
       {/* Every day is full, and one can be waited for: step 2 lets the customer press it (#1196). */}
