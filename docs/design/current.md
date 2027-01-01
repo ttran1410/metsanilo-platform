@@ -49,7 +49,7 @@ code:
   - src/domain/storefront-look-registry.ts
   - .storybook/main.ts
   - .storybook/preview.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Design system (as implemented)
@@ -318,7 +318,7 @@ Admin is English-only. `window.confirm` is not used anywhere in `src/`.
 | Sato | `_looks/sato/`: `home-page.tsx`, `reserve-page.tsx`, `frame.tsx`, `reservation.tsx` and its steps (`berry-list.tsx`, `day-step.tsx`, `details-step.tsx`, `sent-step.tsx` with `receipt.tsx`), `reviews-page.tsx` with `reviews-list.tsx`, `write-review-page.tsx`, `info-page.tsx`, `legal-page.tsx`, `not-found-page.tsx`, `no-shop-page.tsx` and `contact.tsx` (contact buttons and the messages of the shop) |
 | Become a picker | `_shop/picker-sign-up.tsx` (page text and form, shared) and `_shop/picker-words.ts`; each look gives its frame in `picker-page.tsx` |
 | Private picker page | `picker/[token]/page.tsx` loads trips, `_shop/picker-own-page.tsx` draws the cards and answers in the look's `OwnPage` frame. Staff use `admin/pickers/picker-link.tsx` to prepare the message. |
-| Private order page | `order/[token]/page.tsx`, `_shop/order-page.tsx` with `order-words.ts` (steps, facts and price; before the handover it loads again when the customer comes back); each look gives its frame and class names in `order-page.tsx` (Sato's form classes: `review-form-styles.ts`) |
+| Private order page | `order/[token]/page.tsx`, `_shop/order-page.tsx` with `order-words.ts` (steps, facts and price; before the handover it loads again when the customer comes back), `_shop/cancel-request.tsx` (asking to cancel, #1221); each look gives its frame and class names in `order-page.tsx` (Sato's form classes: `review-form-styles.ts`) |
 | Waiting list of a full day or any new day | The steps `wait` and `waiting` of `_shop/use-reservation-steps.ts`, words in `_shop/waiting-words.ts`; Sato draws them in `wait-step.tsx` and `days.tsx` (#1196), with the button for any new day in `berry-card.tsx` and `berry-list.tsx` (#1209). Not in `classic` |
 | Text of the privacy notice and Cookies | `src/app/privacy-notice.tsx`, `src/app/cookies-page.tsx`; the look gives the page frame, the section and the class names |
 | Copy and formatting | `src/lib/i18n.ts` (fi/en strings), `src/lib/format.ts` |

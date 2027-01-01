@@ -31,6 +31,7 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 | `NEW_PICKER` | The "Become a picker" form, also new answers from a known number (#1186) | `picker:{id}:applied:{random}`, one per sign-up |
 | `WAITING_LIST_FREE` | A change that frees litres, or a harvest activated with free days, when somebody on the waiting list is to be contacted now (#1197, #1209). `{date}` is the day they wait for, or the one found for "any new day" | `waiting-list:{productId}:{date}:{hash of the people}`, one per group of people |
 | `NEW_CONVERSATION` | A message in the website chat that starts a conversation, or opens a closed one again (#1203) | `conversation:{id}:{messageId}` |
+| `CANCEL_ASKED` | The customer asks on the order's page to cancel (#1221). The title says "Customer can't come", or "Customer can't take the delivery" | `order:{id}:cancel-asked:{version}`, one per request |
 
 - Event keys are unique per shop; re-creating the same event is a no-op.
 - Events are kept independently of linked orders.
@@ -38,6 +39,7 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 - `NEW_PICKER` is shown, counted and marked read only for users with `pickers.read`. It names no person; its link opens the picker at `/admin/pickers?open={id}`. When the picker is deleted, the notification stays without a link ([pickers](pickers.md)).
 - `WAITING_LIST_FREE` is shown, counted and marked read only for users with `waiting_list.read`. It says how many people can get which berry on which day, never who; its link opens `/admin/waiting-list` ([waiting list](waiting-list.md#when-litres-come-free)).
 - `NEW_CONVERSATION` is shown, counted and marked read only for users with `inbox.read`, and only while the shop has a conversation. It names no person and quotes nothing; its link opens `/admin/inbox` ([inbox](inbox.md#the-dashboard-and-the-bell-1203)).
+- `CANCEL_ASKED` names the order number and no person. It opens the order, where staff [cancel or keep it](orders.md#asking-to-cancel-1221).
 
 ## Read state
 
@@ -53,7 +55,7 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 - Two views with counts, Unread and All, then search (order or customer) and the type. It is the shared list, so all of it stays in the address; `state` and `category` keep the names older links use.
 - A row says what happened, the order's number, customer and berry, and when: the time today, Yesterday, or the day, in the shop's timezone. On a phone the number is left out.
 - It loads again every 30 seconds, like the bell, and when the tab is looked at again.
-- A click reads it and opens its order. The order opens also when marking it as read fails. The button says **Open and confirm** when the order is still new and the person has `orders.transition`, else **Open**.
+- A click reads it and opens its order. The order opens also when marking it as read fails. The button says **Open and confirm** when the order is still new and the person has `orders.transition`, else **Open**. A request to cancel always says **Open**.
 - Without a page the person may open, the row shows the message and **Mark as read**. A notification whose order is gone stays under All, without a button.
 - **Mark all as read** asks first, with the number, and says that the orders still wait. With a search or a type it covers only those that match, and says so.
 - Marking one as unread again is only in the API; the page does not offer it.

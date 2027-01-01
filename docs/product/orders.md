@@ -33,6 +33,7 @@ code:
   - src/app/[locale]/_shop/send-reservation.ts
   - src/app/[locale]/order
   - src/app/[locale]/_shop/order-page.tsx
+  - src/app/[locale]/_shop/cancel-request.tsx
   - src/app/[locale]/_shop/order-words.ts
   - src/app/[locale]/_looks/classic/order-page.tsx
   - src/domain/operations.ts
@@ -396,7 +397,7 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 - **Last day** (`ORDER_LINK_MONTHS`, 3). The link of an open order has none. The link of a closed order works to the end of the day, by the shop's clock, 3 months after the latest of: the handover (without one, the planned day), the day the link was made, and the day staff last asked for a review.
 - **The review form** opens after the handover, when nobody has to answer who is ordering, Reviews are shown, and the order has no review. A review sent through the link closes it. When staff reject or delete that review, it stays closed until they ask again (owner, 31 December 2026). A new link, after the old one was turned off, starts with an open form.
 - `POST /api/public/orders` and `/api/public/chat/orders` answer with `linkPath` beside the receipt. It is missing while the page is off, and when staff turned the link off. It is private: never log it.
-- **The page's data** (`readOrderLink`) has the first name, the short name, the order number, berry, size, quantity, day, method and, after the handover, the day of the handover. Until the order is over it also has `coming` (#1220): the pickup place in both languages, the price, what is left to pay, and the steps with their times by the shop's clock. Never the full name, phone, email, address or note. A wrong or turned-off link, another shop's, an erased customer's and a switched-off page all answer `NOT_FOUND`.
+- **The page's data** (`readOrderLink`) has the first name, the short name, the order number, berry, size, quantity, day, method and, after the handover, the day of the handover. Until the order is over it also has `coming` (#1220): the pickup place in both languages, the price, what is left to pay, the steps with their times by the shop's clock, and `cancel`: `CAN_ASK`, `ASKED` or `null` (#1221). Never the full name, phone, email, address or note. A wrong or turned-off link, another shop's, an erased customer's and a switched-off page all answer `NOT_FOUND`.
 - Erasing the customer and deleting the order delete the link.
 - Audit: `order.link_created`, `order.link_turned_off`, `order.review_asked`, with the order number and never the link's secret.
 
@@ -434,7 +435,7 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 |---|---|
 | Review form open | Thanks by first name, the berries, the day of the handover, "Verified buyer" and the [review form](reviews.md#the-shops-form) |
 | Review sent | Thanks for the review, the berries, the day and the order number |
-| Not handed over (#1220) | A heading for the stage (a delivery that is ready says "packed") and when, the steps with their times, berries, day, place, price, how to pay, order number, and to tell the shop when they cannot come |
+| Not handed over (#1220) | A heading for the stage (a delivery that is ready says "packed") and when, the steps with their times, berries, day, place, price, how to pay, order number, and [the button to ask to cancel](#asking-to-cancel-1221) until the berries leave |
 | Cancelled or not collected | That, the berries, the day and the order number, and **Reserve berries**. While the web shop is paused, without the button and the words about reserving again |
 | Handed over without a form | Thanks, the berries, the day of the handover and the order number |
 | Link ended | "This link has ended" |
@@ -448,6 +449,29 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 - Before the handover the day is the planned one. After it, the page says when the berries were collected or delivered, with the year when it is another one.
 
 **After sending a reservation** (`_shop/own-page.tsx`, #1220) the last step has **Your reservation page** right under the reservation: open it, or **Send the link to myself**, which opens the share menu of a phone and copies the link on a computer. Without `linkPath` it is not there.
+
+### Asking to cancel (#1221)
+
+On their page the customer presses **I can't come** for a pickup, or **I can't take the delivery** for a delivery (owner, 1 January 2027), and answers one more question. It is only a request: the status and the litres stay until staff decide. Changing the day stays a call or a message, and the page says so beside the button.
+
+| Order | The page shows |
+|---|---|
+| New, Confirmed, Picking or Ready | The button |
+| The same, already asked | "You asked to cancel", and that the reservation stays until the shop confirms. No button, and no way to take it back there |
+| Kept by staff | The button again, so the customer can ask once more |
+| Cancelled | "Your reservation is cancelled" |
+| On its way, or over | No button |
+
+| Call | Does | Needs |
+|---|---|---|
+| `POST /api/public/orders/cancel-request` with `{ linkToken }` | Saves when the customer asked (`orders.cancel_asked_at`), raises the version, and adds one [notification](notifications-and-automation.md). Asking again while a request waits changes nothing | The link, from the shop's own pages; 10 an hour from one connection |
+| `POST /api/admin/orders/{id}/keep` with `{ expectedVersion, contactChannel }` | Keeps the order and empties the time | `orders.transition` |
+
+- Refusals of the public call: `404 ORDER_LINK_NOT_FOUND` (also while the page is off), `410 ORDER_LINK_ENDED`, `409 CANCEL_REQUEST_CLOSED` (the berries left, or the order is over), `429`. Keep answers `422 CONTACT_REQUIRED` without a way of contact, `409 STALE_VERSION`, and `409 CANCEL_REQUEST_CLOSED` when no request waits.
+- The version goes up on purpose: staff who still see the order without the request get `STALE_VERSION` instead of sending the berries out.
+- The order page has a yellow note with **Cancel order** and **Keep the order** (`orders.transition`; others see the note only). Cancel opens the usual window with "Customer cancelled", or "Customer declined" for a new order, and the reason filled in. Keep asks how the customer was contacted, as [Confirm](#contacting-the-customer-925) does. While a request waits, the note about a long wait is hidden.
+- **Asks to cancel** marks the order on Packing, the pickup desk, Deliveries and in the preview of the Orders list. In the list it is a clock with that name, on a phone the words. Nothing is blocked: staff can still pack, send out or hand over.
+- Audit: `order.cancel_asked` (actor `public`, with pickup or delivery) and `order.cancel_request_kept` (the staff member, with the way of contact).
 
 ## Order page
 

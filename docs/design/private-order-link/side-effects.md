@@ -9,7 +9,7 @@ code:
   - src/app/admin/orders
   - src/app/admin/settings
   - src/app/api/admin/orders
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Private order link: side effects
@@ -44,13 +44,16 @@ Found by reading the code of `main` at `3fb5c00f` on 30 December 2026. Tick a ro
 | Settings, Storefront, Pages | One more tick, off at first | #1218 |
 | `orders.read` without `reviews.read` | The card shows the state, but not the stars | #1219 |
 | The audit log | New words for: link made, link turned off, review asked, and the way of contact | #1217, #925 |
+| An order page that staff opened before the customer asked | Every step answers `STALE_VERSION`, and the page loads the newest version | #1221 |
+| The note about an order that waits 15 minutes | Hidden while a request to cancel waits | #1221 |
+| Notifications | One more type, "Customer asks to cancel" | #1221 |
 
 ## Other plans
 
 | Plan | How they meet |
 |---|---|
 | The new shop (#1137) | The order page must work in every look and in the old design. The link block on the "sent" page belongs to #1141, the shared review form is `_shop/review-form.tsx` (#1143) |
-| "How do I cancel?" on the new How to reserve page | Gets one more sentence when #1221 is live |
+| "How do I cancel?" on the new How to reserve page | Has one more sentence while the order page is on (#1221) |
 | Website chat and inbox (#1192) | After #1210 the chat shows this link for its own order. The order is still New: staff contact the customer. Ready texts of #1204 and the messages here must use the same words |
 | Waiting list (#1192) | "I can't come" does not free the litres. They come free, and the list is told, when staff cancel |
 | A picker's own page (#1190) | Needs the same kind of link. The shared part is `src/lib/private-link.ts` |

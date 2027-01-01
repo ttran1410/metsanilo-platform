@@ -688,10 +688,10 @@
 .classic-order .classic-order-facts + .classic-order-lead { margin-top: 1.75rem; }
 .classic-order .classic-order-lead + .classic-order-contact { margin-top: 1rem; }
 .classic-order > .classic-order-button:not(.classic-order-again) { margin-top: 1rem; }
-.classic-order .classic-order-button + .classic-order-lead, .classic-order .classic-order-ask + .classic-order-lead { margin-top: 1.75rem; }
+.classic-order .classic-order-button + .classic-order-lead { margin-top: 1.75rem; }
 .classic-order-note { padding: .875rem 1.125rem; border-left: 4px solid var(--store-fill, var(--forest)); background: var(--store-primary-soft); }
 .classic-order-note strong { display: block; font-size: 1.25rem; }
-.classic-order-ask { display: grid; gap: .75rem; margin-top: 1rem; }
+.classic-order-ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-top: 1rem; }
 .classic-order-ask h2 { margin: 0; font-size: 1.25rem; font-weight: 800; }
 .classic-order-note:focus, .classic-order-ask h2:focus { outline: none; }
 .classic-order-ask [role="alert"]:empty { display: none; }

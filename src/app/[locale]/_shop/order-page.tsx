@@ -86,7 +86,6 @@ export function OrderPage({ locale, shop, today, country, order: loaded, payment
     {order.state === "OPEN" && coming?.cancel === "CAN_ASK" && linkToken && <>
       <p className={parts.lead}>{t.tellUs[order.fulfillmentMethod]}</p>
       <CancelRequest locale={locale} method={order.fulfillmentMethod} linkToken={linkToken} changeDay={reach && t.changeDay(reach)} parts={parts} onAnswered={() => { asked.current = true; }} />
-      {reach && <p className={parts.lead}>{t.changeDay(reach)}</p>}
     </>}
     {(phone || email) && <section className={parts.contact}>
       <h2>{phone ? r.questions : r.questionsEmail}</h2>

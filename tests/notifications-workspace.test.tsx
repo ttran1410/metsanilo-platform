@@ -114,6 +114,8 @@ describe("Notifications (#961)", () => {
     await show();
     expect([...document.querySelectorAll("td strong")].map((name) => name.textContent).filter((name) => name?.startsWith("Customer"))).toEqual(["Customer can’t come", "Customer can’t take the delivery"]);
     expect(notificationType("CANCEL_ASKED")).toBe("Customer asks to cancel");
+    // The order still waits to be confirmed, but this alert does not lead to that.
+    expect([...document.querySelectorAll("td a")].map((link) => link.textContent)).toEqual(["Open", "Open"]);
   });
 
   it("opens the inbox from the alert of a new conversation (#1203)", async () => {

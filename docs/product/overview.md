@@ -12,7 +12,7 @@ code:
   - src/db/schema.ts
   - src/app/page.tsx
   - src/domain/page-visits.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Product overview
@@ -111,6 +111,7 @@ While **Count visits** is on in [Settings](settings-and-themes.md#shop-settings-
 | Group | Notes |
 | --- | --- |
 | `/api/public/orders`, `/api/public/reviews` | Unauthenticated submission. Reviews have a request limit and also take the token of a [private link](orders.md#the-customers-private-link-srcdomainorder-linksts-1217) |
+| `/api/public/orders/cancel-request` | The customer [asks to cancel](orders.md#asking-to-cancel-1221) with the token of the private link, from the shop's own pages only, with a request limit |
 | `/api/public/waiting-list`, `/api/public/picker-applications` | Unauthenticated submission from the shop's own pages only, with a request limit ([waiting list](waiting-list.md), [pickers](pickers.md)) |
 | `/api/public/picker/{token}` and `/trips/{id}` beneath it | Read trips and answer as the linked picker. Separate limits for reads and answers. |
 | `/api/public/catalog` | Unauthenticated, read-only: what the reserve page shows ([public catalog](catalog-and-media.md)) |

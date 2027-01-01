@@ -51,7 +51,10 @@ export function CancelRequest({ locale, method, linkToken, changeDay, parts, onA
     startRefresh(refresh);
   }
 
-  if (!open) return <button ref={button} type="button" className={parts.button} onClick={() => show(true)}>{t.askToCancel[method]}</button>;
+  if (!open) return <>
+    <button ref={button} type="button" className={parts.button} onClick={() => show(true)}>{t.askToCancel[method]}</button>
+    {changeDay && <p className={parts.lead}>{changeDay}</p>}
+  </>;
   return <section className={parts.ask} aria-labelledby="cancel-question">
     <h2 id="cancel-question" ref={question} tabIndex={-1}>{t.cancelQuestion}</h2>
     <p>{t.cancelText[method]} {t.untilCancelled}</p>

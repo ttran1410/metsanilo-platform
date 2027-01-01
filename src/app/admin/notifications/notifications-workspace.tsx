@@ -12,7 +12,7 @@ import { AdminHeaderActions, AdminHeaderBack } from "../ui/admin-header-actions"
 import { AdminList, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
-import { isPast, isUnread, notificationTime, notificationTitle, notificationType, type NotificationItem, type NotificationPage } from "./notification-text";
+import { CANCEL_ASKED, isPast, isUnread, notificationTime, notificationTitle, notificationType, type NotificationItem, type NotificationPage } from "./notification-text";
 import { markAllFilters, NOTIFICATIONS_ADDRESS, notificationsRequestPath } from "./url-state";
 import "./notifications.css";
 
@@ -98,7 +98,7 @@ export function NotificationsWorkspace({ canReadOrders, canReadAvailability, can
   </span>;
   const step = (item: NotificationItem) => {
     const href = linkOf(item);
-    if (href) return <Link className="ui-button ui-button-second ui-button-small" href={href} onClick={() => void markRead(item, false)}>{canConfirm && item.order?.status === "NEW" ? "Open and confirm" : "Open"}</Link>;
+    if (href) return <Link className="ui-button ui-button-second ui-button-small" href={href} onClick={() => void markRead(item, false)}>{canConfirm && item.order?.status === "NEW" && item.category !== CANCEL_ASKED ? "Open and confirm" : "Open"}</Link>;
     return isUnread(item) && <AdminButton size="small" onClick={() => void markRead(item, true)}>Mark as read</AdminButton>;
   };
 

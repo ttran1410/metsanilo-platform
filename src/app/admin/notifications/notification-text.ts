@@ -8,12 +8,12 @@ export type NotificationPage = Omit<Loaded, "items"> & { items: NotificationItem
 
 const TYPES: Record<string, string> = { NEW_ORDER: "New order", NEW_ORDER_OVERDUE: "Order waiting over 15 minutes", READY_REVIEW: "Still being picked at 19.00", NEW_PICKER: "New picker application", WAITING_LIST_FREE: "Litres free for the waiting list", NEW_CONVERSATION: "New conversation", CANCEL_ASKED: "Customer asks to cancel" };
 
-/** Its own title says more than its type: that the customer can't come, or can't take the delivery (#1221). */
-const OWN_TITLE = "CANCEL_ASKED";
+/** The customer asks to cancel (#1221). Its own title says more than its type: that they can't come, or can't take the delivery. */
+export const CANCEL_ASKED = "CANCEL_ASKED";
 
 /** The name of a type; one this version does not know is written as words. */
 export const notificationType = (category: string) => TYPES[category] ?? category.charAt(0) + category.slice(1).toLowerCase().replaceAll("_", " ");
-export const notificationTitle = ({ category, title }: Pick<NotificationItem, "category" | "title">) => category === OWN_TITLE ? title : TYPES[category] ?? title;
+export const notificationTitle = ({ category, title }: Pick<NotificationItem, "category" | "title">) => category === CANCEL_ASKED ? title : TYPES[category] ?? title;
 
 /** Its order is gone, so there is nothing to open and it never counts as unread. */
 export const isPast = ({ relatedOrderState }: Pick<NotificationItem, "relatedOrderState">) => relatedOrderState === "UNAVAILABLE";
