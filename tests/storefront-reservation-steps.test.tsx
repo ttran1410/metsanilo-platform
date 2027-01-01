@@ -102,6 +102,20 @@ describe("the steps", () => {
     expect(entries).toHaveLength(3);
   });
 
+  it("says the same about every size: no days before a harvest, and full only when days exist (#1402)", async () => {
+    const closed = { ...day("2027-08-05", 40), acceptsOrders: false };
+    const sizes = async (dates: PublicProduct["dates"], locale: "fi" | "en" = "fi") => {
+      await open({ locale, products: [{ ...blue, dates }], initialProductId: undefined, initialPackageId: undefined, idempotencyKey: crypto.randomUUID() });
+      return [document.querySelector(".sato-berry-list .sato-choice small")?.textContent, document.querySelector(".sato-berry-list .sato-smaller li")!.textContent!.replaceAll("\u00a0", " ")];
+    };
+    expect(await sizes([])).toEqual(["Ei päiviä juuri nyt", "5 l, 25 €, ei päiviä juuri nyt"]);
+    expect(await sizes([], "en")).toEqual(["No days right now", "5 l, €25, no days right now"]);
+    expect(await sizes([closed])).toEqual(["Ei päiviä juuri nyt", "5 l, 25 €, ei päiviä juuri nyt"]);
+    expect(await sizes([day("2027-08-05", 3)])).toEqual(["Täynnä", "5 l, 25 €, täynnä"]);
+    // Room for the small size only.
+    expect(await sizes([day("2027-08-05", 7)])).toEqual(["Täynnä", "Mustikka, 5 l, 25 €"]);
+  });
+
   it("keeps what was typed with Back and Forward", async () => {
     await open();
     await toDetails();

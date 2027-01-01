@@ -61,7 +61,7 @@ There are two kinds of answer. A **live** answer is built from the shop’s data
 | Do you deliver? | Text | How it works page |
 | How do I reserve? | Text | How it works page |
 | How do I pay? | Live | The payment methods in use in Settings, see How customers pay |
-| How do I change or cancel? | Text, offers a person | How it works page |
+| How do I change or cancel? | Text, offers a person. While “Customers can follow their order” is on, it also names the page of the order (#1402). A text by staff stays as they wrote it | How it works page |
 | Are the berries cleaned? | Text | About page |
 | Where do they come from? | Text | About page |
 | Can I order a large amount? | Text, offers a person | New text for you to check |
@@ -123,7 +123,7 @@ Before step 6 nothing is saved and no litres are held. The bot says so if the cu
 | The shop is paused or the season is over | No order |
 | Confirm is pressed twice | One order |
 | The price changed after the summary was shown | No order. The summary comes again with the new and the old price, also when it is lower, and the customer sends again |
-| The size has other litres now | No order. When the same litres can still be made, as above. Otherwise the bot says which sizes there are and asks how much. The name and number stay |
+| The size has other litres now | No order. When the same litres can still be made, as above. Otherwise the bot says what the size was and is now, and that no reservation has been made (#1402). Then it says which sizes there are and asks how much. The name and number stay |
 | The connection breaks after Confirm | “Send again” makes no second order, also after a change |
 
 An order from the chat makes a customer, or joins the one with that number, as website orders do today. It makes no conversation, because nobody waits for an answer. When the same browser has a conversation with the same phone number, the order is linked to it, as for the waiting list; the owner accepted this on 31 December 2026.

@@ -52,6 +52,8 @@ The rows above are for `classic`. Sato: Admin, Look and theme, Sato, Try in the 
 | Lost answer | Cut the connection, send, then send again | "Send again"; one order | — |
 | Used retry key | An answer of `IDEMPOTENCY_CONFLICT` | Call and Send a message in place of Send | — |
 | Season over | End the last season, none planned; open home and reserve | Message at the top, no way to reserve | — |
+| Order page after the season | End the last season; open the page of a cancelled and of a not collected order, fi and en | Only what happened, without a button or words about reserving | — |
+| Before the harvest | A berry with two sizes and no days; then days too full for one size; open reserve | Both sizes say "No days right now"; then only the size without room says "Full" | — |
 | Next season planned | Save an upcoming season, also without berries | No message that the season has ended | — |
 | Old link | `/en/reserve?product=unknown` | A sentence above the berries | — |
 | Page not found | An unknown address under `/en` | Sato's page with a button to the home page and the contact | — |

@@ -527,7 +527,7 @@ export function BerryRow({ product, values, limits, plan, canPlanLitres, problem
 /** What a pause and a completion do, which depends on whether seasons control sales. */
 export function HowSeasonsWorkDialog({ enforced, onClose }: { enforced: boolean; onClose: () => void }) {
   const facts: Array<[string, string]> = [
-    ["1. Name and dates", "Customers see nothing yet."],
+    ["1. Name and dates", "The season is not on sale yet."],
     ["2. Berries", "Each berry has its own harvest days inside the season."],
     ["3. Litres", `${enforced ? "Plan them with each berry, or change single days in Availability." : "Plan them for each day in Availability."} A day without litres cannot be ordered.`],
     ["4. Start", enforced ? "Customers can order a berry when both the season and its harvest have started." : "Seasons do not control sales yet: a day with litres sells before the season starts too."],

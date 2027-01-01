@@ -436,7 +436,7 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 | Review form open | Thanks by first name, the berries, the day of the handover, "Verified buyer" and the [review form](reviews.md#the-shops-form) |
 | Review sent | Thanks for the review, the berries, the day and the order number |
 | Not handed over (#1220) | A heading for the stage (a delivery that is ready says "packed") and when, the steps with their times, berries, day, place, price, how to pay, order number, and [the button to ask to cancel](#asking-to-cancel-1221) until the berries leave |
-| Cancelled or not collected | That, the berries, the day and the order number, and **Reserve berries**. While the web shop is paused, without the button and the words about reserving again |
+| Cancelled or not collected | That, the berries, the day and the order number, and **Reserve berries**. While the web shop is paused, without the button and the words about reserving again. After the season has ended (`seasonOver`), also without "Call or send a message if you still want berries" (#1402) |
 | Handed over without a form | Thanks, the berries, the day of the handover and the order number |
 | Link ended | "This link has ended" |
 | Unknown or turned-off link, or the page is off | One identical "This link does not work" |

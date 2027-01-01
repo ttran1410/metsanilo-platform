@@ -66,7 +66,7 @@ export function OrderForm(setup: ReservationSetup) {
             {receipt.productName} — {receipt.packageLabel} ({formatLitres(receipt.volumeMl, locale)} l)
           </p>
           <p className="text-[var(--store-muted)]">
-            {locale === "fi" ? "Toimituspäivä" : "Fulfillment date"}: <strong className="text-[var(--store-ink)]">{formatStorefrontDate(receipt.fulfillmentDate, locale)}</strong>
+            {locale === "en" ? "Fulfillment date" : receipt.pickup ? "Noutopäivä" : "Toimituspäivä"}: <strong className="text-[var(--store-ink)]">{formatStorefrontDate(receipt.fulfillmentDate, locale)}</strong>
           </p>
         </div>
 

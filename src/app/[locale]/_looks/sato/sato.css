@@ -126,7 +126,7 @@
 .sato-smaller { margin-top: .375rem; color: var(--sato-quiet); font-size: var(--sato-small); }
 .sato-smaller ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
 .sato-smaller li > * { white-space: nowrap; }
-.sato-smaller li > span { display: inline-flex; min-height: 3rem; align-items: center; }
+.sato-smaller li > span { display: inline-flex; min-height: 3rem; align-items: center; white-space: normal; }
 .sato-clean { margin-top: .75rem; padding: .75rem .875rem; border-radius: var(--sato-radius); background: var(--sato-muted); font-size: var(--sato-small); text-align: center; }
 .sato-how { padding-block: 1.5rem; }
 .sato :is(.sato-how, .sato-reviews) h2 { font-size: 2rem; line-height: 1.1; }

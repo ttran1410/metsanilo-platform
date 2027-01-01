@@ -12,6 +12,7 @@ import { GET as customerRoute } from "@/app/api/admin/customers/[id]/route";
 import { POST as staffReviewRoute } from "@/app/api/admin/reviews/route";
 import { POST as cancelRoute } from "@/app/api/public/orders/cancel-request/route";
 import { POST as reviewRoute } from "@/app/api/public/reviews/route";
+import { loadOrderPage } from "@/app/[locale]/_shop/load";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, availability, customers, notifications, orderCustomerIdentityReviews, orderLinks, orderPayments, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
 import { searchManagerReviews } from "@/domain/admin-search";
@@ -443,6 +444,19 @@ describe("the page before the handover (#1220)", () => {
   it.each(ORDER_STATUSES.filter((status) => ["PICKED_UP", "DELIVERED", "REFUNDED", "CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED", "NO_SHOW"].includes(status)))("has no price, place or steps when the order is over: %s", async (status) => {
     expect(await comingOf({ status })).toBeNull();
   });
+});
+
+it.each(["CANCELLED", "NO_SHOW"] as const)("offers to reserve again by the rule of the reservation page, for an order that is %s (#1402)", async (status) => {
+  await order("one", { status, completedAt: null });
+  const { secret } = await make("one");
+  const offer = async () => { const { canReserve, seasonOver } = (await loadOrderPage("fi", secret))!; return [canReserve, seasonOver]; };
+  expect(await offer()).toEqual([true, false]);
+  await database.update(shops).set({ active: false });
+  expect(await offer()).toEqual([false, false]);
+  await database.update(shops).set({ active: true });
+  // The day after the last harvest day.
+  at("2026-10-01T09:00:00.000Z");
+  expect(await offer()).toEqual([false, true]);
 });
 
 describe("asking to cancel (#1221)", () => {

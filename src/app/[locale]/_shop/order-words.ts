@@ -70,8 +70,8 @@ function plannedDay({ fulfillmentDate: day }: OpenOrder, locale: Locale, today: 
   return day === today ? words[locale].today : words[locale].onDay(longDay(day, locale));
 }
 
-/** What matters most now. The form decides first: after the handover an order can still have none (#1217). `canReserve`: the web shop is not paused. */
-export function orderHeading(order: OrderLinkPage, locale: Locale, today: string, canReserve: boolean): Heading {
+/** What matters most now. The form decides first: after the handover an order can still have none (#1217). `canReserve`: the web shop is not paused, and the season is not over. */
+export function orderHeading(order: OrderLinkPage, locale: Locale, today: string, { canReserve, seasonOver }: { canReserve: boolean; seasonOver: boolean }): Heading {
   const t = words[locale];
   if (order.state !== "OPEN") return order.state === "ENDED" ? t.ended : t.notWorking;
   if (order.review === "FORM") return t.howWasIt(order.firstName);
@@ -85,7 +85,7 @@ export function orderHeading(order: OrderLinkPage, locale: Locale, today: string
     case "READY": return delivery ? { ...t.packed, text: weBringThem } : { ...t.ready, text: day ? sentence(t.youCollect([day, latest(order, locale)].filter(Boolean).join(" "))) : undefined };
     case "ON_THE_WAY": return { ...t.onTheWay, text: weBringThem };
     case "CANCELLED": return canReserve ? t.cancelled : { title: t.cancelled.title };
-    case "NOT_PICKED_UP": return t.notCollected;
+    case "NOT_PICKED_UP": return seasonOver ? { title: t.notCollected.title } : t.notCollected;
     case "HANDED_OVER": return t.thanks(order.firstName);
   }
 }

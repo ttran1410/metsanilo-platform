@@ -10,7 +10,7 @@ const words = {
     most: (count: number) => `Tätä marjaa riittää nyt enintään ${count} ${count === 1 ? "ämpäri" : "ämpäriä"} yhdelle päivälle.`, lowered: (count: number) => `Muutimme määräksi ${count}.`,
     onlyOne: (litres: string) => `${litres}\u00a0litran koko: yksi varausta kohti.`, severalOf10: "10 litran ämpäreitä voi varata useita.",
     days: "Vapaat päivät", left: (litres: string) => `${litres}\u00a0l jäljellä`, only: (litres: string) => `Vain ${litres}\u00a0l`, full: "Täynnä", closed: "Suljettu", noDaysNow: "Ei päiviä juuri nyt", noDays: "Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti, niin autamme.",
-    whyFull: "täynnä", whyFew: (litres: string) => `vain ${litres}\u00a0l jäljellä`, whyClosed: "tälle päivälle ei voi varata", whyHelp: "Yliviivattua päivää ei voi valita. Paina päivää, niin näet syyn.",
+    whyFull: "täynnä", whyNoDays: "ei päiviä juuri nyt", whyFew: (litres: string) => `vain ${litres}\u00a0l jäljellä`, whyClosed: "tälle päivälle ei voi varata", whyHelp: "Yliviivattua päivää ei voi valita. Paina päivää, niin näet syyn.",
     chosen: "Valittu", chooseDayFirst: "Valitse ensin päivä", previousMonth: "Edellinen kuukausi", nextMonth: "Seuraava kuukausi",
     lost: {
       berry: { title: (day: string) => `Päivälle ${day} ei ole tarpeeksi jäljellä`, text: "Valitse toinen päivä. Kaikki muu on tallessa." },
@@ -54,7 +54,7 @@ const words = {
     most: (count: number) => `Right now there is enough of this berry for ${count} ${count === 1 ? "bucket" : "buckets"} on one day.`, lowered: (count: number) => `We changed the number to ${count}.`,
     onlyOne: (litres: string) => `${litres}\u00a0litre size: one per reservation.`, severalOf10: "You can reserve several 10 litre buckets.",
     days: "Free days", left: (litres: string) => `${litres}\u00a0l left`, only: (litres: string) => `Only ${litres}\u00a0l`, full: "Full", closed: "Closed", noDaysNow: "No days right now", noDays: "There are no free days right now. Call or send a message and we will help.",
-    whyFull: "full", whyFew: (litres: string) => `only ${litres}\u00a0l left`, whyClosed: "this day cannot be reserved", whyHelp: "You cannot choose a crossed-out day. Press it to see why.",
+    whyFull: "full", whyNoDays: "no days right now", whyFew: (litres: string) => `only ${litres}\u00a0l left`, whyClosed: "this day cannot be reserved", whyHelp: "You cannot choose a crossed-out day. Press it to see why.",
     chosen: "Chosen", chooseDayFirst: "Choose a day first", previousMonth: "Previous month", nextMonth: "Next month",
     lost: {
       berry: { title: (day: string) => `Not enough left on ${day}`, text: "Choose another day. Everything else is kept." },
@@ -98,7 +98,7 @@ export const reservationWords: Record<Locale, ReservationWords> = words;
 
 export { formatShortEuros as price } from "@/lib/format";
 
-type ShownSize = { volumeMl: number; priceCents: number; quantity: number };
+export type ShownSize = { volumeMl: number; priceCents: number; quantity: number };
 /**
  * What changed since the page showed the size (#1365, #1366). `next`: what to do now, for the page that can send again.
  * `money`: how the page writes its prices.

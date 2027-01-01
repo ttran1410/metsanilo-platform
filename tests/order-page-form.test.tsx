@@ -15,7 +15,7 @@ let answer: () => Promise<Response>;
 const refuse = (status: number, code: string) => async () => Response.json({ code }, { status });
 
 const shop = { contactPhone: "+358405550123", contactEmail: "", logoUrl: null, storefrontLook: "sato", storefrontTheme: "forest-harvest", reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true, pickersVisible: false, chatEnabled: false };
-const page = (locale: "fi" | "en" = "fi", linkToken = TOKEN, shortName = "Päivi M.") => <OrderPage key={`${locale}${linkToken}`} locale={locale} shop={shop} today="2027-08-15" country="FI" linkToken={linkToken} paymentMethods={[]} canReserve parts={sato.order.parts} order={{
+const page = (locale: "fi" | "en" = "fi", linkToken = TOKEN, shortName = "Päivi M.") => <OrderPage key={`${locale}${linkToken}`} locale={locale} shop={shop} today="2027-08-15" country="FI" linkToken={linkToken} paymentMethods={[]} canReserve seasonOver={false} parts={sato.order.parts} order={{
   state: "OPEN", stage: "HANDED_OVER", review: "FORM", firstName: "Päivi", shortName, publicReference: "R-EE57FDC16A", productName: { fi: "Mustikka", en: "Blueberry" }, quantity: 1, volumeMl: 10000, fulfillmentDate: "2027-08-12", fulfillmentMethod: "PICKUP", handedOverOn: "2027-08-12", coming: null,
 }} />;
 const show = (element: ReturnType<typeof page>) => act(async () => root.render(element));

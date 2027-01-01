@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Locale } from "@/lib/format";
+import { CANCEL_ON_PAGE } from "@/domain/chat/words";
 import { paymentText } from "@/domain/payment-method-names";
 import type { InfoData } from "../../_shop/load";
 import type { Look } from "../look";
@@ -11,14 +12,14 @@ const howWords = {
     label: "Näin se toimii", title: "Miten varaus toimii", intro: "Metsänilo yhdistää Satakunnan metsien puhtaan sadon helppoon paikalliseen toimitukseen.",
     steps: [["Valitse marjat ja varaa", "Valitse marja, pakkauskoko ja nouto tai kotiinkuljetus."], ["Saat vahvistusviestin", "Vahvistamme varauksesi WhatsAppilla, tekstiviestillä tai puhelimitse."], ["Poimimme ja puhdistamme", "Oma poimijatiimimme poimii, puhdistaa ja pakkaa marjat saman päivän aikana."], ["Nouda ja maksa", "Nouda sovittuna aikana tai vastaanota toimitus."]],
     questions: "Usein kysyttyä", pay: "Miten voin maksaa?",
-    others: [["Mitä jos sää muuttaa poimintaa?", "Ilmoitamme mahdollisesta päivämäärän muutoksesta viestillä."], ["Miten perun varauksen?", "Soita tai laita viesti. Kerro varausnumero, nimesi ja puhelinnumerosi."]], cancelOnPage: "Jos sinulla on linkki varauksesi sivulle, voit pyytää perumista myös siellä.",
+    others: [["Mitä jos sää muuttaa poimintaa?", "Ilmoitamme mahdollisesta päivämäärän muutoksesta viestillä."], ["Miten perun varauksen?", "Soita tai laita viesti. Kerro varausnumero, nimesi ja puhelinnumerosi."]],
     ready: "Valmis nauttimaan tuoreesta sadosta?", readyText: "Varaa marjat ennen kuin päivän satokapasiteetti täyttyy.", reserve: "Varaa marjoja",
   },
   en: {
     label: "Simple steps", title: "How ordering works", intro: "METSÄNILO connects fresh forest berries with smooth local delivery in Satakunta.",
     steps: [["Select berries & reserve", "Choose your berries, package size and pickup or local delivery."], ["Get a confirmation message", "We confirm your reservation by WhatsApp, SMS or phone."], ["Picked and cleaned the same day", "Our own picking team picks, cleans and packs the berries on the same day."], ["Pickup and payment", "Collect your berries or receive delivery."]],
     questions: "Common questions", pay: "How can I pay?",
-    others: [["What if weather changes the harvest?", "We will message you if the fulfillment date needs to change."], ["How do I cancel?", "Call or send a message. Tell us your reservation number, name and phone number."]], cancelOnPage: "If you have the link to your reservation’s page, you can also ask to cancel there.",
+    others: [["What if weather changes the harvest?", "We will message you if the fulfillment date needs to change."], ["How do I cancel?", "Call or send a message. Tell us your reservation number, name and phone number."]],
     ready: "Ready to enjoy fresh wild berries?", readyText: "Reserve your berries before daily harvest capacity is full.", reserve: "Reserve berries",
   },
 } satisfies Record<Locale, unknown>;
@@ -51,7 +52,7 @@ function HowToReserve({ locale, shop, paymentMethods, orderPages }: InfoData) {
     <div className="sato-width sato-info">
       <div className="sato-box"><strong>{t.pay}</strong><p>{paymentText(paymentMethods, locale)}</p></div>
       <ol className="sato-numbered">{t.steps.map(([title, text], index) => <li key={title} className="sato-card"><span aria-hidden="true">{index + 1}</span><h2>{title}</h2><p>{text}</p></li>)}</ol>
-      <section className="sato-questions"><h2>{t.questions}</h2>{t.others.map(([question, answer], index) => <details key={question}><summary>{question}</summary><p>{answer}{orderPages && index === t.others.length - 1 && ` ${t.cancelOnPage}`}</p></details>)}</section>
+      <section className="sato-questions"><h2>{t.questions}</h2>{t.others.map(([question, answer], index) => <details key={question}><summary>{question}</summary><p>{answer}{orderPages && index === t.others.length - 1 && ` ${CANCEL_ON_PAGE[locale]}`}</p></details>)}</section>
       <section className="sato-ready"><h2>{t.ready}</h2><p>{t.readyText}</p><Link className="sato-button" href={`/${locale}/reserve`} prefetch={false}>{t.reserve}</Link></section>
       <ContactCard locale={locale} contact={contactOf(shop)} about="reserving" />
     </div>

@@ -287,6 +287,20 @@ describe("the answer comes from the shop's data", () => {
     expect(texts(await ask("en", "How do I pay?"))).toEqual(["You don’t need to pay anything in advance. You can pay in cash or with MobilePay when you collect your berries or when we deliver them."]);
   });
 
+  it("names the page of the order for cancelling, only while customers have one, and never in staff's own text (#1402)", async () => {
+    const call = { fi: "Soita tai kirjoita henkilökunnalle. Kerro varausnumero, nimi ja puhelinnumero.", en: "Call or write to our staff. Tell them your reservation number, name and phone number." };
+    await database.update(shops).set({ orderPageVisible: false });
+    expect(texts(await ask("fi", "Miten perun varauksen?"))).toEqual([call.fi]);
+    await database.update(shops).set({ orderPageVisible: true });
+    const answer = await ask("fi", "Miten perun varauksen?");
+    expect([texts(answer), answer.staff]).toEqual([[`${call.fi} Jos sinulla on linkki varauksesi sivulle, voit pyytää perumista myös siellä.`], true]);
+    expect(texts(await ask("en", "How do I cancel?"))).toEqual([`${call.en} If you have the link to your reservation’s page, you can also ask to cancel there.`]);
+    const { facts } = await readShop(database, "en");
+    const own = { question: { fi: null, en: null }, answer: { fi: "Soita.", en: "Call us." }, enabled: true };
+    expect(texts(buildAnswer({ kind: "topic", key: "change", found: [] }, { ...facts, staffAnswers: new Map([["change", own]]) }))).toEqual(["Call us."]);
+    await database.update(shops).set({ orderPageVisible: false });
+  });
+
   it("gives the pickup place and the phone number from Settings", async () => {
     expect((await ask("en", "Where do I pick up")).blocks).toEqual([{ kind: "place", name: "Pori market square", address: "Kauppatori, Pori", time: "16:00", note: "Tell your number." }]);
     expect((await ask("fi", "Mikä on puhelinnumero")).blocks).toEqual([{ kind: "contact", phone: "+358401234567", email: null, hours: null }]);

@@ -275,6 +275,7 @@ describe("the list of seasons", () => {
     await pressDays(SEASON_DAYS, "2028-06-01", "2028-08-31");
     instead = (request) => { if (request.method !== "POST") return undefined; list = [listed("first"), listed("new")]; return { body: { data: { ...summer, id: "new" } } }; };
     await submit();
+    expect(toast()).toMatch(/ created\. It is not on sale yet\.$/);
     expect(current()).toEqual(["new"]);
     expect(document.querySelector("nav[aria-label=Seasons] ul")!.scrollTop).toBe(2000 + 40 - 400);
   });
@@ -1474,7 +1475,7 @@ describe("the guided setup of a new season (#830)", () => {
     instead = saves;
     await submit();
     expect(writes()).toEqual([{ path: "/api/admin/seasons", method: "POST", body: expect.objectContaining({ products: [] }) }]);
-    expect(toast()).toBe("Summer saved for later. Customers see nothing yet.");
+    expect(toast()).toBe("Summer saved for later. It is not on sale yet.");
   });
 
   it("saves once on a double click, keeps the season when starting fails, and starts it again without saving it twice", async () => {
@@ -1600,7 +1601,7 @@ describe("the guided setup of a new season (#830)", () => {
     expect(posts).toHaveLength(3);
     expect(posts[1]).toEqual(posts[0]);
     expect(posts[2]).toEqual(posts[0]);
-    expect(toast()).toBe("Summer saved for later. Customers see nothing yet.");
+    expect(toast()).toBe("Summer saved for later. It is not on sale yet.");
   });
 
   it("closes as started when Start selling finds the season already on sale after a lost answer", async () => {
