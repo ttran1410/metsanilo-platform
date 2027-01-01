@@ -28,6 +28,10 @@ export type ProductInput = {
   offSeasonDisplay?: typeof products.$inferSelect["offSeasonDisplay"];
 };
 
+/** The choices a product form may send. Routes validate with these, so they need no table. */
+export const OFF_SEASON_DISPLAYS = products.offSeasonDisplay.enumValues;
+export const PRODUCT_COLORS = products.color.enumValues;
+
 type ProductColor = NonNullable<typeof products.$inferSelect["color"]>;
 
 /** Fields left out keep their value. */
@@ -46,7 +50,7 @@ export function pickProductColor(product: { nameFi: string; nameEn: string }, ta
   const own = BERRY_COLORS.find(([names]) => names.test(`${product.nameFi} ${product.nameEn}`))?.[1];
   if (own && !takenColors.includes(own)) return own;
   const uses = (color: ProductColor) => takenColors.filter((taken) => taken === color).length;
-  return products.color.enumValues.reduce((best, color) => uses(color) < uses(best) ? color : best);
+  return PRODUCT_COLORS.reduce((best, color) => uses(color) < uses(best) ? color : best);
 }
 
 type ProductWindowDatabase = Pick<Database, "query" | "select" | "update">;

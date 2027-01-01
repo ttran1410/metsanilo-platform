@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import glob from "fast-glob";
 import fs, { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,6 +17,7 @@ import { getSafeAdminRedirect } from "@/lib/safe-redirect";
 import { assertOperationalAccess } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { POST as changePassword } from "@/app/api/auth/change-password/route";
+import { callEveryAdminRoute, notRefusedWith, REFUSAL_ADVICE, routeCount } from "./admin-route-calls";
 
 describe("Phase 3 Implementation Gates & Security Contracts", () => {
   describe("Gate 1: Timestamp Validator (Regex + Parse + Canonical Round-Trip)", () => {
@@ -281,10 +281,6 @@ describe("Phase 3 Implementation Gates & Security Contracts", () => {
   });
 
   describe("Gate 3: every /api/admin/* handler refuses an unauthenticated request", () => {
-    const adminRoutesDir = path.resolve(process.cwd(), "src/app/api/admin");
-    const httpMethods = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
-    // reports/[report] rejects an unknown report key (404) before it authenticates, so give it a real one.
-    const paramValues: Record<string, string> = { report: "sales" };
     const envKeys = ["TURSO_DATABASE_URL", "SHOP_ID", "BETTER_AUTH_URL", "BETTER_AUTH_SECRET"] as const;
     const savedEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
     const directory = mkdtempSync(path.join(tmpdir(), "metsanilo-admin-auth-gate-"));
@@ -318,50 +314,9 @@ describe("Phase 3 Implementation Gates & Security Contracts", () => {
     });
 
     it("returns 401 UNAUTHORIZED with a correlation id from every exported method", { timeout: 60_000 }, async () => {
-      const routeFiles = glob.sync("**/route.ts", { cwd: adminRoutesDir }).sort();
-      expect(routeFiles.length).toBeGreaterThan(50); // discovery sanity check
-
-      const failures: string[] = [];
-      for (const relativeFile of routeFiles) {
-        const routeDir = path.dirname(relativeFile);
-        const segments = routeDir === "." ? [] : routeDir.split("/");
-        const params: Record<string, string> = {};
-        const urlPath = segments
-          .map((segment) => {
-            const dynamic = /^\[(.+)\]$/.exec(segment);
-            if (!dynamic) return segment;
-            params[dynamic[1]] = paramValues[dynamic[1]] ?? `gate-${dynamic[1]}`;
-            return params[dynamic[1]];
-          })
-          .join("/");
-        const url = `http://localhost:3000/api/admin/${urlPath}`;
-        const routeModule = (await import(path.join(adminRoutesDir, relativeFile))) as Record<string, unknown>;
-        const handlers = httpMethods.filter((method) => typeof routeModule[method] === "function");
-        if (handlers.length === 0) failures.push(`${relativeFile}: exports no HTTP method`);
-
-        for (const method of handlers) {
-          const label = `${method} /api/admin/${urlPath}`;
-          const request = new Request(url, {
-            method,
-            headers: { origin: "http://localhost:3000", "content-type": "application/json" },
-            ...(method === "GET" || method === "HEAD" ? {} : { body: "{}" }),
-          });
-          const handler = routeModule[method] as (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
-          let response: Response;
-          try {
-            response = await handler(request, { params: Promise.resolve(params) });
-          } catch (error) {
-            failures.push(`${label}: threw ${error instanceof Error ? error.name : typeof error}`);
-            continue;
-          }
-          const body = (await response.json().catch(() => null)) as { code?: unknown; correlationId?: unknown } | null;
-          if (response.status !== 401 || body?.code !== "UNAUTHORIZED" || typeof body.correlationId !== "string" || !body.correlationId) {
-            failures.push(`${label}: ${response.status} ${JSON.stringify(body?.code ?? null)}`);
-          }
-        }
-      }
-
-      expect(failures).toEqual([]);
+      const answers = await callEveryAdminRoute();
+      expect(routeCount(answers)).toBeGreaterThan(50); // discovery sanity check
+      expect(notRefusedWith(answers, 401, "UNAUTHORIZED"), REFUSAL_ADVICE).toEqual([]);
     });
 
     it("assertOperationalAccess blocks actors requiring password change with 403 PASSWORD_CHANGE_REQUIRED", () => {
