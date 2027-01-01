@@ -9,10 +9,12 @@
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { availableParallelism, loadavg, tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
+import type { TestError } from "vitest";
 import type { TestSpecification } from "vitest/node";
 
 /** How often one answer can be sent back. The last time asks the AI to stop and say what is red. */
@@ -22,8 +24,8 @@ const TEST_SECONDS = 45;
 /** Types and lint have no partial result. After this they are left to GitHub too. */
 const TOOL_SECONDS = 90;
 const MAX_LINES = 60;
-/** Few, because other sessions work on the same computer. */
-const TEST_WORKERS = 2;
+/** Fewer when other sessions already keep the computer busy. */
+const testWorkers = () => loadavg()[0] < availableParallelism() ? 4 : 2;
 
 /** Path to content hash of every code file that differs from main. */
 export type Snapshot = Record<string, string>;
@@ -176,7 +178,14 @@ export async function checkChanged(root: string, changed: string[]): Promise<Che
   return result;
 }
 
-/** Runs the tests related to the files: the closest first, for at most TEST_SECONDS. */
+/** Without what the test wrote to the console: only the error, the difference and the place. */
+function describeFailure(name: string, error: TestError | undefined) {
+  const place = error?.stacks?.[0];
+  const difference = error?.diff ? stripVTControlCharacters(error.diff).split("\n").slice(0, 15).join("\n") : "";
+  return [`FAIL ${name}`, stripVTControlCharacters(error?.message ?? "No error message").slice(0, 1000), difference, place && `at ${relative(process.cwd(), place.file)}:${place.line}`].filter(Boolean).join("\n");
+}
+
+/** Runs the tests related to the files: those that failed before and the closest first, for at most TEST_SECONDS. */
 async function runRelatedTests(root: string, files: string[]) {
   const { createVitest, BaseSequencer } = await import("vitest/node");
   const names = files.map((file) => file.replace(/(?:\/index)?\.\w+$/, "").split("/").slice(-2).join("/"));
@@ -187,36 +196,39 @@ async function runRelatedTests(root: string, files: string[]) {
   };
   class ClosestFirst extends BaseSequencer {
     async sort(specifications: TestSpecification[]) {
-      const sorted = await super.sort(specifications);
-      const close = new Set(sorted.filter((specification) => isClose(specification.moduleId)));
-      return [...close, ...sorted.filter((specification) => !close.has(specification))];
+      const order = new Map(specifications.map((specification) => {
+        const path = specification.moduleId;
+        const failedBefore = this.ctx.cache.getFileTestResults(`${specification.project.name}:${relative(root, path)}`)?.failed;
+        return [specification, { group: failedBefore ? 0 : isClose(path) ? 1 : 2, size: statSync(path).size }];
+      }));
+      // Small files first, so that more of them fit in the time.
+      return [...specifications].sort((a, b) => order.get(a)!.group - order.get(b)!.group || order.get(a)!.size - order.get(b)!.size);
     }
   }
 
   const vitest = await createVitest("test", {
     root, watch: false, related: files.map((file) => join(root, file)), passWithNoTests: true,
-    reporters: ["agent"], silent: true, maxWorkers: TEST_WORKERS, sequence: { sequencer: ClosestFirst },
+    reporters: [{}], silent: true, maxWorkers: testWorkers(), sequence: { sequencer: ClosestFirst },
   }, { envDir: false }); // Vite would read the .env files.
   let late = false;
-  const write = process.stdout.write.bind(process.stdout);
-  let report = "";
-  process.stdout.write = ((chunk: string | Uint8Array) => { report += chunk.toString(); return true; }) as typeof process.stdout.write;
-  try {
-    const specifications = await vitest.getRelevantTestSpecifications();
-    const timer = setTimeout(() => { late = true; void vitest.cancelCurrentRun("keyboard-input"); }, TEST_SECONDS * 1000);
-    if (specifications.length) await vitest.start();
-    clearTimeout(timer);
-    const modules = vitest.state.getTestModules();
-    const failed = modules.some((module) => module.state() === "failed") || vitest.state.getUnhandledErrors().length > 0;
-    const finished = modules.filter((module) => module.state() === "passed" || module.state() === "failed").length;
-    process.stdout.write = write;
-    if (failed) write(`${report.trim()}\n`);
-    if (late) write(`Only ${finished} of ${specifications.length} related test files ran in ${TEST_SECONDS} seconds; GitHub runs the rest.\n`);
-    await vitest.close();
-    process.exit(failed ? 1 : 0);
-  } finally {
-    process.stdout.write = write;
-  }
+  const specifications = await vitest.getRelevantTestSpecifications();
+  const timer = setTimeout(() => { late = true; void vitest.cancelCurrentRun("keyboard-input"); }, TEST_SECONDS * 1000);
+  if (specifications.length) await vitest.start();
+  clearTimeout(timer);
+
+  const modules = vitest.state.getTestModules();
+  const failures = modules.filter((module) => module.state() === "failed").flatMap((module) => [
+    ...module.errors().map((error) => describeFailure(module.relativeModuleId, error)),
+    ...[...module.children.allSuites()].flatMap((suite) => suite.errors().map((error) => describeFailure(`${module.relativeModuleId} > ${suite.fullName}`, error))),
+    ...[...module.children.allTests("failed")].map((test) => describeFailure(`${module.relativeModuleId} > ${test.fullName}`, test.result().errors?.[0])),
+  ]);
+  failures.push(...vitest.state.getUnhandledErrors().map((error) => describeFailure("Error outside a test", error as TestError)));
+  const finished = modules.filter((module) => module.state() === "passed" || module.state() === "failed").length;
+  const report = [...failures];
+  if (late) report.push(`Only ${finished} of ${specifications.length} related test files ran in ${TEST_SECONDS} seconds; GitHub runs the rest.`);
+  if (report.length) console.info(report.join("\n\n"));
+  await vitest.close();
+  process.exit(failures.length ? 1 : 0);
 }
 
 function findRoot(cwd: string) {
