@@ -9,7 +9,11 @@ code:
   - .agents/agents
   - .agents/skills
   - scripts/verify-local.mjs
-last_verified: 2026-12-19
+  - scripts/check-changed.ts
+  - .claude/settings.json
+  - .codex/hooks.json
+  - .gemini/settings.json
+last_verified: 2027-01-01
 ---
 
 # Development workflow
@@ -59,6 +63,25 @@ Classify the task before starting. The class sets the minimum checks.
 6. **Self-review and docs.** Review `git diff --merge-base origin/main` for scope, security, shop scoping, migration safety, localization, accessibility, error contracts, and stray files. Update every doc whose `code:` paths you changed (see below).
 7. **PR.** Push, open the PR with the template, title in Conventional Commits form. CI (`verify`) must pass; a reviewer (the owner, or `reviewer` agents) checks it against the review checklist in `AGENTS.md`.
 8. **Merge** with squash once CI is green and review comments are resolved.
+
+## Fast checks when the AI stops
+
+`scripts/check-changed.ts` runs when an AI tool says it is finished (#1393): types, ESLint on the changed files, and the Vitest tests related to them. Failures go back to the AI. By hand: `npm run verify:changed`.
+
+- **Changed** means: the file's difference from `main` is not the same as when the session started or the checks last passed. So a question, a commit of checked work and a merge of `main` run nothing. `next-env.d.ts` and files without code do not count.
+- **Time limit.** Tests that failed before and the closest ones run first, for at most 45 seconds, with fewer workers on a busy computer. What is left runs on GitHub, and the owner sees how many files ran. Types and lint get 90 seconds; when that is not enough, the owner sees it and the next change is checked together with this one.
+- **No loop.** After three failures in one answer, or when nothing changed since the last failure, the AI must stop and say what is still red.
+- **Other worktrees.** When a session moves to another worktree, the checks start there after its first answer, because earlier changes may be someone else's.
+- **Safe.** The checks get no database or storage settings from the shell, and Vite does not read `.env*` files.
+
+| Tool | Where | Good to know |
+|---|---|---|
+| Claude Code | `.claude/settings.json` (`Stop`) | Works at once |
+| Codex | `.codex/hooks.json` (`Stop`) | The owner must trust the hook once with `/hooks`. In a linked worktree Codex can use the file of the main checkout |
+| Gemini CLI | `.gemini/settings.json` (`AfterAgent`) | It warns about a new project hook |
+| Others, such as Antigravity | No hook | Run `npm run verify:changed`, as `/develop` says |
+
+It does not replace the verification of the task class.
 
 ## Keeping docs true
 

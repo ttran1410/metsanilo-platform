@@ -87,4 +87,4 @@ last_verified: 2027-01-01
 - **Redact personal data in order snapshots** with an audited job (dry run, batch limit). Blockers: legal retention periods (Q5). Source: ADR-0019.
 - **Tidy the environment template.** Move seed-only shop and product values from `.env.example` into a seed fixture file.
 - **Automated encrypted database exports and a restore drill.** Today only pre-migration Turso copies exist ([operations](../engineering/operations.md#backups)).
-- **Automated browser tests** for the flows in the [manual end-to-end test plan](../engineering/e2e-manual-test-plan.md).
+- **Automated browser tests** for the rest of the flows in the [manual end-to-end test plan](../engineering/e2e-manual-test-plan.md). `e2e/` has the first ones; #1389 adds more.

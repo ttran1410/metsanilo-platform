@@ -15,9 +15,10 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 
-# The jobs run side by side to stay under 3 minutes, usually under 2. More test
-# parts do not help: the build is the slowest job. Together they run what
-# `npm run verify:release -- origin/main` runs on one machine.
+# The jobs run side by side to stay under 3 minutes. Only `e2e` waits: it starts
+# the shop that `build` made. More test parts do not help: the build is the
+# slowest job. Together they run what `npm run verify:release -- origin/main`,
+# `npm --prefix e2e run check` and `npm --prefix e2e test` run on one machine.
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -33,6 +34,9 @@ jobs:
       # fails on push runs, where `main` is the checked-out branch (#583).
       - name: Check types, lint, policy and migrations
         run: node scripts/verify-local.mjs checks origin/main
+      - name: Check types, lint and format of the end-to-end tests
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund && npm run check
 
   tests:
     name: tests (${{ matrix.part }}/6)
@@ -69,6 +73,17 @@ jobs:
           restore-keys: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - name: Build for production
         run: node scripts/verify-local.mjs build
+      - name: Hand the build to the end-to-end tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: shop-build
+          path: |
+            .next
+            !.next/cache
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
       # Only main saves it. Pull requests can read it, and their own copies would push others out of the 10 GB.
       - name: Save the build cache
         if: github.ref == 'refs/heads/main'
@@ -77,10 +92,58 @@ jobs:
           path: .next/cache
           key: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
 
+  # API and browser tests against the finished shop, on a new database on this machine.
+  e2e:
+    name: e2e (${{ matrix.part }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: api and phone
+            arguments: --project=api --project=phone
+          - part: laptop
+            arguments: --project=laptop
+          - part: iphone
+            iphone: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js and packages
+        uses: ./.github/actions/setup
+      - name: Get the build
+        uses: actions/download-artifact@v4
+        with:
+          name: shop-build
+          path: .next
+      - name: Install the test packages
+        working-directory: e2e
+        run: npm ci --no-audit --no-fund
+      - name: Install Safari's engine
+        if: matrix.iphone
+        working-directory: e2e
+        run: npx playwright install --with-deps webkit
+      - name: Run the end-to-end tests
+        working-directory: e2e
+        env:
+          E2E_BUILT_CHECKOUT: "true"
+          E2E_IPHONE: ${{ matrix.iphone || false }}
+        run: npm test -- ${{ matrix.arguments }}
+      - name: Keep the report of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report-${{ matrix.iphone && 'iphone' || strategy.job-index }}
+          path: e2e/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
   # The one result to look at, or to require before a merge.
   verify:
     if: always()
-    needs: [checks, tests, build]
+    needs: [checks, tests, build, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

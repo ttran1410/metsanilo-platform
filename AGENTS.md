@@ -43,6 +43,7 @@ Every doc's frontmatter lists the `code:` paths it describes; `grep -rl "src/dom
 | `src/proxy.ts` | Locale headers and an early session gate (not authorization) |
 | `scripts/` | Operator scripts (migrate, status, preflight, seed, verify) |
 | `tests/` | Vitest suites |
+| `e2e/` | API and browser tests of the finished shop (Playwright), with their own packages ([how to run](e2e/README.md)) |
 | `.agents/` | Shared AI workflows (`skills/`) and role briefs (`agents/`) for every tool |
 | `.claude/`, `.gemini/` | Tool-only settings, plus symlinks into `.agents/` for Claude Code |
 
