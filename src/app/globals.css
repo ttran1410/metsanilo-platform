@@ -53,6 +53,8 @@
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--cream); color: var(--ink); font-family: var(--sans); font-size: 1.0625rem; }
 a { color: inherit; }
+/* Only on the test site (#1454). Plain page flow, so it covers nothing. */
+.test-site-line { margin: 0; padding: .5rem 1rem; background: #ffcc66; color: #0a140f; font-weight: 700; line-height: 1.4; text-align: center; }
 button, input, select, textarea { font: inherit; }
 select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { min-height: var(--form-control-min-height); }
 button.btn-input, button.form-control { min-height: var(--form-control-min-height); }

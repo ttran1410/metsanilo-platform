@@ -33,7 +33,7 @@ These are the only variables the running application reads.
 | `TURSO_DATABASE_URL` | `file:local.db` | Remote `libsql://` URL of `metsanilo-production` |
 | `TURSO_AUTH_TOKEN` | unset | Required (sensitive) |
 | `BETTER_AUTH_SECRET` | built-in local fallback | Required, at least 32 characters (sensitive) |
-| `BETTER_AUTH_URL` | `http://localhost:3000` | Must equal `https://metsanilo.vercel.app` (origin only) |
+| `BETTER_AUTH_URL` | `http://localhost:3000` | Must equal `https://metsanilo.vercel.app` (origin only). On the [test site](test-site.md) it is `https://metsanilo-test.vercel.app`, which the health check accepts only with a `metsanilo-test` database |
 | `BLOB_READ_WRITE_TOKEN` | unset | Required for media upload/delete. Provisioned by linking the Vercel Blob store; not checked by preflight |
 | `SHOP_ID` | `shop-main` | Must be set explicitly; every query is scoped by it |
 | `MEDIA_STORAGE` | `local` | Defaults to `blob` in production; no need to set |

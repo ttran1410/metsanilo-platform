@@ -42,6 +42,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | How do I start, verify, and hand in a change? | [engineering/workflow.md](engineering/workflow.md) |
 | How do I change the schema? | [engineering/database-migrations.md](engineering/database-migrations.md) |
 | How do I release to production? | [engineering/release.md](engineering/release.md) |
+| How do I set up and update the test site for trying a look? | [engineering/test-site.md](engineering/test-site.md) |
 | Which env var does what? | [engineering/environment.md](engineering/environment.md) |
 | Backups, token rotation, retention runs? | [engineering/operations.md](engineering/operations.md) |
 | How do I test a module, a link between modules, or a whole flow? | [testing/README.md](testing/README.md) |

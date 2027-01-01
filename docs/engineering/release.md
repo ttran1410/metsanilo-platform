@@ -14,7 +14,7 @@ last_verified: 2027-01-01
 
 # Release to production
 
-Production is released by hand from the owner's machine with the Vercel and Turso CLIs ([decision 0002](../decisions/0002-manual-production-approval-and-ephemeral-credentials.md)). Nothing deploys automatically when `main` changes. This is the only release runbook; follow it top to bottom every time.
+Production is released by hand from the owner's machine with the Vercel and Turso CLIs ([decision 0002](../decisions/0002-manual-production-approval-and-ephemeral-credentials.md)). Nothing deploys automatically when `main` changes. This is the only release runbook; follow it top to bottom every time. The [test site](test-site.md) has its own guide.
 
 | Fact | Value |
 |---|---|

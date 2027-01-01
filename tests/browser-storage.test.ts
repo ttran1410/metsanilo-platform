@@ -61,7 +61,7 @@ it("no page loads a script, frame, picture or style from another company", () =>
   expect(filesWith(/<(?:script|embed|object)\b|next\/script|createElement\(["'](?:script|iframe)["']\)|\bsrc=\{?["'`]https?:|@import\s+(?:url\()?["']?https?:|url\(["']?https?:|sendBeacon/i)).toEqual([]);
   // Links that a person opens, the shop's own addresses and SVG names. Before a new one is added here, check that no page loads it.
   const addresses = files.flatMap(({ code }) => [...code.matchAll(/https?:\/\/([\w.-]+|\$\{\w+\})/g)].map(([, host]) => host));
-  expect([...new Set(addresses)].toSorted()).toEqual(["${profile}", "${typed}", "admin", "facebook.com", "internal", "localhost", "metsanilo.vercel.app", "wa.me", "www.google.com", "www.w3.org"]);
+  expect([...new Set(addresses)].toSorted()).toEqual(["${profile}", "${typed}", "admin", "facebook.com", "internal", "localhost", "metsanilo-test.vercel.app", "metsanilo.vercel.app", "wa.me", "www.google.com", "www.w3.org"]);
 });
 
 it("a new package is checked for what it stores and loads before it is added here", () => {
