@@ -508,7 +508,7 @@ describe("asking to cancel (#1221)", () => {
     expect(JSON.stringify([await alerts(), await audits()])).not.toMatch(new RegExp(`${secret}|Aino`));
   });
 
-  it("can be asked again after staff kept the order, with a new notification", async () => {
+  it("[LNK-13] Staff keep an order that the customer asked to cancel, and say how they contacted them. The customer can ask again", async () => {
     const secret = await start();
     await ask(secret);
     await expect(keepOrder(database, { orderId: "one", expectedVersion: 2, actor: "boss" })).rejects.toMatchObject({ code: "CONTACT_REQUIRED", status: 422 });
@@ -522,9 +522,11 @@ describe("asking to cancel (#1221)", () => {
     expect(await reserved()).toBe(10000);
   });
 
-  it.each([["NEW", "CUSTOMER_DECLINED"], ["CONFIRMED", "CANCELLED_BY_CUSTOMER"]] as const)("frees the litres only when staff cancel, and the page then says so: %s", async (status, to) => {
+  it.each([["NEW", "CUSTOMER_DECLINED"], ["CONFIRMED", "CANCELLED_BY_CUSTOMER"]] as const)("[LNK-03] A customer asks to cancel: the litres stay reserved until staff cancel: %s", async (status, to) => {
     const secret = await start({ status });
     await ask(secret);
+    expect(await row()).toMatchObject({ status });
+    expect(await reserved()).toBe(10000);
     await transitionOrder(database, { orderId: "one", status: to, expectedVersion: 2, reason: "Can’t come.", actor: "boss" });
     expect(await reserved()).toBe(0);
     expect(await page(secret)).toMatchObject({ stage: "CANCELLED", coming: null });

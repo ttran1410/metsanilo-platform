@@ -632,7 +632,7 @@ describe("public order transaction and API", () => {
       }
     });
 
-    it.each(["frozen", "closed", "product window"] as const)("lowers an order on a %s day, releases only the difference and keeps the day closed", async (closed) => {
+    it.each(["frozen", "closed", "product window"] as const)("[ORD-14] On a closed or sold-out day an order can get smaller, never bigger, and the day stays closed: %s", async (closed) => {
       await database.update(availability).set({ capacityMl: 50000 }).where(eq(availability.id, "availability-main"));
       await place("neighbour");
       const order = await place("lower", { packageId: "package-10l", quantity: 2 as 1 });
@@ -2940,5 +2940,103 @@ describe("the phone order (#1429)", () => {
     expect(await database.select().from(orders)).toMatchObject([{ itemSubtotalCents: 2000 }]);
     const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "order.created"));
     expect(JSON.parse(entry.detailsJson!)).toMatchObject({ catalogItemSubtotalCents: 2500, itemSubtotalCents: 2000, adjustmentReason: "Regular customer" });
+  });
+});
+
+describe("changing and cancelling an order (#1439)", () => {
+  const actor = { actor: "test-actor" };
+  const day = async (id = "availability-main") => (await database.query.availability.findFirst({ where: eq(availability.id, id) }))!;
+  const read = async (id: string) => (await database.query.orders.findFirst({ where: eq(orders.id, id) }))!;
+  const placed = async (values: Partial<Parameters<typeof submitOrder>[1]> = {}) =>
+    (await database.query.orders.findFirst({ where: eq(orders.publicReference, (await submitOrder(database, { ...pickupInput(crypto.randomUUID()), ...values })).publicReference) }))!;
+  const edit = (order: { id: string; version: number }, values: Partial<Parameters<typeof updateManagerOrder>[1]>) => updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, ...values });
+  const move = (order: { id: string; version: number }, status: Parameters<typeof transitionOrder>[1]["status"], reason?: string) => transitionOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, status, reason });
+  const tenLitres = { packageId: "package-10l" };
+
+  it.each(["CUSTOMER_DECLINED", "CANCELLED", "CANCELLED_BY_CUSTOMER", "REJECTED"] as const)("[ORD-04] Cancelling an order needs a reason: %s", async (status) => {
+    const { id } = await placed();
+    const from = { CUSTOMER_DECLINED: "NEW", CANCELLED: "NEW", CANCELLED_BY_CUSTOMER: "CONFIRMED", REJECTED: "READY" } as const;
+    await database.update(orders).set({ status: from[status] }).where(eq(orders.id, id));
+    const before = await read(id);
+    for (const reason of [undefined, " ", "x"]) await expect(move(before, status, reason)).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422, message: expect.stringMatching(/reason/i) });
+    expect(await read(id)).toEqual(before);
+    expect((await day()).reservedMl).toBe(5000);
+    await move(before, status, "Changed plans");
+    expect(await read(id)).toMatchObject({ status, statusReason: "Changed plans" });
+    expect((await day()).reservedMl).toBe(0);
+  });
+
+  it("[ORD-05] Two staff change the same order: the second change is refused, so nothing is lost", async () => {
+    const opened = await placed();
+    await edit(opened, { fulfillmentDate: "2099-08-14" });
+    const first = await read(opened.id);
+    await expect(edit(opened, tenLitres)).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
+    await expect(move(opened, "CANCELLED", "Changed plans")).rejects.toMatchObject({ code: "STALE_VERSION", status: 409 });
+    expect(await read(opened.id)).toEqual(first);
+    expect(first).toMatchObject({ fulfillmentDate: "2099-08-14", volumeMl: 5000, status: "NEW" });
+    expect([(await day()).reservedMl, (await day("availability-next")).reservedMl]).toEqual([0, 5000]);
+  });
+
+  it("[ORD-07] A new catalog price does not change an old order when only the day changes. Another amount takes today's price", async () => {
+    const order = await placed();
+    await database.update(packages).set({ priceCents: 4000 }).where(eq(packages.id, "package-5l"));
+    await database.update(packages).set({ priceCents: 8000 }).where(eq(packages.id, "package-10l"));
+    expect(await read(order.id)).toMatchObject({ itemSubtotalCents: 2500, finalTotalCents: 2500 });
+    const moved = await edit(order, { fulfillmentDate: "2099-08-14" });
+    expect(await read(order.id)).toMatchObject({ itemSubtotalCents: 2500, finalTotalCents: 2500 });
+    await database.update(availability).set({ capacityMl: 20_000 }).where(eq(availability.id, "availability-next"));
+    await edit(moved, tenLitres);
+    expect(await read(order.id)).toMatchObject({ itemSubtotalCents: 8000, finalTotalCents: 8000 });
+    await database.update(packages).set({ priceCents: 9000 }).where(eq(packages.id, "package-10l"));
+    await edit(await read(order.id), { quantity: 2 });
+    expect(await read(order.id)).toMatchObject({ itemSubtotalCents: 18000, finalTotalCents: 18000 });
+  });
+
+  it("[ORD-08] An order that still holds money cannot be deleted", async () => {
+    const order = await placed();
+    const remove = () => deleteManagerOrder(database, { ...actor, orderId: order.id, publicReference: order.publicReference, reason: "Test order" });
+    await recordPayment(database, { ...actor, idempotencyKey: crypto.randomUUID(), orderId: order.id, amountCents: 2500, method: "CASH" });
+    await expect(remove()).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
+    await move(await read(order.id), "CANCELLED", "Changed plans");
+    const giveBack = (amountCents: number) => recordRefund(database, { ...actor, idempotencyKey: crypto.randomUUID(), orderId: order.id, amountCents, method: "CASH", reason: "Cancelled" });
+    await giveBack(2400);
+    await expect(remove()).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
+    expect(await read(order.id)).toBeDefined();
+    await giveBack(100);
+    await remove();
+    expect(await read(order.id)).toBeUndefined();
+  });
+
+  it("[ORD-13] An order cannot move to a day with too few litres, and keeps its old day and litres", async () => {
+    await database.update(availability).set({ capacityMl: 10_000 }).where(eq(availability.id, "availability-main"));
+    await database.update(availability).set({ reservedMl: 5000 }).where(eq(availability.id, "availability-next"));
+    const order = await placed(tenLitres);
+    const before = [await read(order.id), await day(), await day("availability-next")];
+    await expect(edit(order, { fulfillmentDate: "2099-08-14" })).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
+    expect([await read(order.id), await day(), await day("availability-next")]).toEqual(before);
+    expect((await day()).reservedMl).toBe(10_000);
+    // What fits can still move.
+    await edit(order, { packageId: "package-5l", fulfillmentDate: "2099-08-14" });
+    expect([(await day()).reservedMl, (await day("availability-next")).reservedMl]).toEqual([0, 10_000]);
+  });
+
+  it("[ORD-15] An order cannot change to another berry: staff cancel it and make a new one", async () => {
+    const now = "2026-01-01T00:00:00.000Z";
+    const dates = { startDate: "2099-08-01", endDate: "2099-08-31", createdAt: now, updatedAt: now };
+    await database.insert(seasons).values({ ...dates, id: "summer", shopId: "shop-main", nameFi: "Kesä", nameEn: "Summer", status: "ACTIVE" });
+    await database.insert(products).values({ id: "product-blue", shopId: "shop-main", code: "BLUE", slug: "blue", nameFi: "Mustikka", nameEn: "Blueberry", availableFrom: "2099-01-01", availableThrough: "2099-12-31", active: true });
+    await database.insert(packages).values({ id: "package-blue", shopId: "shop-main", productId: "product-blue", labelFi: "5 litraa", labelEn: "5 litres", volumeMl: 5000, priceCents: 3000, active: true });
+    for (const productId of ["product-berries", "product-blue"]) {
+      await database.insert(harvestSeasons).values({ ...dates, id: `harvest-${productId}`, shopId: "shop-main", productId, sharedSeasonId: "summer", nameFi: "Sato", nameEn: "Harvest", status: "ACTIVE" });
+      await database.insert(availability).values({ id: `day-${productId}`, shopId: "shop-main", productId, seasonId: `harvest-${productId}`, businessDate: "2099-08-20", capacityMl: 10_000, updatedAt: now });
+    }
+    const blueberry = { productId: "product-blue", packageId: "package-blue" };
+    const order = await placed({ fulfillmentDate: "2099-08-20" });
+    await expect(edit(order, blueberry)).rejects.toMatchObject({ code: "SEASON_MISMATCH", status: 409 });
+    expect(await read(order.id)).toEqual(order);
+    expect([(await day("day-product-berries")).reservedMl, (await day("day-product-blue")).reservedMl]).toEqual([5000, 0]);
+    await move(order, "CANCELLED", "Wants another berry");
+    expect(await placed({ ...blueberry, fulfillmentDate: "2099-08-20" })).toMatchObject({ productId: "product-blue", itemSubtotalCents: 3000 });
+    expect([(await day("day-product-berries")).reservedMl, (await day("day-product-blue")).reservedMl]).toEqual([0, 5000]);
   });
 });

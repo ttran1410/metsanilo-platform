@@ -36,8 +36,8 @@ interface Wanted {
 export class OrderBuilder {
   constructor(private readonly api: ShopApi) {}
 
-  /** A berry that customers can reserve: a 5 L package for 35 €, in an open harvest, with 20 L on one day, or also on the day after it. */
-  async berryForSale({ inDays = 7, nextDayToo = false } = {}) {
+  /** A berry that customers can reserve: a 5 L package for 35 €, in an open harvest, with 20 L on one day, or also on the day after it. `tenLitresToo`: a second package of 10 L for 70 €. */
+  async berryForSale({ inDays = 7, nextDayToo = false, tenLitresToo = false } = {}) {
     const run = crypto.randomUUID().slice(0, 8);
     const day = shopDay(inDays);
     const name = `QA berry ${run}`;
@@ -47,7 +47,12 @@ export class OrderBuilder {
         nameEn: name,
         availableFrom: season.startDate,
         availableThrough: season.endDate,
-        packages: [{ labelFi: "5 litraa", labelEn: "5 litres", volumeMl: 5000, priceCents: PRICE_CENTS }],
+        packages: [
+          { labelFi: "5 litraa", labelEn: "5 litres", volumeMl: 5000, priceCents: PRICE_CENTS },
+          ...(tenLitresToo
+            ? [{ labelFi: "10 litraa", labelEn: "10 litres", volumeMl: 10_000, priceCents: 2 * PRICE_CENTS }]
+            : []),
+        ],
       }),
       productSchema,
       201,

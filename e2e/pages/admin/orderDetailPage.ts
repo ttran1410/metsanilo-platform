@@ -49,6 +49,20 @@ export class OrderDetailPage {
     return new URL(/https?:\/\/\S+\/order\/[0-9a-f]+/.exec(decodeURIComponent(message!))![0]).pathname;
   }
 
+  /** The yellow note after the customer asked to cancel. */
+  customerCannotCome(firstName: string): Locator {
+    return this.page.getByText(`${firstName} can’t come.`);
+  }
+
+  /** From the note when the customer asked to cancel. The reason is then filled in. */
+  async cancel() {
+    await this.takeStep("Cancel order");
+    await this.page
+      .getByRole("dialog", { name: "Cancel this order?" })
+      .getByRole("button", { name: "Cancel order" })
+      .click();
+  }
+
   async setDeliveryFee(amount: string) {
     await this.takeStep("Set delivery fee");
     const dialog = this.page.getByRole("dialog", { name: "Set delivery fee" });

@@ -3,6 +3,7 @@ import { ShopApi } from "@api/shopApi";
 import { OrderBuilder } from "@data/orderBuilder";
 import type { Person } from "@data/people";
 import { baseURL, sessionFile } from "@environment/settings";
+import { EditOrderPage } from "@pages/admin/editOrderPage";
 import { NewOrderPage } from "@pages/admin/newOrderPage";
 import { OrderDetailPage } from "@pages/admin/orderDetailPage";
 import { ReviewsPage } from "@pages/admin/reviewsPage";
@@ -20,7 +21,7 @@ interface ShopFixtures {
   orderDetailPage: OrderDetailPage;
   /** One browser per person, for a flow that goes from one person to the next. */
   customer: { page: Page; reservePage: ReservePage; ownOrderPage: OwnOrderPage };
-  staff: { newOrderPage: NewOrderPage; orderDetailPage: OrderDetailPage };
+  staff: { newOrderPage: NewOrderPage; editOrderPage: EditOrderPage; orderDetailPage: OrderDetailPage };
   manager: { orderDetailPage: OrderDetailPage };
   content: { reviewsPage: ReviewsPage };
 }
@@ -68,7 +69,11 @@ export const test = base.extend<
   },
   staff: async ({ openBrowser }, use) => {
     const page = await openBrowser("staff");
-    await use({ newOrderPage: new NewOrderPage(page), orderDetailPage: new OrderDetailPage(page) });
+    await use({
+      newOrderPage: new NewOrderPage(page),
+      editOrderPage: new EditOrderPage(page),
+      orderDetailPage: new OrderDetailPage(page),
+    });
   },
   manager: async ({ openBrowser }, use) =>
     use({ orderDetailPage: new OrderDetailPage(await openBrowser("manager")) }),
