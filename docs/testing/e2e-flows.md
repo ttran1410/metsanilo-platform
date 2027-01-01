@@ -115,16 +115,9 @@ Restore every setting afterwards. Do not run this next to other flows.
 
 ## E2E-09 Daily run and records
 
-**Data:** a Confirmed order for today; an older New order. Run after 10:00 shop time.
+The steps are in [one-day.spec.ts](../../e2e/tests/ui/workflows/one-day.spec.ts), which runs on every pull request in a shop of its own. `npm run examples` prints them, with the smaller examples around them: packing and the pickup desk (DAY-01 to DAY-04), the dashboard (DAY-05 to DAY-07), **Run automation** (DAY-08, DAY-09), who sees which report (DAY-10), and what one thing does to another (LNK-27 to LNK-29).
 
-| # | Role | UI | API | Expected |
-|---|---|---|---|---|
-| 1 | Staff | Dashboard → **Run automation** | `POST /automation/run` | Today's order is Picking; waiting order raises a notification |
-| 2 | Staff | Orders → Packing, Pickup desk | `GET /orders?from=&to=` (today) | Under Picking on Packing; the desk finds a pickup by search |
-| 3 | Staff | Reports | `GET /reports/capacity`, `/reports/sales` | Capacity opens; sales `403` |
-| 4 | Manager | Reports → each tab → **Export CSV** | `GET /reports/{report}?format=csv` | Headers, ml and cents |
-| 5 | Manager | Export orders | `GET /orders/export` | CSV; Staff get `403` |
-| 6 | Admin | Audit → export | `GET /audit/export?format=csv` | File; Manager gets `403` |
+**By hand, because the tests leave it out:** Dashboard → **Run automation** says how many orders it moved. Reports → each tab → **Export CSV** (Manager): headers, ml and cents. Audit → export (Admin): a file; a Manager gets `403`.
 
 ## What was checked
 
