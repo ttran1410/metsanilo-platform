@@ -1,15 +1,15 @@
 import { z } from "zod";
-import { products } from "@/db/schema";
 import { createAdminProduct, getAdminProducts, listAdminProducts, moveAdminProduct } from "@/domain/admin-products-actions";
 import { PRODUCT_VIEWS } from "@/domain/admin-search";
 import { DomainError, fromZodError } from "@/domain/errors";
+import { OFF_SEASON_DISPLAYS } from "@/domain/products";
 import { hasListQuery, parseAdminListQuery } from "@/lib/admin-list-query";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../module";
 
 export const runtime = "nodejs";
 const product = z.object({
   code: z.string().optional(), slug: z.string().optional(), nameFi: z.string(), nameEn: z.string(), descriptionFi: z.string().default(""), descriptionEn: z.string().default(""),
-  availableFrom: z.string().optional(), availableThrough: z.string().optional(), active: z.boolean().default(true), showOnHomepage: z.boolean().default(true), showOnReserve: z.boolean().default(true), offSeasonDisplay: z.enum(products.offSeasonDisplay.enumValues).optional(),
+  availableFrom: z.string().optional(), availableThrough: z.string().optional(), active: z.boolean().default(true), showOnHomepage: z.boolean().default(true), showOnReserve: z.boolean().default(true), offSeasonDisplay: z.enum(OFF_SEASON_DISPLAYS).optional(),
   packages: z.array(z.object({ labelFi: z.string(), labelEn: z.string(), volumeMl: z.number().int(), priceCents: z.number().int(), active: z.boolean().default(true), sortOrder: z.number().int().optional(), isDefault: z.boolean().optional() })).min(1),
 });
 const listFilters = z.object({ view: z.enum(PRODUCT_VIEWS).optional(), seasonId: z.string().min(1).max(100).optional() });

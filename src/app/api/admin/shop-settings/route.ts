@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "@/db/client";
-import { shops } from "@/db/schema";
+import type { shops } from "@/db/schema";
 import { fromZodError } from "@/domain/errors";
 import { levelRuleColumns, levelRuleOf } from "@/domain/customer-levels";
 import { getAdminSettings, updateAdminSettings } from "@/domain/admin-settings-actions";

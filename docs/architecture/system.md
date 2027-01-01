@@ -44,6 +44,7 @@ Turso/libSQL   ·   local filesystem (dev) / Vercel Blob (prod) for media
 - `src/app` may import `src/domain` and `src/lib`. Pages and handlers hold no business rules and run no transactions of their own.
 - `src/domain` never imports React or browser code.
 - `src/db` is infrastructure, not workflows.
+- Lint checks these imports: see [layers](../engineering/standards.md#layers).
 
 ## Request paths
 

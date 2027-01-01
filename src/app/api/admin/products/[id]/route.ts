@@ -1,18 +1,18 @@
 import { z } from "zod";
 import { getAdminProductDetail, archiveProduct, deleteProduct, restoreProduct, updateProduct } from "@/domain/admin-products-actions";
-import { products } from "@/db/schema";
 import { hasUserPermission } from "@/domain/access";
 import { DomainError, fromZodError } from "@/domain/errors";
+import { OFF_SEASON_DISPLAYS, PRODUCT_COLORS } from "@/domain/products";
 import { assertAdminPermission, executeAdminRoute, parseJson } from "../../module";
 
 export const runtime = "nodejs";
 // A field left out keeps its value. `expected` holds the values the form loaded for the fields it changes.
 const update = z.object({
   code: z.string(), slug: z.string(), nameFi: z.string(), nameEn: z.string(), descriptionFi: z.string(), descriptionEn: z.string(),
-  availableFrom: z.string(), availableThrough: z.string(), active: z.boolean(), showOnHomepage: z.boolean(), showOnReserve: z.boolean(), offSeasonDisplay: z.enum(products.offSeasonDisplay.enumValues),
-  color: z.enum(products.color.enumValues),
+  availableFrom: z.string(), availableThrough: z.string(), active: z.boolean(), showOnHomepage: z.boolean(), showOnReserve: z.boolean(), offSeasonDisplay: z.enum(OFF_SEASON_DISPLAYS),
+  color: z.enum(PRODUCT_COLORS),
 }).partial();
-const command = z.discriminatedUnion("action", [z.object({ action: z.literal("update"), product: update, expected: update.extend({ color: z.enum(products.color.enumValues).nullable().optional() }).optional() }), z.object({ action: z.literal("active"), active: z.boolean() }), z.object({ action: z.literal("delete") })]);
+const command = z.discriminatedUnion("action", [z.object({ action: z.literal("update"), product: update, expected: update.extend({ color: z.enum(PRODUCT_COLORS).nullable().optional() }).optional() }), z.object({ action: z.literal("active"), active: z.boolean() }), z.object({ action: z.literal("delete") })]);
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   return executeAdminRoute(request, {
