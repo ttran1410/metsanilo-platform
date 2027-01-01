@@ -146,13 +146,12 @@ Restore every setting afterwards. Do not run this next to other flows.
 
 ## What was checked
 
-E2E-01, E2E-02, E2E-04 and E2E-07 run on every pull request.
+E2E-01 to E2E-04 and E2E-07 run on every pull request.
 
 On 27 December 2026 at `796dde1`, on a throwaway database:
 
 | Flows | Checked through the API | Checked in the browser |
 |---|---|---|
-| E2E-03 | Steps 1, 3 to 5 | — |
 | E2E-05 | Steps 1 to 9 | Activating the harvest in step 4 |
 | E2E-06 | All steps | — |
 | E2E-08 | Steps 1 to 5 | — |
