@@ -56,6 +56,7 @@ export function shopEnvironment(secrets: { admin: string; auth: string }): NodeJ
     PICKUP_INSTRUCTIONS_FI: "Testiohje",
     PICKUP_INSTRUCTIONS_EN: "Test instructions",
     PICKUP_TIME: "18:00",
+    CONTACT_PHONE: "+358401234567",
     CONTACT_EMAIL: "qa-shop@example.com",
     CONTACT_HOURS: "9-17",
     SEED_PRODUCT_CODE: "BLUEBERRY",
