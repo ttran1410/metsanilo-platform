@@ -88,6 +88,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 - Only ADMIN may create or promote a user to `ADMIN` or `MANAGER`. `shop_users.manage` lets others assign `STAFF` and `CONTENT_CREATOR` only.
 - Only ADMIN may change an ADMIN or a MANAGER: name, role, permissions, status, password, and sign-ins (USR-12, #1488). Everybody may change their own name.
 - Nobody gives a permission that they do not have (USR-11, #1488). It holds for a single permission, a role, a new account, and going back to the role's permissions: `403 FORBIDDEN`, which names the missing permissions. What the person has already may stay, and anything may be taken away. So a STAFF member with `shop_users.manage` cannot make a CONTENT_CREATOR, who may moderate reviews.
+- Nobody gives a new password to a person who has a permission that they do not have (USR-13, #1492): `403 FORBIDDEN`, and the old password still works. They would know the password and could sign in with those rights. Activating such a person again stays possible.
 - Nobody changes their own role, suspends themselves, or resets their own password here; editing your own display name is allowed.
 - `userTargetActions` (`src/domain/user-target-rules.ts`) tells the UI which actions to hide; `src/domain/admin-user-actions.ts` enforces the same rules.
 - Seeing somebody's permissions needs `shop_permissions.read` (included in `shop_permissions.assign`).
@@ -108,7 +109,7 @@ A list beside one person's panel. The address holds the view (All, Active, Suspe
 - After `STALE_VERSION` the panel loads the other person's changes and keeps the chosen ones on top. Leaving with unsaved changes asks first, and can save them.
 - The first password closes only with its close button or "I have saved it", because it cannot be shown again.
 - `PERMISSION_REVIEW_REQUIRED` opens the list of older differences. An admin can save anyway; others are told to ask one.
-- The panel and the row menu have New first password, Change the name, Sign out everywhere, and Suspend or Activate. A refused step explains itself in the panel.
+- The panel and the row menu have New first password, Change the name, Sign out everywhere, and Suspend or Activate. A refused step explains itself in the panel. When the person may do more than the actor, New first password is missing and the panel says to ask an admin.
 - Nobody sees another person's single sessions, here or in the API (#963); "Sign out everywhere" ends them all (`PATCH /api/admin/users/{id}` with `revoke_sessions`). "What was changed" opens the audit log for that person, with `audit.read`.
 - Without `shop_users.manage`, `shop_permissions.assign` or `shop_users.password_reset` the screen is read-only and says so.
 

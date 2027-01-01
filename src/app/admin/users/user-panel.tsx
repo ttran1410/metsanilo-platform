@@ -89,8 +89,9 @@ export function UserPanel({ user, actor, permissions, draft, busy, failure, onDr
         })}
         {canEdit && differences > 0 && ![...defaults].some(closed) && <AdminButton size="small" className="ui-user-reset" disabled={busy} onClick={() => onDraft(draftAccess(access.base, { role: access.role, added: [], removed: [] }))}>Same as {roleName(access.role)}</AdminButton>}
       </section>}
-      {(inPanel.length > 0 || permissions.canReadAudit || (phone && (signOut || suspend))) && <section aria-label="Account">
+      {(inPanel.length > 0 || can.passwordNeedsAdmin || permissions.canReadAudit || (phone && (signOut || suspend))) && <section aria-label="Account">
         <h3>Account</h3>
+        {can.passwordNeedsAdmin && <p className="ui-user-quiet">{name} may do more than you. Ask an admin for a new password.</p>}
         <div className="ui-user-account">
           {inPanel.map(({ id, label }) => <AdminButton key={id} disabled={busy} onClick={() => onStep(id)}>{label}</AdminButton>)}
           {phone && signOut}

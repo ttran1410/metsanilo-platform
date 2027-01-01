@@ -309,6 +309,20 @@ describe("what a person may do here", () => {
     expect(text("aside")).not.toContain("You can only give permissions");
   });
 
+  it("offers no new password for a person who has more rights, and says who can (#1492)", async () => {
+    users = [pekka, person("olli", "Olli Example", "STAFF", [{ permission: "orders.delete", granted: true }])];
+    const reason = "Olli may do more than you. Ask an admin for a new password.";
+    await show("?open=olli", { actor: manager });
+    expect(button("New first password")).toBeUndefined();
+    expect(text("aside")).toContain(reason);
+    await show("?open=olli");
+    expect(button("New first password")).toBeDefined();
+    expect(text("aside")).not.toContain(reason);
+    await show("?open=pekka", { actor: manager });
+    expect(button("New first password")).toBeDefined();
+    expect(text("aside")).not.toContain("may do more than you");
+  });
+
   it("offers only the roles whose permissions the actor has (#1488)", async () => {
     await show("?open=pekka", { actor: { ...manager, permissions: manager.permissions.filter((permission) => permission !== "theme.manage") } });
     expect([...role()!.options].map(({ value }) => value)).toEqual(["STAFF"]);
