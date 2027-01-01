@@ -107,6 +107,39 @@ describe("what counts as changed", () => {
     expect(await stop(check)).toEqual({}); // a question later
     expect(check).toHaveBeenCalledTimes(1);
   });
+
+  it("checks again when the fix is not in code, such as a new migration", async () => {
+    await start();
+    write("src/price.ts", "export const price = 1;\n");
+    await stop(async () => red);
+    write("drizzle/0001.sql", "SELECT 1;\n");
+    const check = vi.fn(async () => green);
+    expect(await stop(check, true)).toEqual({});
+    expect(check).toHaveBeenCalledExactlyOnceWith(["src/price.ts"]);
+  });
+
+  it("does not count a check that ran out of time as passed", async () => {
+    await start();
+    write("src/price.ts", "export const price = 1;\n");
+    const late = vi.fn(async () => ({ failures: [], notes: ["Types did not finish."], unfinished: true }));
+    expect(await stop(late)).toEqual({ tell: "Types did not finish." });
+    expect(await stop(late)).toEqual({}); // a question later
+    write("src/new.ts", "export const b = 1;\n");
+    const check = vi.fn(async () => green);
+    await stop(check);
+    expect(check).toHaveBeenCalledExactlyOnceWith(["src/new.ts", "src/price.ts"]);
+  });
+
+  it("leaves the work of another worktree alone when the session moves there", async () => {
+    write("src/theirs.ts", "export const theirs = 1;\n");
+    const check = vi.fn(async () => green);
+    const move = () => answerHook(root, { hook_event_name: "Stop", session_id: root }, check, "/where/the/session/started");
+    expect((await move()).tell).toContain("verify:changed");
+    expect(check).not.toHaveBeenCalled();
+    write("src/mine.ts", "export const mine = 1;\n");
+    await move();
+    expect(check).toHaveBeenCalledExactlyOnceWith(["src/mine.ts"]);
+  });
 });
 
 it("gives no database or storage of the shell to the checks", () => {

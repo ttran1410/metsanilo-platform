@@ -69,8 +69,9 @@ Classify the task before starting. The class sets the minimum checks.
 `scripts/check-changed.ts` runs when an AI tool says it is finished (#1393): types, ESLint on the changed files, and the Vitest tests related to them. Failures go back to the AI. By hand: `npm run verify:changed`.
 
 - **Changed** means: the file's difference from `main` is not the same as when the session started or the checks last passed. So a question, a commit of checked work and a merge of `main` run nothing. `next-env.d.ts` and files without code do not count.
-- **Time limit.** Tests that failed before and the closest ones run first, for at most 45 seconds, with fewer workers on a busy computer. What is left runs on GitHub, and the owner sees how many files ran. Types and lint get 90 seconds.
+- **Time limit.** Tests that failed before and the closest ones run first, for at most 45 seconds, with fewer workers on a busy computer. What is left runs on GitHub, and the owner sees how many files ran. Types and lint get 90 seconds; when that is not enough, the owner sees it and the next change is checked together with this one.
 - **No loop.** After three failures in one answer, or when nothing changed since the last failure, the AI must stop and say what is still red.
+- **Other worktrees.** When a session moves to another worktree, the checks start there after its first answer, because earlier changes may be someone else's.
 - **Safe.** The checks get no database or storage settings from the shell, and Vite does not read `.env*` files.
 
 | Tool | Where | Good to know |

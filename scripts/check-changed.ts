@@ -15,7 +15,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import type { TestError } from "vitest";
-import type { TestSpecification } from "vitest/node";
+import type { TestModule, TestSpecification } from "vitest/node";
 
 /** How often one answer can be sent back. The last time asks the AI to stop and say what is red. */
 const MAX_FAILURES = 3;
@@ -27,13 +27,15 @@ const MAX_LINES = 60;
 /** Fewer when other sessions already keep the computer busy. */
 const testWorkers = () => loadavg()[0] < availableParallelism() ? 4 : 2;
 
-/** Path to content hash of every code file that differs from main. */
+/** Path to content hash of the files that differ from main. */
 export type Snapshot = Record<string, string>;
-export type CheckResult = { failures: string[]; notes: string[] };
+/** `unfinished`: types or lint ran out of time, so nothing is known about them. */
+export type CheckResult = { failures: string[]; notes: string[]; unfinished?: boolean };
 export type HookEvent = { hook_event_name?: string; session_id?: string; cwd?: string; stop_hook_active?: boolean };
 /** `sendBack` goes to the AI and keeps it working; `tell` goes to the owner. */
 export type Answer = { sendBack?: string; tell?: string };
-type State = { passed: Snapshot; red?: Snapshot; failures: number };
+/** `seen`: every file, code or not, at the last run that did not pass. */
+type State = { passed: Snapshot; seen?: Snapshot; failures: number };
 
 function git(root: string, args: string[]): string | null {
   const result = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -46,7 +48,7 @@ function isCode(path: string) {
   return /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path) || path === "package.json" || path === "tsconfig.json";
 }
 
-export function takeSnapshot(root: string): Snapshot {
+export function takeSnapshot(root: string, include: (path: string) => boolean = isCode): Snapshot {
   const base = (git(root, ["merge-base", "origin/main", "HEAD"]) ?? git(root, ["merge-base", "main", "HEAD"]) ?? "HEAD").trim();
   const listed = [
     git(root, ["diff", "--name-only", "--no-renames", "-z", base]),
@@ -54,7 +56,7 @@ export function takeSnapshot(root: string): Snapshot {
   ];
   if (listed.includes(null)) throw new Error("Git could not list the changed files.");
   const snapshot: Snapshot = {};
-  for (const path of listed.join("").split("\0").filter(isCode).sort()) {
+  for (const path of listed.join("").split("\0").filter((path) => path && !path.endsWith("/") && include(path)).sort()) {
     const file = join(root, path);
     snapshot[path] = existsSync(file) ? createHash("sha1").update(readFileSync(file)).digest("hex") : "deleted";
   }
@@ -83,13 +85,19 @@ function writeState(file: string, state: State) {
   writeFileSync(file, JSON.stringify(state));
 }
 
-export async function answerHook(root: string, event: HookEvent, check: (changed: string[]) => Promise<CheckResult>): Promise<Answer> {
+export async function answerHook(root: string, event: HookEvent, check: (changed: string[]) => Promise<CheckResult>, home = root): Promise<Answer> {
   const file = stateFile(root, event.session_id ?? "");
   const saved = readState(file);
   if (event.hook_event_name === "SessionStart") {
     // Also sent when a session resumes or is compacted: unchecked work must stay unchecked.
     if (!saved) writeState(file, { passed: takeSnapshot(root), failures: 0 });
     return {};
+  }
+
+  if (!saved && root !== home) {
+    // The session moved to another worktree. What is there may be someone else's work.
+    writeState(file, { passed: takeSnapshot(root), failures: 0 });
+    return { tell: "The fast checks start now in this worktree. For earlier changes here, run npm run verify:changed." };
   }
 
   const state: State = saved ?? { passed: {}, failures: 0 };
@@ -99,20 +107,21 @@ export async function answerHook(root: string, event: HookEvent, check: (changed
   const now = takeSnapshot(root);
   const changed = changedSince(state.passed, now);
   if (!changed.length) return {};
-  if (state.red && !changedSince(state.red, now).length) {
-    // The same files were red before. Another run tells nothing new.
+  const everything = takeSnapshot(root, () => true);
+  if (state.seen && !changedSince(state.seen, everything).length) {
+    // Another run of the same files tells nothing new.
     if (!event.stop_hook_active) return {};
     writeState(file, { ...state, failures: MAX_FAILURES });
-    return { sendBack: "The fast checks are still red and no code changed since. Do not try again: tell the owner in plain words what is still red and why." };
+    return { sendBack: "The fast checks are still red and no file changed since. Do not try again: tell the owner in plain words what is still red and why." };
   }
 
-  const { failures, notes } = await check(changed);
+  const { failures, notes, unfinished } = await check(changed);
   if (!failures.length) {
-    writeState(file, { passed: now, failures: 0 });
+    writeState(file, unfinished ? { ...state, seen: everything } : { passed: now, failures: 0 });
     return notes.length ? { tell: notes.join(" ") } : {};
   }
   state.failures += 1;
-  writeState(file, { ...state, red: now });
+  writeState(file, { ...state, seen: everything });
   const ask = state.failures >= MAX_FAILURES
     ? `The fast checks failed ${MAX_FAILURES} times. Stop fixing: tell the owner in plain words what is still red and why.`
     : "The fast checks failed. Fix the cause, never weaken a test. If it needs the owner's decision, say what is red and ask.";
@@ -171,7 +180,11 @@ export async function checkChanged(root: string, changed: string[]): Promise<Che
   const result: CheckResult = { failures: [], notes: [] };
   await Promise.all(checks.map(async ({ name, again, args, seconds }) => {
     const { code, output, late } = await run(root, args, seconds);
-    if (late) result.notes.push(`${name} did not finish in ${seconds} seconds; GitHub runs them.`);
+    if (late && name === "Tests") result.failures.push(`Tests still ran after ${seconds} seconds and were stopped. Look for an endless loop.\n${shorten(output)}`.trim());
+    else if (late) {
+      result.unfinished = true;
+      result.notes.push(`${name} did not finish in ${seconds} seconds; GitHub checks it.`);
+    }
     else if (code !== 0) result.failures.push(`${name} failed (${again}):\n${shorten(output)}`);
     else if (name === "Tests" && output) result.notes.push(output);
   }));
@@ -183,6 +196,17 @@ function describeFailure(name: string, error: TestError | undefined) {
   const place = error?.stacks?.[0];
   const difference = error?.diff ? stripVTControlCharacters(error.diff).split("\n").slice(0, 15).join("\n") : "";
   return [`FAIL ${name}`, stripVTControlCharacters(error?.message ?? "No error message").slice(0, 1000), difference, place && `at ${relative(process.cwd(), place.file)}:${place.line}`].filter(Boolean).join("\n");
+}
+
+/** At once, so that they are known even if a later test never ends. */
+function printFailures(module: TestModule) {
+  if (module.state() !== "failed") return;
+  const failures = [
+    ...module.errors().map((error) => describeFailure(module.relativeModuleId, error)),
+    ...[...module.children.allSuites()].flatMap((suite) => suite.errors().map((error) => describeFailure(`${module.relativeModuleId} > ${suite.fullName}`, error))),
+    ...[...module.children.allTests("failed")].map((test) => describeFailure(`${module.relativeModuleId} > ${test.fullName}`, test.result().errors?.[0])),
+  ];
+  console.info(`${failures.join("\n\n")}\n`);
 }
 
 /** Runs the tests related to the files: those that failed before and the closest first, for at most TEST_SECONDS. */
@@ -208,7 +232,7 @@ async function runRelatedTests(root: string, files: string[]) {
 
   const vitest = await createVitest("test", {
     root, watch: false, related: files.map((file) => join(root, file)), passWithNoTests: true,
-    reporters: [{}], silent: true, maxWorkers: testWorkers(), sequence: { sequencer: ClosestFirst },
+    reporters: [{ onTestModuleEnd: printFailures }], silent: true, maxWorkers: testWorkers(), sequence: { sequencer: ClosestFirst },
   }, { envDir: false }); // Vite would read the .env files.
   let late = false;
   const specifications = await vitest.getRelevantTestSpecifications();
@@ -216,26 +240,21 @@ async function runRelatedTests(root: string, files: string[]) {
   if (specifications.length) await vitest.start();
   clearTimeout(timer);
 
+  const errors = vitest.state.getUnhandledErrors();
+  for (const error of errors) console.info(`${describeFailure("Error outside a test", error as TestError)}\n`);
   const modules = vitest.state.getTestModules();
-  const failures = modules.filter((module) => module.state() === "failed").flatMap((module) => [
-    ...module.errors().map((error) => describeFailure(module.relativeModuleId, error)),
-    ...[...module.children.allSuites()].flatMap((suite) => suite.errors().map((error) => describeFailure(`${module.relativeModuleId} > ${suite.fullName}`, error))),
-    ...[...module.children.allTests("failed")].map((test) => describeFailure(`${module.relativeModuleId} > ${test.fullName}`, test.result().errors?.[0])),
-  ]);
-  failures.push(...vitest.state.getUnhandledErrors().map((error) => describeFailure("Error outside a test", error as TestError)));
   const finished = modules.filter((module) => module.state() === "passed" || module.state() === "failed").length;
-  const report = [...failures];
-  if (late) report.push(`Only ${finished} of ${specifications.length} related test files ran in ${TEST_SECONDS} seconds; GitHub runs the rest.`);
-  if (report.length) console.info(report.join("\n\n"));
+  if (late) console.info(`Only ${finished} of ${specifications.length} related test files ran in ${TEST_SECONDS} seconds; GitHub runs the rest.`);
   await vitest.close();
-  process.exit(failures.length ? 1 : 0);
+  process.exit(errors.length || modules.some((module) => module.state() === "failed") ? 1 : 0);
 }
 
+const home = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
+
 function findRoot(cwd: string) {
-  const own = realpathSync(join(dirname(fileURLToPath(import.meta.url)), ".."));
-  const root = git(cwd, ["rev-parse", "--show-toplevel"])?.trim();
+    const root = git(cwd, ["rev-parse", "--show-toplevel"])?.trim();
   // The session may stand in another worktree of this repository, or in another repository.
-  return root && existsSync(join(root, "scripts/check-changed.ts")) ? root : own;
+  return root && existsSync(join(root, "scripts/check-changed.ts")) ? root : home;
 }
 
 async function main(args: string[]) {
@@ -255,11 +274,11 @@ async function main(args: string[]) {
 
   if (!hook) {
     const changed = Object.keys(takeSnapshot(root));
-    const { failures, notes } = changed.length ? await checkChanged(root, changed) : { failures: [], notes: ["No code changed."] };
-    console.info([...failures, ...notes, failures.length ? "Fast checks FAILED." : "Fast checks passed."].join("\n\n"));
-    process.exit(failures.length ? 1 : 0);
+    const { failures, notes, unfinished }: CheckResult = changed.length ? await checkChanged(root, changed) : { failures: [], notes: ["No code changed."] };
+    console.info([...failures, ...notes, failures.length ? "Fast checks FAILED." : unfinished ? "Fast checks did not finish." : "Fast checks passed."].join("\n\n"));
+    process.exit(failures.length || unfinished ? 1 : 0);
   }
-  const { sendBack, tell } = await answerHook(root, event, (changed) => checkChanged(root, changed));
+  const { sendBack, tell } = await answerHook(root, event, (changed) => checkChanged(root, changed), home);
   if (sendBack) {
     console.error(sendBack);
     process.exit(2);
