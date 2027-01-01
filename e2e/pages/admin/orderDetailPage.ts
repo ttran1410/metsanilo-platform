@@ -33,11 +33,24 @@ export class OrderDetailPage {
     await this.page.getByRole("button", { name, exact: true }).click();
   }
 
+  get confirmDialog(): Locator {
+    return this.page.getByRole("dialog", { name: "Confirm the order" });
+  }
+
   async confirmAfterContact(channel: string) {
     await this.takeStep("Confirm");
-    const dialog = this.page.getByRole("dialog", { name: "Confirm the order" });
+    const dialog = this.confirmDialog;
     await choose(dialog, channel);
     await dialog.getByRole("button", { name: "Confirm order" }).click();
+  }
+
+  /** At the top of an order that fits no customer for sure, and an answer to it. */
+  get whoIsOrdering(): Locator {
+    return this.page.getByText("Who is ordering?");
+  }
+
+  async answerWhoIsOrdering(answer: string) {
+    await this.page.getByRole("button", { name: answer, exact: true }).click();
   }
 
   /** The address of the customer's private page, from the text message that staff would send. */

@@ -3,6 +3,7 @@ import { ShopApi } from "@api/shopApi";
 import { OrderBuilder } from "@data/orderBuilder";
 import type { Person } from "@data/people";
 import { baseURL, sessionFile } from "@environment/settings";
+import { CustomerProfilePage } from "@pages/admin/customerProfilePage";
 import { EditOrderPage } from "@pages/admin/editOrderPage";
 import { NewOrderPage } from "@pages/admin/newOrderPage";
 import { OrderDetailPage } from "@pages/admin/orderDetailPage";
@@ -30,6 +31,7 @@ interface ShopFixtures {
     newOrderPage: NewOrderPage;
     editOrderPage: EditOrderPage;
     orderDetailPage: OrderDetailPage;
+    customerProfilePage: CustomerProfilePage;
     waitingListPage: WaitingListPage;
   };
   manager: { orderDetailPage: OrderDetailPage; seasonsPage: SeasonsPage };
@@ -87,6 +89,7 @@ export const test = base.extend<
       newOrderPage: new NewOrderPage(page),
       editOrderPage: new EditOrderPage(page),
       orderDetailPage: new OrderDetailPage(page),
+      customerProfilePage: new CustomerProfilePage(page),
       waitingListPage: new WaitingListPage(page),
     });
   },
