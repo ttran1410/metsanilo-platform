@@ -114,6 +114,8 @@ New order, Past order, Edit order, the customer form and Settings have the same 
 - In Edit order, the customer form and Settings, a number that nobody touched is not changed or checked when the rest is saved. A new order is checked as a whole.
 - In New order the field also takes a name, so on a phone it opens the keyboard with letters.
 
+New order and Past order take no typing until the page works (the server draws the form first, and what was typed into it was erased, #1489).
+
 ## Idempotency
 
 - Every intake request carries an `idempotencyKey`, trimmed and unique per shop (`orders_shop_idempotency_unique`). Public orders take 16–64 characters (the storefront sends a UUID); staff external orders take 1–64, historical orders 16–64. The limits are the constants in `src/domain/order-input.ts`, shared by the public schema, the external route, and intake. A key outside the limit returns `422 VALIDATION_ERROR` with a `fieldErrors.idempotencyKey` entry.
