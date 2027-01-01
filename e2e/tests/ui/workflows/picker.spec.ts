@@ -36,6 +36,8 @@ test(
         await manager.open(liisa.name);
         await manager.press("Mark as called");
         await expect(manager.savedMessage("Saved as called")).toBeVisible();
+        // The page loads her again. Before that, the next step is refused as somebody else's change.
+        await expect(manager.page.getByRole("button", { name: "Mark as called" })).toHaveCount(0);
         await manager.press("Add to the team");
         await expect(manager.savedMessage("Liisa Laine is in the team")).toBeVisible();
         return manager.privateLink("Liisa");
