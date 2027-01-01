@@ -1,8 +1,8 @@
 import { shopDay } from "@environment/settings";
 import { expect, test } from "@fixtures/shopTest";
 
-/** Two weeks from today, so they always hold working days and a weekend. */
-const LAST = 13;
+/** Nine days from today always hold a weekend, and at most seven working days: with more, the shop shows one month at a time. */
+const LAST = 8;
 const days = Array.from({ length: LAST + 1 }, (_, index) => shopDay(index));
 const isWeekend = (day: string) => [0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay());
 

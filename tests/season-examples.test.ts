@@ -157,8 +157,11 @@ describe("the season and its harvests (#1462)", () => {
   it("[SEA-05] Harvest days cannot be cut if an unfinished order would be left outside", async () => {
     const summer = await onSale([bilberry]);
     const order = await reserved("bilberry", TUESDAY);
+    // Without reserved litres only the order is in the way.
+    await database.update(availability).set({ reservedMl: 0 });
     for (const days of [{ endDate: MONDAY }, { startDate: WEDNESDAY }]) expect(await changeBerry(summer.id, summer.of("bilberry"), days)).toMatchObject({ status: 409, code: "PRODUCT_WINDOW_CONFLICT" });
     expect(await harvestRow(summer.of("bilberry").id)).toMatchObject(JULY);
+    await database.update(availability).set({ reservedMl: 5000 }).where(eq(availability.businessDate, TUESDAY));
     // Up to the day of the order is fine, and after a cancellation the rest too.
     expect((await changeBerry(summer.id, summer.of("bilberry"), { endDate: TUESDAY })).status).toBe(200);
     expect((await move(order, "CUSTOMER_DECLINED", { reason: "Cannot come" })).status).toBe(200);
@@ -291,11 +294,13 @@ describe("what a season does to orders, the waiting list and reports (#1462)", (
 
   it("[LNK-24] A season's report counts only the orders of that season", async () => {
     const summer = await onSale([bilberry]);
-    const autumn = await onSale([{ productId: "bilberry", startDate: "2027-09-01", endDate: "2027-09-30", litres: litres("2027-09-06") }], { nameFi: "Syksy", nameEn: "Autumn", startDate: "2027-09-01", endDate: "2027-10-31" });
-    for (const date of [MONDAY, TUESDAY, "2027-09-06"]) await reserved("bilberry", date);
+    // On the same days, so the dates cannot tell them apart.
+    const other = await onSale([lingonberry], { nameFi: "Puolukkakausi", nameEn: "Lingonberry season" });
+    for (const date of [MONDAY, TUESDAY]) await reserved("bilberry", date);
+    await reserved("lingonberry", MONDAY);
     await database.update(orders).set({ status: "PICKED_UP" });
     const sales = async (id: string) => (await answer(await REPORT(request(`admin/reports/sales?sharedSeasonId=${id}`, "GET"), params({ report: "sales" })))).data.sales;
     expect(await sales(summer.id)).toMatchObject({ fulfilledOrders: 2, fulfilledLitresMl: 10_000 });
-    expect(await sales(autumn.id)).toMatchObject({ fulfilledOrders: 1, fulfilledLitresMl: 5000 });
+    expect(await sales(other.id)).toMatchObject({ fulfilledOrders: 1, fulfilledLitresMl: 5000 });
   });
 });
