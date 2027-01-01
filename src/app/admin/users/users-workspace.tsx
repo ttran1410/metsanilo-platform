@@ -16,7 +16,7 @@ import { AdminList, AdminListPreview, AdminListState, usePhone } from "../ui/adm
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu } from "../ui/admin-row-action-menu";
 import { USERS_ADDRESS, usersRequestPath, type UserView } from "./url-state";
-import { accessChanges, firstName, lastSeen, rebaseAccess, roleName, ROLES, type AccessDraft, type Actor, type UserPermissions, type UserRow } from "./user-access";
+import { accessChanges, firstName, lastSeen, rebaseAccess, roleName, ROLES, rolesToGive, type AccessDraft, type Actor, type UserPermissions, type UserRow } from "./user-access";
 import { AddUserDialog, FirstPasswordDialog, NameDialog, OldDifferencesDialog } from "./user-dialogs";
 import { stepsFor, SuspendedBadge, UserPanel, type UserStep } from "./user-panel";
 import { giveFirstPassword, loadUser, saveAccess, setActive, signOutEverywhere, userFailure, userOf, userPath, type FirstPassword, type UserDetail, type UserFailure } from "./user-requests";
@@ -105,7 +105,7 @@ export function UsersWorkspace({ actor, permissions }: { actor: Actor; permissio
   const missing = detail.failure?.code === "NOT_FOUND";
   return (
     <main className="contents">
-      {permissions.canManage && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setAdding(true)}>{phone ? <span>New<span> user</span></span> : <span>Add user</span>}</AdminButton></AdminHeaderActions>}
+      {permissions.canManage && rolesToGive(actor).length > 0 && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setAdding(true)}>{phone ? <span>New<span> user</span></span> : <span>Add user</span>}</AdminButton></AdminHeaderActions>}
       <AdminList
         one="user"
         many="users"

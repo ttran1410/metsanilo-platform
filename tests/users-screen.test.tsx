@@ -22,8 +22,8 @@ const person = (id: string, displayName: string, role: Role = "STAFF", overrides
 const pekka = person("pekka", "Pekka Example", "STAFF", [{ permission: "orders.refund", granted: true }, { permission: "customers.write", granted: false }]);
 const maria = person("maria", "Maria Example", "MANAGER");
 const everything: UserPermissions = { canManage: true, canAssign: true, canResetPasswords: true, canReadPermissions: true, canReadAudit: true };
-const admin: Actor = { id: "admin", role: "ADMIN" };
-const manager: Actor = { id: "maria", role: "MANAGER" };
+const admin: Actor = { id: "admin", role: "ADMIN", permissions: [...PERMISSIONS] };
+const manager: Actor = { id: "maria", role: "MANAGER", permissions: defaultPermissionsForRole("MANAGER") };
 
 let container: HTMLDivElement;
 let root: Root;
@@ -277,7 +277,8 @@ describe("what a person may do here", () => {
   const steps = () => [...container.querySelectorAll("aside button")].map((element) => shownText(element) ?? "").filter((name) => /password|name|Sign out|Suspend|Save/.test(name));
 
   it.each([
-    ["another manager, for a manager", { id: "m2", role: "MANAGER" as const }, "Only an admin can change this person.", []],
+    ["another manager, for a manager", { ...manager, id: "m2" }, "Only an admin can change this person.", []],
+    ["a manager, for a worker who may manage users (#1488)", { id: "helper", role: "STAFF" as const, permissions: [...PERMISSIONS] }, "Only an admin can change this person.", []],
     ["yourself", manager, "Nobody changes their own role or permissions.", ["Change the name"]],
   ])("offers no change of %s (#604 B3)", async (_name, actor, reason, offered) => {
     await show("?open=maria", { actor });
@@ -292,6 +293,30 @@ describe("what a person may do here", () => {
     expect([...role()!.options].map(({ value }) => value)).toEqual(["STAFF", "CONTENT_CREATOR"]);
     await click(button("Add user"));
     expect(dialog().querySelectorAll("input[type=radio]")).toHaveLength(2);
+  });
+
+  it("lets a manager tick only what the manager has, and keeps what the person has already (#1488)", async () => {
+    users = [person("pekka", "Pekka Example", "STAFF", [{ permission: "audit.export", granted: true }]), maria];
+    await show("?open=pekka", { actor: manager });
+    expect(text("aside")).toContain("You can only give permissions that you have yourself.");
+    expect(box("orders.delete").disabled).toBe(true);
+    expect(box("orders.refund").disabled).toBe(false);
+    await click(box("audit.export"));
+    expect(box("audit.export").checked).toBe(false);
+    expect(box("audit.export").disabled).toBe(false);
+    await show("?open=pekka");
+    expect(box("orders.delete").disabled).toBe(false);
+    expect(text("aside")).not.toContain("You can only give permissions");
+  });
+
+  it("offers only the roles whose permissions the actor has (#1488)", async () => {
+    await show("?open=pekka", { actor: { ...manager, permissions: manager.permissions.filter((permission) => permission !== "theme.manage") } });
+    expect([...role()!.options].map(({ value }) => value)).toEqual(["STAFF"]);
+    await click(button("Add user"));
+    expect(dialog().querySelectorAll("input[type=radio]")).toHaveLength(1);
+    await show("?open=pekka", { actor: { ...manager, permissions: ["shop_users.manage"] } });
+    expect(button("Add user")).toBeUndefined();
+    expect(button("Same as Staff")).toBeUndefined();
   });
 
   it("only reads without permissions to change, and hides the permissions without shop_permissions.read (C9)", async () => {

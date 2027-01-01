@@ -54,6 +54,8 @@ export async function adminContext({ firstPassword = false } = {}) {
   return { actor, request };
 }
 
+export const adminPermissions = async () => [...await loadAdminPermissions()];
+
 export async function hasAdminPermission(permission: Permission) {
   return (await loadAdminPermissions()).has(permission);
 }

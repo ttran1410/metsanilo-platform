@@ -24,7 +24,7 @@ import { resetEnvForTests } from "@/lib/env";
 import { defaultPermissionsForRole, type Permission, type Role } from "@/lib/permissions";
 import { provisionAuthenticatedTestUser } from "../auth-fixture";
 
-// The rules about users that the owner approved (#1485). Older tests in `tests/` prove the others and carry their IDs.
+// The rules about users that the owner approved (#1485, #1488). Older tests in `tests/` prove the others and carry their IDs.
 const SHOP = "shop-main";
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-users-rules-"));
 let database: Database;
@@ -178,6 +178,66 @@ describe("users and their rights", () => {
     // The last use was half an hour before, so only the 8 hours can end it.
     await expect(busy.visit(8 * 60 - 1)).resolves.toMatchObject({ id: "busy" });
     await expect(busy.visit(8 * 60)).rejects.toMatchObject(signedOut);
+  });
+
+  /** Signed in with other rights than the role has. */
+  async function signInWith(id: string, role: Role, granted: boolean, permissions: Permission[]) {
+    const cookie = await signIn(id, role);
+    for (const permission of permissions) await database.insert(userPermissions).values({ id: `${id}-${permission}`, shopId: SHOP, userId: id, permission, granted, updatedAt: new Date().toISOString() });
+    return cookie;
+  }
+  const managerWithout = (...removed: Permission[]) => signInWith("liisa", "MANAGER", false, removed);
+
+  it.each<[string, Permission[], (liisa: string) => Promise<{ status: number }>]>([
+    ["one right", [], (liisa) => save("pekka", access("STAFF", [...STAFF, "orders.delete"]), liisa)],
+    ["one right among others that she has", [], (liisa) => save("pekka", access("STAFF", [...STAFF, "orders.refund", "audit.export"]), liisa)],
+    ["a new account", ["orders.create"], (liisa) => answer(postUser(request("users", "POST", liisa, { email: "new-worker@example.test", displayName: "New Worker", role: "STAFF" })))],
+    ["a new role", ["theme.manage"], (liisa) => change("pekka", { action: "role", role: "CONTENT_CREATOR" }, liisa)],
+    ["a new role with its rights", ["theme.manage"], (liisa) => save("pekka", access("CONTENT_CREATOR", defaultPermissionsForRole("CONTENT_CREATOR")), liisa)],
+    ["the rights of the role again", ["orders.create"], async (liisa) => {
+      expect((await save("pekka", access("STAFF", without(STAFF, "orders.create")))).status).toBe(200);
+      return change("pekka", { action: "reset_permissions" }, liisa);
+    }],
+  ])("[USR-11] Nobody can give a right that they do not have themselves: %s", async (_way, removed, give) => {
+    const liisa = await managerWithout(...removed);
+    expect(await give(liisa)).toMatchObject({ status: 403, code: "FORBIDDEN", message: expect.stringContaining("You cannot give a permission that you do not have") });
+    const { role, overrides: saved } = await person("pekka");
+    expect(role).toBe("STAFF");
+    expect(Object.values(saved)).not.toContain(true);
+    expect(await database.query.users.findFirst({ where: eq(users.email, "new-worker@example.test") })).toBeUndefined();
+  });
+
+  it("lets a manager change a person who has a right that the manager lacks, and take that right away", async () => {
+    const liisa = await managerWithout();
+    const more: Permission[] = [...STAFF, "orders.delete"];
+    expect((await save("pekka", access("STAFF", more))).status).toBe(200);
+    expect((await save("pekka", access("STAFF", [...more, "orders.refund"], { role: "STAFF", permissions: more }), liisa)).status).toBe(200);
+    expect(await overrides("pekka")).toEqual({ "orders.delete": true, "orders.refund": true });
+    expect((await save("pekka", access("STAFF", STAFF, { role: "STAFF", permissions: [...more, "orders.refund"] }), liisa)).status).toBe(200);
+    expect(await overrides("pekka")).toEqual({});
+    // Once it is gone, the manager cannot bring it back.
+    expect((await save("pekka", access("STAFF", more), liisa)).status).toBe(403);
+  });
+
+  it("[USR-12] Only an admin can change a manager", async () => {
+    await signIn("matti", "MANAGER");
+    const rights = defaultPermissionsForRole("MANAGER");
+    const helper = await signInWith("sanna", "STAFF", true, ["shop_users.read", "shop_users.manage", "shop_users.password_reset", "shop_permissions.assign"]);
+    const before = await person("matti");
+    const steps = (cookie: string) => [
+      () => change("matti", { action: "update", displayName: "Somebody Else" }, cookie),
+      () => change("matti", { action: "revoke_sessions" }, cookie),
+      () => change("matti", { action: "reset_permissions" }, cookie),
+      () => newPassword("matti", cookie),
+      () => save("matti", access("MANAGER", without(rights, "orders.refund"), { role: "MANAGER", permissions: rights }), cookie),
+      () => change("matti", { action: "active", active: false }, cookie),
+      () => change("matti", { action: "role", role: "STAFF" }, cookie),
+    ];
+    for (const step of steps(helper)) expect(await step()).toMatchObject({ status: 403, code: "FORBIDDEN" });
+    expect(await person("matti")).toEqual(before);
+    // The helper may do the same with a worker, so nothing else refuses it.
+    expect((await newPassword("pekka", helper)).status).toBe(200);
+    for (const step of steps(admin)) expect((await step()).status).toBe(200);
   });
 
   it("[LNK-30] A worker is suspended: the orders they handled stay, and the history still shows their name", async () => {

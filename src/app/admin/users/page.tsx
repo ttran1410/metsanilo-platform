@@ -1,4 +1,4 @@
-import { adminContext, hasAdminPermission } from "../portal-auth";
+import { adminContext, adminPermissions, hasAdminPermission } from "../portal-auth";
 import { AdminRouteFrame } from "../route-frame";
 import { UsersWorkspace } from "./users-workspace";
 
@@ -10,7 +10,7 @@ export default async function UsersPage() {
   return (
     <AdminRouteFrame permission="shop_users.read" title="Users" back={{ href: "/admin", label: "Back to the start", phoneOnly: true }}>
       <UsersWorkspace
-        actor={{ id: actor.id, role: actor.role }}
+        actor={{ id: actor.id, role: actor.role, permissions: await adminPermissions() }}
         permissions={{
           canManage: await hasAdminPermission("shop_users.manage"),
           canAssign,

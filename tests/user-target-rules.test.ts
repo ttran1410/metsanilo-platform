@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { shops, users } from "@/db/schema";
+import { shops, userPermissions, users } from "@/db/schema";
 import { resetAdminUserPassword, toggleUserActive, updateUserProfileAndRole } from "@/domain/admin-user-actions";
 import { userTargetActions } from "@/domain/user-target-rules";
 import { resetEnvForTests } from "@/lib/env";
-import type { Role } from "@/lib/permissions";
+import { defaultPermissionsForRole, type Role } from "@/lib/permissions";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-user-target-"));
 let database: Database;
@@ -24,10 +24,13 @@ const accounts: Array<{ id: string; role: Role }> = [
 ];
 
 async function resetUsers() {
+  await database.delete(userPermissions);
   await database.delete(users);
   await database.insert(users).values(accounts.map(({ id, role }) => ({
     id, shopId: "shop-main", username: `${id}@example.com`, email: `${id}@example.com`, displayName: id, role, active: true, mustChangePassword: false, createdAt: new Date().toISOString(),
   })));
+  // Who gives a role has all its rights (USR-11), so only the two people decide here.
+  await database.insert(userPermissions).values(defaultPermissionsForRole("CONTENT_CREATOR").map((permission) => ({ id: permission, shopId: "shop-main", userId: "staff", permission, granted: true, updatedAt: new Date().toISOString() })));
 }
 
 /** Runs a domain action and reports whether it was refused for authorization; other failures (missing credentials, review needed) are not refusals. */

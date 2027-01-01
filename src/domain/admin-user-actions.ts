@@ -11,9 +11,10 @@ import {
   revokeAllUserSessions,
   setCredentialPassword,
 } from "@/lib/auth-integration";
-import { PERMISSIONS, defaultPermissionsForRole, normalizePermission, resolveUserPermissions, type Permission, type Role } from "@/lib/permissions";
+import { PERMISSIONS, defaultPermissionsForRole, normalizePermission, permissionLabel, resolveUserPermissions, type Permission, type Role } from "@/lib/permissions";
 import { normalizeEmail } from "@/lib/email";
 import { searchUsers } from "./admin-search";
+import { userTargetActions } from "./user-target-rules";
 import { withoutFields } from "./without-fields";
 
 export async function getScopedUserOrThrow(database: Pick<Database, "query">, shopId: string, userId: string) {
@@ -35,6 +36,23 @@ export function assertCanManageTarget(
   }
   if (actor.role === "MANAGER" && target.role === "MANAGER") {
     throw new DomainError("FORBIDDEN", "Managers may not manage sessions of other managers", 403);
+  }
+}
+
+/** Only an admin changes a manager or an admin (#1488). Looking at one follows `assertCanManageTarget`. */
+function assertCanChangeTarget(actor: { id: string; role: Role }, target: { id: string; role: Role }) {
+  if (!userTargetActions(actor, target).canEditName) {
+    throw new DomainError("FORBIDDEN", "Only an admin can change a manager or an admin.", 403);
+  }
+}
+
+/** Nobody gives a permission that they do not have (#1488). What the person had `before` may stay. */
+async function assertCanGive(database: Pick<Database, "select">, { actor, shop }: AdminActionContext, permissions: Iterable<Permission>, before: ReadonlySet<Permission> = new Set()) {
+  if (actor.role === "ADMIN") return;
+  const own = new Set(resolveUserPermissions(actor.role, await permissionRows(database, shop.id, actor.id)).permissions);
+  const missing = [...permissions].filter((permission) => !before.has(permission) && !own.has(permission));
+  if (missing.length) {
+    throw new DomainError("FORBIDDEN", `You cannot give a permission that you do not have: ${missing.map(permissionLabel).join(", ")}.`, 403);
   }
 }
 
@@ -154,6 +172,7 @@ export async function createUser(
     throw new DomainError("VALIDATION_ERROR", "Invalid role", 422);
   }
   assertCanAssignRole(context.actor.role, input.role);
+  await assertCanGive(database, context, defaultPermissionsForRole(input.role));
 
   const email = normalizeEmail(input.email);
   if (!email) {
@@ -251,7 +270,7 @@ export async function updateUserProfileAndRole(
 ) {
   assertAdminActionContext(context);
   const target = await getScopedUserOrThrow(database, context.shop.id, input.userId);
-  assertCanManageTarget(context.actor, target);
+  assertCanChangeTarget(context.actor, target);
 
   const nextRole = input.role ?? target.role;
   const nextName = input.displayName !== undefined ? input.displayName.trim() : target.displayName;
@@ -268,21 +287,6 @@ export async function updateUserProfileAndRole(
       throw new DomainError("FORBIDDEN", "Cannot change your own role", 403);
     }
     assertCanAssignRole(context.actor.role, nextRole);
-    if (context.actor.role !== "ADMIN") {
-      if (target.role === "ADMIN") throw new DomainError("FORBIDDEN", "Only Admin can set role to Admin", 403);
-      if (context.actor.role === "MANAGER" && target.role === "MANAGER") {
-        throw new DomainError("FORBIDDEN", "Managers cannot modify role of another Manager", 403);
-      }
-    }
-  }
-
-  if (nameChanged && context.actor.role !== "ADMIN") {
-    if (target.role === "ADMIN" && context.actor.id !== target.id) {
-      throw new DomainError("FORBIDDEN", "Only Admin can modify an Admin account", 403);
-    }
-    if (context.actor.role === "MANAGER" && target.role === "MANAGER" && context.actor.id !== target.id) {
-      throw new DomainError("FORBIDDEN", "Managers cannot modify profile of another Manager", 403);
-    }
   }
 
   if (!roleChanged && !nameChanged) {
@@ -296,7 +300,10 @@ export async function updateUserProfileAndRole(
     if (roleChanged) {
       const current = await getScopedUserOrThrow(tx, context.shop.id, target.id);
       if (current.role !== target.role) throw new DomainError("CONFLICT", "User role changed. Reload before retrying.", 409);
-      ({ inherited, confirmedReview } = await reviewRoleChange(tx, context, target, await permissionRows(tx, context.shop.id, target.id), input.permissionReview));
+      const rows = await permissionRows(tx, context.shop.id, target.id);
+      ({ inherited, confirmedReview } = await reviewRoleChange(tx, context, target, rows, input.permissionReview));
+      const after = resolveUserPermissions(nextRole, rows.filter((row) => !inherited.includes(row))).permissions;
+      await assertCanGive(tx, context, after, new Set(resolveUserPermissions(target.role, rows).permissions));
       if (inherited.length) await tx.delete(userPermissions).where(and(eq(userPermissions.shopId, context.shop.id), eq(userPermissions.userId, target.id), inArray(userPermissions.id, inherited.map((row) => row.id))));
     }
     const userUpdate = await tx
@@ -371,12 +378,7 @@ export async function toggleUserActive(
 
   const target = await getScopedUserOrThrow(database, context.shop.id, input.userId);
 
-  if (context.actor.role !== "ADMIN") {
-    if (target.role === "ADMIN") throw new DomainError("FORBIDDEN", "Managers cannot modify active status of an Admin", 403);
-    if (context.actor.role === "MANAGER" && target.role === "MANAGER") {
-      throw new DomainError("FORBIDDEN", "Managers cannot modify active status of another Manager", 403);
-    }
-  }
+  assertCanChangeTarget(context.actor, target);
 
   if (target.active === input.active) {
     return visibleUser(target);
@@ -439,7 +441,7 @@ export async function setUserAccess(
 
   await database.transaction(async (tx) => {
     const target = await getScopedUserOrThrow(tx, context.shop.id, input.userId);
-    assertCanManageTarget(context.actor, target);
+    assertCanChangeTarget(context.actor, target);
     const roleChanged = input.role !== target.role;
     if (roleChanged) assertCanAssignRole(context.actor.role, input.role);
 
@@ -451,6 +453,7 @@ export async function setUserAccess(
     }
     const changes = (permission: Permission) => wanted.has(permission) !== before.has(permission);
     if (!roleChanged && !PERMISSIONS.some(changes)) return;
+    await assertCanGive(tx, context, wanted, before);
 
     const { inherited, confirmedReview } = roleChanged
       ? await reviewRoleChange(tx, context, target, rows, input.permissionReview)
@@ -513,16 +516,14 @@ export async function resetUserPermissionsToRole(
     throw new DomainError("FORBIDDEN", "ADMIN permissions cannot be overridden", 403);
   }
 
-  if (context.actor.role !== "ADMIN") {
-    if (context.actor.role === "MANAGER" && target.role === "MANAGER") {
-      throw new DomainError("FORBIDDEN", "Managers cannot reset permissions of another Manager", 403);
-    }
-  }
+  assertCanChangeTarget(context.actor, target);
 
   const updatedAt = new Date().toISOString();
   const defaults = defaultPermissionsForRole(target.role);
 
   await database.transaction(async (tx) => {
+    const before = new Set(resolveUserPermissions(target.role, await permissionRows(tx, context.shop.id, userId)).permissions);
+    await assertCanGive(tx, context, defaults, before);
     await tx
       .delete(userPermissions)
       .where(and(eq(userPermissions.userId, userId), eq(userPermissions.shopId, context.shop.id)))
@@ -566,12 +567,7 @@ export async function resetAdminUserPassword(
   });
   if (!target) throw new DomainError("NOT_FOUND", "User not found", 404);
 
-  if (context.actor.role !== "ADMIN") {
-    if (target.role === "ADMIN") throw new DomainError("FORBIDDEN", "Manager cannot reset an Admin password", 403);
-    if (context.actor.role === "MANAGER" && target.role === "MANAGER") {
-      throw new DomainError("FORBIDDEN", "Manager cannot reset another Manager password", 403);
-    }
-  }
+  assertCanChangeTarget(context.actor, target);
 
   const temporaryPassword = randomPassword();
   const hashedPassword = hashPassword(temporaryPassword);
@@ -744,7 +740,7 @@ export async function revokeSingleSession(
 ) {
   assertAdminActionContext(context);
   const targetUser = await getScopedUserOrThrow(database, context.shop.id, input.targetUserId);
-  assertCanManageTarget(context.actor, targetUser);
+  assertCanChangeTarget(context.actor, targetUser);
 
   const updatedAt = new Date().toISOString();
   let affectedCount = 0;
@@ -783,7 +779,7 @@ export async function revokeUserSessions(
 ) {
   assertAdminActionContext(context);
   const targetUser = await getScopedUserOrThrow(database, context.shop.id, input.targetUserId);
-  assertCanManageTarget(context.actor, targetUser);
+  assertCanChangeTarget(context.actor, targetUser);
 
   const updatedAt = new Date().toISOString();
   let affectedCount = 0;

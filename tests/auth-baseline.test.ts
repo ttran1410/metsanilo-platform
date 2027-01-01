@@ -642,6 +642,8 @@ describe("Better Auth baseline", () => {
     expect(await database.select().from(users)).toHaveLength(2);
     expect(await database.select().from(authUsers)).toHaveLength(2);
     expect(await database.select().from(auditEntries)).toHaveLength(0);
+    // Somebody who gives a role has all its rights (USR-11).
+    await database.insert(userPermissions).values(defaultPermissionsForRole("CONTENT_CREATOR").map((permission) => ({ id: `delegate-${permission}`, shopId: "shop-main", userId: "role-delegate", permission, granted: true, updatedAt: new Date().toISOString() })));
     for (const role of ["STAFF", "CONTENT_CREATOR"]) expect((await create(role)).status).toBe(201);
     expect((await update("role", "CONTENT_CREATOR")).status).toBe(200);
 

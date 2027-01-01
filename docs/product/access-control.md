@@ -86,7 +86,8 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 ## User management rules
 
 - Only ADMIN may create or promote a user to `ADMIN` or `MANAGER`. `shop_users.manage` lets others assign `STAFF` and `CONTENT_CREATOR` only.
-- Only ADMIN may change an ADMIN's profile, role, status, or password; a MANAGER may not change another MANAGER.
+- Only ADMIN may change an ADMIN or a MANAGER: name, role, permissions, status, password, and sign-ins (USR-12, #1488). Everybody may change their own name.
+- Nobody gives a permission that they do not have (USR-11, #1488). It holds for a single permission, a role, a new account, and going back to the role's permissions: `403 FORBIDDEN`, which names the missing permissions. What the person has already may stay, and anything may be taken away. So a STAFF member with `shop_users.manage` cannot make a CONTENT_CREATOR, who may moderate reviews.
 - Nobody changes their own role, suspends themselves, or resets their own password here; editing your own display name is allowed.
 - `userTargetActions` (`src/domain/user-target-rules.ts`) tells the UI which actions to hide; `src/domain/admin-user-actions.ts` enforces the same rules.
 - Seeing somebody's permissions needs `shop_permissions.read` (included in `shop_permissions.assign`).
@@ -103,7 +104,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 A list beside one person's panel. The address holds the view (All, Active, Suspended), `q`, `role`, the page and the open person (`open`), who can be on another page of the list.
 
 - Last seen says "Now" under ten minutes, "Today", or the day. Without a time it says "Never" while the first password is unused, and otherwise "Not known".
-- The panel shows the role and every permission by group. A permission that differs from the role is named in blue, and "Same as Staff" removes the differences. One button saves role and permissions together. Chosen differences stay while another role is tried.
+- The panel shows the role and every permission by group. A permission that differs from the role is named in blue, and "Same as Staff" removes the differences. One button saves role and permissions together. Chosen differences stay while another role is tried. A permission that the actor does not have cannot be ticked, and a role that would give one is not offered.
 - After `STALE_VERSION` the panel loads the other person's changes and keeps the chosen ones on top. Leaving with unsaved changes asks first, and can save them.
 - The first password closes only with its close button or "I have saved it", because it cannot be shown again.
 - `PERMISSION_REVIEW_REQUIRED` opens the list of older differences. An admin can save anyway; others are told to ask one.
