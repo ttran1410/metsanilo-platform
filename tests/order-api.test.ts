@@ -2984,8 +2984,12 @@ describe("changing and cancelling an order (#1439)", () => {
     expect(await read(order.id)).toMatchObject({ itemSubtotalCents: 2500, finalTotalCents: 2500 });
     const moved = await edit(order, { fulfillmentDate: "2099-08-14" });
     expect(await read(order.id)).toMatchObject({ itemSubtotalCents: 2500, finalTotalCents: 2500 });
+    await database.update(availability).set({ capacityMl: 20_000 }).where(eq(availability.id, "availability-next"));
     await edit(moved, tenLitres);
     expect(await read(order.id)).toMatchObject({ itemSubtotalCents: 8000, finalTotalCents: 8000 });
+    await database.update(packages).set({ priceCents: 9000 }).where(eq(packages.id, "package-10l"));
+    await edit(await read(order.id), { quantity: 2 });
+    expect(await read(order.id)).toMatchObject({ itemSubtotalCents: 18000, finalTotalCents: 18000 });
   });
 
   it("[ORD-08] An order that still holds money cannot be deleted", async () => {
