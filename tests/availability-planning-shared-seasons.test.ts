@@ -420,7 +420,8 @@ describe("a harvest saved with its litres (#1247)", () => {
     const dates = Array.from({ length: AVAILABILITY_PLAN_LIMITS.maxBatchRows / ids.length }, (_, day) => new Date(Date.UTC(2099, 5, 1 + day)).toISOString().slice(0, 10));
     await assignProductsToSeason(counted, "summer", ids.map((id) => berry(id, { capacityMl: 1000, dates }, { startDate: "2099-06-01", endDate: "2099-08-31" })), "staff-1");
     expect(await database.select().from(availability)).toHaveLength(AVAILABILITY_PLAN_LIMITS.maxBatchRows);
-    expect(calls).toBeLessThanOrEqual(ids.length * 12 + 2);
+    // And three for the whole save: the season, the shop's day, and who waits for these days (#1401).
+    expect(calls).toBeLessThanOrEqual(ids.length * 12 + 3);
   });
 
   it("tells who plans litres on which days orders without a harvest already hold some (#703)", async () => {

@@ -30,12 +30,11 @@ export function assertHarvestLitres(items: { litres?: HarvestLitres }[]) {
 
 /**
  * Plans litres on days of one harvest with every rule of Plan capacity, inside the caller's transaction. It reads the
- * days itself, so nobody has to review them first: a new harvest has none. The bell rings for who waits for these days,
- * when they are on sale now (#1401).
+ * days itself, so nobody has to review them first: a new harvest has none. The caller calls
+ * `noteFreedLitres` once after all its plans (#1401).
  */
 export async function planHarvestLitres(tx: SeasonTransaction, harvest: { id: string; productId: string; startDate: string; endDate: string }, { capacityMl, dates }: HarvestLitres, today: string, actor: string) {
   await writeAvailabilityPlan(tx, prepareAvailabilityPlan({ productId: harvest.productId, seasonId: harvest.id, frequency: "CUSTOM", startDate: harvest.startDate, endDate: harvest.endDate, dates, capacityMl, expectedRows: null, actor }), { today });
-  await noteFreedLitres(tx, env().SHOP_ID, [{ productId: harvest.productId, dates }]);
 }
 
 /**
@@ -55,5 +54,7 @@ export async function insertSeasonHarvests(tx: SeasonTransaction, season: Pick<t
       throw new DomainError(error.code, error.message, error.status, error.fieldErrors, { ...(error.detail as object | undefined), productId: item.productId });
     }
   }
+  // Once for all berries, as for plain plans. It rings only for days on sale now.
+  await noteFreedLitres(tx, env().SHOP_ID, items.flatMap(({ productId, litres }) => litres ? [{ productId, dates: litres.dates }] : []));
   return added;
 }
