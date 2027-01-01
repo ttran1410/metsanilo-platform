@@ -4,7 +4,7 @@ area: decisions
 code:
   - src/domain/operations.ts
   - src/app/api/admin/automation/run/route.ts
-last_verified: 2026-12-19
+last_verified: 2027-01-01
 ---
 
 # ADR-0006: Run time-based automation manually until a scheduler is chosen
@@ -49,8 +49,9 @@ cron, or worker is configured.
   operator. Transitions are executed by `system` and link back to the run
   (see [notifications and automation](../product/notifications-and-automation.md)).
 - Runs are safe to repeat. Reminders are de-duplicated per order and event,
-  and an order that already moved is not selected again. Two overlapping runs
-  can make one fail with `STALE_VERSION`; running it again completes the work.
+  and an order that already moved is not selected again. When two runs
+  overlap, each order moves once; a run names the orders it could not move
+  because the other one was first (#816).
 - Without a run, nothing happens automatically: orders stay `CONFIRMED` and
   no overdue or ready-review reminder appears.
 

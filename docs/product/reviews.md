@@ -28,7 +28,7 @@ code:
   - src/app/[locale]/_shop/review-words.ts
   - src/app/[locale]/_shop/order-page.tsx
   - src/app/[locale]/order
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Reviews
@@ -56,6 +56,7 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 | Manual import | `POST /api/admin/reviews` (`reviews.create`) | `PENDING` with acknowledgement, else `PENDING_CONFIRMATION` | Staff record the acknowledgement source |
 
 - A review never creates a customer. A contact that matches nothing is kept with the review, which stays unlinked. `crmConsent` from an old page is ignored.
+- A `productId` that is not a product of this shop is refused with `404 NOT_FOUND`, and nothing is saved (#751).
 - The public `POST` answers only `{ id, status }`, so it never tells whether an order or a customer was found.
 - The public form without a link saves the contact (a phone number in its international form, an order number in capitals) and, when the contact belongs to exactly one customer, that customer. It never saves an order or a verified buyer: see below.
 - Staff send the order they chose as `orderId` (its ID or number), or a saved customer without one as `customerId`. A phone number or an email is not accepted there: `NOT_FOUND`.

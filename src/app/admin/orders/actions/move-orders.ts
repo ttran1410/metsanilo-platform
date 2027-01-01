@@ -5,6 +5,9 @@ import { transitionOrder } from "./order-admin-actions";
 type MovableOrder = { id: string; version: number };
 export type MoveFailure<Order extends MovableOrder> = { order: Order; reason: string };
 
+/** Why the shop refused to move an order, in the words that follow its number. */
+export const refusalReason = ({ code, message }: { code?: string; message: string }) => code === "STALE_VERSION" ? "changed by someone else while you were working" : message.replace(/\.$/, "");
+
 /**
  * Moves the orders to one status, one request at a time, and never throws. It goes on after a refusal (4xx, such as a
  * stale version) and stops at an unexpected failure, because the next requests would fail too. The rest are then
@@ -20,7 +23,7 @@ export async function moveOrders<Order extends MovableOrder>(orders: Order[], st
       moved += 1;
     } catch (error) {
       if (error instanceof AdminRequestError && error.status < 500) {
-        failures.push({ order, reason: error.code === "STALE_VERSION" ? "changed by someone else while you were working" : error.message.replace(/\.$/, "") });
+        failures.push({ order, reason: refusalReason(error) });
         continue;
       }
       failures.push({ order, reason: "the server did not answer, so check the order before you try again" });

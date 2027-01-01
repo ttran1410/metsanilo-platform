@@ -307,6 +307,15 @@ describe("photos of a product and pictures of the shop (#953)", () => {
     }
   });
 
+  it.each([["JSON", "application/json", "{}"], ["a broken form", "multipart/form-data; boundary=x", "no form"], ["nothing", undefined, undefined]])("refuses an upload whose body is %s, and stores nothing (#751)", async (_name, type, body) => {
+    const before = await everything();
+    const response = await uploadMediaRoute(new Request("http://localhost/api/admin/media", { method: "POST", headers: { cookie, ...(type && { "content-type": type }) }, body }));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
+    expect(storeMedia).not.toHaveBeenCalled();
+    expect(await everything()).toEqual(before);
+  });
+
   it("removes the main photo and gives its place to the chosen one", async () => {
     expect(await remove("attachmentId=a")).toMatchObject({ status: 409, code: "PRIMARY_MEDIA_REQUIRED" });
     expect(await remove("attachmentId=a&replacementAttachmentId=c")).toMatchObject({ status: 200 });

@@ -1744,6 +1744,60 @@ describe("order operations", () => {
     expect(JSON.parse(transition!.detailsJson).automationRun).toEqual({ id: result.runId, trigger: "SCHEDULED" });
   });
 
+  describe("when a run cannot move every order (#816)", () => {
+    const at = new Date("2099-08-13T10:00:00.000Z");
+    let today: Array<typeof orders.$inferSelect>;
+    let waiting: typeof orders.$inferSelect;
+    const saved = async (publicReference: string) => (await database.query.orders.findFirst({ where: eq(orders.publicReference, publicReference) }))!;
+    const statuses = async () => Promise.all(today.map(async ({ publicReference }) => (await saved(publicReference)).status));
+    const steps = async () => (await database.select().from(auditEntries).where(eq(auditEntries.action, "order.status_changed"))).filter(({ detailsJson }) => JSON.parse(detailsJson).to === "PICKING").map(({ entityId }) => entityId).sort();
+    /** Runs `change` after the run has read its list, just before it moves the first order. */
+    const beforeFirstMove = (change: () => Promise<unknown>) => {
+      const { transaction } = database;
+      vi.spyOn(database, "transaction").mockImplementationOnce(async (...args) => { await change(); return transaction.apply(database, args); });
+    };
+
+    beforeEach(async () => {
+      await database.update(availability).set({ capacityMl: 100_000 });
+      today = [];
+      for (const key of ["run-one", "run-two", "run-three"]) {
+        const order = await saved((await submitOrder(database, pickupInput(key))).publicReference);
+        today.push(await transitionOrder(database, { actor: "test-actor", orderId: order.id, status: "CONFIRMED", contactChannel: "PHONE", expectedVersion: order.version }));
+      }
+      waiting = await saved((await submitOrder(database, pickupInput("run-waiting", "2099-08-14"))).publicReference);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([["first", [0]], ["middle", [1]], ["last", [2]], ["every", [0, 1, 2]]])("goes on past the %s order that someone changed, names it, and a second run moves only that", async (_name, changed) => {
+      beforeFirstMove(async () => { for (const index of changed) await database.update(orders).set({ version: sql`${orders.version} + 1` }).where(eq(orders.id, today[index].id)); });
+      const result = await runAutomation(database, at);
+      expect(result).toMatchObject({ picking: 3 - changed.length, overdueReminders: 1 });
+      expect(result.notMoved).toHaveLength(changed.length);
+      expect(result.notMoved).toEqual(expect.arrayContaining(changed.map((index) => ({ id: today[index].id, publicReference: today[index].publicReference, code: "STALE_VERSION", reason: "Order changed" }))));
+      expect(await statuses()).toEqual(today.map((_order, index) => changed.includes(index) ? "CONFIRMED" : "PICKING"));
+      expect(await database.select().from(notifications).where(eq(notifications.eventKey, `order:${waiting.id}:new-overdue:v1`))).toHaveLength(1);
+
+      expect(await runAutomation(database, at)).toMatchObject({ picking: changed.length, notMoved: [] });
+      expect(await steps()).toEqual(today.map(({ id }) => id).sort());
+    });
+
+    it("still fails when the database does, and the next run finishes", async () => {
+      beforeFirstMove(async () => { throw new Error("connection lost"); });
+      await expect(runAutomation(database, at)).rejects.toThrow("connection lost");
+      expect(await runAutomation(database, at)).toMatchObject({ picking: 3, notMoved: [] });
+    });
+
+    it("moves and reminds once when two runs overlap", async () => {
+      // As on Turso: somebody who reads does not lock out the one who writes.
+      await database.run("PRAGMA journal_mode = WAL");
+      const runs = await Promise.all([runAutomation(database, at), runAutomation(database, at)]);
+      expect(runs[0].picking + runs[1].picking).toBe(3);
+      expect(await statuses()).toEqual(["PICKING", "PICKING", "PICKING"]);
+      expect(await steps()).toEqual(today.map(({ id }) => id).sort());
+      expect(await database.select().from(notifications).where(eq(notifications.category, "NEW_ORDER_OVERDUE"))).toHaveLength(1);
+    });
+  });
+
   it("records the operator who started a manual automation run on the run and its transitions", async () => {
     vi.useFakeTimers({ now: new Date("2099-08-13T10:00:00.000Z"), toFake: ["Date"] });
     try {
