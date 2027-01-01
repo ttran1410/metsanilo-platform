@@ -401,72 +401,6 @@ describe("[LNK-12] An order that staff make from the waiting list closes that pl
   });
 });
 
-describe("the last litres of a day and the waiting list (#1444)", () => {
-  const timo = { ...kaisa, name: "Timo Esimerkki", phone: "040 555 0102" };
-  const views = async () => Object.fromEntries((await list()).body.data.items.map(({ name, view }: { name: string; view: string }) => [name.split(" ")[0], view]));
-  const alerts = () => database.select().from(notifications).where(eq(notifications.category, "WAITING_LIST_FREE"));
-  const planned = async (values: { operation: "CAPACITY"; capacityMl: number } | { operation: "SOLD_OUT"; manualSoldOut: boolean; soldOutReason?: string }) => {
-    const [day] = await database.select().from(availability).where(eq(availability.id, `blue-${NONE_LEFT}`));
-    await updateAvailability(database, { ...values, id: day.id, expectedVersion: day.version, actor: "admin" } as Parameters<typeof updateAvailability>[1]);
-  };
-
-  it("[LNK-15] Customers can wait only for a full day. If the day has enough litres, they are told to reserve", async () => {
-    expect((await joinList(kaisa)).status).toBe(201);
-    expect((await joinList({ ...kaisa, packageId: "ten", fulfillmentDate: FIVE_LEFT })).status).toBe(201);
-    // 5 L are left that day, and Timo wants 5 L.
-    expect(await joinList({ ...timo, fulfillmentDate: FIVE_LEFT })).toMatchObject({ status: 409, body: { code: "DAY_HAS_ROOM" } });
-    expect((await places()).map(({ name }) => name)).toEqual(["Kaisa Esimerkki", "Kaisa Esimerkki"]);
-    await webOrder(FIVE_LEFT, "reserves-instead");
-    expect((await joinList({ ...timo, fulfillmentDate: FIVE_LEFT })).status).toBe(201);
-  });
-
-  it("[LNK-16] The first in line is asked first. If she wants 10 L and only 5 L are free, the next person who fits is asked", async () => {
-    await joinList({ ...kaisa, packageId: "ten" });
-    await database.update(waitingListEntries).set({ createdAt: "2026-12-01T08:00:00.000Z" });
-    await joinList(timo);
-    expect(await views()).toEqual({ Kaisa: "waiting", Timo: "waiting" });
-    await freeLitres(NONE_LEFT, 5000);
-    expect(await views()).toEqual({ Kaisa: "waiting", Timo: "to_contact" });
-    await freeLitres(NONE_LEFT, 10_000);
-    expect(await views()).toEqual({ Kaisa: "to_contact", Timo: "waiting" });
-  });
-
-  it("[LNK-17] The same number, berry and day again changes the old place. One number can wait for at most 5 days", async () => {
-    await joinList(kaisa);
-    await joinList({ ...kaisa, phone: "+358 40 555 0101", packageId: "ten" });
-    expect(await places()).toMatchObject([{ fulfillmentDate: NONE_LEFT, packageId: "ten" }]);
-    for (const date of FULL_DAYS.slice(0, 5)) await joinList({ ...kaisa, fulfillmentDate: date });
-    expect((await places()).map(({ fulfillmentDate }) => fulfillmentDate).sort()).toEqual([NONE_LEFT, ...FULL_DAYS.slice(0, 4)]);
-    // Another number has its own five.
-    await joinList({ ...timo, fulfillmentDate: FULL_DAYS[4] });
-    expect(await places()).toHaveLength(6);
-  });
-
-  it.each(["more litres", "a closed day opens"])("[LNK-18] Staff add litres or open a closed day: they are told who can get berries now: %s", async (how) => {
-    if (how === "a closed day opens") await database.update(availability).set({ capacityMl: 25_000 }).where(eq(availability.id, `blue-${NONE_LEFT}`));
-    await joinList({ ...kaisa, packageId: how === "a closed day opens" ? "ten" : "five" });
-    if (how === "a closed day opens") {
-      await planned({ operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Storm" });
-      await planned({ operation: "CAPACITY", capacityMl: 30_000 });
-    }
-    expect(await alerts()).toEqual([]);
-    expect(await views()).toEqual({ Kaisa: "waiting" });
-    await planned(how === "a closed day opens" ? { operation: "SOLD_OUT", manualSoldOut: false } : { operation: "CAPACITY", capacityMl: 25_000 });
-    expect((await alerts()).map(({ body }) => body)).toEqual(["1 person on the waiting list can get bilberry for Mon 10 Aug."]);
-    expect(await views()).toEqual({ Kaisa: "to_contact" });
-  });
-
-  it("[LNK-19] Free litres are not kept for the waiting list: whoever reserves first gets them", async () => {
-    await joinList(kaisa);
-    await freeLitres(NONE_LEFT, 5000);
-    expect(await views()).toEqual({ Kaisa: "to_contact" });
-    await webOrder(NONE_LEFT, "was-faster");
-    expect(await database.select().from(orders)).toMatchObject([{ customerName: "Muu Asiakas", fulfillmentDate: NONE_LEFT }]);
-    // She stays in line for the next time.
-    expect(await views()).toEqual({ Kaisa: "waiting" });
-  });
-});
-
 describe("erasing and the cleanup", () => {
   it("erases the places with the customer's number and leaves the others", async () => {
     const customer = await createCustomer(database, { name: "Kaisa Esimerkki", mobile: "+358405550101" });
@@ -640,6 +574,72 @@ describe("when litres come free for somebody in line (#1197)", () => {
     expect((await days(`from=${ROOM}&to=${NONE_LEFT}`)).status).toBe(422);
     expect((await days(`from=2099-01-01&to=2099-03-15`)).status).toBe(422);
     expect((await days("from=tomorrow&to=2099-01-01")).status).toBe(422);
+  });
+});
+
+describe("the last litres of a day and the waiting list (#1444)", () => {
+  const timo = { ...kaisa, name: "Timo Esimerkki", phone: "040 555 0102" };
+  const views = async () => Object.fromEntries((await list()).body.data.items.map(({ name, view }: { name: string; view: string }) => [name.split(" ")[0], view]));
+  const alerts = () => database.select().from(notifications).where(eq(notifications.category, "WAITING_LIST_FREE"));
+  const planned = async (values: { operation: "CAPACITY"; capacityMl: number } | { operation: "SOLD_OUT"; manualSoldOut: boolean; soldOutReason?: string }) => {
+    const [day] = await database.select().from(availability).where(eq(availability.id, `blue-${NONE_LEFT}`));
+    await updateAvailability(database, { ...values, id: day.id, expectedVersion: day.version, actor: "admin" } as Parameters<typeof updateAvailability>[1]);
+  };
+
+  it("[LNK-15] Customers can wait only for a full day. If the day has enough litres, they are told to reserve", async () => {
+    expect((await joinList(kaisa)).status).toBe(201);
+    expect((await joinList({ ...kaisa, packageId: "ten", fulfillmentDate: FIVE_LEFT })).status).toBe(201);
+    // 5 L are left that day, and Timo wants 5 L.
+    expect(await joinList({ ...timo, fulfillmentDate: FIVE_LEFT })).toMatchObject({ status: 409, body: { code: "DAY_HAS_ROOM" } });
+    expect((await places()).map(({ name }) => name)).toEqual(["Kaisa Esimerkki", "Kaisa Esimerkki"]);
+    await webOrder(FIVE_LEFT, "reserves-instead");
+    expect((await joinList({ ...timo, fulfillmentDate: FIVE_LEFT })).status).toBe(201);
+  });
+
+  it("[LNK-16] The first in line is asked first. If she wants 10 L and only 5 L are free, the next person who fits is asked", async () => {
+    await joinList({ ...kaisa, packageId: "ten" });
+    await database.update(waitingListEntries).set({ createdAt: "2026-12-01T08:00:00.000Z" });
+    await joinList(timo);
+    expect(await views()).toEqual({ Kaisa: "waiting", Timo: "waiting" });
+    await freeLitres(NONE_LEFT, 5000);
+    expect(await views()).toEqual({ Kaisa: "waiting", Timo: "to_contact" });
+    await freeLitres(NONE_LEFT, 10_000);
+    expect(await views()).toEqual({ Kaisa: "to_contact", Timo: "waiting" });
+  });
+
+  it("[LNK-17] The same number, berry and day again changes the old place. One number can wait for at most 5 days", async () => {
+    await joinList(kaisa);
+    await joinList({ ...kaisa, phone: "+358 40 555 0101", packageId: "ten" });
+    expect(await places()).toMatchObject([{ fulfillmentDate: NONE_LEFT, packageId: "ten" }]);
+    for (const date of FULL_DAYS.slice(0, 5)) await joinList({ ...kaisa, fulfillmentDate: date });
+    expect((await places()).map(({ fulfillmentDate }) => fulfillmentDate).sort()).toEqual([NONE_LEFT, ...FULL_DAYS.slice(0, 4)]);
+    // Another number has its own five.
+    await joinList({ ...timo, fulfillmentDate: FULL_DAYS[4] });
+    expect(await places()).toHaveLength(6);
+  });
+
+  it.each(["more litres", "a closed day opens"])("[LNK-18] Staff add litres or open a closed day: they are told who can get berries now: %s", async (how) => {
+    if (how === "a closed day opens") await database.update(availability).set({ capacityMl: 25_000 }).where(eq(availability.id, `blue-${NONE_LEFT}`));
+    await joinList({ ...kaisa, packageId: how === "a closed day opens" ? "ten" : "five" });
+    if (how === "a closed day opens") {
+      await planned({ operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Storm" });
+      await planned({ operation: "CAPACITY", capacityMl: 30_000 });
+    }
+    expect(await alerts()).toEqual([]);
+    expect(await views()).toEqual({ Kaisa: "waiting" });
+    await planned(how === "a closed day opens" ? { operation: "SOLD_OUT", manualSoldOut: false } : { operation: "CAPACITY", capacityMl: 25_000 });
+    expect((await alerts()).map(({ body }) => body)).toEqual(["1 person on the waiting list can get bilberry for Mon 10 Aug."]);
+    expect(await views()).toEqual({ Kaisa: "to_contact" });
+  });
+
+  it("[LNK-19] Free litres are not kept for the waiting list: whoever reserves first gets them", async () => {
+    await joinList(kaisa);
+    await freeLitres(NONE_LEFT, 5000);
+    expect(await views()).toEqual({ Kaisa: "to_contact" });
+    await webOrder(NONE_LEFT, "was-faster");
+    expect(await database.select().from(orders)).toMatchObject([{ customerName: "Muu Asiakas", fulfillmentDate: NONE_LEFT }]);
+    // She stays in line for the next time.
+    expect(await views()).toEqual({ Kaisa: "waiting" });
   });
 });
 
