@@ -22,7 +22,7 @@ In this folder:
 | `npm run report`            | Open the report of the last run                             |
 | `npm run check`             | Types, lint and format                                      |
 
-Two checkouts can run at the same time when one has another port: `SHOP_PORT=3178 npm test`.
+Two checkouts can run at the same time when one has another port: `SHOP_PORT=3178 npm test`. `npm run verify` in the main folder runs these tests too and chooses a free port itself.
 
 ## Screen sizes
 

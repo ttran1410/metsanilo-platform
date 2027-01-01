@@ -10,6 +10,7 @@ code:
   - .agents/skills
   - scripts/verify-local.mjs
   - scripts/check-changed.ts
+  - scripts/verify-github.ts
   - .claude/settings.json
   - .codex/hooks.json
   - .gemini/settings.json
@@ -43,7 +44,7 @@ Never commit to `main` directly, never force-push `main`, never rewrite shared h
 
 ## Task classes
 
-Classify the task before starting. The class sets the minimum checks.
+Classify the task before starting. The class sets the minimum checks. Run them once: GitHub repeats everything, and `npm run verify:github` brings its errors back. Work is finished when that is green.
 
 | Class | Examples | Minimum verification |
 |---|---|---|
@@ -61,7 +62,7 @@ Classify the task before starting. The class sets the minimum checks.
 4. **Implement** the smallest coherent change in the owning layer.
 5. **Verify** with the class's minimum check. If a check fails, find the cause; never weaken a test or assertion to get green.
 6. **Self-review and docs.** Review `git diff --merge-base origin/main` for scope, security, shop scoping, migration safety, localization, accessibility, error contracts, and stray files. Update every doc whose `code:` paths you changed (see below).
-7. **PR.** Push, open the PR with the template, title in Conventional Commits form. CI (`verify`) must pass; a reviewer (the owner, or `reviewer` agents) checks it against the review checklist in `AGENTS.md`.
+7. **PR.** Push, open the PR with the template, title in Conventional Commits form. `npm run verify:github` must be green. After three red runs in a row it asks the AI to stop and tell the owner why. A reviewer (the owner, or `reviewer` agents) checks it against the review checklist in `AGENTS.md`.
 8. **Merge** with squash once CI is green and review comments are resolved.
 
 ## Fast checks when the AI stops

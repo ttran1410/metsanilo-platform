@@ -8,9 +8,15 @@ Closes #
 
 ## Verification
 
+One of these, the one for the [task class](https://github.com/ttran1410/metsanilo-platform/blob/main/docs/engineering/workflow.md#task-classes):
+
 - [ ] `npm run verify:quick`
 - [ ] `npm run verify` (behavior changes)
 - [ ] `npm run verify:release -- origin/main` (schema, migrations, operator scripts)
+
+And always:
+
+- [ ] `npm run verify:github` is green
 
 Not verified:
 

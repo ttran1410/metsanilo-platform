@@ -55,9 +55,11 @@ Dependencies point one way: `src/app` → `src/domain` + `src/lib` → `src/db`.
 npm ci                                   # install
 npm run dev                              # http://localhost:3000/fi and /admin
 npx vitest run tests/<file>.test.ts      # one test file
+npm run verify:changed                   # types, lint and related tests of your changes, under a minute
 npm run verify:quick                     # typecheck + lint + policy + tests
-npm run verify                           # + production build
+npm run verify                           # + production build and end-to-end tests, about 3 minutes. Once, before the PR
 npm run verify:release -- origin/main    # + migration rules and full chain on a throwaway DB
+npm run verify:github                    # push, wait for GitHub, print only its errors. Work is finished when it is green
 npm run db:status                        # applied/pending migrations of the local database
 ```
 
@@ -116,7 +118,7 @@ Every tool follows the same phases. The full steps are in [.agents/skills/develo
 | 5. Build | Failing test first for bugs; implement in the owning layer; run the verification for the task class | main agent | — |
 | 6. Review | Check the diff per focus: correctness, rules, tests, simplicity, security; only high-confidence findings | `reviewer` ×4-5 | Decide which findings to fix |
 | 7. Docs | Update every doc whose `code:` paths changed | `docs-keeper` | — |
-| 8. PR | Title `<type>(<area>): <summary>`, template filled, `Closes #N`; never merge | main agent | Merge |
+| 8. PR | Title `<type>(<area>): <summary>`, template filled, `Closes #N`; `npm run verify:github` until it is green; never merge | main agent | Merge |
 
 Other workflows: production release ([.agents/skills/release/SKILL.md](.agents/skills/release/SKILL.md), roles `release-manager` then `ops-monitor`), schema changes ([.agents/skills/add-migration/SKILL.md](.agents/skills/add-migration/SKILL.md)), and retrospectives ([.agents/skills/retro/SKILL.md](.agents/skills/retro/SKILL.md), role `process-coach`).
 

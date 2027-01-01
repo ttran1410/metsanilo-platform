@@ -4,6 +4,8 @@ area: engineering
 code:
   - vitest.config.ts
   - scripts/verify-local.mjs
+  - scripts/full-check-turn.ts
+  - scripts/verify-github.ts
   - .github/workflows/verify.yml
   - .github/actions/setup/action.yml
   - scripts/migration-hashes.ts
@@ -19,19 +21,24 @@ This page covers the automated suite and what a change must run. To choose test 
 
 There are two automated suites. Vitest (`tests/`) checks rules and parts of the code. Playwright (`e2e/`) checks the finished shop from the outside, through its API and in a browser ([end-to-end tests](#end-to-end-tests)).
 
-Vitest runs its tests in the Node environment, four test files at a time. Files must not depend on each other: integration tests create and migrate their own disposable `file:` databases, and no test may use a shared or remote database, a fixed port, or a fixed path in the repository. `vitest.config.ts` points `TURSO_DATABASE_URL` at a path that cannot be opened, so a test that does not choose its own database fails instead of writing to `local.db` (#708). `tests/shop-location-setup.ts` gives the admin screens a shop in Finland, Pori and Helsinki, because tests render them without the page frame.
+Vitest runs its tests in the Node environment, four test files at a time and more on a quiet computer. Files must not depend on each other: integration tests create and migrate their own disposable `file:` databases, and no test may use a shared or remote database, a fixed port, or a fixed path in the repository. `vitest.config.ts` points `TURSO_DATABASE_URL` at a path that cannot be opened, so a test that does not choose its own database fails instead of writing to `local.db` (#708). `tests/shop-location-setup.ts` gives the admin screens a shop in Finland, Pori and Helsinki, because tests render them without the page frame.
+
+A run makes its databases in one folder and removes it at the end; what a stopped run left is removed by the next one (`tests/run/global-setup.ts`). To save time, `migrate` gives an empty test database a copy of one that ran every migration at the start of the same run (`tests/run/migrate.ts`). Databases with data and other migration folders still run the real migrations.
 
 ## Commands
 
 | Command | Runs | Use it |
 |---|---|---|
 | `npx vitest run tests/<file>.test.ts` | One test file | While iterating |
-| `npm run verify:quick` | typecheck, lint, `verify:policy`, all tests | Before every commit/push |
-| `npm run verify` | quick + production build | Before opening a PR |
-| `npm --prefix e2e test` | Build + end-to-end tests. Once before: `npm --prefix e2e ci` | When a change touches what the tests in `e2e/` cover. GitHub always runs them |
-| `npm --prefix e2e run check` | Types, lint and format of `e2e/`, which the `verify` commands leave out | When a change touches `e2e/` |
+| `npm run verify:quick` | typecheck, lint, `verify:policy`, all tests | Small changes, such as copy and styling |
+| `npm run verify` | quick + types, lint and format of `e2e/` + production build + end-to-end tests. About 3 minutes | Once, before opening a PR, instead of `verify:quick` |
+| `npm run verify:github` | Pushes the branch, waits for GitHub and prints only the errors | After opening a PR, until it is green |
+| `npm --prefix e2e test` | Build + end-to-end tests. Once before: `npm --prefix e2e ci` | While working on what these tests cover. Part of `verify` |
+| `npm --prefix e2e run check` | Types, lint and format of `e2e/`, which `verify:quick` leaves out | While working on `e2e/` |
 | `npm run verify:release -- origin/main` | full + database-change rules + full migration chain on a throwaway DB | Before merging anything that touches `src/db/schema.ts`, `drizzle/`, or operator scripts. CI runs the same checks as separate jobs ([below](#in-ci)) |
 | `npm run build-storybook` | Storybook build | Optional; not a release gate |
+
+`verify:quick`, `verify` and `verify:release` print one line for each step, and only the errors of a red one. At most two of them run at a time on one computer; the others wait (`scripts/full-check-turn.ts`). `verify` chooses a free port for its shop and removes its test data. The build in `e2e/.shop` stays to make the next one faster, until `verify:github` is green.
 
 `verify:release` fails when an applied migration file is deleted, renamed, or moved, when a snapshot is modified, when a migration doesn't match its pin in `drizzle/migration-hashes.json` (a restore to the pinned bytes passes) or has no pin (run `npm run db:pin`), when an existing pin differs from the merge base's manifest, and when `src/db/schema.ts` changes without a new SQL migration. `tests/migration-status.test.ts` fails when the migration journal is out of timestamp order, which would make drizzle skip a migration in production.
 
