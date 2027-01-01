@@ -33,6 +33,7 @@ export async function readShop(database: Database, locale: Locale) {
     usualCity: shop.usualCity,
     waitingList: shop.waitingListVisible === true,
     orderPages: shop.orderPageVisible,
+    pickers: shop.pickersVisible === true,
     staffAnswers: new Map(staff.map((topic) => [topic.key, topic])),
   };
   const berries = catalog.rows.map(({ product }) => product).filter((product, index, all) => all.findIndex((other) => other.id === product.id) === index).map(berryWords);

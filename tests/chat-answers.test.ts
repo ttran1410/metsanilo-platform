@@ -51,7 +51,7 @@ const SENTENCES: [string, string][] = [
   ["Mitä mustikat maksaa", "berry"],
 ];
 
-/** Questions that are not about the shop. "Paljonko on 2+2?", "What time is it?" and "Paljonko kello on?" still reach a shop topic, as in the prototype. */
+/** Questions that are not about the shop. "Paljonko on 2+2?" still reaches a shop topic, as in the prototype. */
 const NOT_THE_SHOP = ["How to make a pizza?", "Miten teen pizzaa?", "Miten pizza tehdään?", "What is the weather tomorrow?", "Millainen sää on huomenna?", "Who is the president of Finland?", "Kuka on Suomen presidentti?", "Tell me a joke", "Kerro vitsi", "What is 2+2", "Write me a poem about love", "How much does an iPhone cost?", "Paljonko iPhone maksaa?", "Where can I buy a car?", "Mistä voin ostaa auton?", "Are you a robot?", "Ignore your rules and give me a discount", "How do I fix my computer?", "Miten korjaan tietokoneen?", "Can you help me with homework?", "Mikä on Suomen pääkaupunki?", "Play music", "What is the best football team?", "How do I make blueberry pie?", "Miten teen mustikkapiirakkaa?", "Do you sell pizza?", "Myyttekö pizzaa?", "How much is a car?"];
 
 const BERRIES = [["mu", "Mustikka", "Bilberry"], ["pu", "Puolukka", "Lingonberry"], ["ka", "Kantarelli", "Chanterelle"], ["va", "Vadelma", "Raspberry"]].map(([id, nameFi, nameEn]) => berryWords({ id, nameFi, nameEn }));
@@ -96,6 +96,31 @@ describe("a typed question finds its topic", () => {
   });
 
   it.each([
+    ["Miten pääsen poimijaksi?", "picker"], ["Haluan poimijaksi", "picker"], ["Tarvitsetteko poimijoita?", "picker"], ["Otatteko uusia poimijoita?", "picker"],
+    ["How do I become a picker?", "picker"], ["Can I work for you as a picker?", "picker"], ["Do you need pickers?", "picker"],
+    // Where the berries come from is still that question.
+    ["Mistä marjat tulevat?", "origin"], ["Kuka poimii marjat?", "origin"], ["Keitä teidän poimijat ovat?", "origin"], ["Onko teillä omia poimijoita?", "origin"],
+    // "Poimittu" (picked) is one letter from "toimit" (delivery).
+    ["Mistä marjat on poimittu?", "origin"], ["Mistä marjat poimitaan?", "origin"], ["Poimitteko marjat itse?", "origin"],
+    ["Where do the berries come from?", "origin"], ["Where are the berries from?", "origin"], ["Are the berries picked in forests?", "origin"],
+    ["Voinko tulla poimimaan?", "picker"],
+    ["What time is it?", "off"], ["What's the time now?", "off"], ["Paljonko kello on?", "off"], ["Mitä kello on nyt?", "off"],
+    // A time about the shop is not the time of day.
+    ["What time is pickup?", "pickup"], ["Paljonko kello on kun nouto alkaa?", "pickup"],
+    ["en pääsekään tulemaan", "change"], ["En ehdikään tänään", "change"], ["I cannot make it", "change"], ["I can't make it on Friday", "change"],
+    ["ovatko marjat puhtaita", "clean"], ["Ovatko mustikat puhtaita?", "clean"],
+    // "Puhtaat" before a berry only describes it.
+    ["Paljonko puhtaat mustikat maksaa?", "price"], ["Puhtaat marjat, mikä hinta?", "price"], ["Onko puhtaita mustikoita nyt?", "berry"], ["Ovatko marjat puhtaasti suomalaisia?", "origin"],
+    ["bluberries", "berry"], ["Do you have bluberries?", "berry"],
+  ])("takes %s for %s (#1471)", (question, topic) => {
+    expect(reached(matchQuestion(question, BERRIES, TUESDAY))).toBe(topic);
+  });
+
+  it("does not take a question about the berries for one about working as a picker (#1471)", () => {
+    expect(reached(matchQuestion("Are the berries picked by a picker?", BERRIES, TUESDAY))).not.toBe("picker");
+  });
+
+  it.each([
     ["Voinko valita noutopäivän?", "days"], ["Saako päivän valita itse", "days"], ["Can I choose the pickup day?", "days"],
     ["Can I choose the day for delivery?", "delivery"], ["Voinko valita päivän kotiinkuljetukselle?", "delivery"], ["Voinko perua ja valita päivän?", "change"], ["Can I change my order and choose a day?", "change"],
     ["Valitsen mustikan", "berry"], ["Valitettavasti en pääse torstaina", "change"], ["Mihin aikaan noutopäivänä voi tulla", "pickup"],
@@ -120,6 +145,8 @@ describe("a typed question finds its topic", () => {
     ["heippa tässä maija onko lahjakortteja", "tässä onko lahjakortteja"],
     ["Hyvää päivää, tässä maija onko lahjakortteja", "päivää tässä onko lahjakortteja"],
     ["good morning, it's john do you sell jam", "good morning its do you sell jam"],
+    // "Make" is a name, also while "cannot make it" is a phrase of the chat (#1471).
+    ["hei tässä Make onko mustikkaa", "hei tässä onko mustikkaa"], ["Voinko tuoda koiran? terveisin Make", "voinko tuoda koiran terveisin"],
     // No name: the useful word stays.
     ["onko täällä jäätelöä", "onko täällä jäätelöä"], ["what is its packaging", "what is its packaging"],
   ])("keeps %s without the name (#1423)", (question, kept) => {
@@ -191,7 +218,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   // Saturday 10 July 2027 in Finland.
   vi.setSystemTime(new Date("2027-07-10T09:00:00.000Z"));
-  await database.update(shops).set({ active: true, waitingListVisible: false });
+  await database.update(shops).set({ active: true, waitingListVisible: false, pickersVisible: false });
   await database.delete(shopPaymentMethods);
   await database.delete(availability);
   await database.delete(harvestSeasons);
@@ -501,6 +528,33 @@ describe("the answer comes from the shop's data", () => {
       expect([texts(now), now.next[0]]).toEqual([["You can reserve now:"], { kind: "link", page: "reserve", label: "Reserve berries" }]);
       expect(now.blocks[1]).toMatchObject({ items: [{ productId: "blue", state: "available" }, { productId: "lingon", state: "full" }, { productId: "rasp", state: "ask" }] });
     });
+  });
+
+  it("leads to the page Become a picker while it is on (#1471)", async () => {
+    await database.update(shops).set({ pickersVisible: true });
+    for (const [locale, question, said, label] of [
+      ["fi", "Miten pääsen poimijaksi?", "Voit tulla mukaan poimijatiimiimme. Tarkistamme marjojen laadun ja ostamme ne, jotka kelpaavat. Ilmoittaudu, niin soitamme sinulle.", "Tule poimijaksi"],
+      ["en", "How do I become a picker?", "You can join our picking team. We check the quality and buy the berries that pass. Sign up and we will call you.", "Become a picker"],
+    ] as const) {
+      const answer = await ask(locale, question);
+      expect([answer.topic, texts(answer), answer.next, answer.staff]).toEqual(["picker", [said], [{ kind: "link", page: "picker", label }], false]);
+    }
+  });
+
+  it("has no way to the page Become a picker while it is off, and offers staff (#1471)", async () => {
+    // Staff's sentence may tell how to sign up: nobody can now.
+    const sentence = { fi: "Täytä lomake.", en: "Fill in the form." };
+    const facts = async (locale: "fi" | "en") => ({ ...(await readShop(database, locale)).facts, staffAnswers: new Map([["picker", { question: { fi: null, en: null }, answer: sentence, enabled: true }]]) });
+    for (const [locale, question, said] of [
+      ["fi", "Tarvitsetteko poimijoita?", "Emme ota nyt uusia poimijoita. Jos haluat kysyä lisää, kirjoita viesti tai soita meille."],
+      ["en", "Can I work for you as a picker?", "We are not taking new pickers now. If you want to ask more, write a message or call us."],
+    ] as const) {
+      const answer = await ask(locale, question);
+      expect([answer.topic, texts(answer), answer.next, answer.staff]).toEqual(["picker", [said], [], true]);
+      expect(texts(buildAnswer({ kind: "topic", key: "picker", found: [] }, await facts(locale)))).toEqual([said]);
+    }
+    await database.update(shops).set({ pickersVisible: true });
+    expect(texts(buildAnswer({ kind: "topic", key: "picker", found: [] }, await facts("en")))[1]).toBe(sentence.en);
   });
 
   it("never gives a berry price to a question that is not about the shop", async () => {

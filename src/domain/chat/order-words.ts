@@ -23,7 +23,7 @@ const HAS_ORDER = /(?<!\p{L})(?:have (?:an?|my) (?:order|reservation|booking)|(?
 const RETURNS = /^(?:palaut|return)/;
 
 /** About these the customer wants to know something, also when the sentence names a berry and litres. */
-const ONLY_ANSWER: ReadonlySet<MatchKey> = new Set<MatchKey>(["price", "clean", "origin", "season", "change", "mine", "list"]);
+const ONLY_ANSWER: ReadonlySet<MatchKey> = new Set<MatchKey>(["price", "clean", "origin", "picker", "season", "change", "mine", "list"]);
 
 const YES = new Set("kyllä joo juu ok okei vahvista vahvistan lähetä yes yep confirm send".split(" "));
 /** They may stand beside a yes, as in "Lähetä varauspyyntö" and "Confirm the reservation". */

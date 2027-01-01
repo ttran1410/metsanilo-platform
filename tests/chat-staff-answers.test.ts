@@ -103,7 +103,7 @@ describe("who may read and change the answers", () => {
     await database.update(chatTopics).set({ shopId: "shop-other" });
     for (const response of [await change(key, { expectedVersion: 1, enabled: false }), await call(ONE, "GET", "staff", undefined, key), await call(DELETE, "DELETE", "manager", { expectedVersion: 1 }, key)]) expect(response.status).toBe(404);
     expect((await ask("Myyttekö lahjakortteja?")).topic).toBeNull();
-    expect(await list()).toHaveLength(17);
+    expect(await list()).toHaveLength(18);
   });
 });
 

@@ -65,7 +65,7 @@ Being 18 or over and living in Finland is a rule, not a field: New picker and th
 
 "Become a picker" (`/fi/become-a-picker`, `/en/become-a-picker`) says what the team is, which berries the shop buys, with the two quality texts from [Picker prices](#picker-prices-1188), and why it pays less than the shop price. Its form asks in three steps: name, phone with the country and town; when, car and experience; a message and the age and home. Back keeps what was typed, and so does a change of language. The page and form are shared by every look (`_shop/picker-sign-up.tsx`); each look gives only its frame and classes (`picker` in `Look`). The link stands at the bottom of every page, next to About us, never in the menu at the top.
 
-**On and off.** The tick "Become a picker" in Settings, Storefront, Pages (`shops.pickersVisible`, off after the release). The page, its link and the route read it on the server through `getStorefrontShop`, also while the web shop is paused; only `true` counts as on.
+**On and off.** The tick "Become a picker" in Settings, Storefront, Pages (`shops.pickersVisible`, off after the release). The page, its link and the route read it on the server through `getStorefrontShop`, also while the web shop is paused; only `true` counts as on. The [website chat](../design/inbox-chat-waiting-list/chatbot.md#what-it-answers-and-where-each-answer-comes-from) answers a question about becoming a picker with a button to the page while it is on, and without one while it is off (#1471).
 
 | While it is off | What happens |
 |---|---|

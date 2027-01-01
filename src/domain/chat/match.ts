@@ -1,6 +1,6 @@
 import { addCalendarDays } from "@/lib/calendar-date";
 import { isMonth, readNumbers } from "./read-numbers";
-import { BERRY_SYNONYMS, CAREFUL, CHOOSE_DAY, CHOOSING, HELLO, OFF, OTHER_BERRIES, PERSON, PLAIN, RECIPE, THANKS, TODAY_WORDS, TOMORROW_WORDS, TOPICS, VAGUE, WEEKDAYS, type MatchKey, type TopicWords } from "./words";
+import { BERRY_SYNONYMS, CAREFUL, CHOOSE_DAY, CHOOSING, CLOCK, HELLO, OFF, OTHER_BERRIES, PERSON, PLAIN, RECIPE, THANKS, TODAY_WORDS, TOMORROW_WORDS, TOPICS, VAGUE, WEEKDAYS, type MatchKey, type TopicWords } from "./words";
 
 const NOW = TOPICS.find(({ key }) => key === "now")!.words;
 
@@ -47,7 +47,9 @@ export function hit(pattern: string, text: string, words: string[]): string | nu
 
 /** Every single word of the lists. A phrase gives its words. */
 const LIST_WORDS = [...TOPICS.flatMap((topic) => [...topic.words.fi, ...topic.words.en]), ...[CAREFUL, OFF, RECIPE, OTHER_BERRIES, PERSON, HELLO, THANKS].flatMap((list) => [...list.fi, ...list.en]), ...Object.values(BERRY_SYNONYMS).flat()]
-  .flatMap((pattern) => pattern.replace(/^[!~=]/, "").split(" "));
+  .flatMap((pattern) => pattern.replace(/^[!~=]/, "").split(" "))
+  // "Make" of "cannot make it" is also a name, which a missed question must not keep.
+  .filter((word) => word !== "make");
 
 /** Whether the chat knows a word: an everyday word, a day, or a word of its lists or of a berry. A typing mistake does not count. */
 export function knowsWord(word: string, berries: BerryWords[], staff = NO_STAFF_WORDS) {
@@ -115,6 +117,7 @@ function matchBuiltIn(question: string, berries: BerryWords[], today: string): M
   // "Pähkinäallergia" has the word inside.
   const careful = any(CAREFUL, text, words.filter((word) => !CHOOSING.test(word))) ?? words.find((word) => word.includes("allerg"));
   if (careful) return { kind: "careful", found: [careful] };
+  if (CLOCK.test(text)) return { kind: "off", found: [text] };
   const berry = berries.find((item) => item.words.some((pattern) => hit(pattern, text, words)));
   const date = findDay(question, words, today);
   const scores: Score[] = TOPICS.map((topic) => {
@@ -122,8 +125,11 @@ function matchBuiltIn(question: string, berries: BerryWords[], today: string): M
     let score = 0, strong = false;
     for (const pattern of [...topic.words.fi, ...topic.words.en]) {
       let word = hit(pattern, text, words);
-      // "chanterelle" is one letter from "change". A berry's name is never a typing mistake for something else.
-      if (word && berry?.words.some((name) => hit(name, word!, [word!])) && !word.startsWith(pattern.replace(/^[!~=]|\*$/g, ""))) word = null;
+      // "chanterelle" is one letter from "change", and "poimittu" (picked) from "toimit". A berry's name or a word of
+      // picking is never a typing mistake for something else.
+      const stem = pattern.replace(/^[!~=]|\*$/g, "");
+      const typing = !!word && !stem.includes(" ") && !word.startsWith(stem);
+      if (typing && ((word!.startsWith("poimi") && !stem.startsWith("poimi")) || berry?.words.some((name) => hit(name, word!, [word!])))) word = null;
       if (word && !found.includes(word)) {
         found.push(word);
         strong ||= !pattern.startsWith("~");
