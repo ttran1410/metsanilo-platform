@@ -16,7 +16,7 @@ import { POST as postPassword } from "@/app/api/admin/users/[id]/password/route"
 import { PATCH as patchUser } from "@/app/api/admin/users/[id]/route";
 import { POST as postUser } from "@/app/api/admin/users/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { authSessions, orders, packages, products, shops, userPermissions, users } from "@/db/schema";
+import { authAccounts, authSessions, orders, packages, products, shops, userPermissions, users } from "@/db/schema";
 import { currentUser } from "@/domain/access";
 import { touchBetterAuthSession } from "@/lib/auth-integration";
 import { createBetterAuthInstance } from "@/lib/better-auth";
@@ -24,7 +24,7 @@ import { resetEnvForTests } from "@/lib/env";
 import { defaultPermissionsForRole, type Permission, type Role } from "@/lib/permissions";
 import { provisionAuthenticatedTestUser } from "../auth-fixture";
 
-// The rules about users that the owner approved (#1485, #1488). Older tests in `tests/` prove the others and carry their IDs.
+// The rules about users that the owner approved (#1485, #1488, #1492). Older tests in `tests/` prove the others and carry their IDs.
 const SHOP = "shop-main";
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-users-rules-"));
 let database: Database;
@@ -260,6 +260,24 @@ describe("users and their rights", () => {
     // The helper may do the same with a worker, so nothing else refuses it.
     expect((await newPassword("pekka", helper)).status).toBe(200);
     for (const step of steps(admin)) expect((await step()).status).toBe(200);
+  });
+
+  it.each<[string, () => Promise<string>]>([
+    ["a manager", () => managerWithout()],
+    ["a worker", () => signInWith("sanna", "STAFF", true, ["shop_users.password_reset"])],
+  ])("[USR-13] Nobody can give a new password to a person who has more rights than they have: %s", async (_who, start) => {
+    const cookie = await start();
+    const worker = await signInWith("matti", "STAFF", true, ["orders.delete"]);
+    const before = await person("matti");
+    const passwords = () => database.select({ password: authAccounts.password }).from(authAccounts).where(eq(authAccounts.userId, "matti"));
+    const password = await passwords();
+    expect(await newPassword("matti", cookie)).toMatchObject({ status: 403, code: "FORBIDDEN", message: expect.stringContaining("may do more than you") });
+    expect(await person("matti")).toEqual(before);
+    expect(await passwords()).toEqual(password);
+    expect((await answer(getOrders(request("orders", "GET", worker)))).status).toBe(200);
+    // With the same rights or fewer it works, and an admin always can.
+    expect((await newPassword("pekka", cookie)).status).toBe(200);
+    expect((await newPassword("matti", admin)).status).toBe(200);
   });
 
   it("[LNK-30] A worker is suspended: the orders they handled stay, and the history still shows their name", async () => {

@@ -46,11 +46,16 @@ function assertCanChangeTarget(actor: { id: string; role: Role }, target: { id: 
   }
 }
 
-/** Nobody gives a permission that they do not have (#1488). What the person had `before` may stay. */
-async function assertCanGive(database: Pick<Database, "select">, { actor, shop }: AdminActionContext, permissions: Iterable<Permission>, before: ReadonlySet<Permission> = new Set()) {
-  if (actor.role === "ADMIN") return;
+/** Those of `permissions` that the actor does not have. */
+async function permissionsMissing(database: Pick<Database, "select">, { actor, shop }: AdminActionContext, permissions: Iterable<Permission>) {
+  if (actor.role === "ADMIN") return [];
   const own = new Set(resolveUserPermissions(actor.role, await permissionRows(database, shop.id, actor.id)).permissions);
-  const missing = [...permissions].filter((permission) => !before.has(permission) && !own.has(permission));
+  return [...permissions].filter((permission) => !own.has(permission));
+}
+
+/** Nobody gives a permission that they do not have (#1488). What the person had `before` may stay. */
+async function assertCanGive(database: Pick<Database, "select">, context: AdminActionContext, permissions: Iterable<Permission>, before: ReadonlySet<Permission> = new Set()) {
+  const missing = (await permissionsMissing(database, context, permissions)).filter((permission) => !before.has(permission));
   if (missing.length) {
     throw new DomainError("FORBIDDEN", `You cannot give a permission that you do not have: ${missing.map(permissionLabel).join(", ")}.`, 403);
   }
@@ -576,6 +581,12 @@ export async function resetAdminUserPassword(
   const auditAction = target.mustChangePassword ? "user.temporary_password_regenerated" : "user.temporary_password_issued";
 
   await database.transaction(async (tx) => {
+    // Whoever gives the password knows it, and could sign in with rights that they do not have (#1492).
+    const { permissions } = resolveUserPermissions(target.role, await permissionRows(tx, context.shop.id, target.id));
+    const missing = await permissionsMissing(tx, context, permissions);
+    if (missing.length) {
+      throw new DomainError("FORBIDDEN", `${target.displayName} may do more than you: ${missing.map(permissionLabel).join(", ")}. Ask an admin for a new password.`, 403);
+    }
     const updateResult = await tx
       .update(users)
       .set({

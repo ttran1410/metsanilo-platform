@@ -55,13 +55,17 @@ export const PERMISSION_GROUPS = Object.entries(GROUP_LABELS).map(([key, label])
 /** What this person may do to that one. The server decides again. */
 export function allowedActions(actor: Actor, user: UserRow, { canManage, canAssign, canResetPasswords }: UserPermissions) {
   const target = userTargetActions(actor, user);
+  const canReset = canResetPasswords && target.canResetPassword && user.active;
+  const hasMoreRights = !user.permissions.every((permission) => mayGive(actor, permission));
   return {
     name: canManage && target.canEditName,
     role: canManage && target.canChangeRole,
     permissions: canAssign && target.canChangeRole,
     signOut: canManage && target.canChangeRole,
     active: canManage && target.canSetActive,
-    password: canResetPasswords && target.canResetPassword && user.active,
+    password: canReset && !hasMoreRights,
+    /** Whoever gives a password knows it, so only somebody with the same rights or more gives one (#1492). */
+    passwordNeedsAdmin: canReset && hasMoreRights,
   };
 }
 
