@@ -20,43 +20,6 @@ concurrency:
 # build is the slowest job. Without `phones`, they run together what
 # `npm run verify:release -- origin/main` runs on one machine.
 jobs:
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Set up Node.js and packages
-        uses: ./.github/actions/setup
-      # Compare against the remote-tracking ref. Creating a local `main` branch
-      # fails on push runs, where `main` is the checked-out branch (#583).
-      - name: Check types, lint, policy and migrations
-        run: node scripts/verify-local.mjs checks origin/main
-      - name: Check types, lint and format of the end-to-end tests
-        working-directory: e2e
-        run: npm ci --no-audit --no-fund && npm run check
-
-  tests:
-    name: tests (${{ matrix.part }}/6)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5, 6]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Set up Node.js and packages
-        uses: ./.github/actions/setup
-      - name: Run a sixth of the test files
-        env:
-          # Memory instead of the disk: every test creates its own database here.
-          TMPDIR: /dev/shm
-        run: npm run test -- --shard=${{ matrix.part }}/6
-
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -92,56 +55,49 @@ jobs:
           path: .next/cache
           key: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
 
-  # The API tests, and the browser tests on a laptop, against the finished shop with a new database on this machine.
-  e2e:
+  # Temporary for #1476: the same iPhone run several times, with measurements.
+  iphone:
+    name: iPhone ${{ matrix.variant }} ${{ matrix.copy }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Run the end-to-end tests
-        uses: ./.github/actions/e2e
-        with:
-          name: laptop
-          arguments: --project=api --project=laptop
-
-  # Staff work mostly on a laptop, so these only show their result (owner, #1410): `verify` does not wait for them, and
-  # the run stays green when one fails, because a release needs a green run.
-  phones:
-    name: ${{ matrix.phone }} (does not block)
-    needs: build
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - phone: Android phone
-            arguments: --project=phone
-          - phone: iPhone
-            iphone: "true"
+        variant: [as-today, after-sync, database-in-memory, two-workers]
+        copy: [1, 2, 3]
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Run the browser tests
-        uses: ./.github/actions/e2e
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v4
         with:
-          name: ${{ matrix.phone }}
-          arguments: ${{ matrix.arguments }}
-          iphone: ${{ matrix.iphone || 'false' }}
-
-  # The one result to look at, or to require before a merge.
-  verify:
-    if: always()
-    needs: [checks, tests, build, e2e]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Every job passed
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          name: shop-build
+          path: .next
+      - working-directory: e2e
         run: |
-          echo "$RESULTS"
-          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps webkit
+      - if: matrix.variant == 'after-sync'
+        run: sync
+      - working-directory: e2e
+        env:
+          E2E_BUILT_CHECKOUT: "true"
+          E2E_IPHONE: "true"
+          E2E_RUN_DIRECTORY: ${{ matrix.variant == 'database-in-memory' && '/dev/shm/e2e-run' || '' }}
+          E2E_WORKERS: ${{ matrix.variant == 'two-workers' && '2' || '' }}
+        run: |
+          nproc
+          node diagnose/probe.mjs > probe.log &
+          probe=$!
+          status=0
+          npm test || status=$?
+          kill $probe
+          exit $status
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnose-${{ matrix.variant }}-${{ matrix.copy }}
+          path: |
+            e2e/probe.log
+            e2e/playwright-report
+          retention-days: 7

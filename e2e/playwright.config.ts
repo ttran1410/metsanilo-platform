@@ -25,7 +25,7 @@ export default defineConfig({
   testDir: "./tests",
   outputDir: "./test-results",
   fullyParallel: true,
-  workers: 4,
+  workers: Number(process.env.E2E_WORKERS || 4),
   forbidOnly: onGitHub,
   // A test that passes only on the second try hides a problem, so there is no second try.
   retries: 0,
