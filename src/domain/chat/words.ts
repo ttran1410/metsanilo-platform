@@ -85,8 +85,17 @@ export const TOPICS: readonly TopicWords[] = [
   },
 ];
 
-/** These always go to a person. The chat never tries to answer them. */
+/** These always go to a person. The chat never tries to answer them. "valit*" finds "valittaa" in every form; `CHOOSING` are the words that only look like it. */
 export const CAREFUL: Words = { fi: ["allerg*", "homee*", "homei*", "huono*", "=pilaan*", "valit*", "reklam*", "hyvit*", "takaisin", "sairas*", "virhe*", "puuttu*", "pettyn*", "pilal*", "mätä*", "mätiä", "mädän*", "mädät", "mato", "matoa", "matoj*", "matoi*"], en: ["allerg*", "mould*", "mold*", "bad", "rotten", "complain*", "refund", "money back", "sick", "wrong", "missing", "disappoint*", "spoil*", "worm*"] };
+
+/**
+ * "Valita" (choose) and "valitettavasti" (unfortunately), which begin as "valittaa" (complain) does (#1424). Only the forms
+ * that are never a complaint: a form that is not here goes to a person, which is the safe mistake.
+ */
+export const CHOOSING = /^valit(?:a|ako|aan|aanko|se.*|si.*|tu.*|tiin|tavissa.*|tavana.*|ettava.*)$/;
+
+/** "Can I choose the pickup day?" asks for the free days, unless the question is also about something else, such as a delivery or cancelling (#1424). */
+export const CHOOSE_DAY: Words = { fi: ["valita noutopäiv*", "valita päiv*", "noutopäivän valita", "päivän valita"], en: ["choose the day*", "choose a day*", "choose my day*", "choose the pickup day*", "choose the pick up day*"] };
 
 /** Clearly not about the shop. Staff add words under the key `off` (#1206). */
 export const OFF: Words = { fi: ["pizza*", "=sää", "säätila", "sääennus*", "vitsi*", "runo*", "presiden*", "pääminist*", "iphone*", "tietokon*", "jalkapal*", "pääkaupun*", "läksy*", "musiik*"], en: ["weather", "joke*", "poem*", "prime minister", "computer*", "football", "homework", "music", "capital of"] };

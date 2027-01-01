@@ -1,6 +1,6 @@
 import { addCalendarDays } from "@/lib/calendar-date";
 import { isMonth, readNumbers } from "./read-numbers";
-import { BERRY_SYNONYMS, CAREFUL, HELLO, OFF, OTHER_BERRIES, PERSON, PLAIN, RECIPE, THANKS, TODAY_WORDS, TOMORROW_WORDS, TOPICS, VAGUE, WEEKDAYS, type MatchKey, type TopicWords } from "./words";
+import { BERRY_SYNONYMS, CAREFUL, CHOOSE_DAY, CHOOSING, HELLO, OFF, OTHER_BERRIES, PERSON, PLAIN, RECIPE, THANKS, TODAY_WORDS, TOMORROW_WORDS, TOPICS, VAGUE, WEEKDAYS, type MatchKey, type TopicWords } from "./words";
 
 const NOW = TOPICS.find(({ key }) => key === "now")!.words;
 
@@ -113,7 +113,7 @@ function matchBuiltIn(question: string, berries: BerryWords[], today: string): M
   const text = clean(question), words = text.split(" ").filter(Boolean);
   if (!words.length) return { kind: "none", found: [] };
   // "Pähkinäallergia" has the word inside.
-  const careful = any(CAREFUL, text, words) ?? words.find((word) => word.includes("allerg"));
+  const careful = any(CAREFUL, text, words.filter((word) => !CHOOSING.test(word))) ?? words.find((word) => word.includes("allerg"));
   if (careful) return { kind: "careful", found: [careful] };
   const berry = berries.find((item) => item.words.some((pattern) => hit(pattern, text, words)));
   const date = findDay(question, words, today);
@@ -140,6 +140,11 @@ function matchBuiltIn(question: string, berries: BerryWords[], today: string): M
   if (date && (namedDay(words, today) || !other)) {
     days.score = days.all + 2;
     days.found.push(date);
+  }
+  const choosing = any(CHOOSE_DAY, text, words);
+  if (choosing && !scores.some(({ topic, score }) => !["days", "pickup", "reserve", "now"].includes(topic.key) && score >= 2)) {
+    days.score += 4;
+    days.found.push(choosing);
   }
   scores.sort((a, b) => b.score - a.score);
   const [first, second] = scores;
