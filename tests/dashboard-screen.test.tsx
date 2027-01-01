@@ -183,6 +183,7 @@ describe("what the dashboard shows", () => {
     ["unpaid", item("x", { reason: "READY_UNPAID", status: "READY", outstandingCents: 4800 }), "Ready, 48 € unpaid", "Take payment, R-x", "/admin/orders/x"],
     ["unpaid and gone", item("x", { reason: "READY_UNPAID", status: "DELIVERED", outstandingCents: 4850 }), "Handed over, 48,50 € unpaid", "Take payment, R-x", "/admin/orders/x"],
     ["customer", item("x", { reason: "IDENTITY_REVIEW" }), "Customer not clear", "Choose customer, R-x", "/admin/orders/x"],
+    ["asked to be cancelled", item("x", { reason: "CANCEL_REQUEST", status: "NEW" }), "Asks to cancel", "Open, R-x", "/admin/orders/x"],
     ["late", item("x", { reason: "OVERDUE", status: "PICKING", fulfillmentDate: "2026-08-18" }), "Was due 18 Aug", "Open, R-x", "/admin/orders/x"],
     ["ended", item("x", { reason: "EXCEPTION", status: "NO_SHOW" }), "No-show, check it", "Open, R-x", "/admin/orders/x"],
   ])("gives an order that is %s its reason and one step", async (_case, row, reason, step, href) => {
@@ -350,6 +351,16 @@ describe("confirming from the list", () => {
     expect(text()).toContain("R-a, Customer a: changed by someone else while you were working.");
     expect(control("Confirm, R-a").getAttribute("aria-busy")).toBeNull();
     expect(pending.at(-1)!.url).toBe("/api/admin/dashboard");
+  });
+
+  it("warns in the window when the customer asked to cancel after the list loaded (#1401)", async () => {
+    await render();
+    await click("Confirm, R-a");
+    await answer(pending[0], loaded("a", { cancelAskedAt: "2026-08-20T07:50:00.000Z" }));
+    expect(shownText(windowOpen()!)).toContain("Customer-a can’t come. Asked on the order’s page to cancel.");
+    await contacted("Phone");
+    await click("Confirm order");
+    expect(pending[1]).toMatchObject({ url: "/api/admin/orders/a/status", body: { status: "CONFIRMED" } });
   });
 
   it("confirms nothing when the order did not load or the window was closed (#925)", async () => {

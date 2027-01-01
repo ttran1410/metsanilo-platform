@@ -1,3 +1,5 @@
+import { asksToCancel } from "./order-transitions";
+
 export type TriageSeverity = "urgent" | "attention";
 
 export type OrderTriageInput = {
@@ -11,9 +13,10 @@ export type OrderTriageInput = {
   deliveryFeeCents?: number | null;
   pendingIdentityReview?: boolean;
   paymentStatus?: string | null;
+  cancelAskedAt?: string | null;
 };
 
-type TriageCode = "IDENTITY_REVIEW" | "OVERDUE_NEW" | "OVERDUE_FULFILLMENT" | "ADDRESS_MISSING" | "DELIVERY_FEE_MISSING" | "PAYMENT_DUE" | "EXCEPTION_REVIEW";
+type TriageCode = "CANCEL_REQUEST" | "IDENTITY_REVIEW" | "OVERDUE_NEW" | "OVERDUE_FULFILLMENT" | "ADDRESS_MISSING" | "DELIVERY_FEE_MISSING" | "PAYMENT_DUE" | "EXCEPTION_REVIEW";
 export type TriageReason = {
   code: TriageCode;
   label: string;
@@ -42,6 +45,9 @@ export function getOrderTriageReasons(order: OrderTriageInput, today: string, no
   const ageMinutes = Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000);
   const isOpen = !CLOSED.has(order.status);
 
+  if (asksToCancel(order)) {
+    reasons.push({ code: "CANCEL_REQUEST", label: "Asks to cancel", severity: "urgent", score: 118 });
+  }
   if (isOpen && order.pendingIdentityReview) {
     reasons.push({ code: "IDENTITY_REVIEW", label: "Customer identity review", severity: "attention", score: 90 });
   }
@@ -71,16 +77,17 @@ export function orderTriageScore(order: OrderTriageInput, today: string, now = n
 }
 
 /** What the dashboard's "Needs you now" says about an order, the most urgent first. */
-const NEEDS_ACTION = ["OVERDUE", "IDENTITY_REVIEW", "NEW", "ADDRESS_MISSING", "FEE_MISSING", "READY_UNPAID", "EXCEPTION"] as const;
+const NEEDS_ACTION = ["CANCEL_REQUEST", "OVERDUE", "IDENTITY_REVIEW", "NEW", "ADDRESS_MISSING", "FEE_MISSING", "READY_UNPAID", "EXCEPTION"] as const;
 export type NeedsActionReason = (typeof NEEDS_ACTION)[number];
 const NEEDS_ACTION_OF: Record<TriageCode, NeedsActionReason> = {
-  OVERDUE_FULFILLMENT: "OVERDUE", IDENTITY_REVIEW: "IDENTITY_REVIEW", OVERDUE_NEW: "NEW", ADDRESS_MISSING: "ADDRESS_MISSING",
+  CANCEL_REQUEST: "CANCEL_REQUEST", OVERDUE_FULFILLMENT: "OVERDUE", IDENTITY_REVIEW: "IDENTITY_REVIEW", OVERDUE_NEW: "NEW", ADDRESS_MISSING: "ADDRESS_MISSING",
   DELIVERY_FEE_MISSING: "FEE_MISSING", PAYMENT_DUE: "READY_UNPAID", EXCEPTION_REVIEW: "EXCEPTION",
 };
 export const needsActionRank = (reason: NeedsActionReason) => NEEDS_ACTION.indexOf(reason);
 
 /**
- * The one reason to show for an order, or null. Every triage reason counts, and a new order from its first minute. A day
+ * The one reason to show for an order, or null. Every triage reason counts, and a new order from its first minute. A
+ * request to cancel comes first: every other step may be for nothing until staff decide on it (#1401). A day
  * that has passed and an unknown customer come before "new", because such an order must be looked at before it is confirmed.
  */
 export function needsActionReason(order: OrderTriageInput, today: string, now = new Date()): NeedsActionReason | null {

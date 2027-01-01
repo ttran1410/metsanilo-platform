@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, between, eq, lt } from "drizzle-orm";
+import { and, between, eq, lt, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST as ORDER } from "@/app/api/admin/orders/external/route";
@@ -22,7 +22,8 @@ import { listNotifications } from "@/domain/notifications";
 import { submitOrder, transitionOrder } from "@/domain/orders";
 import { deletePackage, deleteProduct } from "@/domain/products";
 import { createHarvestSeason, deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
-import { setSharedSeasonStatus } from "@/domain/shared-seasons";
+import { sellHarvestAgain } from "@/domain/sell-again";
+import { assignProductsToSeason, setSharedSeasonStatus } from "@/domain/shared-seasons";
 import { joinWaitingList } from "@/domain/waiting-list";
 import { resetEnvForTests } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
@@ -710,6 +711,28 @@ describe("any new day of one harvest (#1209)", () => {
     await database.update(availability).set({ capacityMl: 0, reservedMl: 0 }).where(eq(availability.seasonId, "late"));
     await deleteHarvestSeason(database, "late", "blue", "admin");
     expect((await places()).map(({ id }) => id)).toEqual(["open"]);
+  });
+
+  it("rings once when a harvest is sold again, only for days on sale (#1401)", async () => {
+    await twoHarvests();
+    enforce(true);
+    await freeLitres(ROOM, 5000);
+    await webOrder(ROOM, "sold");
+    await database.update(availability).set({ reservedMl: sql`${availability.capacityMl}` }).where(eq(availability.seasonId, "early"));
+    await database.insert(waitingListEntries).values([place("any", { harvestId: "early" }), place("exact", { fulfillmentDate: ROOM }), place("shut", { fulfillmentDate: CLOSED })]);
+    const again = { assignmentId: "early", expectedVersion: 1, capacityMl: 40000, dates: [ROOM, CLOSED] };
+    await sellHarvestAgain(database, "early-season", "blue", again, "admin");
+    expect((await alerts()).map(({ body }) => body)).toEqual(["2 people on the waiting list can get bilberry for Thu 13 Aug."]);
+    await expect(sellHarvestAgain(database, "early-season", "blue", again, "admin")).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await alerts()).toHaveLength(1);
+  });
+
+  it.each([["ACTIVE", ["1 person on the waiting list can get lingonberry for Thu 13 Aug."]], ["UPCOMING", []]] as const)("rings when a berry is added to a season with litres only if its harvest sells: %s (#1401)", async (status, rung) => {
+    await twoHarvests();
+    enforce(true);
+    await database.insert(waitingListEntries).values(place("exact", { productId: "staff-only", packageId: "staff-ten", fulfillmentDate: ROOM }));
+    await assignProductsToSeason(database, "early-season", [{ productId: "staff-only", startDate: ROOM, endDate: CLOSED, status, litres: { capacityMl: 20000, dates: [ROOM, CLOSED] } }], "admin");
+    expect((await alerts()).map(({ body }) => body)).toEqual(rung);
   });
 
   it("keeps a wish from before the berry had a harvest: its end stays, its days match, and the number gets no second place", async () => {

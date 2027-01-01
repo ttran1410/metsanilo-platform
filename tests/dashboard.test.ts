@@ -275,6 +275,28 @@ describe("Needs you now (#949)", () => {
     expect(hidden.items.every(({ customerName }) => customerName === "Customer")).toBe(true);
   });
 
+  it("names an order whose customer asks to cancel first, on any day, until staff decide or the berries leave (#1401)", async () => {
+    await addCatalog();
+    const cancelAskedAt = minutesAgo(5);
+    await database.insert(orders).values([
+      order("late", { fulfillmentDate: addDays(today, -1) }),
+      order("new", { status: "NEW", createdAt: minutesAgo(42) }),
+      order("asks-next-week", { fulfillmentDate: addDays(today, 7), cancelAskedAt }),
+      order("asks-new", { status: "NEW", createdAt: minutesAgo(42), fulfillmentDate: tomorrow, cancelAskedAt }),
+      order("asks-late", { status: "READY", fulfillmentDate: addDays(today, -1), cancelAskedAt }),
+      // Too late to cancel, or over: the time stays on the order.
+      order("gone", { ...address, status: "OUT_FOR_DELIVERY", finalTotalCents: 0, fulfillmentDate: tomorrow, cancelAskedAt }),
+      order("cancelled", { status: "CANCELLED", cancelAskedAt }),
+      order("asks-archived", { archived: true, cancelAskedAt }),
+      order("asks-elsewhere", { shopId: "shop-other", cancelAskedAt }),
+    ]);
+    const { total, items } = await list();
+    expect(items.map(({ orderId, reason }) => [orderId, reason])).toEqual([
+      ["asks-late", "CANCEL_REQUEST"], ["asks-new", "CANCEL_REQUEST"], ["asks-next-week", "CANCEL_REQUEST"], ["late", "OVERDUE"], ["new", "NEW"],
+    ]);
+    expect(total).toBe(5);
+  });
+
   it("counts every order but lists at most 50", async () => {
     await addCatalog();
     await database.insert(orders).values(Array.from({ length: 52 }, (_, index) => order(`new-${index}`, { status: "NEW" })));

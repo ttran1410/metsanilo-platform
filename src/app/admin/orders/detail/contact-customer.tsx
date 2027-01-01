@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { createPortal } from "react-dom";
 import { CircleCheck, Copy, MessageSquare } from "lucide-react";
 import { firstName, LINK_PLACE, orderMessage, type MessageMoment } from "@/domain/order-message";
-import { CONTACT_CHANNELS, type ContactChannel, type OrderStatus } from "@/domain/order-transitions";
+import { asksToCancel, CONTACT_CHANNELS, WHY_CANCEL, type ContactChannel, type OrderStatus } from "@/domain/order-transitions";
 import { formatPhone } from "@/domain/phone-number";
 import { CHANNELS } from "../../customers/[id]/customer-activity";
 import { AdminDialog } from "../../presentation";
@@ -79,6 +79,17 @@ export function ContactQuestion({ who, value, checked, onChange }: { who: string
   </div>;
 }
 
+/** Staff can still confirm: they may have agreed with the customer that the order stays (#1401). */
+function CancelRequestWarning({ orders }: { orders: AdminOrder[] }) {
+  const asking = orders.filter(asksToCancel);
+  if (!asking.length) return null;
+  const [order] = asking;
+  // A hyphen that does not break keeps each order number on one line of a phone.
+  const names = asking.map(({ publicReference, customerName }) => `${publicReference.replace("-", "\u2011")}, ${customerName}`).join("; ");
+  if (orders.length === 1) return <AdminNote kind="blocking-warning" title={`${firstName(order.customerName)} ${WHY_CANCEL[order.fulfillmentMethod]}.`} text="Asked on the order’s page to cancel. You can still confirm. The request stays open." />;
+  return <AdminNote kind="blocking-warning" title={`${asking.length} of ${orders.length} customers ${asking.length === 1 ? "asks" : "ask"} to cancel.`} text={`${names}. You can still confirm. ${asking.length === 1 ? "The request stays" : "The requests stay"} open.`} />;
+}
+
 /** The one window before Confirm, for one order or several. Without an answer nothing is confirmed. */
 export function ConfirmOrdersDialog({ orders, saving = false, failure, onConfirm, onClose, children }: {
   orders: AdminOrder[];
@@ -104,6 +115,7 @@ export function ConfirmOrdersDialog({ orders, saving = false, failure, onConfirm
       actions={<AdminButton type="submit" kind="main" icon={<CircleCheck aria-hidden="true" />} saving={saving}>{one ? "Confirm order" : stepLabel("CONFIRMED", orders.length)}</AdminButton>}>
       {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
       {children}
+      <CancelRequestWarning orders={orders} />
       <ContactQuestion who={who} value={channel} checked={checked} onChange={setChannel} />
       {one && channel && channel !== "PHONE" && <StepMessage order={order} moment="CONFIRMED" ways={[channel]} typed={typed} onType={setTyped} secondary />}
       {!one && <p className="ui-field-hint">Confirm an order by itself to get a ready message for its customer.</p>}

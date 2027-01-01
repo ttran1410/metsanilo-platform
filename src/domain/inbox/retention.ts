@@ -52,6 +52,11 @@ export async function contactsOf(tx: Pick<Database, "select">, shopId: string, c
   const linked = await tx.select({ id: channelContacts.id }).from(channelContacts).where(and(eq(channelContacts.shopId, shopId), eq(channelContacts.customerId, customerId)));
   return [...linked.map(({ id }) => id), ...theirs];
 }
+
+/** How many conversations an erase deletes, for its dialog (#1401): also those only suggested for the customer. */
+export async function countErasableConversations(database: Database, shopId: string, customerId: string) {
+  return database.$count(conversations, and(eq(conversations.shopId, shopId), inArray(conversations.contactId, await contactsOf(database, shopId, customerId))));
+}
 export const eraseConversationsOf = async (tx: Transaction, shopId: string, customerId: string) => deleteContacts(tx, shopId, await contactsOf(tx, shopId, customerId));
 
 /**

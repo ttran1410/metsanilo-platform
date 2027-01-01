@@ -925,6 +925,13 @@ describe("erasing personal data (#818, #819, #908)", () => {
     expect(text()).not.toContain("ANONYMIZED-");
   });
 
+  it.each([[undefined, null], [0, null], [1, "1 conversation in the inbox"], [3, "3 conversations in the inbox"]])("names the conversations that go too, when there are some: %s (#1401)", async (erasableConversationCount, line) => {
+    more.aino = { erasableConversationCount };
+    await openProfile();
+    await press("Erase personal data");
+    expect([...document.querySelectorAll("[role=alertdialog] li")].map((item) => item.textContent).find((item) => item?.includes("conversation")) ?? null).toBe(line);
+  });
+
   it("keeps the dialog with the reason when the server refuses", async () => {
     await openProfile();
     await press("Erase personal data");
