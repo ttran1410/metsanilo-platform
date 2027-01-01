@@ -104,4 +104,19 @@ describe("homepage season status", () => {
     expect(html).toContain("Season starts 13/08");
     expect(html).toContain(">Available<");
   });
+
+  it("says full when every day sold in advance is taken, and keeps the start day (#1475)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-08-01T09:00:00Z"));
+    const connection = createDatabaseConnection(process.env.TURSO_DATABASE_URL!);
+    await connection.database.update(availability).set({ reservedMl: 5000 });
+
+    const html = renderToStaticMarkup(await ShopPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }));
+    connection.close();
+
+    expect(html).toContain(">Full</span></div>");
+    expect(html).toContain('<span class="package-status">Full</span>');
+    expect(html).toContain("Season starts 13/08");
+    expect(html).not.toContain("New harvest batches updating");
+  });
 });

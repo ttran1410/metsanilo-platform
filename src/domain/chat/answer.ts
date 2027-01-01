@@ -177,7 +177,9 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
   const startsLater = (product: HomeProduct) => product.availableFrom && today < product.availableFrom ? product.availableFrom : undefined;
   // The harvests that have not started, the first one first. Some may already be sold in advance (#1449).
   const ahead = products.filter((product) => product.reservable && startsLater(product)).sort((a, b) => a.availableFrom!.localeCompare(b.availableFrom!));
-  const coming = ahead.filter((product) => state(product) === "upcoming");
+  const coming = ahead.filter((product) => state(product) === "upcoming" || state(product) === "full");
+  // "Full" alone would lose the day the harvest starts (#1475).
+  const startOfFull = (product: HomeProduct) => state(product) === "full" && startsLater(product) ? soon(product) : null;
   const callUs = !shut && !open.length && (!coming.length || products.some((product) => product.reservable && state(product) !== "upcoming"));
   const nothingOpen: ChatBlock[] = shut || open.length ? []
     : callUs ? [say(SAY.noDays), ...coming.map(soon)]
@@ -254,7 +256,7 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
     if (shut) return out("berry", [shut, facts.paused && !facts.seasonOver && prices([berry])], [topic("season")]);
     const now = state(berry);
     if (now === "upcoming") return out("berry", [soon(berry), prices([berry])], [newDays(berry), topic("now")]);
-    if (now !== "available") return out("berry", [noDays(berry), prices([berry])], [newDays(berry), topic("now")]);
+    if (now !== "available") return out("berry", [noDays(berry), startOfFull(berry), prices([berry])], [newDays(berry), topic("now")]);
     return out("berry", [!!startsLater(berry) && soon(berry), prices([berry]), daysOf(berry)], [...reserve(berry.id), topic("pickup"), topic("delivery")]);
   }
 
@@ -279,7 +281,7 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
       if (shut) return out("days", [shut], [topic("season")]);
       if (berry && state(berry) === "upcoming") return out("days", [soon(berry)], [newDays(berry), topic("now")]);
       const date = match.date;
-      if (berry && state(berry) !== "available") return out("days", [noDays(berry)], [waitFor(date, berry) ?? newDays(berry), topic("now")]);
+      if (berry && state(berry) !== "available") return out("days", [noDays(berry), startOfFull(berry)], [waitFor(date, berry) ?? newDays(berry), topic("now")]);
       if (!berry && nothingOpen.length) return out("days", nothingOpen, [waitFor(date, undefined) ?? newDays(undefined), topic("now"), topic("season")]);
       if (date) {
         const list = berry ? [berry] : open;

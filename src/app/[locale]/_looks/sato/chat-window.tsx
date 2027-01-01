@@ -261,7 +261,7 @@ function Block({ block, t, locale, contact }: { block: ChatBlock; t: ChatWords; 
     case "berries": return <ul className="sato-chat-rows">{block.items.map((item) => <li key={item.productId}>
       {item.imageUrl && <Image src={item.imageUrl} alt="" width={56} height={56} unoptimized />}
       <span><strong>{item.name}</strong><span>{formatLitres(item.volumeMl, locale)} l: {price(item.priceCents, locale)}</span></span>
-      <span>{item.state === "available" ? `${t.available}${item.from ? `, ${t.starts(day(item.from))}` : ""}` : item.state === "full" ? t.full : item.state === "upcoming" ? `${t.coming}${item.from ? ` ${t.from(day(item.from))}` : ""}` : item.state === "paused" ? t.paused : item.state === "ask" ? t.byAsk : t.over}</span>
+      <span>{item.state === "available" ? `${t.available}${item.from ? `, ${t.starts(day(item.from))}` : ""}` : item.state === "full" ? `${t.full}${item.from ? `, ${t.starts(day(item.from))}` : ""}` : item.state === "upcoming" ? `${t.coming}${item.from ? ` ${t.from(day(item.from))}` : ""}` : item.state === "paused" ? t.paused : item.state === "ask" ? t.byAsk : t.over}</span>
     </li>)}</ul>;
     case "prices": return <>{block.items.map((item) => <div key={item.productId} className="sato-chat-group">
       <p><strong>{item.name}</strong></p>

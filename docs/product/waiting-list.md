@@ -46,7 +46,7 @@ The deletion time is said as "7 days after the day you wanted, or soon after", b
 
 ### Without a day (#1209)
 
-"Tell me when there are new days", or "Tell me when the harvest starts" before its first day, shows while the tick is on, the shop is not paused, and **no size** of the berry fits any day (`newDaysOffer`). It needs one harvest that goes on or comes next (`newDayWindow`): none that is paused, and none that overlaps another, because a request belongs to one harvest and never moves. A berry without any harvest uses its own sale dates while shared seasons are not enforced.
+"Tell me when there are new days", or "Tell me when the harvest starts" before its first day while the harvest is not full already (#1475), shows while the tick is on, the shop is not paused, and **no size** of the berry fits any day (`newDaysOffer`). It needs one harvest that goes on or comes next (`newDayWindow`): none that is paused, and none that overlaps another, because a request belongs to one harvest and never moves. A berry without any harvest uses its own sale dates while shared seasons are not enforced.
 
 | Where | What the customer sees |
 |---|---|

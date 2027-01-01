@@ -33,12 +33,16 @@ const availabilityLabels: Record<Locale, Record<AvailabilityStatus, (fromDateFor
   },
 };
 
+/** A harvest sold in advance whose days are all taken (#1475). */
+const fullInAdvance: Record<Locale, string> = { fi: "Täynnä", en: "Full" };
+
 /** The state of a product or a package, with the words for it. */
 function availabilityLabel(product: HomeProduct, locale: Locale, today: string, paused: boolean, volumeMl?: number) {
   const { status, from } = availabilityStatus(product, today, paused, volumeMl);
   const day = from && formatStorefrontDate(from, locale, { day: "numeric", month: "numeric" });
   // A harvest sold in advance says when it starts, beside the prices (#1449).
-  return { status, text: availabilityLabels[locale][status](day), starts: status !== "upcoming" && day ? availabilityLabels[locale].upcoming(day) : undefined };
+  const text = status === "batches_updating" && from ? fullInAdvance[locale] : availabilityLabels[locale][status](day);
+  return { status, text, starts: status !== "upcoming" && day ? availabilityLabels[locale].upcoming(day) : undefined };
 }
 
 export const HomePage: Look["HomePage"] = ({ locale, theme, shop, shopName, today, paused, products, nextPickup, highlights }) => {
