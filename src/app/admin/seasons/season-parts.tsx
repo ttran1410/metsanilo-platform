@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Archive, CalendarClock, CircleCheck, EyeOff, Flag, Pause, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { HarvestSale, SaleGap } from "@/domain/harvest-sale-state";
 import { shortRange } from "../availability/day-model";
-import { AdminBadge } from "../ui/admin-controls";
+import { AdminBadge, AdminButtonLink } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import type { ActionMenuItem } from "../ui/admin-row-action-menu";
 import { hasEnded, SALE_GAP_REASONS, type DateRange, type SeasonAssignment, type SharedSeason } from "./season-model";
@@ -56,6 +56,13 @@ export function HarvestSteps({ name, sale, action }: { name: string; sale: Harve
 export function PauseNote({ title, record }: { title: string; record: Pick<SeasonAssignment, "status" | "archivedAt" | "pauseReason"> }) {
   if (record.status !== "PAUSED" || record.archivedAt) return null;
   return <AdminNote kind="blocking-warning" title={title} text={record.pauseReason ? `Reason: ${record.pauseReason}` : "No reason was recorded."} />;
+}
+
+/** Before staff complete a season or a harvest: its people who wait for any new day lose their places then (#1464). It only warns. */
+export function PeopleWaitingNote({ count, productId }: { count: number | null | undefined; productId?: string }) {
+  if (!count) return null;
+  return <AdminNote kind="blocking-warning" title={count === 1 ? "1 person still waits for new days." : `${count} people still wait for new days.`} text={`Completing deletes their ${count === 1 ? "place" : "places"} on the waiting list.`}
+    action={<AdminButtonLink size="small" href={`/admin/waiting-list${productId ? `?productId=${encodeURIComponent(productId)}` : ""}`}>Open waiting list</AdminButtonLink>} />;
 }
 
 export function Figures({ label, rows }: { label: string; rows: Array<[string, string]> }) {

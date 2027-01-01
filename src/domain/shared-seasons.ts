@@ -14,7 +14,7 @@ import { assertHarvestLitres, insertSeasonHarvests, type SeasonProductInput } fr
 import { shopToday } from "./shop-time";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 import { assertSeasonVersion, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
-import { noteHarvestStatus } from "./waiting-list";
+import { loadPeopleWaiting, noteHarvestStatus } from "./waiting-list";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -418,7 +418,7 @@ function seasonTotals(assignments: HarvestAssignmentRow[], capacityOf: Awaited<R
  * it (`includeUsage`), what blocks closing or deleting it. `otherHarvests` hold days this one cannot use (R4).
  * Order metrics are included only when the caller may read orders and match the product season summary (`loadHarvestOrders`).
  */
-export async function getSharedSeason(database: Database, seasonId: string, options: { includeOrderMetrics: boolean; includeUsage?: boolean }) {
+export async function getSharedSeason(database: Database, seasonId: string, options: { includeOrderMetrics: boolean; includeUsage?: boolean; includeWaiting?: boolean }) {
   const { SHOP_ID } = env();
   const season = await database.query.seasons.findFirst({ where: and(eq(seasons.id, seasonId), eq(seasons.shopId, SHOP_ID)) });
   if (!season) throw new DomainError("NOT_FOUND", "Season not found", 404);
@@ -441,6 +441,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
       .orderBy(asc(harvestSeasons.startDate), asc(harvestSeasons.id)) : [],
   ]);
   const usage = options.includeUsage ? await loadAssignmentUsage(database, assignments.map((row) => row.id)) : null;
+  const waiting = options.includeWaiting ? await loadPeopleWaiting(database, SHOP_ID, assignmentIds) : null;
   const productRows = assignments.length
     ? await database.select({ id: products.id, nameFi: products.nameFi, nameEn: products.nameEn, color: products.color }).from(products)
       .where(and(eq(products.shopId, SHOP_ID), inArray(products.id, productIds)))
@@ -449,6 +450,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
   return {
     season: { ...toSharedSeason(season), pauseReason: pauseReasonOf(season.id) },
     totals: seasonTotals(assignments, capacityOf, ordersOf),
+    peopleWaiting: waiting && waiting(),
     assignments: assignments.map((row) => ({
       ...toHarvestAssignment(row),
       product: productById.get(row.productId) ?? null,
@@ -457,6 +459,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
       ...daysOf(row.id),
       pauseReason: pauseReasonOf(row.id),
       usage: usage && assignmentUsage(usage, row.id, options.includeOrderMetrics),
+      peopleWaiting: waiting && waiting(row.id),
       otherHarvests: others.filter(({ harvest }) => harvest.productId === row.productId).map(({ harvest, season: parent }) => heldDays(harvest, parent)),
       plannedVolumeMl: capacityOf(row.id).plannedVolumeMl,
       lastPlannedDate: capacityOf(row.id).lastPlannedDate,
@@ -467,7 +470,7 @@ export async function getSharedSeason(database: Database, seasonId: string, opti
 }
 
 /** One product's harvest windows, newest first, each with its season (null when unmapped), effective status, sale state, selling periods, pause reason and `usage`. */
-export async function listProductHarvests(database: Database, productId: string, options: { includeUsage: boolean; includeOrderMetrics: boolean }) {
+export async function listProductHarvests(database: Database, productId: string, options: { includeUsage: boolean; includeOrderMetrics: boolean; includeWaiting?: boolean }) {
   const { SHOP_ID } = env();
   const product = await database.query.products.findFirst({ where: and(eq(products.id, productId), eq(products.shopId, SHOP_ID)), columns: { id: true } });
   if (!product) throw new DomainError("NOT_FOUND", "Product not found", 404);
@@ -476,6 +479,7 @@ export async function listProductHarvests(database: Database, productId: string,
     .where(and(eq(harvestSeasons.shopId, SHOP_ID), eq(harvestSeasons.productId, productId)))
     .orderBy(desc(harvestSeasons.startDate), asc(harvestSeasons.id));
   const usage = options.includeUsage ? await loadAssignmentUsage(database, rows.map((row) => row.harvest.id)) : null;
+  const waiting = options.includeWaiting ? await loadPeopleWaiting(database, SHOP_ID, rows.map((row) => row.harvest.id)) : null;
   const pauseReasonOf = await loadPauseReasons(database, rows.flatMap(({ harvest, season }) => season ? [harvest, season] : [harvest]));
   const [saleOf, daysOf] = await Promise.all([loadHarvestSales(database, rows), loadHarvestDays(database, rows.map(({ harvest }) => harvest))]);
   return rows.map(({ harvest, season }) => ({
@@ -486,6 +490,7 @@ export async function listProductHarvests(database: Database, productId: string,
     ...daysOf(harvest.id),
     pauseReason: pauseReasonOf(harvest.id),
     usage: usage && assignmentUsage(usage, harvest.id, options.includeOrderMetrics),
+    peopleWaiting: waiting && waiting(harvest.id),
   }));
 }
 

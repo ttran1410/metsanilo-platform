@@ -15,7 +15,8 @@ type Params = { params: Promise<{ id: string }> };
 
 /**
  * Season detail with its products' harvest windows; order metrics only for staff who can read orders, and what
- * blocks closing or deleting a window (`usage`) only for them and for staff who can change seasons.
+ * blocks closing or deleting a window (`usage`) only for them and for staff who can change seasons. How many people wait
+ * for any new day (`peopleWaiting`) only for staff who can read the waiting list.
  */
 export async function GET(request: Request, { params }: Params) {
   return executeAdminRoute(request, {
@@ -24,7 +25,8 @@ export async function GET(request: Request, { params }: Params) {
     run: async (seasonId, { database, context: { actor, shop } }) => {
       const includeOrderMetrics = await hasUserPermission(database, actor, "orders.read");
       const includeUsage = includeOrderMetrics || await hasUserPermission(database, actor, "catalog.product.write");
-      return getAdminSharedSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, { includeOrderMetrics, includeUsage });
+      const includeWaiting = await hasUserPermission(database, actor, "waiting_list.read");
+      return getAdminSharedSeason(database, { actor, shop: { id: shop.shopId } }, seasonId, { includeOrderMetrics, includeUsage, includeWaiting });
     },
   });
 }
