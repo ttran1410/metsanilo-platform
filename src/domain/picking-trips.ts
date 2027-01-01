@@ -253,14 +253,36 @@ export async function recordTripAnswerByPhone(database: Database, context: Admin
   return withBusyRetry(() => database.transaction((tx) => answerTrip(tx, { shopId: context.shop.id, actorId: context.actor.id }, { tripId, pickerId, answer: input.answer, tripVersion: input.expectedVersion, source: "STAFF" })));
 }
 
-/** For the questions before taking somebody out of the team or deleting them: planned trips today or later that each holds a place on. */
-export async function countComingTrips(database: Pick<Database, "select">, shopId: string, pickerIds: string[]) {
-  if (!pickerIds.length) return new Map<string, number>();
-  const rows = await database.select({ pickerId: pickingTripAnswers.pickerId, value: count() }).from(pickingTripAnswers)
+/** The places these pickers hold on trips still to come: planned, and not started yet by the shop's clock. */
+async function comingPlaces(database: Pick<Database, "select">, shopId: string, pickerIds: string[]) {
+  if (!pickerIds.length) return [];
+  const rows = await database.select({
+    id: pickingTripAnswers.id, pickerId: pickingTripAnswers.pickerId, answer: pickingTripAnswers.answer,
+    tripId: pickingTrips.id, businessDate: pickingTrips.businessDate, startTime: pickingTrips.startTime,
+  }).from(pickingTripAnswers)
     .innerJoin(pickingTrips, and(eq(pickingTrips.id, pickingTripAnswers.tripId), eq(pickingTrips.shopId, pickingTripAnswers.shopId)))
-    .where(and(eq(pickingTripAnswers.shopId, shopId), inArray(pickingTripAnswers.pickerId, pickerIds), holds, eq(pickingTrips.status, "PLANNED"), gte(pickingTrips.businessDate, await shopToday(database, shopId))))
-    .groupBy(pickingTripAnswers.pickerId);
-  return new Map(rows.map(({ pickerId, value }) => [pickerId, value]));
+    .where(and(eq(pickingTripAnswers.shopId, shopId), inArray(pickingTripAnswers.pickerId, pickerIds), holds, eq(pickingTrips.status, "PLANNED"), gte(pickingTrips.businessDate, await shopToday(database, shopId))));
+  const timezone = await shopTimezone(database, shopId);
+  return rows.filter((row) => !tripHasStarted(row, timezone));
+}
+
+/** For the questions before taking somebody out of the team or deleting them: how many coming trips each holds a place on. */
+export async function countComingTrips(database: Pick<Database, "select">, shopId: string, pickerIds: string[]) {
+  const counts = new Map<string, number>();
+  for (const { pickerId } of await comingPlaces(database, shopId, pickerIds)) counts.set(pickerId, (counts.get(pickerId) ?? 0) + 1);
+  return counts;
+}
+
+/** Somebody leaves the team, so others can take their places (#1495). Trips that started, passed or were cancelled keep the answer. */
+export async function freeComingPlaces(tx: Pick<Database, "select" | "insert" | "update">, context: AdminActionContext, pickerId: string, now: string) {
+  const places = await comingPlaces(tx, context.shop.id, [pickerId]);
+  if (!places.length) return;
+  await tx.update(pickingTripAnswers).set({
+    answer: "NOT_COMING", answeredAt: now, agreedDate: null, agreedStartTime: null, agreedEndTime: null, agreedPlace: null, agreedCleanCents: null, agreedNeedsCleaningCents: null,
+    // Nobody said this by phone, so the trip must not show "by phone". The audit entry says who did it and why.
+    source: "PICKER", recordedBy: null, version: sql`${pickingTripAnswers.version} + 1`, updatedAt: now,
+  }).where(and(eq(pickingTripAnswers.shopId, context.shop.id), inArray(pickingTripAnswers.id, places.map(({ id }) => id))));
+  await tx.insert(auditEntries).values(places.map(({ tripId, answer }) => audit(context, "picking_trip.answer_recorded", tripId, { pickerId, from: answer, to: "NOT_COMING", source: "LEFT_TEAM" }, now)));
 }
 
 /** For the privacy notice's 24 months (#1190): the day of the latest trip each picker has any answer on, cancelled trips and answers by phone too. */
