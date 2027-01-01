@@ -84,9 +84,9 @@ function CancelRequestWarning({ orders }: { orders: AdminOrder[] }) {
   const asking = orders.filter(asksToCancel);
   if (!asking.length) return null;
   const [order] = asking;
+  if (orders.length === 1) return <AdminNote kind="blocking-warning" title={`${firstName(order.customerName)} ${WHY_CANCEL[order.fulfillmentMethod]}.`} text="Asked on the order’s page to cancel. You can still confirm. The request stays open." />;
   // A hyphen that does not break keeps each order number on one line of a phone.
   const names = asking.map(({ publicReference, customerName }) => `${publicReference.replace("-", "\u2011")}, ${customerName}`).join("; ");
-  if (orders.length === 1) return <AdminNote kind="blocking-warning" title={`${firstName(order.customerName)} ${WHY_CANCEL[order.fulfillmentMethod]}.`} text="Asked on the order’s page to cancel. You can still confirm. The request stays open." />;
   return <AdminNote kind="blocking-warning" title={`${asking.length} of ${orders.length} customers ${asking.length === 1 ? "asks" : "ask"} to cancel.`} text={`${names}. You can still confirm. ${asking.length === 1 ? "The request stays" : "The requests stay"} open.`} />;
 }
 
