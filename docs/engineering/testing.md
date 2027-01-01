@@ -29,6 +29,7 @@ Vitest runs its tests in the Node environment, four test files at a time. Files 
 | `npm run verify:quick` | typecheck, lint, `verify:policy`, all tests | Before every commit/push |
 | `npm run verify` | quick + production build | Before opening a PR |
 | `npm --prefix e2e test` | Build + end-to-end tests. Once before: `npm --prefix e2e ci` | When a change touches what the tests in `e2e/` cover. GitHub always runs them |
+| `npm --prefix e2e run check` | Types, lint and format of `e2e/`, which the `verify` commands leave out | When a change touches `e2e/` |
 | `npm run verify:release -- origin/main` | full + database-change rules + full migration chain on a throwaway DB | Before merging anything that touches `src/db/schema.ts`, `drizzle/`, or operator scripts. CI runs the same checks as separate jobs ([below](#in-ci)) |
 | `npm run build-storybook` | Storybook build | Optional; not a release gate |
 
@@ -40,7 +41,7 @@ Vitest runs its tests in the Node environment, four test files at a time. Files 
 
 - **It tests your checkout,** including changes that are not committed. It builds a copy in `e2e/.shop`, so a running `npm run dev` is not disturbed.
 - **Your `.env.local` stays out.** The copy skips every `.env` file by name and never opens one. The shop refuses to start next to such a file.
-- **It never reaches real data.** Every run makes a new database in `e2e/.run`. The shop gets only the variables listed in `e2e/environment/settings.ts`, never those of your shell.
+- **It never reaches real data.** Every run makes a new database in `e2e/.run`. The shop gets only the variables listed in `e2e/environment/settings.ts`. From your shell it gets only `PATH` and `HOME`.
 
 ## In CI
 

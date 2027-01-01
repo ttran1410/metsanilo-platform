@@ -23,7 +23,7 @@ interface Wanted {
   paidCents?: number;
 }
 
-/** Makes orders through the shop's own API, each with its own product and day, so tests can run side by side. */
+/** Makes orders through the shop's own API, each with its own product, so tests can run side by side. All have the same date. */
 export class OrderBuilder {
   constructor(private readonly api: ShopApi) {}
 

@@ -39,7 +39,7 @@ The API and browser tests were in a second repository, `metsanilo-quality`. They
 ## Consequences
 
 - `verify` takes longer, because the tests wait for the build. The limit stays 3 minutes.
-- The copy needs about 550 MB on a developer's computer, mostly the build cache. It can be deleted at any time.
+- The copy needs about 650 MB on a developer's computer, mostly the build cache. It can be deleted at any time.
 - A change that alters behavior on purpose changes its end-to-end test in the same pull request.
 
 ## Code evidence

@@ -35,21 +35,21 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 
 ## Folders
 
-| Folder                  | What belongs there                                                                               |
-| ----------------------- | ------------------------------------------------------------------------------------------------ |
-| `tests/api`, `tests/ui` | The tests, by area of the shop                                                                   |
-| `tests/setup`           | Creates the people and signs them in, once per run                                               |
-| `api`                   | One client per area of the API, and the shape of its answers                                     |
-| `pages`, `components`   | Page objects, and the parts a page is made of                                                    |
-| `data`                  | People and orders for the tests                                                                  |
-| `fixtures`              | What a test can ask for: `managerApi`, `staffApi`, `guestApi`, `orderBuilder`, `orderDetailPage` |
-| `helpers`               | Checks that many tests share                                                                     |
-| `environment`           | Builds and starts the shop                                                                       |
+| Folder                  | What belongs there                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `tests/api`, `tests/ui` | The tests, by area of the shop                                                                                 |
+| `tests/setup`           | Creates the people and signs them in, once per run                                                             |
+| `api`                   | One client per area of the API, and the shape of its answers                                                   |
+| `pages`, `components`   | Page objects, and the parts a page is made of                                                                  |
+| `data`                  | People and orders for the tests                                                                                |
+| `fixtures`              | What a test can ask for: `managerApi`, `staffApi`, `contentApi`, `guestApi`, `orderBuilder`, `orderDetailPage` |
+| `helpers`               | Checks that many tests share                                                                                   |
+| `environment`           | Builds and starts the shop                                                                                     |
 
 ## Rules
 
 - **Test a rule at the lowest level that can prove it.** Money rules are API tests. A browser test proves only what the screen adds.
-- **Every test makes its own data.** `orderBuilder` gives each order its own product and day, so the tests can run in any order.
+- **Every test makes its own data.** `orderBuilder` gives each order its own product, so the tests can run in any order. All orders have the same date, so never count a whole day.
 - **A refusal has two parts:** the right error (`expectApiError`) and nothing changed (`expectMoneyUnchanged`).
 - **No second try.** A test that fails sometimes is a problem to fix.
 - **Prove a new test.** Break the rule in the shop, see the test fail, and undo it.
