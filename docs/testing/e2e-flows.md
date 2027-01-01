@@ -15,7 +15,7 @@ last_verified: 2027-01-01
 
 # End-to-end flows
 
-Nine flows cover how the shop earns money and stays safe. E2E-01 to E2E-05 and E2E-07 are automated, and their steps are in the tests. In the others each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
+Ten flows cover how the shop earns money and stays safe. All except E2E-08 are automated, and their steps are in the tests. In E2E-08 each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
 
 | Flow | Business value | Roles | Run it |
 |---|---|---|---|
@@ -28,6 +28,7 @@ Nine flows cover how the shop earns money and stays safe. E2E-01 to E2E-05 and E
 | E2E-07 Change or cancel an order | Correct mistakes safely | Customer, Staff, Manager | Order changes |
 | E2E-08 Settings reach the shop | The owner controls the shop | Admin, Customer | Setting changes |
 | E2E-09 Daily run and records | Morning work and bookkeeping | Staff, Manager, Admin | Every release |
+| E2E-10 A worker starts and leaves | Only the right people get in | Admin, Staff | User or sign-in changes |
 
 **Smoke test:** E2E-01 and E2E-02.
 
@@ -119,9 +120,15 @@ The steps are in [one-day.spec.ts](../../e2e/tests/ui/workflows/one-day.spec.ts)
 
 **By hand, because the tests leave it out:** Dashboard → **Run automation** says how many orders it moved. Reports → each tab → **Export CSV** (Manager): headers, ml and cents. Audit → export (Admin): a file; a Manager gets `403`.
 
+## E2E-10 A worker starts and leaves
+
+The steps are in [new-worker.spec.ts](../../e2e/tests/ui/workflows/new-worker.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: passwords and signing in (USR-01, USR-02, USR-09, USR-10), who may change whom (USR-03 to USR-07), what a content creator sees (USR-08), and what stays after somebody left (LNK-30, LNK-31).
+
+**By hand, because the tests leave it out:** the warning five minutes before the sign-in ends; signing out one other device in My profile; a new first password from the panel.
+
 ## What was checked
 
-E2E-01 to E2E-05 and E2E-07 run on every pull request.
+All flows except E2E-08 run on every pull request.
 
 On 27 December 2026 at `796dde1`, on a throwaway database:
 

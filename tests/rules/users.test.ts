@@ -75,8 +75,9 @@ describe("users and their rights", () => {
     return { role, active, displayName, mustChangePassword, overrides: await overrides(id), signedIn: (await sessions(id)).length };
   };
 
-  it("[USR-01] A first password works for 24 hours", async () => {
-    const { user: { id, email }, temporaryPassword } = (await answer(postUser(request("users", "POST", admin, { email: "new-worker@example.test", displayName: "New Worker", role: "STAFF" })))).data;
+  it.each(["of a new person", "after a reset"])("[USR-01] A first password works for 24 hours: %s", async (which) => {
+    const { user: { id, email }, ...made } = (await answer(postUser(request("users", "POST", admin, { email: "new-worker@example.test", displayName: "New Worker", role: "STAFF" })))).data;
+    const { temporaryPassword } = which === "after a reset" ? (await newPassword(id, admin)).data : made;
     const { temporaryPasswordIssuedAt } = (await database.query.users.findFirst({ where: eq(users.id, id) }))!;
     const tryAfter = async (minutes: number) => {
       const now = () => new Date(Date.parse(temporaryPasswordIssuedAt!) + minutes * 60_000);
