@@ -168,7 +168,10 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
   const soon = (product: HomeProduct) => text(fi ? `${product.name}: sato alkaa ${from(product)}` : `${product.name}: the harvest starts on ${from(product)}.`);
   // Nothing to reserve: every berry is full, or a harvest has not started. Said as the shop pages say it. Before any
   // harvest the first start is enough; once one has started, each berry still to come is named.
-  const coming = products.filter((product) => product.reservable && state(product) === "upcoming" && product.availableFrom).sort((a, b) => a.availableFrom!.localeCompare(b.availableFrom!));
+  const startsLater = (product: HomeProduct) => product.availableFrom && today < product.availableFrom ? product.availableFrom : undefined;
+  // The harvests that have not started, the first one first. Some may already be sold in advance (#1449).
+  const ahead = products.filter((product) => product.reservable && startsLater(product)).sort((a, b) => a.availableFrom!.localeCompare(b.availableFrom!));
+  const coming = ahead.filter((product) => state(product) === "upcoming");
   const callUs = !shut && !open.length && (!coming.length || products.some((product) => product.reservable && state(product) !== "upcoming"));
   const nothingOpen: ChatBlock[] = shut || open.length ? []
     : callUs ? [say(SAY.noDays), ...coming.map(soon)]
@@ -239,7 +242,7 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
     const now = state(berry);
     if (now === "upcoming") return out("berry", [soon(berry), prices([berry])], [newDays(berry), topic("now")]);
     if (now !== "available") return out("berry", [noDays(berry), prices([berry])], [newDays(berry), topic("now")]);
-    return out("berry", [prices([berry]), daysOf(berry)], [...reserve(berry.id), topic("pickup"), topic("delivery")]);
+    return out("berry", [!!startsLater(berry) && soon(berry), prices([berry]), daysOf(berry)], [...reserve(berry.id), topic("pickup"), topic("delivery")]);
   }
 
   const definition = TOPICS.find((item) => item.key === match.key);
@@ -253,7 +256,7 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
         ? out("now", [shut], [topic("season"), topic("origin")])
         : out("now", [...(nothingOpen.length ? nothingOpen : [say(SAY.now)]), { kind: "berries", items: products.map((product) => {
           const main = packageSizes(product).main;
-          return { productId: product.id, name: product.name, imageUrl: (product.media.find((image) => image.isPrimary) ?? product.media[0])?.url ?? null, priceCents: main?.priceCents ?? 0, volumeMl: main?.volumeMl ?? 0, state: state(product), from: product.availableFrom };
+          return { productId: product.id, name: product.name, imageUrl: (product.media.find((image) => image.isPrimary) ?? product.media[0])?.url ?? null, priceCents: main?.priceCents ?? 0, volumeMl: main?.volumeMl ?? 0, state: state(product), from: startsLater(product) };
         }) }], [...reserve(), topic("days"), topic("price")]);
     case "price":
       return facts.seasonOver
@@ -278,10 +281,10 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
       return out("pickup", [{ kind: "place", name: facts.pickup.name, address: facts.pickup.address, time: facts.pickup.time, note: facts.pickup.instructions || null }], [topic("days"), topic("delivery"), topic("pay")]);
     case "season":
       // Nothing can be reserved now, but when a harvest starts is still true.
-      if (facts.paused && !facts.seasonOver) return out("season", [shut, ...coming.filter((product) => !berry || product === berry).map(soon)], [topic("price"), topic("pickup")]);
+      if (facts.paused && !facts.seasonOver) return out("season", [shut, ...ahead.filter((product) => !berry || product === berry).map(soon)], [topic("price"), topic("pickup")]);
       return out("season", [facts.seasonOver ? say(SAY.over) : { kind: "berries", items: products.filter((product) => product.reservable && (!berry || product === berry)).map((product) => {
         const main = packageSizes(product).main;
-        return { productId: product.id, name: product.name, imageUrl: null, priceCents: main?.priceCents ?? 0, volumeMl: main?.volumeMl ?? 0, state: state(product), from: product.availableFrom };
+        return { productId: product.id, name: product.name, imageUrl: null, priceCents: main?.priceCents ?? 0, volumeMl: main?.volumeMl ?? 0, state: state(product), from: startsLater(product) };
       }) }], [newDays(berry), topic("now"), topic("days")]);
     case "contact":
       return out("contact", [{ kind: "contact", phone: facts.contact.phone || null, email: facts.contact.email || null, hours: facts.contact.hours || null }], [], { staff: true });

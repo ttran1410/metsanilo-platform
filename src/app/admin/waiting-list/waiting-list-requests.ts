@@ -6,7 +6,7 @@ import { orderLitres } from "../orders/list/order-presentation";
 import { AdminRequestError, adminRequest } from "../shared/admin-response";
 
 /** A place as the list shows it. The saved customer comes only with `customers.read`, the conversation only with `inbox.read` (#1207). */
-export type Place = WaitingPlace & { savedCustomerId?: string | null; conversation?: { linked: PlaceConversation | null; suggested: PlaceConversation | null } };
+export type Place = WaitingPlace & { savedCustomerId?: string | null; /** Left out for somebody who may not read orders. */ alsoOrdered?: Array<{ orderId: string; fulfillmentDate: string; volumeMl: number }>; conversation?: { linked: PlaceConversation | null; suggested: PlaceConversation | null } };
 export type AskedVia = (typeof WAITING_LIST_ASKED_VIA)[number];
 
 export const placePath = (id: string) => `/api/admin/waiting-list/${encodeURIComponent(id)}`;

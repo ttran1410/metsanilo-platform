@@ -22,6 +22,7 @@ import { endVisitorConversation, markSeenByVisitor } from "@/domain/inbox/visito
 import { CHAT_COOKIE } from "@/lib/browser-storage";
 import { resetEnvForTests } from "@/lib/env";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser, setTestPermission } from "./auth-fixture";
+import { withoutRandomDigits } from "./without-random-digits";
 
 /** The link between the waiting list and the inbox (#1207). Made-up people and numbers. */
 
@@ -320,7 +321,7 @@ describe("who may see and do what", () => {
     const { id } = await chat();
     await joinList();
     await change("REFUSE_LINK", id); await change("UNDO_LINK"); await change("LINK", id); await change("UNLINK");
-    const log = JSON.stringify(await database.select().from(auditEntries).where(eq(auditEntries.entityType, "waiting_list_entry")));
+    const log = withoutRandomDigits(await database.select().from(auditEntries).where(eq(auditEntries.entityType, "waiting_list_entry")));
     expect(log).not.toMatch(/Kaisa|0132|mustikoita/);
     expect((await linkAudit()).length).toBe(4);
   });

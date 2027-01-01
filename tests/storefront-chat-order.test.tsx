@@ -10,6 +10,7 @@ import { ChatPlace, ChatVisitor, forgetChatForTests } from "@/app/[locale]/_shop
 import { forgetChatMemoryForTests } from "@/app/[locale]/_shop/use-chat";
 import { forgetConversationForTests } from "@/app/[locale]/_shop/use-conversation";
 import type { ChatAnswer, OrderDraft, OrderTurn } from "@/domain/chat";
+import { withoutRandomDigits } from "./without-random-digits";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/en", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn() }) }));
 
@@ -133,7 +134,7 @@ describe("a reservation in the chat window (#1210)", () => {
     await fill("#sato-order-mobile", "040 555 0110");
     await press("Continue");
     expect(questionField()).not.toBeNull();
-    expect(JSON.stringify(sent)).not.toMatch(/Aino|555/);
+    expect(withoutRandomDigits(sent)).not.toMatch(/Aino|555/);
     expect(document.querySelector("dl")!.textContent).toMatch(/Bilberry, 20 l.*Thursday 5 August.*Market, Square 1, by 16:00.*Aino Laine/);
     // The price stays in view with the button, before it, and is said once.
     expect(lastPart()).toBe(`Price €94${SEND}`);

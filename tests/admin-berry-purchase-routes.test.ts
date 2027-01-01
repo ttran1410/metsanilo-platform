@@ -21,6 +21,7 @@ import { deleteProduct } from "@/domain/products";
 import { readPickerPage } from "@/domain/picker-links";
 import { resetEnvForTests } from "@/lib/env";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser } from "./auth-fixture";
+import { withoutRandomDigits } from "./without-random-digits";
 
 /** Litres and payments (#1191). Every person, phone and price here is made up. */
 
@@ -156,7 +157,7 @@ describe("who may do what", () => {
     expect(opened.body.data.people.find(({ pickerId }: { pickerId: string }) => pickerId === "mari").litres).toEqual({ cleanMl: 10_000, needsCleaningMl: 8_000 });
     const summary = await answer(await SUMMARY(request("/navigation-summary", "writer")));
     expect(summary.body.data).not.toHaveProperty("purchasesToPayCount");
-    for (const { body } of [recorded, opened]) expect(JSON.stringify(body)).not.toMatch(/total|paid|owed|toPay|4100/i);
+    for (const { body } of [recorded, opened]) expect(withoutRandomDigits(body)).not.toMatch(/total|paid|owed|toPay|4100/i);
     expect((await answer(await SUMMARY(request("/navigation-summary", "payer")))).body.data.purchasesToPayCount).toBe(1);
   });
 
@@ -367,9 +368,7 @@ describe("paying and cancelling", () => {
     await cancel(id, { reason: "Mari Salo called", expectedVersion: 2 });
     const entries = (await database.select().from(auditEntries).where(eq(auditEntries.entityId, id)));
     expect(Object.fromEntries(entries.map(({ action, actor }) => [action, actor]))).toEqual({ "berry_purchase.recorded": "admin", "berry_purchase.paid": "manager", "berry_purchase.cancelled": "admin" });
-    // A random ID can hold any digits, also 555.
-    const withoutIds = JSON.stringify(entries).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "");
-    expect(withoutIds).not.toMatch(/Mari|Salo|555|called/);
+    expect(withoutRandomDigits(entries)).not.toMatch(/Mari|Salo|555|called/);
   });
 });
 

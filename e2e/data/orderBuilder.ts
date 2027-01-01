@@ -40,6 +40,7 @@ export class OrderBuilder {
   async berryForSale({ inDays = 7, nextDayToo = false, tenLitresToo = false } = {}) {
     const run = crypto.randomUUID().slice(0, 8);
     const day = shopDay(inDays);
+    const nextDay = shopDay(inDays + 1);
     const name = `QA berry ${run}`;
     const { product, packages } = await readData(
       await this.api.catalog.createProduct({
@@ -64,13 +65,26 @@ export class OrderBuilder {
         productId: product.id,
         startDate: season.startDate,
         endDate: season.endDate,
-        days: nextDayToo ? [day, shopDay(inDays + 1)] : [day],
+        days: nextDayToo ? [day, nextDay] : [day],
         capacityMl: 20_000,
       }),
     );
     // A number of its own, so the shop sees a new customer every time.
     const mobile = `+35840${String(parseInt(run, 16) % 10_000_000).padStart(7, "0")}`;
-    return { run, name, mobile, day, productId: product.id, packageId: packages[0].id };
+    return {
+      run,
+      name,
+      nameFi: `QA-marja ${run}`,
+      mobile,
+      day,
+      /** Only for sale with `nextDayToo`. */
+      nextDay,
+      productId: product.id,
+      // By size: the shop lists the default package first, and that is the 10 L one when there is one.
+      packageId: packages.find(({ volumeMl }) => volumeMl === 5000)!.id,
+      /** Only with `tenLitresToo`. */
+      tenLitresPackageId: packages.find(({ volumeMl }) => volumeMl === 10_000)?.id,
+    };
   }
 
   async create({ status = "CONFIRMED", delivery, paidCents, inDays }: Wanted = {}): Promise<Order> {

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, getTableColumns, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gt, gte, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, availability, conversations, customerIdentityKeys, customers, harvestSeasons, notifications, packages, products, seasons, shops, waitingListEntries } from "@/db/schema";
+import { auditEntries, availability, conversations, customerIdentityKeys, customers, harvestSeasons, notifications, orders, packages, products, seasons, shops, waitingListEntries } from "@/db/schema";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { dateKeyInTimezone, formatStorefrontDate, localTimeInTimezone, todayInTimezone } from "@/lib/format";
@@ -14,6 +14,7 @@ import { DomainError } from "./errors";
 import { DELETION_REASON_LENGTH } from "./order-deletion";
 import { normalizeMobile } from "./order-input";
 import { resolveSaleDay } from "./order-intake";
+import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { shopCountry } from "./shop-location";
 import { shopTimezone } from "./shop-time";
 import { canOrderProduct, canTakeSeveral, reserveProducts } from "./storefront-offer";
@@ -275,7 +276,7 @@ async function openDays(reader: Reader, shopId: string, productIds: string[]) {
 }
 type OpenDay = Awaited<ReturnType<typeof openDays>>[number];
 /** A place waits in one harvest, or up to the date it was made with. */
-const inItsSeason = (entry: Kept, day: OpenDay) => entry.productId === day.productId && (entry.harvestId ? entry.harvestId === day.harvestId : day.date <= (entry.seasonEnd ?? ""));
+const inItsSeason = (entry: Kept, day: Pick<OpenDay, "productId" | "date" | "harvestId">) => entry.productId === day.productId && (entry.harvestId ? entry.harvestId === day.harvestId : day.date <= (entry.seasonEnd ?? ""));
 
 /**
  * Walks each line with the litres free now. Somebody who was asked keeps their litres. A person who wants more than is
@@ -706,6 +707,41 @@ export async function closeWaitingPlace(tx: Transaction, input: { id: string; ex
     throw exists ? placeChanged() : notFound();
   }
   await audit(tx, input.shopId, input.actor, "ordered", input.id, { orderId: input.orderId }, input.now);
+}
+
+/**
+ * Closes the places that the customer's own order answers (#1414), inside the order's transaction: the same number and
+ * berry, at least the litres they wait for, and their day, or any day of their harvest when they wait for any new day.
+ * The customer is never told. A cancelled order does not open the place again.
+ */
+export async function closePlacesOfOwnOrder(tx: Transaction, order: { shopId: string; orderId: string; phone: string; productId: string; harvestId: string | null; date: string; volumeMl: number; now: string }) {
+  const { shopId, orderId, now } = order;
+  const { today } = await shopClock(tx, shopId);
+  const open = (await openPlacesOf(tx, shopId, today, order.phone)).filter((entry) => entry.fulfillmentDate ? entry.productId === order.productId && entry.fulfillmentDate === order.date : inItsSeason(entry, order));
+  if (!open.length) return;
+  const sizes = new Map((await tx.select({ id: packages.id, volumeMl: packages.volumeMl }).from(packages).where(and(eq(packages.shopId, shopId), eq(packages.productId, order.productId)))).map(({ id, volumeMl }) => [id, volumeMl]));
+  for (const entry of open) {
+    if (sizes.get(entry.packageId)! * entry.quantity > order.volumeMl) continue;
+    await tx.update(waitingListEntries).set({ archivedAt: now, orderId, version: entry.version + 1, updatedAt: now })
+      .where(and(eq(waitingListEntries.id, entry.id), eq(waitingListEntries.shopId, shopId)));
+    await audit(tx, shopId, "public", "reserved_by_customer", entry.id, { orderId }, now);
+  }
+}
+
+/**
+ * For staff, on a place that is still open: the orders to come of the same number and berry, whoever made them (#1414).
+ * They gave another day or fewer litres, so staff decide. Only for a reader of orders.
+ */
+export async function withOwnOrders<T extends Pick<WaitingPlace, "view" | "phone" | "productId">>(database: Database, shopId: string, places: T[]) {
+  const phones = [...new Set(places.filter(({ view }) => view !== "archive").map(({ phone }) => phone))];
+  const { today } = await shopClock(database, shopId);
+  const found = phones.length ? await database.select({ orderId: orders.id, phone: orders.mobile, productId: orders.productId, fulfillmentDate: orders.fulfillmentDate, volumeMl: orders.volumeMl }).from(orders)
+    .where(and(eq(orders.shopId, shopId), inArray(orders.mobile, phones), gte(orders.fulfillmentDate, today), notInArray(orders.status, [...CLOSED_ORDER_STATUSES])))
+    .orderBy(asc(orders.fulfillmentDate), asc(orders.createdAt)) : [];
+  return places.map((place) => ({
+    ...place,
+    alsoOrdered: place.view === "archive" ? [] : found.filter(({ phone, productId }) => phone === place.phone && productId === place.productId).map(({ orderId, fulfillmentDate, volumeMl }) => ({ orderId, fulfillmentDate, volumeMl })),
+  }));
 }
 
 /** For erasing a customer: the places with the profile's number or a number it holds a claim on. */

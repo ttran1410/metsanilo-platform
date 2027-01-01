@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { orderDetailSchema } from "./schemas";
+import { orderDetailSchema, savedOrdersSchema } from "./schemas";
 import { readData } from "./readData";
 
 export type PaymentMethod = "CASH" | "BANK_TRANSFER" | "MOBILEPAY" | "CARD" | "OTHER";
@@ -32,6 +32,11 @@ export class OrdersApi {
 
   async detail(orderId: string) {
     return readData(await this.request.get(`${this.path}/${orderId}`), orderDetailSchema);
+  }
+
+  /** The orders that the search of the list finds, such as by a customer's name or a reservation number. */
+  async search(q: string) {
+    return (await readData(await this.request.get(this.path, { params: { q } }), savedOrdersSchema)).items;
   }
 
   /** The customer's private page of this order. */

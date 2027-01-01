@@ -118,6 +118,7 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "waiting_list.archived": "Archived the place in line",
   "waiting_list.put_back": "Put the place in line back",
   "waiting_list.ordered": "Made the order from the waiting list",
+  "waiting_list.reserved_by_customer": "Customer reserved the berries, place in line closed",
   "waiting_list.deleted": "Deleted a place in line for good",
   "waiting_list.linked": "Linked the place in line to a conversation",
   "waiting_list.unlinked": "Unlinked the place in line from the conversation",

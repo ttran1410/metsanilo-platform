@@ -6,3 +6,4 @@
 .ui-list .ui-waiting-suggested { display: block; }
 .ui-customer-note > .ui-waiting-conversation { justify-content: flex-start; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
 .ui-customer-note > .ui-note { min-height: 0; align-items: flex-start; justify-content: flex-start; }
+.ui-waiting-ordered > a { color: var(--ui-action); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

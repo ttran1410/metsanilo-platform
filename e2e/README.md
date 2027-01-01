@@ -81,5 +81,6 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 | Handover     | Paid or unpaid in one step, all or nothing, sent several times                                                               |
 | Workflows    | A pickup from the reservation to the review, and a delivery to a part refund                                                 |
 | Reservation  | The price changed while the page was open                                                                                    |
+| Look Sato    | A whole reservation in fi and en: pickup, delivery, several 10 l, under 10 l, berry changed, day filled up before sending    |
 | Order page   | Take a payment, and hand over berries that are paid later                                                                    |
 | Every page   | Opens and fits the screen on six sizes: the shop, the look Sato, the admin                                                   |

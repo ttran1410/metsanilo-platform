@@ -19,6 +19,7 @@ const iPhone = process.env.E2E_IPHONE === "true";
 const phone = { ...devices["Pixel 7"], viewport: screens.phone };
 
 const onGitHub = Boolean(process.env.CI);
+const slow = iPhone && onGitHub;
 
 export default defineConfig({
   testDir: "./tests",
@@ -28,8 +29,9 @@ export default defineConfig({
   forbidOnly: onGitHub,
   // A test that passes only on the second try hides a problem, so there is no second try.
   retries: 0,
-  timeout: 30_000,
-  expect: { timeout: 5_000 },
+  // Safari's engine on GitHub's computer is about three times slower. Waiting longer hides nothing: what never comes still fails.
+  timeout: slow ? 60_000 : 30_000,
+  expect: { timeout: slow ? 15_000 : 5_000 },
   reporter: onGitHub
     ? [["github"], ["list"], ["html", { open: "never" }]]
     : [["list"], ["html", { open: "never" }]],

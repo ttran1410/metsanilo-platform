@@ -24,11 +24,12 @@ export function BerryCard({ product, locale, today, paused, contact, waitingList
   const shared = reservationWords[locale];
   const { status, from } = availabilityStatus(product, today, paused);
   const { main, smaller } = packageSizes(product);
+  const starts = from ? t.starts(formatStorefrontDate(from, locale, { day: "numeric", month: locale === "fi" ? "numeric" : "short" })) : "";
   const state = {
     available: { badge: t.available, text: "" },
     paused: { badge: t.paused, text: "" },
     ask: { badge: t.ask, text: t.askText },
-    upcoming: { badge: t.coming, text: from ? t.starts(formatStorefrontDate(from, locale, { day: "numeric", month: locale === "fi" ? "numeric" : "short" })) : "" },
+    upcoming: { badge: t.coming, text: "" },
     batches_updating: isFull(product) ? { badge: t.full, text: t.fullText } : { badge: t.coming, text: t.comingText },
     season_ended: { badge: t.ended, text: "" },
   }[status];
@@ -54,6 +55,7 @@ export function BerryCard({ product, locale, today, paused, contact, waitingList
       <p className="sato-label">{t.kind}</p>
       <h3>{product.name}</h3>
       {product.description?.trim() && <p className="sato-description">{product.description.trim()}</p>}
+      {starts && <p className="sato-why">{starts}</p>}
       {state.text && <p className="sato-why">{state.text}</p>}
       {newDays && main && <Link className="sato-button sato-quiet sato-new-days" href={`${address(main)}&wait=new`} prefetch={false}><span className="sr-only">{product.name}: </span>{newDaysLabel(newDays, locale)}</Link>}
       {/* Every day is full, and one can be waited for: the reservation lets the customer press it (#1196). */}

@@ -36,7 +36,9 @@ const availabilityLabels: Record<Locale, Record<AvailabilityStatus, (fromDateFor
 /** The state of a product or a package, with the words for it. */
 function availabilityLabel(product: HomeProduct, locale: Locale, today: string, paused: boolean, volumeMl?: number) {
   const { status, from } = availabilityStatus(product, today, paused, volumeMl);
-  return { status, text: availabilityLabels[locale][status](from && formatStorefrontDate(from, locale, { day: "numeric", month: "numeric" })) };
+  const day = from && formatStorefrontDate(from, locale, { day: "numeric", month: "numeric" });
+  // A harvest sold in advance says when it starts, beside the prices (#1449).
+  return { status, text: availabilityLabels[locale][status](day), starts: status !== "upcoming" && day ? availabilityLabels[locale].upcoming(day) : undefined };
 }
 
 export const HomePage: Look["HomePage"] = ({ locale, theme, shop, shopName, today, paused, products, nextPickup, highlights }) => {
@@ -137,7 +139,7 @@ export const HomePage: Look["HomePage"] = ({ locale, theme, shop, shopName, toda
           <p>{paused ? (locale === "fi" ? "Tästä näet marjat ja hinnat. Verkossa ei voi juuri nyt varata." : "Here are our berries and prices. You cannot reserve online right now.") : locale === "fi" ? "Saatavuus päivittyy varauksien mukaan. Valitse sopiva pakkaus ja tarkista vapaa noutopäivä." : "Availability updates as reservations arrive. Choose a package and check the available pickup dates."}</p>
         </div>
         <div className="catalog-grid">{products.map((product) => {
-          const { status: productStatus, text: badgeLabel } = availabilityLabel(product, locale, today, paused);
+          const { status: productStatus, text: badgeLabel, starts } = availabilityLabel(product, locale, today, paused);
           const badgeClass = `availability-badge catalog-availability-badge${
             productStatus === "available" || productStatus === "ask"
               ? ""
@@ -155,6 +157,7 @@ export const HomePage: Look["HomePage"] = ({ locale, theme, shop, shopName, toda
           <div className="catalog-content">
             <div className="catalog-title-row"><div><p className="product-kicker">{locale === "fi" ? "Metsämarja" : "Wild berry"}</p><h3>{product.name}</h3></div></div>
             {fullDescription && <p className="catalog-description whitespace-pre-line">{fullDescription}</p>}
+            {starts && <p className="catalog-starts">{starts}</p>}
             <div className="package-list">{(paused ? product.packages : product.packages.slice(0, 3)).map((pkg) => { const litres = pkg.volumeMl / 1000; const unitPriceCents = litres > 0 ? Math.round(pkg.priceCents / litres) : pkg.priceCents; const { status: packageStatus, text: packageStatusText } = availabilityLabel(product, locale, today, paused, pkg.volumeMl); const packageAvailable = packageStatus === "available"; const packageContent = <><span className="package-info"><strong>{pkg.label}</strong><small>{formatLitres(pkg.volumeMl, locale)} l · {formatEuros(unitPriceCents, locale)}/{locale === "fi" ? "l" : "L"}</small></span><span className="package-price-block"><strong className="package-price">{formatEuros(pkg.priceCents, locale)}</strong>{packageAvailable ? <span className="package-action">{locale === "fi" ? "Valitse" : "Select"}<span aria-hidden="true">↗</span></span> : packageStatus === "ask" ? <span className="package-action">{packageStatusText}</span> : !paused && <span className="package-status">{packageStatusText}</span>}</span>{bestValueId === pkg.id && packageAvailable && <span className="package-best-value">{locale === "fi" ? "Paras hinta / l" : "Best value"}</span>}</>; return packageAvailable ? <a className="package-card" href={`/${locale}/reserve?product=${encodeURIComponent(product.id)}&package=${encodeURIComponent(pkg.id)}`} key={pkg.id}>{packageContent}</a> : packageStatus === "ask" ? (contactHref ? <a className="package-card" href={contactHref} key={pkg.id}>{packageContent}</a> : <div className="package-card" key={pkg.id}>{packageContent}</div>) : <div className="package-card package-card-unavailable" key={pkg.id}>{packageContent}</div>; })}{!paused && product.packages.length > 3 && (product.reservable ? <Link className="package-more-note" href={`/${locale}/reserve?product=${encodeURIComponent(product.id)}`}>{locale === "fi" ? `+ ${product.packages.length - 3} pakkausta varauslomakkeella` : `+ ${product.packages.length - 3} more packages on the reservation page`}<span aria-hidden="true">→</span></Link> : contactHref && <a className="package-more-note" href={contactHref}>{locale === "fi" ? `+ ${product.packages.length - 3} pakkausta. Kysy meiltä` : `+ ${product.packages.length - 3} more packages. Ask us`}<span aria-hidden="true">→</span></a>)}</div>
             <p className="food-safe-note">{locale === "fi" ? "Pakattu puhtaisiin elintarvikekäyttöön hyväksyttyihin pakkauksiin." : "Packed in clean, food-safe containers."}</p>
           </div>

@@ -17,6 +17,7 @@ import { auditEntries, notifications, pickers, shops } from "@/db/schema";
 import { PICKER_TRAP_FIELD } from "@/domain/picker-values";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
+import { withoutRandomDigits } from "./without-random-digits";
 
 /** The shop's form "Become a picker" (#1186): sign-up, sign-up again, the page setting, and who sees the notification. */
 
@@ -78,9 +79,8 @@ describe("signing up in the shop", () => {
     expect(notification).toMatchObject({ shopId: "shop-main", title: "New picker application", body: "Somebody signed up in the shop.", pickerId: saved.id });
     const audit = await database.select().from(auditEntries).where(eq(auditEntries.entityId, saved.id));
     expect(audit.map(({ action, actor }) => [action, actor])).toEqual([["picker.applied", "public"]]);
-    // Nothing that names the person, anywhere it is kept longer than the picker. A random ID can hold any digits, also 0132.
-    const withoutIds = JSON.stringify([notification, audit]).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "");
-    expect(withoutIds).not.toMatch(/Mari|Salo|0132|Ulvila|mustikoita/);
+    // Nothing that names the person, anywhere it is kept longer than the picker.
+    expect(withoutRandomDigits([notification, audit])).not.toMatch(/Mari|Salo|0132|Ulvila|mustikoita/);
   });
 
   it("signs up once when the same send comes again, whatever it carries, also from a known number", async () => {

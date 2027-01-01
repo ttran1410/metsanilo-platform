@@ -56,7 +56,10 @@ describe("the state of a berry and its packages", () => {
   const today = "2027-07-20";
   it.each([
     ["paused, whatever else is true", berry({ seasonEnded: true }), true, undefined, { status: "paused" }],
-    ["upcoming, with the first day", berry({ availableFrom: "2027-08-01" }), false, undefined, { status: "upcoming", from: "2027-08-01" }],
+    ["upcoming, with the first day, while no day is on sale yet", berry({ availableFrom: "2027-08-01", dates: [] }), false, undefined, { status: "upcoming", from: "2027-08-01" }],
+    ["available before the first day when sold in advance (#1449)", berry({ availableFrom: "2027-08-01", dates: [day("2027-08-02", 9000)] }), false, undefined, { status: "available", from: "2027-08-01" }],
+    ["to ask about before the first day when only staff take orders", berry({ availableFrom: "2027-08-01", dates: [day("2027-08-02", 9000)], reservable: false }), false, undefined, { status: "ask", from: "2027-08-01" }],
+    ["updating for a package that does not fit a day sold in advance", berry({ availableFrom: "2027-08-01", dates: [day("2027-08-02", 9000)] }), false, 10000, { status: "batches_updating" }],
     ["ended after its last day", berry({ availableThrough: "2027-07-19" }), false, undefined, { status: "season_ended" }],
     ["ended when staff ended it early", berry({ seasonEnded: true }), false, undefined, { status: "season_ended" }],
     ["available", berry(), false, undefined, { status: "available" }],

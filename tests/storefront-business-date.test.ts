@@ -93,4 +93,15 @@ describe("homepage season status", () => {
     // The next pickup on the 14th is tomorrow in Helsinki.
     expect(html).toContain("Tomorrow");
   });
+
+  it("offers a harvest sold in advance, and says when it starts (#1449)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-08-01T09:00:00Z"));
+
+    const html = renderToStaticMarkup(await ShopPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }));
+
+    expect(html).toContain("/en/reserve?product=product-berries&amp;package=package-5l");
+    expect(html).toContain("Season starts 13/08");
+    expect(html).toContain(">Available<");
+  });
 });
