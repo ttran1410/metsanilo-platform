@@ -311,6 +311,25 @@ describe("the answer comes from the shop's data", () => {
     expect(texts(await ask("en", "When does the season start?"))).toContain("Lingonberry: the harvest starts on 20 July.");
   });
 
+  it("says a harvest sold in advance is full, and still says when it starts (#1475)", async () => {
+    await database.insert(availability).values(day("2027-07-21", 20_000, 20_000, { id: "lingon-2027-07-21", productId: "lingon", seasonId: "summer-lingon" }));
+    await database.update(shops).set({ waitingListVisible: true });
+
+    const [season] = (await ask("fi", "Milloin puolukka tulee")).blocks;
+    expect(season).toMatchObject({ kind: "berries", items: [{ productId: "lingon", state: "full", from: "2027-07-20" }] });
+
+    const said = ["Lingonberry is full: every day is reserved. New days come with the harvest.", "Lingonberry: the harvest starts on 20 July."];
+    for (const question of ["Is there lingonberry?", "Which days are free for lingonberry?"]) {
+      const answer = await ask("en", question);
+      expect(texts(answer), question).toEqual(said);
+      // The start day is known, so the wish is about new days.
+      expect(answer.next.filter((button) => button.kind === "wait"), question).toEqual([expect.objectContaining({ productId: "lingon", date: null, coming: false })]);
+    }
+
+    await database.update(availability).set({ manualSoldOut: true }).where(eq(availability.productId, "blue"));
+    expect(texts(await ask("en", "Which berries are there now?"))).toContain("Lingonberry: the harvest starts on 20 July.");
+  });
+
   it("says that reservations are paused for a berry whose harvest is, and never that it is full or that days are coming (#1463)", async () => {
     await database.update(harvestSeasons).set({ status: "PAUSED" }).where(eq(harvestSeasons.id, "summer-blue"));
     for (const [locale, question, said] of [["fi", "Onko mustikkaa?", "Mustikka: varaukset ovat tauolla."], ["en", "Which days are free for bilberry?", "Bilberry: reservations are paused."]] as const) {

@@ -114,6 +114,7 @@ The same in every look. The limit of 7 is today's rule (`QUICK_SELECT_DATE_LIMIT
 | The owner tries a look before publishing | A dark bar at the top: which look, that customers do not see it yet, that reservations are real, and "Lopeta kokeilu" / "Stop trying". Only a signed-in person with the right to change the look sees it. Picture: `trying` |
 | The link's product is gone | A sentence, and the list of berries |
 | Sold in advance: the harvest has not started, but a day can be reserved | Prices and Reserve as in season, with the day the harvest starts. Never "coming" (#1449) |
+| Sold in advance, and every day is taken | "Full", with the day the harvest starts. The button without a day says "Tell me when there are new days" (#1475) |
 | Full, coming, ask us | A word on the product, and the day the harvest starts when it is known. In the reservation a size says "Full" only when days take orders and none has room for it, otherwise "No days right now" (`isSizeFull`, #1402) |
 | Shop paused | A message at the top with call and text buttons; the other pages still work |
 | Season over | A message at the top; the products stay as information |

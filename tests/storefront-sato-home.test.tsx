@@ -68,6 +68,15 @@ it("sells a harvest in advance: price, Reserve and the day it starts (#1449)", (
   expect(html).not.toContain("Tulossa");
 });
 
+it("says full for a harvest sold in advance without a free day, with the day it starts (#1475)", () => {
+  const { links, card, html } = draw([berry("a", { availableFrom: "2027-08-05", dates: [day("2027-08-06", 0, true)] })], { waitingList: true });
+  expect(html).toContain('<span class="sato-badge">Täynnä<');
+  expect(card("a")).toContain("Sato alkaa 5.8.");
+  expect(card("a")).toContain("Ilmoita minulle, kun päivä vapautuu");
+  expect(links).toEqual(["/fi/reserve?product=a&package=s10"]);
+  expect(html).not.toContain("Tulossa");
+});
+
 it("keeps berries and prices while the web shop is paused, with the phone first and no way to reserve", () => {
   const { links, html, card } = draw([berry("a")], { paused: true });
   expect(links).toEqual([]);
