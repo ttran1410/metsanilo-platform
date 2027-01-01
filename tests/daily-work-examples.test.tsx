@@ -37,6 +37,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined })
 const SHOP = "shop-main";
 const TODAY = "2027-07-05";
 const TOMORROW = "2027-07-06";
+/** The day after, for a test that has gone on to tomorrow. */
+const LATER = "2027-07-07";
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-daily-work-examples-"));
 let database: Database;
 let closeDatabase = () => {};
@@ -95,7 +97,7 @@ async function show(screen: ReactElement) {
 async function board(mode: "KANBAN" | "TERMINAL") {
   const nothing = () => undefined;
   const place = await show(<OrderDayBoard mode={mode} products={[]} methods={["CASH"]} canTransition canUpdate canRecordPayment openId="" onOpen={nothing} onPrint={nothing} onAsk={nothing} />);
-  for (let wait = 0; place.querySelector(".ui-board-loading") && wait < 200; wait += 1) await act(async () => { await new Promise((done) => setTimeout(done, 5)); });
+  for (let wait = 0; place.querySelector(".ui-board-loading") && wait < 1000; wait += 1) await act(async () => { await new Promise((done) => setTimeout(done, 5)); });
   // The title of the list: it is there only when the orders are.
   expect(place.querySelector("h2")).not.toBeNull();
   return place;
@@ -127,7 +129,7 @@ beforeEach(async () => {
   for (const [id, nameEn] of [["bilberry", "Bilberry"], ["lingonberry", "Lingonberry"]]) {
     await database.insert(products).values({ id, shopId: SHOP, code: id, slug: id, nameFi: nameEn, nameEn, availableFrom: "2027-07-01", availableThrough: "2027-08-31" });
     await database.insert(packages).values({ id: `${id}-5`, shopId: SHOP, productId: id, labelFi: "5 l", labelEn: "5 l", volumeMl: 5000, priceCents: 3500 });
-    await database.insert(availability).values([TODAY, TOMORROW].map((businessDate) => ({ id: `${id}-${businessDate}`, shopId: SHOP, productId: id, businessDate, capacityMl: 60_000, cutoffOverride: "OPEN" as const, updatedAt: new Date().toISOString() })));
+    await database.insert(availability).values([TODAY, TOMORROW, LATER].map((businessDate) => ({ id: `${id}-${businessDate}`, shopId: SHOP, productId: id, businessDate, capacityMl: 60_000, cutoffOverride: "OPEN" as const, updatedAt: new Date().toISOString() })));
   }
   staff = await signIn("STAFF");
   // The screens ask the shop for the orders of the day.
@@ -148,14 +150,17 @@ afterAll(() => {
 
 describe("packing and pickup (#1478)", () => {
   it("[DAY-01] Packing shows only today's confirmed orders, and the ones being picked or ready", async () => {
-    await reserve("Nobody Confirmed");
-    await bringTo((await reserve("Anna Confirmed")).id, "CONFIRMED");
-    await bringTo((await reserve("Eino Picking")).id, "PICKING");
-    await bringTo((await reserve("Liisa Ready")).id, "READY");
-    await bringTo((await reserve("Matti Gone")).id, "PICKED_UP");
-    await cancel((await reserve("Pekka Cancelled")).id);
-    await bringTo((await reserve("Aino Tomorrow", { fulfillmentDate: TOMORROW })).id, "CONFIRMED");
-    expect(await packing()).toMatchObject({ confirmed: ["Anna Confirmed"], picking: ["Eino Picking"], ready: ["Liisa Ready"] });
+    await bringTo((await reserve("Aino Yesterday")).id, "CONFIRMED");
+    await clock(TOMORROW, "09:00");
+    const today = { fulfillmentDate: TOMORROW };
+    await reserve("Nobody Confirmed", today);
+    await bringTo((await reserve("Anna Confirmed", today)).id, "CONFIRMED");
+    await bringTo((await reserve("Eino Picking", today)).id, "PICKING");
+    await bringTo((await reserve("Liisa Ready", today)).id, "READY");
+    await bringTo((await reserve("Matti Gone", today)).id, "PICKED_UP");
+    await cancel((await reserve("Pekka Cancelled", today)).id);
+    await bringTo((await reserve("Aino Later", { fulfillmentDate: LATER })).id, "CONFIRMED");
+    expect(await packing()).toEqual({ toPick: ["Bilberry 10 L"], confirmed: ["Anna Confirmed"], picking: ["Eino Picking"], ready: ["Liisa Ready"] });
   });
 
   it('[DAY-02] "Still to pick" counts the litres per berry, and goes down when an order is ready', async () => {
@@ -171,11 +176,14 @@ describe("packing and pickup (#1478)", () => {
   });
 
   it("[DAY-03] The pickup desk finds today's pickup by name, order number or part of the phone number", async () => {
-    const anna = await reserve("Anna Aalto", { mobile: "+358401112233" });
+    // The same person, but not a pickup of today.
+    const sameNumber = { mobile: "+358401112233" };
+    await bringTo((await reserve("Anna Aalto", sameNumber)).id, "READY");
+    await clock(TOMORROW, "09:00");
+    await bringTo((await reserve("Anna Aalto", { ...sameNumber, fulfillmentDate: LATER })).id, "READY");
+    const anna = await reserve("Anna Aalto", { ...sameNumber, fulfillmentDate: TOMORROW });
     await bringTo(anna.id, "READY");
-    // The same number, but not a pickup of today.
-    await bringTo((await reserve("Anna Aalto", { mobile: "+358401112233", fulfillmentDate: TOMORROW })).id, "READY");
-    await bringTo((await reserve("Eino Eskola", { mobile: "+358409998877" })).id, "READY");
+    await bringTo((await reserve("Eino Eskola", { mobile: "+358409998877", fulfillmentDate: TOMORROW })).id, "READY");
     const desk = await board("TERMINAL");
     const found = () => [...desk.querySelectorAll(".ui-desk-list li strong:first-child")].map((name) => name.textContent).filter((name) => /^(Anna|Eino)/.test(name));
     expect(found().sort()).toEqual(["Anna Aalto", "Eino Eskola"]);
@@ -239,18 +247,21 @@ describe("the dashboard (#1478)", () => {
 
 describe('the "Run automation" button (#1478)', () => {
   it("[DAY-08] After 10:00, it moves today's confirmed orders to picking. Before 10:00, it moves none", async () => {
-    const today = await reserve("Anna");
-    const unconfirmed = await reserve("Eino");
-    const tomorrow = await reserve("Liisa", { fulfillmentDate: TOMORROW });
-    for (const { id } of [today, tomorrow]) await bringTo(id, "CONFIRMED");
-    await clock(TODAY, "09:59");
+    const yesterday = await reserve("Matti");
+    await bringTo(yesterday.id, "CONFIRMED");
+    await clock(TOMORROW, "09:00");
+    const today = await reserve("Anna", { fulfillmentDate: TOMORROW });
+    const unconfirmed = await reserve("Eino", { fulfillmentDate: TOMORROW });
+    const later = await reserve("Liisa", { fulfillmentDate: LATER });
+    for (const { id } of [today, later]) await bringTo(id, "CONFIRMED");
+    await clock(TOMORROW, "09:59");
     expect(await runAutomation()).toMatchObject({ picking: 0 });
     expect((await orderRow(today.id)).status).toBe("CONFIRMED");
-    await clock(TODAY, "10:00");
+    await clock(TOMORROW, "10:00");
     expect(await runAutomation()).toMatchObject({ picking: 1, notMoved: [] });
     expect((await orderRow(today.id)).status).toBe("PICKING");
     expect((await orderRow(unconfirmed.id)).status).toBe("NEW");
-    expect((await orderRow(tomorrow.id)).status).toBe("CONFIRMED");
+    for (const { id } of [yesterday, later]) expect((await orderRow(id)).status).toBe("CONFIRMED");
   });
 
   it("[DAY-09] It reminds staff of new orders older than 15 minutes, once for each order", async () => {

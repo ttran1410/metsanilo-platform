@@ -88,6 +88,7 @@ test(
       await expect(dayBoardPage.orderOf(anna)).toBeHidden();
       expect(await managerApi.orders.detail(pickup.id)).toMatchObject({
         order: { status: "PICKED_UP" },
+        payments: [{ method: "CASH" }],
         paymentSummary: { status: "PAID", paidCents: 3500 },
       });
     });
@@ -105,6 +106,7 @@ test(
       await expect(dayBoardPage.orderOf(matti)).toBeHidden();
       expect(await managerApi.orders.detail(delivery.id)).toMatchObject({
         order: { status: "DELIVERED" },
+        payments: [{ method: "CASH" }],
         paymentSummary: { status: "PAID", paidCents: 4400 },
       });
     });
