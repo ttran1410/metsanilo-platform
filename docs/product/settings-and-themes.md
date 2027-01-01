@@ -30,7 +30,7 @@ code:
   - src/app/admin/theme
   - src/app/[locale]/_shop/try-look.ts
   - src/app/[locale]/_shop/trying-bar.tsx
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Settings and storefront themes
@@ -71,7 +71,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 | --- | --- |
 | Identity and contact | `nameFi`, `nameEn`, `businessName`, `businessId`, `phone`, `email`, `hours` |
 | Location | `country`, `usualCity`, `timezone` |
-| Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible`, `pickersVisible` (Become a picker, #1186; off by default, and only `true` turns it on), `waitingListVisible` ("Waiting list": a full day, or a berry without free days, in the new looks offers the [waiting list](waiting-list.md#in-the-shop-1196), #1196, #1209; off by default, only `true` turns it on, and turning it off shows what else changes), `orderPageVisible` ("Customer's order page", tick "Customers can follow their order": the [page behind an order's private link](orders.md#the-customers-page-1218), and every website reservation then gets a link (#1220); off by default, only `true` turns it on. While off, every link says "This link does not work"; turning it on again brings them back) |
+| Page visibility | `howItWorksVisible`, `aboutUsVisible`, `reviewsVisible`, `pickersVisible` (Become a picker, #1186; off by default, and only `true` turns it on), `waitingListVisible` ("Waiting list": a full day, or a berry without free days, in the new looks offers the [waiting list](waiting-list.md#in-the-shop-1196), #1196, #1209; off by default, only `true` turns it on, and turning it off shows what else changes), `orderPageVisible` ("Customer's order page", tick "Customers can follow their order": the [page behind an order's private link](orders.md#the-customers-page-1218), and every new order then gets a link, also one that staff make (#1220, #1415); off by default, only `true` turns it on. While off, every link says "This link does not work"; turning it on again brings them back) |
 | Visits | `visitCountingEnabled` (default off): what is [counted](overview.md#visit-counts-1252). A change needs `settings.operational` and is audited, like the other fields |
 | Website chat | `chatEnabled` (default `false`, #1199), `chatStaffEnabled` (default `false`, #1205), `chatOrdersEnabled` (default `false`, #1210), `chatPromiseFi`, `chatPromiseEn` (never empty; default "Vastaamme yleensä saman päivän aikana." and "We usually answer the same day.", #1206) |
 | Same-day cutoff | `sameDayCutoffEnabled`, `sameDayCutoffTime` (default `15:00`) |

@@ -216,8 +216,8 @@ Only one request can change an empty “sent” to a time, so two taps at the sa
 | Case | What happens |
 |---|---|
 | Staff change the day, amount or price | The page shows the new values at once. An old text message can be wrong; the page cannot. |
-| Order made by staff, by phone or message | The link is made the first time staff press Write to the customer. |
-| Past orders added by staff | The same. Ask for a review makes the link, and the 3 months start that day. |
+| Order made by staff, by phone or message | The link is made together with the order, as for a reservation in the shop (owner, 1 January 2027, #1415). |
+| Past orders added by staff | Ask for a review makes the link, and the 3 months start that day. |
 | The same reservation is sent twice after a lost connection | One order, one link. The repeated answer has the same link. |
 | Money returned after the handover | The page and an open review form still work. The person did buy, and hiding unhappy buyers would make the rating false. Staff are not offered to ask. |
 | The order already has a review from way 2, or a published one from way 1 | The page thanks for the review instead of showing the form. |

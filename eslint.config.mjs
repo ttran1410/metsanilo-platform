@@ -39,10 +39,36 @@ const layerRules = [
   },
 ];
 
+/** One way to make a private link (ADR-0028, #1415). Checked by tests/private-link.test.ts. */
+const privateLinkRule = {
+  files: ["src/**/*.{ts,tsx}"],
+  // Everything else that needs random values, each with its reason. None of them opens a page.
+  ignores: [
+    // The one place that makes the secret of a private link.
+    "src/lib/private-link.ts",
+    // Order numbers, which are no secret.
+    "src/domain/order-intake.ts",
+    "src/domain/operations.ts",
+    // First passwords of staff, and the salt of sign-in attempts.
+    "src/domain/passwords.ts",
+    // The key of a day that hides visitors' addresses in the request limits.
+    "src/domain/request-limits.ts",
+    // The chat's key, which goes into a cookie and never into an address.
+    "src/app/[[]locale[]]/_shop/use-conversation.ts",
+  ],
+  rules: {
+    "no-restricted-syntax": ["error", {
+      selector: "Identifier[name=/^(randomBytes|randomFill|randomFillSync|getRandomValues)$/]",
+      message: "For a private link use PrivateLinkToken from @/lib/private-link: make() for the secret, inQuery() to save or find it, path() for the address (ADR-0028). For an id use randomUUID(). For anything else, add the file with its reason to privateLinkRule in eslint.config.mjs.",
+    }],
+  },
+};
+
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
   ...layerRules,
+  privateLinkRule,
   globalIgnores([
     ".next/**",
     "drizzle/**",

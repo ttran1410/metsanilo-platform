@@ -8,7 +8,8 @@ import { addCalendarMonths, instantInTimezone } from "@/lib/format";
  * open the page, so the secret must never reach a log, an error or the audit log.
  *
  * This file knows nothing about what the link opens. Each kind of link keeps its secret in its own table and decides who
- * may have one: orders in `src/domain/order-links.ts`, and later the pickers (#1190).
+ * may have one: orders in `src/domain/order-links.ts`, pickers in `src/domain/picker-links.ts`. A new kind of link uses this
+ * file too: ESLint refuses random secrets made elsewhere, and `tests/private-link.test.ts` checks the page of every link (#1415).
  */
 
 /** The shape of every secret: 128 random bits. */
