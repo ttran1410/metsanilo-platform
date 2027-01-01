@@ -106,7 +106,11 @@ describe("staff get and renew the link", () => {
     expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "picker.link_created"))).toHaveLength(1);
   });
 
-  it("stops the old link at once when a new one is made, and when the person leaves the team for good", async () => {
+  it("[PICK-04] Only people in the team have a private link. When somebody leaves, it stops at once", async () => {
+    for (const status of ["NEW", "CALLED", "DECLINED"] as const) {
+      await database.update(pickers).set({ status }).where(eq(pickers.id, "olli"));
+      expect(await link("olli"), status).toMatchObject({ status: 409, body: { code: "PICKER_NOT_IN_TEAM" } });
+    }
     const old = await secretOf("mari");
     const renewed = (await link("mari", { renew: true })).body.data.path.split("/").at(-1);
     expect(renewed).not.toBe(old);
@@ -169,7 +173,7 @@ describe("the picker's own page", () => {
     expect(Object.keys(tripOf((await open(mari)).body, trip)!.before as object).sort()).toEqual(["businessDate", "meetingPlace"]);
   });
 
-  it("lets only one of two people take the last place", async () => {
+  it("[PICK-06] Two pickers want the last place at the same moment: only one gets it", async () => {
     const trip = await plan({ places: 1 });
     const [mari, juha] = [await secretOf("mari"), await secretOf("juha")];
     const both = await Promise.all([say(mari, trip, { answer: "COMING", tripVersion: 1 }), say(juha, trip, { answer: "COMING", tripVersion: 1 }, "198.51.100.7")]);

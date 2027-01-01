@@ -8,8 +8,9 @@ import { DELETE, GET as GET_ONE, PATCH } from "@/app/api/admin/pickers/[id]/rout
 import { DELETE as DELETE_OLD, GET as GET_OLD } from "@/app/api/admin/pickers/old/route";
 import { GET, POST } from "@/app/api/admin/pickers/route";
 import { GET as SUMMARY } from "@/app/api/admin/navigation-summary/route";
+import { POST as SIGN_UP } from "@/app/api/public/picker-applications/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, customers, pickers, shops } from "@/db/schema";
+import { auditEntries, customers, pickers, shops, userPermissions } from "@/db/schema";
 import { anonymizeCustomer } from "@/domain/customers";
 import { listOldPickers } from "@/domain/pickers";
 import { resetEnvForTests } from "@/lib/env";
@@ -60,7 +61,7 @@ const mari = { name: "Mari Salo", mobile: "040 555 0132", town: "Ulvila", weekda
 const juhaDetails = { ...juha, confirmedAdultInFinland: undefined };
 
 describe("who may see and change pickers", () => {
-  it("lets Admin and Manager in, refuses Staff and Content creator, and refuses a request without a session", async () => {
+  it("[PICK-05] Staff and content creators cannot see pickers, unless an admin lets them", async () => {
     expect((await list("", cookies.admin)).status).toBe(200);
     expect((await list("", cookies.manager)).status).toBe(200);
     expect((await add(juha, cookies.manager)).status).toBe(201);
@@ -79,6 +80,13 @@ describe("who may see and change pickers", () => {
     expect((await getOne(id, cookies.staff)).status).toBe(403);
     // The permission comes before the record, so nobody learns which IDs exist.
     expect((await getOne("missing", cookies.staff)).status).toBe(403);
+    // An admin lets these two look.
+    await database.insert(userPermissions).values(["staff", "content"].map((userId) => ({ id: userId, shopId: "shop-main", userId, permission: "pickers.read", granted: true, updatedAt: at })));
+    for (const cookie of [cookies.staff, cookies.content]) {
+      expect((await list("", cookie)).status).toBe(200);
+      expect((await getOne(id, cookie)).status).toBe(200);
+      expect((await add(mari, cookie)).status).toBe(403);
+    }
   });
 
   it("counts the people to decide in the menu only for a reader of pickers", async () => {
@@ -101,10 +109,16 @@ describe("adding a picker", () => {
     expect(added.body.data).not.toHaveProperty("shopId");
   });
 
-  it("refuses a person who is not confirmed to be 18 or over and living in Finland", async () => {
+  it("[PICK-01] Only a person who is 18 or over and lives in Finland can become a picker", async () => {
     expect(await add({ ...juha, confirmedAdultInFinland: false })).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR", fieldErrors: { confirmedAdultInFinland: "REQUIRED" } } });
     expect(await add({ ...juha, confirmedAdultInFinland: undefined })).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
+    // The same in the shop's own form.
+    await database.update(shops).set({ pickersVisible: true });
+    const signUp = async (body: object) => answer(await SIGN_UP(new Request("http://localhost/api/public/picker-applications", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost", host: "localhost", "x-forwarded-for": "198.51.100.7" }, body: JSON.stringify({ ...juha, language: "fi", idempotencyKey: "key-of-this-form-1", ...body }) })));
+    for (const confirmedAdultInFinland of [false, undefined]) expect(await signUp({ confirmedAdultInFinland })).toMatchObject({ status: 422, body: { code: "VALIDATION_ERROR" } });
     expect(await database.select().from(pickers)).toEqual([]);
+    expect((await signUp({})).status).toBe(201);
+    expect((await add({ ...mari })).status).toBe(201);
   });
 
   it("refuses wrong input", async () => {
@@ -244,13 +258,20 @@ describe("a picker who is also a customer", () => {
     expect(await database.select().from(customers)).toEqual(before);
   });
 
-  it("stays when the customer with the same number is erased", async () => {
+  it("[LNK-33] A picker is also a customer: deleting one does not touch the other", async () => {
     await database.insert(customers).values({ id: "customer", shopId: "shop-main", name: "Juha Lehto", mobile: "+358405550141", createdAt: at, updatedAt: at });
     const added = (await add(juha)).body.data;
     await anonymizeCustomer(database, "customer", "admin");
     expect((await database.select().from(customers))[0].name).not.toBe("Juha Lehto");
     const [kept] = await database.select().from(pickers);
     expect(kept).toMatchObject({ id: added.id, name: "Juha Lehto", mobile: "+358405550141", version: 1 });
+
+    // The other way round, with another person.
+    await database.insert(customers).values({ id: "mari", shopId: "shop-main", name: "Mari Salo", mobile: "+358405550132", createdAt: at, updatedAt: at });
+    const customersBefore = await database.select().from(customers);
+    expect((await remove((await add(mari)).body.data.id, "?expectedVersion=1")).status).toBe(200);
+    expect((await database.select().from(pickers)).map(({ name }) => name)).toEqual(["Juha Lehto"]);
+    expect(await database.select().from(customers)).toEqual(customersBefore);
   });
 });
 

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { POST as LINK } from "@/app/api/admin/pickers/[id]/link/route";
 import { DELETE, GET as GET_ONE, PATCH } from "@/app/api/admin/pickers/[id]/route";
 import { GET as GET_OLD } from "@/app/api/admin/pickers/old/route";
 import { GET as LIST } from "@/app/api/admin/pickers/route";
@@ -11,6 +12,7 @@ import { GET as NOTIFICATIONS, POST as MARK } from "@/app/api/admin/notification
 import { POST as MARK_READ } from "@/app/api/admin/notifications/[id]/read/route";
 import { GET as SUMMARY } from "@/app/api/admin/navigation-summary/route";
 import { PUT as SAVE_SETTINGS } from "@/app/api/admin/shop-settings/route";
+import { GET as OWN_PAGE } from "@/app/api/public/picker/[token]/route";
 import { POST as APPLY } from "@/app/api/public/picker-applications/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, notifications, pickers, shops } from "@/db/schema";
@@ -101,7 +103,7 @@ describe("signing up in the shop", () => {
     expect(await pickerNotifications()).toHaveLength(2);
   });
 
-  it("answers a known number in every status exactly as a new one, keeps the details, and brings Not now back to New", async () => {
+  it("[PICK-02] Everybody who signs up gets the same answer, so nobody can find out who is a picker", async () => {
     const statuses = ["NEW", "CALLED", "TEAM", "DECLINED"] as const;
     const fresh = outside(await apply({ ...mari, mobile: "040 555 0100" }));
     for (const [index, status] of statuses.entries()) {
@@ -135,9 +137,12 @@ describe("signing up in the shop", () => {
     expect(await pickerNotifications()).toHaveLength(1);
   });
 
-  it("refuses sending while the page is off, also for a value that cannot be read, and keeps the team as it is", async () => {
+  it("[LNK-34] \"Become a picker\" is switched off: nobody new can sign up, but the team's links still work", async () => {
     await database.insert(pickers).values({ id: "team", shopId: "shop-main", name: "Team Member", mobile: "+358405550150", town: "Pori", weekends: true, hasCar: false, experience: "OFTEN", status: "TEAM", createdAt: "2026-07-01T08:00:00.000Z", updatedAt: "2026-07-01T08:00:00.000Z" });
+    const token = (await answer(await LINK(admin("/api/admin/pickers/team/link", { method: "POST", body: "{}" }), params("team")))).body.data.path.split("/").at(-1) as string;
     await setVisible(false);
+    const ownPage = await answer(await OWN_PAGE(new Request(`http://localhost/api/public/picker/${token}`, { headers: { "x-forwarded-for": "198.51.100.251" } }), { params: Promise.resolve({ token }) }));
+    expect(ownPage).toMatchObject({ status: 200, body: { data: { firstName: "Team" } } });
     expect(await apply(mari)).toMatchObject({ status: 404, body: { code: "NOT_AVAILABLE" } });
     // A robot cannot tell a closed page from an open one by the trap either.
     expect(await apply({ ...mari, [PICKER_TRAP_FIELD]: "x" })).toMatchObject({ status: 404, body: { code: "NOT_AVAILABLE" } });
@@ -163,9 +168,10 @@ describe("new answers in the admin", () => {
     return (await onePicker("sanna")).body.data;
   }
 
-  it("shows the waiting answers to staff, and uses them with the version that was read", async () => {
+  it("[PICK-03] The same number signs up again: no second person is made, and the old details stay until the manager chooses", async () => {
     const before = await signedUpAgain();
     expect(before).toMatchObject({ town: "Nakkila", pendingAnswers: { town: "Pori", evenings: true, hasCar: true, message: "Muutin Poriin.", language: "en" } });
+    expect(await rows()).toHaveLength(1);
     expect(before).not.toHaveProperty("applicationKey");
     expect(before).not.toHaveProperty("pendingAnswersJson");
     expect(await settle("sanna", { choice: "use", expectedVersion: before.version - 1 })).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });

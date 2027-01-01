@@ -12,7 +12,7 @@ import { GET, POST } from "@/app/api/admin/picking-trips/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, pickers, pickingTripAnswers, pickingTrips, products, shops, userPermissions } from "@/db/schema";
 import { deletePicker, deleteOldPickers } from "@/domain/pickers";
-import { deleteProduct } from "@/domain/products";
+import { deleteProduct, setProductActive } from "@/domain/products";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
@@ -128,7 +128,7 @@ describe("planning a trip", () => {
 });
 
 describe("answers", () => {
-  it("counts the last place, refuses a yes when full, and frees the place with a no", async () => {
+  it("[PICK-16] The manager can write a yes or a no for a picker who answers by phone", async () => {
     const id = await planned();
     expect((await yes(id, "juha")).status).toBe(200);
     expect((await yes(id, "mari")).status).toBe(200);
@@ -140,6 +140,11 @@ describe("answers", () => {
     expect(await answers(id)).toEqual({ juha: "COMING", mari: "NOT_COMING", pekka: "COMING" });
     const { body } = await getOne(id);
     expect(body.data.people.find((person: { pickerId: string }) => person.pickerId === "juha")).toMatchObject({ answer: "COMING", byPhone: true, inTeam: true });
+    expect(body.data.people.find((person: { pickerId: string }) => person.pickerId === "mari")).toMatchObject({ answer: "NOT_COMING", byPhone: true });
+    // The manager writes them too.
+    expect((await say(id, "pekka", { answer: "NOT_COMING", expectedVersion: 1 }, cookies.manager)).status).toBe(200);
+    expect((await yes(id, "sanna", 1, cookies.manager)).status).toBe(200);
+    expect(await answers(id)).toMatchObject({ pekka: "NOT_COMING", sanna: "COMING" });
   });
 
   it("does not raise the trip's version, so two people writing answers for two pickers do not refuse each other", async () => {
@@ -180,7 +185,7 @@ describe("when something changes after people said yes", () => {
     return id;
   }
 
-  it("price up: nobody is asked again", async () => {
+  it("[PICK-08] A higher price: nobody is asked again", async () => {
     const id = await withYes();
     expect(await patch(id, { action: "prices", cleanCents: 300, needsCleaningCents: 200, expectedVersion: 1 })).toMatchObject({ status: 200, body: { data: { askedAgain: 0 } } });
     expect(await answers(id)).toEqual({ juha: "COMING", mari: "COMING", pekka: "NOT_COMING" });
@@ -190,20 +195,23 @@ describe("when something changes after people said yes", () => {
   });
 
   it.each([
-    ["lower Clean", { cleanCents: 240, needsCleaningCents: 200 }],
-    ["lower Needs cleaning", { cleanCents: 250, needsCleaningCents: 190 }],
-    ["one up and one down", { cleanCents: 300, needsCleaningCents: 150 }],
-    ["Needs cleaning no longer bought", { cleanCents: 250, needsCleaningCents: null }],
-  ])("price down (%s): everybody who said yes is asked again and keeps the place", async (_name, prices) => {
+    ["lower Clean", { action: "prices", cleanCents: 240, needsCleaningCents: 200 }],
+    ["lower Needs cleaning", { action: "prices", cleanCents: 250, needsCleaningCents: 190 }],
+    ["one up and one down", { action: "prices", cleanCents: 300, needsCleaningCents: 150 }],
+    ["Needs cleaning no longer bought", { action: "prices", cleanCents: 250, needsCleaningCents: null }],
+    ["another day", { action: "change", ...trip, places: 3, businessDate: "2027-08-08" }],
+    ["another time", { action: "change", ...trip, places: 3, startTime: "10:00" }],
+    ["another place", { action: "change", ...trip, places: 3, meetingPlace: "Station" }],
+  ])("[PICK-07] A lower price, or another day, time or place: everybody who said yes is asked again, and keeps the place: %s", async (_name, change) => {
     const id = await withYes();
-    expect(await patch(id, { action: "prices", ...prices, expectedVersion: 1 })).toMatchObject({ status: 200, body: { data: { askedAgain: 2 } } });
+    expect(await patch(id, { ...change, expectedVersion: 1 })).toMatchObject({ status: 200, body: { data: { askedAgain: 2 } } });
     expect(await answers(id)).toEqual({ juha: "ASKED_AGAIN", mari: "ASKED_AGAIN", pekka: "NOT_COMING" });
     // Their places are kept: one is left.
     expect((await yes(id, "sanna", 2)).status).toBe(200);
     expect(await yes(id, "pekka", 2)).toMatchObject({ status: 409, body: { code: "TRIP_FULL" } });
     // Somebody asked again can say yes on a full trip.
     expect((await yes(id, "juha", 2)).status).toBe(200);
-    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "picking_trip.prices_changed"));
+    const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, change.action === "prices" ? "picking_trip.prices_changed" : "picking_trip.changed"));
     expect(JSON.parse(entry.detailsJson)).toMatchObject({ askedAgain: 2 });
   });
 
@@ -268,9 +276,12 @@ describe("what a trip does elsewhere", () => {
     expect((await getOne("other-trip")).status).toBe(404);
   });
 
-  it("keeps a berry with a trip from being deleted", async () => {
+  it("[LNK-35] A berry that has a trip cannot be deleted, only archived", async () => {
     await planned();
     await expect(deleteProduct(database, "blue", "admin")).rejects.toMatchObject({ code: "PRODUCT_IN_USE", detail: { pickingTrips: 1 } });
+    await setProductActive(database, "blue", false, "admin");
+    expect((await database.select({ active: products.active }).from(products).where(eq(products.id, "blue")))[0].active).toBe(false);
+    expect((await list()).body.data.items).toHaveLength(1);
   });
 
   it("deletes a picker's answers with the picker, also without the foreign key, and counts their coming trips first", async () => {
