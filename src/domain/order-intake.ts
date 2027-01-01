@@ -636,6 +636,7 @@ async function intakeOrder(
       contactedAt,
       contactedBy,
       contactChannel,
+      cancelAskedAt: null,
       fulfillmentStartedAt: null,
       readyAt: null,
       dispatchedAt: null,

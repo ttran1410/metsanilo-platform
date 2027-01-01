@@ -282,6 +282,13 @@
 .sato-order dd small { display: block; font-size: var(--sato-small); font-weight: 400; white-space: pre-line; }
 .sato-order dd a { display: inline-flex; min-height: 3rem; align-items: center; color: var(--sato-brand); font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 .sato .sato-order-again { margin-top: 1.5rem; }
+.sato-order > .sato-button:not(.sato-order-again) { width: 100%; margin-top: 1rem; }
+.sato-order .sato-order-ask { display: grid; gap: .75rem; margin-block: 1rem 0; }
+.sato .sato-order-ask h2 { margin: 0; font-family: var(--sato-text); font-size: 1.25rem; font-weight: 700; letter-spacing: 0; }
+.sato-order :is(.sato-order-asked, .sato-order-ask h2):focus { outline: none; }
+.sato-order .sato-order-not-sent { color: var(--sato-error); font-weight: 700; }
+.sato-order-ask [role="alert"]:empty { display: none; }
+.sato-order .sato-button + .sato-lead, .sato-order .sato-order-ask + .sato-lead { margin-top: 1.75rem; }
 .sato-order-steps { margin-top: 1.25rem; }
 .sato-order-steps li { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: 0 0 1rem 2.25rem; color: var(--sato-quiet); }
 .sato-order-steps li::before { position: absolute; top: .25em; left: 0; display: grid; width: 1.375rem; height: 1.375rem; place-items: center; border: 2px solid var(--sato-edge); border-radius: 50%; background: var(--sato-page); content: ""; }

@@ -468,6 +468,19 @@ describe("deliveries", () => {
   });
 });
 
+it.each([
+  ["KANBAN", ".ui-board-card", {}],
+  ["TERMINAL", ".ui-desk-list li", {}],
+  ["DELIVERIES", ".ui-board-card", delivery],
+  ["LIST", "tbody tr", {}],
+])("marks an order that the customer asked to cancel in %s, in words (#1221)", async (mode, card, values) => {
+  orders = [order("1", "READY", { ...values, cancelAskedAt: "2026-12-20T07:50:00.000Z" }), order("2", "READY", values), order("3", "OUT_FOR_DELIVERY", { ...delivery, cancelAskedAt: "2026-12-20T07:50:00.000Z" })];
+  await open(mode);
+  const marked = [...container.querySelectorAll(card)].map((item) => text(item)).filter((item) => item.includes("Asks to cancel"));
+  expect(marked).toHaveLength(1);
+  expect(marked[0]).toContain("Customer 1");
+});
+
 describe("the customer's message (#1156)", () => {
   const notes = "I will come at 17.30.";
   /** The test DOM has no layout: every text is as tall as this says, and shortened it shows 40 px of that. */

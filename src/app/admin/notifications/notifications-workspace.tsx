@@ -28,7 +28,7 @@ async function send(path: string, body?: unknown) {
 }
 
 function TypeIcon({ item }: { item: NotificationItem }) {
-  const Icon = item.category === "NEW_ORDER" ? CircleDot : item.category === "NEW_ORDER_OVERDUE" || item.category === "READY_REVIEW" ? Clock : item.category === "NEW_PICKER" ? Trees : item.category === "WAITING_LIST_FREE" ? ListOrdered : item.category === "NEW_CONVERSATION" ? Inbox : Bell;
+  const Icon = item.category === "NEW_ORDER" ? CircleDot : item.category === "NEW_ORDER_OVERDUE" || item.category === "READY_REVIEW" || item.category === "CANCEL_ASKED" ? Clock : item.category === "NEW_PICKER" ? Trees : item.category === "WAITING_LIST_FREE" ? ListOrdered : item.category === "NEW_CONVERSATION" ? Inbox : Bell;
   return <Icon className="ui-notification-icon" data-tone={isUnread(item) ? Icon === Clock ? "needs" : "new" : undefined} aria-hidden="true" />;
 }
 

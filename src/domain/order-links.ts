@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { auditEntries, customers, orderCustomerIdentityReviews, orderLinks, orderPayments, orders, reviews, shops } from "@/db/schema";
+import { auditEntries, customers, notifications, orderCustomerIdentityReviews, orderLinks, orderPayments, orders, reviews, shops } from "@/db/schema";
 import { env } from "@/lib/env";
 import { dateKeyInTimezone, localTimeInTimezone } from "@/lib/format";
 import { PrivateLinkToken, privateLinkEnd } from "@/lib/private-link";
@@ -9,7 +9,7 @@ import { shortName } from "@/lib/short-name";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { DomainError } from "./errors";
 import { ORDER_LINK_MONTHS } from "./order-link-values";
-import { isClosedOrderStatus, type OrderStatus } from "./order-transitions";
+import { asksToCancel, canAskToCancel, isClosedOrderStatus, WHY_CANCEL, type OrderStatus } from "./order-transitions";
 import { summarizeOrderPayments } from "./order-payment-summary";
 import { withBusyRetry } from "./payment-retry";
 import { pickupPlaceIn } from "./pickup-details";
@@ -71,6 +71,8 @@ export type ComingOrder = {
   deliveryFeeCents: number | null; totalCents: number | null;
   /** `PART`: `leftCents` is still to pay. `NONE`: nothing to say about it, because the order is free or money was returned. */
   payment: { state: "OPEN" | "PAID" | "NONE" } | { state: "PART"; leftCents: number };
+  /** Whether the customer can ask to cancel, or did and waits for staff (#1221). Null once the berries are on their way. */
+  cancel: "CAN_ASK" | "ASKED" | null;
   steps: Array<{ stage: Stage; done: boolean; /** By the shop's clock. Null when it is not done, or an old order did not save it. */ at: { day: string; time: string } | null }>;
 };
 type ReviewForm = "NOT_YET" | "FORM" | "SENT" | "HIDDEN";
@@ -94,7 +96,7 @@ async function loadOrders(database: LinkDatabase, condition: SQL) {
       id: orders.id, publicReference: orders.publicReference, status: orders.status, locale: orders.locale, customerId: orders.customerId, customerName: orders.customerName,
       productId: orders.productId, productNameFi: orders.productNameFi, productNameEn: orders.productNameEn,
       quantity: orders.quantity, volumeMl: orders.volumeMl, fulfillmentDate: orders.fulfillmentDate, fulfillmentMethod: orders.fulfillmentMethod, completedAt: orders.completedAt, historicalEntry: orders.historicalEntry,
-      createdAt: orders.createdAt, contactedAt: orders.contactedAt, readyAt: orders.readyAt, dispatchedAt: orders.dispatchedAt,
+      createdAt: orders.createdAt, contactedAt: orders.contactedAt, readyAt: orders.readyAt, dispatchedAt: orders.dispatchedAt, cancelAskedAt: orders.cancelAskedAt,
       itemSubtotalCents: orders.itemSubtotalCents, deliveryFeeCents: orders.deliveryFeeCents, finalTotalCents: orders.finalTotalCents,
       pickupName: orders.pickupName, pickupAddress: orders.pickupAddress, pickupInstructions: orders.pickupInstructions, pickupTime: orders.pickupTime, pickupLocationSnapshotJson: orders.pickupLocationSnapshotJson,
     },
@@ -244,6 +246,7 @@ async function comingOrder(database: LinkDatabase, { order, shop }: LinkedOrder)
     pickup: isPickup ? { name: { fi: fi.pickupName ?? "", en: en.pickupName ?? "" }, address: order.pickupAddress ?? "", instructions: { fi: fi.pickupInstructions ?? "", en: en.pickupInstructions ?? "" }, time: order.pickupTime ?? "" } : null,
     itemsCents: order.itemSubtotalCents, deliveryFeeCents: order.deliveryFeeCents, totalCents: order.finalTotalCents,
     payment: refundedCents > 0 || leftCents === 0 && paidCents === 0 ? { state: "NONE" } : leftCents === 0 ? { state: "PAID" } : leftCents !== null && paidCents > 0 ? { state: "PART", leftCents } : { state: "OPEN" },
+    cancel: asksToCancel(order) ? "ASKED" : canAskToCancel(order) ? "CAN_ASK" : null,
     steps: steps.map((stage, index) => {
       const done = index <= reached;
       const at = done && times[stage];
@@ -257,9 +260,7 @@ async function comingOrder(database: LinkDatabase, { order, shop }: LinkedOrder)
  * Only one request can change an empty `reviewSentAt`, so two presses never save two reviews.
  */
 export async function takeReviewRight(tx: Transaction, token: PrivateLinkToken | null, now: Date) {
-  const row = await loadByToken(tx, token);
-  if (!row) throw new DomainError("ORDER_LINK_NOT_FOUND", "This link does not work.", 404);
-  if (hasEnded(row, now)) throw new DomainError("ORDER_LINK_ENDED", "This link has ended.", 410);
+  const row = await requireOpenLink(tx, token, now);
   const form = reviewForm(row);
   if (form === "NOT_YET") throw new DomainError("ORDER_NOT_HANDED_OVER", "This order cannot take a review yet.", 409);
   if (form === "HIDDEN") throw new DomainError("REVIEWS_HIDDEN", "The shop does not take reviews now.", 409);
@@ -268,6 +269,26 @@ export async function takeReviewRight(tx: Transaction, token: PrivateLinkToken |
   if (!taken.length) throw new DomainError("ORDER_LINK_REVIEW_SENT", "This order already has a review.", 409);
   const { id: orderId, customerId, productId, fulfillmentDate } = row.order;
   return { orderId, customerId, productId, fulfillmentDate };
+}
+
+/**
+ * The customer asks to cancel (#1221). It is only a request: the status and the litres stay until staff cancel. While a
+ * request waits, asking again changes nothing. The order gets a new version, so staff who still see the order without the
+ * request cannot send the berries out.
+ */
+export async function askToCancel(database: Database, token: PrivateLinkToken | null, now = new Date()) {
+  return withBusyRetry(() => database.transaction(async (tx) => {
+    const { order } = await requireOpenLink(tx, token, now);
+    if (asksToCancel(order)) return;
+    const { id: orderId, publicReference, fulfillmentMethod } = order;
+    const askedAt = now.toISOString();
+    const asked = canAskToCancel(order) ? await tx.update(orders).set({ cancelAskedAt: askedAt, version: sql`${orders.version} + 1`, updatedAt: askedAt })
+      .where(and(eq(orders.shopId, env().SHOP_ID), eq(orders.id, orderId), eq(orders.status, order.status), isNull(orders.cancelAskedAt))).returning({ version: orders.version }) : [];
+    if (!asked.length) throw new DomainError("CANCEL_REQUEST_CLOSED", "This order cannot be cancelled here any more.", 409);
+    // The version makes the key new for each request: the customer can ask again after staff kept the order. No name: notifications are never deleted.
+    await tx.insert(notifications).values({ id: randomUUID(), shopId: env().SHOP_ID, eventKey: `order:${orderId}:cancel-asked:${asked[0].version}`, category: "CANCEL_ASKED", title: `Customer ${WHY_CANCEL[fulfillmentMethod]}`, body: `The customer of order ${publicReference} asks to cancel. The berries stay reserved until you decide.`, orderId, createdAt: askedAt });
+    await audit(tx, "order.cancel_asked", { orderId, publicReference, actor: "public", now }, { fulfillmentMethod });
+  }));
 }
 
 /** After the review is sent, only staff open the form again, also when they rejected or deleted it (owner, 31 December 2026). */
@@ -281,6 +302,13 @@ const hasEnded = (row: LinkedOrder & { link: object }, now: Date) => {
   const end = linkEnd(row);
   return end !== null && end <= now;
 };
+
+async function requireOpenLink(tx: Transaction, token: PrivateLinkToken | null, now: Date) {
+  const row = await loadByToken(tx, token);
+  if (!row) throw new DomainError("ORDER_LINK_NOT_FOUND", "This link does not work.", 404);
+  if (hasEnded(row, now)) throw new DomainError("ORDER_LINK_ENDED", "This link has ended.", 410);
+  return row;
+}
 
 async function loadByToken(database: LinkDatabase, token: PrivateLinkToken | null) {
   if (!token) return null;
@@ -298,5 +326,5 @@ async function loadOrder(tx: Transaction, orderId: string) {
 }
 
 /** Never the token: whoever reads the audit log could open the page. */
-const audit = (tx: Transaction, action: "order.link_created" | "order.link_turned_off" | "order.review_asked", { orderId, publicReference, actor, now }: { orderId: string; publicReference: string; actor: string; now: Date }) =>
-  tx.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action, entityType: "order", entityId: orderId, detailsJson: JSON.stringify({ publicReference }), createdAt: now.toISOString() });
+const audit = (tx: Transaction, action: "order.link_created" | "order.link_turned_off" | "order.review_asked" | "order.cancel_asked", { orderId, publicReference, actor, now }: { orderId: string; publicReference: string; actor: string; now: Date }, details: object = {}) =>
+  tx.insert(auditEntries).values({ id: randomUUID(), shopId: env().SHOP_ID, actor, action, entityType: "order", entityId: orderId, detailsJson: JSON.stringify({ publicReference, ...details }), createdAt: now.toISOString() });

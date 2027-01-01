@@ -40,7 +40,7 @@ const paymentMethodsOn = async () => (await listPaymentMethods(db())).filter(({ 
 /** How to reserve and About us. Without a `shop` when it is not configured. */
 export async function loadInfo(locale: Locale) {
   const shop = await storefrontShop();
-  return shop ? { locale, shop: shopInfo(shop), today: todayInTimezone(shop.timezone), paymentMethods: await paymentMethodsOn() } : { locale, paymentMethods: [] };
+  return shop ? { locale, shop: shopInfo(shop), today: todayInTimezone(shop.timezone), paymentMethods: await paymentMethodsOn(), /** Customers can ask to cancel on their order's page (#1221). */ orderPages: shop.orderPageVisible } : { locale, paymentMethods: [] };
 }
 
 /** Become a picker (#1186). Nothing while the page is off. Read also while the web shop is paused, like About us. */
@@ -75,8 +75,8 @@ export async function loadOrderPage(locale: Locale, secret: string) {
     paymentMethods: order.state === "OPEN" && order.coming ? await paymentMethodsOn() : [],
     /** False while the web shop is paused: then the page does not lead to reserving again. */
     canReserve: shop.active,
-    /** For sending the review, and only while there is a form. A `PrivateLinkToken` cannot go to the browser: it hides itself. */
-    linkToken: order.state === "OPEN" && order.review === "FORM" ? secret : undefined,
+    /** For sending the review or asking to cancel, and only while the page offers one of them. A `PrivateLinkToken` cannot go to the browser: it hides itself. */
+    linkToken: order.state === "OPEN" && (order.review === "FORM" || order.coming?.cancel === "CAN_ASK") ? secret : undefined,
   };
 }
 

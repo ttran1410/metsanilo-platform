@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { paymentText } from "@/domain/payment-method-names";
 import { mapLink } from "@/lib/map-link";
+import { CancelRequest } from "./cancel-request";
 import { ContactLinks } from "./contact-links";
 import type { OrderPageData } from "./load";
 import { latest, orderDay, orderHeading, orderWords, stepName, stepTime, type OpenOrder } from "./order-words";
@@ -12,7 +13,7 @@ import { price, reservationWords, sizeText } from "./reservation-words";
 import { ReviewForm, type LinkClosed, type ReviewFormStyles } from "./review-form";
 
 /** The class names of a look for the page of an order. */
-export type OrderParts = Record<"main" | "lead" | "steps" | "facts" | "number" | "contact" | "contactButtons" | "button" | "mainButton", string> & { form: ReviewFormStyles };
+export type OrderParts = Record<"main" | "lead" | "steps" | "facts" | "number" | "contact" | "contactButtons" | "button" | "mainButton" | "note" | "ask" | "yes" | "refusal", string> & { form: ReviewFormStyles };
 
 /**
  * The page behind the private link of an order (#1218), shared by every look: the review form after the handover, and
@@ -26,7 +27,15 @@ export function OrderPage({ locale, shop, today, country, order: loaded, payment
     window.scrollTo({ top: 0, behavior: "instant" });
     heading.current?.focus({ preventScroll: true });
   }, [closed]);
-
+  /** After the customer asked to cancel, the page is read again, and the focus goes to what it says then. */
+  const asked = useRef(false);
+  const note = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!asked.current) return;
+    asked.current = false;
+    window.scrollTo({ top: 0, behavior: "instant" });
+    (note.current ?? heading.current)?.focus({ preventScroll: true });
+  }, [loaded]);
 
   const t = orderWords[locale];
   const r = reservationWords[locale];
@@ -37,6 +46,7 @@ export function OrderPage({ locale, shop, today, country, order: loaded, payment
   const berries = ({ productName, volumeMl, quantity }: OpenOrder) => `${productName[locale]}, ${sizeText({ volumeMl: volumeMl / quantity }, quantity, locale)}`;
   const fact = (name: string, value: ReactNode, ...more: ReactNode[]) => <div><dt>{name}</dt><dd>{value}</dd>{more.map((line, index) => line && <dd key={index}><small>{line}</small></dd>)}</div>;
   const coming = order.state === "OPEN" ? order.coming : null;
+  const reach = phone ? t.reach.phone : email ? t.reach.email : null;
   const over = order.state === "OPEN" && (order.stage === "CANCELLED" || order.stage === "NOT_PICKED_UP");
 
   function priceLines({ fulfillmentMethod }: OpenOrder, { deliveryFeeCents: fee, payment }: NonNullable<OpenOrder["coming"]>) {
@@ -50,7 +60,9 @@ export function OrderPage({ locale, shop, today, country, order: loaded, payment
   return <div className={parts.main}>
     {coming && <KeepFresh />}
     <h1 ref={heading} tabIndex={-1}>{title}</h1>
-    {lead && <p className={parts.lead}>{lead}</p>}
+    {order.state === "OPEN" && coming?.cancel === "ASKED"
+      ? <div ref={note} tabIndex={-1} className={parts.note}><strong>{t.cancelAsked}</strong><p>{[t.cancelAskedText[order.fulfillmentMethod], t.untilCancelled, reach && t.afterAll[order.fulfillmentMethod](reach)].filter(Boolean).join(" ")}</p></div>
+      : lead && <p className={parts.lead}>{lead}</p>}
     {order.state === "OPEN" && coming && <ol className={parts.steps} aria-label={t.steps}>
       {coming.steps.map(({ stage, done, at }, index) => <li key={stage} data-done={done || undefined} aria-current={done && !coming.steps[index + 1]?.done ? "step" : undefined}>
         <span>{stepName(stage, order, locale)}{done && <span className="sr-only">, {t.done}</span>}</span>{at && <span>{stepTime(at, locale)}</span>}
@@ -71,7 +83,11 @@ export function OrderPage({ locale, shop, today, country, order: loaded, payment
     </section>}
     {order.state === "OPEN" && order.review === "FORM" && linkToken && <ReviewForm locale={locale} country={country} styles={parts.form} link={{ token: linkToken, shortName: order.shortName, onClosed: setClosed }} onSent={() => setClosed("SENT")} />}
     {over && canReserve && <Link className={parts.mainButton} href={`/${locale}/reserve`} prefetch={false}>{t.reserveAgain}</Link>}
-    {order.state === "OPEN" && coming && order.stage !== "ON_THE_WAY" && (phone || email) && <p className={parts.lead}>{t.tellUs[order.fulfillmentMethod]}</p>}
+    {order.state === "OPEN" && coming?.cancel === "CAN_ASK" && linkToken && <>
+      <p className={parts.lead}>{t.tellUs[order.fulfillmentMethod]}</p>
+      <CancelRequest locale={locale} method={order.fulfillmentMethod} linkToken={linkToken} changeDay={reach && t.changeDay(reach)} parts={parts} onAnswered={() => { asked.current = true; }} />
+      {reach && <p className={parts.lead}>{t.changeDay(reach)}</p>}
+    </>}
     {(phone || email) && <section className={parts.contact}>
       <h2>{phone ? r.questions : r.questionsEmail}</h2>
       <ContactLinks locale={locale} phone={phone} email={email} list={parts.contactButtons} first={parts.button} other={parts.button} />

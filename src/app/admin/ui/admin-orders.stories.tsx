@@ -14,7 +14,7 @@ const baseOrder: AdminOrder = {
   fulfillmentDate: shopToday(), fulfillmentMethod: "PICKUP", customerName: "Aino Korhonen", mobile: "+358 40 123 4567", email: "aino@example.com",
   streetAddress: null, postalCode: null, city: "Pori", pickupName: "Toriparkki", pickupAddress: "Pori", pickupInstructions: "Entrance B", pickupTime: "14:30",
   pickupLocationSnapshotJson: null, notes: null, facebookProfile: null, orderSource: "WEBSITE", entryPoint: null, historicalEntry: false,
-  statusReason: null, contactedAt: null, contactedBy: null, contactChannel: null, fulfillmentStartedAt: null, readyAt: null, dispatchedAt: null,
+  statusReason: null, contactedAt: null, contactedBy: null, contactChannel: null, cancelAskedAt: null, fulfillmentStartedAt: null, readyAt: null, dispatchedAt: null,
   completedAt: null, pickupConfirmedAt: null, pickupConfirmedBy: null, locale: "fi", status: "NEW", archived: false, archivedAt: null, archivedBy: null,
   version: 1, createdAt: "2026-08-20T10:00:00.000Z", updatedAt: "2026-08-20T10:00:00.000Z",
 };

@@ -5,18 +5,20 @@ import { inspect } from "node:util";
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as keepRoute } from "@/app/api/admin/orders/[id]/keep/route";
 import { DELETE as turnOffRoute, POST as linkRoute } from "@/app/api/admin/orders/[id]/link/route";
 import { GET as orderRoute } from "@/app/api/admin/orders/[id]/route";
 import { GET as customerRoute } from "@/app/api/admin/customers/[id]/route";
 import { POST as staffReviewRoute } from "@/app/api/admin/reviews/route";
+import { POST as cancelRoute } from "@/app/api/public/orders/cancel-request/route";
 import { POST as reviewRoute } from "@/app/api/public/reviews/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, customers, orderCustomerIdentityReviews, orderLinks, orderPayments, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
+import { auditEntries, availability, customers, notifications, orderCustomerIdentityReviews, orderLinks, orderPayments, orders, packages, products, reviews, shops, userPermissions } from "@/db/schema";
 import { searchManagerReviews } from "@/domain/admin-search";
 import { anonymizeCustomer, mergeCustomers } from "@/domain/customers";
 import { customerLinks, getOrMakeOrderLink, readOrderLink, turnOffOrderLink } from "@/domain/order-links";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
-import { deleteManagerOrder } from "@/domain/orders";
+import { deleteManagerOrder, keepOrder, transitionOrder } from "@/domain/orders";
 import { createPublicReview, deleteReview, moderateReview } from "@/domain/reviews";
 import { resetEnvForTests } from "@/lib/env";
 import type { Role } from "@/lib/permissions";
@@ -366,7 +368,7 @@ describe("privacy", () => {
       productName: { fi: "Mustikka", en: "Blueberry" }, quantity: 2, volumeMl: 20000, fulfillmentDate: "2026-08-19", fulfillmentMethod: "DELIVERY", handedOverOn: null,
       coming: {
         pickup: null, itemsCents: 5000, deliveryFeeCents: null, totalCents: null, payment: { state: "OPEN" },
-        steps: [{ stage: "RECEIVED", done: true, at: { day: "2026-09-01", time: "12:00" } }, { stage: "CONFIRMED", done: true, at: null }, { stage: "ON_THE_WAY", done: false, at: null }, { stage: "HANDED_OVER", done: false, at: null }],
+        cancel: "CAN_ASK", steps: [{ stage: "RECEIVED", done: true, at: { day: "2026-09-01", time: "12:00" } }, { stage: "CONFIRMED", done: true, at: null }, { stage: "ON_THE_WAY", done: false, at: null }, { stage: "HANDED_OVER", done: false, at: null }],
       },
     });
   });
@@ -443,6 +445,128 @@ describe("the page before the handover (#1220)", () => {
   });
 });
 
+describe("asking to cancel (#1221)", () => {
+  const OPEN = ["NEW", "CONFIRMED", "PICKING", "READY"];
+  const ask = async (linkToken: unknown, { origin = "http://localhost", address }: { origin?: string | null; address?: string } = {}) => {
+    const response = await cancelRoute(new Request("http://localhost/api/public/orders/cancel-request", { method: "POST", headers: { ...(origin && { origin }), ...(address && { "x-forwarded-for": address }) }, body: JSON.stringify({ linkToken }) }));
+    const { code, data } = await response.json();
+    return { status: response.status, code, data };
+  };
+  const row = async () => (await database.query.orders.findFirst({ where: eq(orders.id, "one") }))!;
+  const reserved = async () => (await database.select({ ml: availability.reservedMl }).from(availability))[0].ml;
+  const alerts = () => database.select().from(notifications);
+  const start = async (values: Partial<typeof orders.$inferInsert> = {}) => {
+    await order("one", { status: "READY", completedAt: null, deliveryFeeCents: 0, finalTotalCents: 5000, ...values });
+    await database.insert(availability).values({ id: "day", shopId: SHOP, productId: `blue-${SHOP}`, businessDate: "2026-08-19", capacityMl: 50000, reservedMl: 10000, updatedAt: NOW.toISOString() });
+    const { secret } = await make("one");
+    await database.delete(auditEntries);
+    return secret;
+  };
+  const cancelOf = async (secret: string) => { const read = await page(secret); return read.state === "OPEN" ? read.coming?.cancel : read.state; };
+
+  it.each(ORDER_STATUSES)("is possible only until the berries leave the shop: %s", async (status) => {
+    const secret = await start({ status });
+    const before = await row();
+    if (OPEN.includes(status)) {
+      expect(await cancelOf(secret)).toBe("CAN_ASK");
+      expect(await ask(secret)).toEqual({ status: 200, code: undefined, data: { asked: true } });
+      expect(await cancelOf(secret)).toBe("ASKED");
+      // Only the time and the version: the order stays as it was, with its litres.
+      expect(await row()).toEqual({ ...before, cancelAskedAt: NOW.toISOString(), updatedAt: NOW.toISOString(), version: before.version + 1 });
+      expect(await reserved()).toBe(10000);
+    } else {
+      expect(await cancelOf(secret) ?? null).toBeNull();
+      expect(await ask(secret)).toMatchObject({ status: 409, code: "CANCEL_REQUEST_CLOSED" });
+      expect([await row(), await alerts(), await audits()]).toEqual([before, [], []]);
+    }
+  });
+
+  it.each([["PICKUP", "Customer can’t come"], ["DELIVERY", "Customer can’t take the delivery"]] as const)("tells staff once, also when it is sent three times at the same moment: %s", async (fulfillmentMethod, title) => {
+    const secret = await start({ fulfillmentMethod });
+    // As on Turso: readers do not stop a save. In the default mode of a file, a reader that is still open does.
+    await database.run(sql`PRAGMA journal_mode = WAL`);
+    expect((await Promise.all([ask(secret), ask(secret), ask(secret)])).map(({ status }) => status)).toEqual([200, 200, 200]);
+    at("2026-09-01T10:00:00.000Z");
+    expect((await ask(secret)).status).toBe(200);
+    expect(await row()).toMatchObject({ version: 2, cancelAskedAt: NOW.toISOString() });
+    expect(await alerts()).toEqual([expect.objectContaining({ category: "CANCEL_ASKED", title, orderId: "one" })]);
+    expect(await audits()).toEqual([{ action: "order.cancel_asked", actor: "public", entityId: "one", details: { publicReference: "R-ONE", fulfillmentMethod } }]);
+    expect(JSON.stringify([await alerts(), await audits()])).not.toMatch(new RegExp(`${secret}|Aino`));
+  });
+
+  it("can be asked again after staff kept the order, with a new notification", async () => {
+    const secret = await start();
+    await ask(secret);
+    await expect(keepOrder(database, { orderId: "one", expectedVersion: 2, actor: "boss" })).rejects.toMatchObject({ code: "CONTACT_REQUIRED", status: 422 });
+    await expect(keepOrder(database, { orderId: "one", expectedVersion: 1, contactChannel: "PHONE", actor: "boss" })).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await keepOrder(database, { orderId: "one", expectedVersion: 2, contactChannel: "PHONE", actor: "boss" })).toMatchObject({ status: "READY", cancelAskedAt: null, version: 3 });
+    expect(await cancelOf(secret)).toBe("CAN_ASK");
+    await expect(keepOrder(database, { orderId: "one", expectedVersion: 3, contactChannel: "PHONE", actor: "boss" })).rejects.toMatchObject({ code: "CANCEL_REQUEST_CLOSED", status: 409 });
+    expect((await ask(secret)).status).toBe(200);
+    expect(await alerts()).toHaveLength(2);
+    expect((await audits()).map(({ action, actor, details }) => [action, actor, details.contactChannel])).toEqual([["order.cancel_asked", "public", undefined], ["order.cancel_request_kept", "boss", "PHONE"], ["order.cancel_asked", "public", undefined]]);
+    expect(await reserved()).toBe(10000);
+  });
+
+  it.each([["NEW", "CUSTOMER_DECLINED"], ["CONFIRMED", "CANCELLED_BY_CUSTOMER"]] as const)("frees the litres only when staff cancel, and the page then says so: %s", async (status, to) => {
+    const secret = await start({ status });
+    await ask(secret);
+    await transitionOrder(database, { orderId: "one", status: to, expectedVersion: 2, reason: "Can’t come.", actor: "boss" });
+    expect(await reserved()).toBe(0);
+    expect(await page(secret)).toMatchObject({ stage: "CANCELLED", coming: null });
+    expect((await audits()).find(({ action }) => action === "order.status_changed")).toMatchObject({ actor: "boss", details: { to } });
+    expect(await ask(secret)).toMatchObject({ status: 409, code: "CANCEL_REQUEST_CLOSED" });
+  });
+
+  it("never passes a change of staff unseen, whoever is first", async () => {
+    const secret = await start({ fulfillmentMethod: "DELIVERY" });
+    const sendOut = (expectedVersion: number) => transitionOrder(database, { orderId: "one", status: "OUT_FOR_DELIVERY", expectedVersion, actor: "boss" });
+    // The request first: staff with the old page must look again.
+    await ask(secret);
+    await expect(sendOut(1)).rejects.toMatchObject({ code: "STALE_VERSION" });
+    expect(await row()).toMatchObject({ status: "READY", version: 2 });
+    // Staff first: the customer sees that the berries are on their way.
+    await database.update(orders).set({ cancelAskedAt: null, version: 1 });
+    await sendOut(1);
+    expect(await ask(secret)).toMatchObject({ status: 409, code: "CANCEL_REQUEST_CLOSED" });
+    expect(await page(secret)).toMatchObject({ stage: "ON_THE_WAY", coming: { cancel: null } });
+    // Together: exactly one of them wins.
+    for (let round = 0; round < 5; round += 1) {
+      await database.update(orders).set({ status: "READY", cancelAskedAt: null, version: 1 });
+      await database.delete(notifications);
+      const [asked, sent] = await Promise.allSettled([ask(secret), sendOut(1)]);
+      const now = await row();
+      expect(now.version).toBe(2);
+      if (sent.status === "fulfilled") expect([asked, now.status, now.cancelAskedAt]).toEqual([{ status: "fulfilled", value: expect.objectContaining({ status: 409 }) }, "OUT_FOR_DELIVERY", null]);
+      else expect([asked, now.status]).toEqual([{ status: "fulfilled", value: expect.objectContaining({ status: 200 }) }, "READY"]);
+    }
+  });
+
+  it("refuses a wrong link, one that was turned off or ended, and every link while the page is off", async () => {
+    const secret = await start();
+    for (const wrong of ["f".repeat(32), "short", ""]) expect(await ask(wrong)).toMatchObject({ status: 404, code: "ORDER_LINK_NOT_FOUND" });
+    expect(await ask(7)).toMatchObject({ status: 422, code: "VALIDATION_ERROR" });
+    expect(await ask(secret, { origin: null })).toMatchObject({ status: 403 });
+    expect(await ask(secret, { origin: "https://other.example" })).toMatchObject({ status: 403 });
+    await database.update(shops).set({ orderPageVisible: false });
+    expect(await ask(secret)).toMatchObject({ status: 404, code: "ORDER_LINK_NOT_FOUND" });
+    await database.update(shops).set({ orderPageVisible: true });
+    await database.update(orders).set({ status: "CANCELLED" });
+    at("2027-03-01T09:00:00.000Z");
+    expect(await ask(secret)).toMatchObject({ status: 410, code: "ORDER_LINK_ENDED" });
+    await turnOffOrderLink(database, { orderId: "one", actor: "boss", access });
+    expect(await ask(secret)).toMatchObject({ status: 404, code: "ORDER_LINK_NOT_FOUND" });
+    expect(await alerts()).toEqual([]);
+  });
+
+  it("takes 10 requests an hour from one connection", async () => {
+    const secret = await start();
+    for (let count = 0; count < 10; count += 1) expect((await ask(secret, { address: "192.0.2.1" })).status).toBe(200);
+    expect(await ask(secret, { address: "192.0.2.1" })).toMatchObject({ status: 429, code: "TOO_MANY_REQUESTS" });
+    expect((await ask(secret, { address: "192.0.2.2" })).status).toBe(200);
+  });
+});
+
 describe("the calls for staff", () => {
   type Handler = (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response>;
   let person = 0;
@@ -512,6 +636,24 @@ describe("the calls for staff", () => {
     expect(await ask(cookie, { askForReview: true })).toMatchObject({ status: 409, code });
     expect(await database.select().from(orderLinks)).toEqual([]);
     expect(await ask(cookie)).toMatchObject({ status: 200, data: { link: { state: "OPEN" } } });
+  });
+
+  it("keep an order that the customer asked to cancel, only with orders.transition and a way of contact (#1221)", async () => {
+    const keep = (cookie: string | null, body: unknown, id?: string) => call(keepRoute, "POST", cookie, id, body);
+    const command = { expectedVersion: 1, contactChannel: "WHATSAPP" };
+    await database.update(orders).set({ status: "CONFIRMED", completedAt: null, cancelAskedAt: NOW.toISOString() });
+    const { id, cookie } = await signIn("STAFF");
+    const reader = await signIn("STAFF", { "orders.transition": false });
+    for (const order of ["one", "nothing"]) {
+      expect(await keep(null, command, order)).toMatchObject({ status: 401 });
+      expect(await keep(reader.cookie, command, order)).toMatchObject({ status: 403, code: "FORBIDDEN" });
+    }
+    expect(await keep(cookie, command, "nothing")).toMatchObject({ status: 404 });
+    for (const body of ["{", {}, { ...command, contactChannel: "EMAIL" }, { ...command, other: 1 }]) expect(await keep(cookie, body)).toMatchObject({ status: 422, code: "VALIDATION_ERROR" });
+    expect(await keep(cookie, { expectedVersion: 1 })).toMatchObject({ status: 422, code: "CONTACT_REQUIRED" });
+    expect(await keep(cookie, { ...command, expectedVersion: 2 })).toMatchObject({ status: 409, code: "STALE_VERSION" });
+    expect(await keep(cookie, command)).toMatchObject({ status: 200, data: { status: "CONFIRMED", cancelAskedAt: null, version: 2 } });
+    expect(await audits()).toEqual([{ action: "order.cancel_request_kept", actor: id, entityId: "one", details: { contactChannel: "WHATSAPP" } }]);
   });
 
   it("make no link while the page is off, but turn one off", async () => {

@@ -71,6 +71,14 @@ function StepMessage({ order, moment, ways, typed, onType, secondary }: {
     page={address ? { path: address, hint: linkHint(order) } : undefined} />;
 }
 
+/** How staff contacted the customer, before they confirm or keep the order. Nothing is chosen beforehand. */
+export function ContactQuestion({ who, value, checked, onChange }: { who: string; value: ContactChannel | null; /** Somebody tried to go on. */ checked: boolean; onChange: (channel: ContactChannel) => void }) {
+  return <div className="ui-field ui-contact-how">
+    <span className="ui-field-label">How did you contact {who}?</span>
+    <AdminRadioCards label={`How did you contact ${who}?`} value={value} options={CONTACT_CHANNELS.map((channel) => ({ value: channel, label: CHANNELS[channel] }))} error={checked && !value ? `Choose how you contacted ${who}.` : undefined} onChange={onChange} />
+  </div>;
+}
+
 /** The one window before Confirm, for one order or several. Without an answer nothing is confirmed. */
 export function ConfirmOrdersDialog({ orders, saving = false, failure, onConfirm, onClose, children }: {
   orders: AdminOrder[];
@@ -96,10 +104,7 @@ export function ConfirmOrdersDialog({ orders, saving = false, failure, onConfirm
       actions={<AdminButton type="submit" kind="main" icon={<CircleCheck aria-hidden="true" />} saving={saving}>{one ? "Confirm order" : stepLabel("CONFIRMED", orders.length)}</AdminButton>}>
       {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} />}
       {children}
-      <div className="ui-field ui-contact-how">
-        <span className="ui-field-label">How did you contact {who}?</span>
-        <AdminRadioCards label={`How did you contact ${who}?`} value={channel} options={CONTACT_CHANNELS.map((value) => ({ value, label: CHANNELS[value] }))} error={checked && !channel ? `Choose how you contacted ${who}.` : undefined} onChange={setChannel} />
-      </div>
+      <ContactQuestion who={who} value={channel} checked={checked} onChange={setChannel} />
       {one && channel && channel !== "PHONE" && <StepMessage order={order} moment="CONFIRMED" ways={[channel]} typed={typed} onType={setTyped} secondary />}
       {!one && <p className="ui-field-hint">Confirm an order by itself to get a ready message for its customer.</p>}
     </AdminDialog>

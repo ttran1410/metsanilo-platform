@@ -603,6 +603,51 @@ describe("cancelling", () => {
     expect(writes).toEqual([{ path: "/status", method: "POST", body: { status: "NO_SHOW", reason: "Nobody home", expectedVersion: 7 } }]);
   });
 
+  describe("when the customer asked (#1221)", () => {
+    const asked = { cancelAskedAt: "2026-12-20T07:50:00.000Z" };
+    const note = () => [...document.querySelectorAll(".ui-note")].map((element) => shown(element)).find((text) => text.includes("Asked on the order’s page")) ?? null;
+
+    it("says so above the order until the berries leave the shop, and offers the decision only with orders.transition", async () => {
+      await open(makeDetail({ ...asked, status: "CONFIRMED" }));
+      expect(note()).toBe("Aino can’t come. Asked on the order’s page to cancel, 20 Dec, 09.50. The berries stay reserved until you decide.Cancel orderKeep the order");
+      await open(makeDetail({ ...DELIVERY, ...asked, status: "READY" }), { ...all, canTransition: false });
+      expect(note()).toBe("Aino can’t take the delivery. Asked on the order’s page to cancel, 20 Dec, 09.50. The berries stay reserved until you decide.");
+      for (const status of ["OUT_FOR_DELIVERY", ...CLOSED_ORDER_STATUSES] as const) {
+        await open(makeDetail({ ...DELIVERY, ...asked, status }));
+        expect(note()).toBeNull();
+      }
+    });
+
+    it.each([["NEW", "CUSTOMER_DECLINED", {}, "Can’t come."], ["CONFIRMED", "CANCELLED_BY_CUSTOMER", DELIVERY, "Can’t take the delivery."]] as const)("cancels as the customer's wish, with the reason filled in: %s", async (status, to, way, why) => {
+      await open(makeDetail({ ...way, ...asked, status }));
+      await click("Cancel order");
+      expect(control("Keep order", dialog()!)).toBeUndefined();
+      await submit();
+      expect(writes).toEqual([{ path: "/status", method: "POST", body: { status: to, reason: `${why} Asked on the order’s page.`, expectedVersion: 7 } }]);
+    });
+
+    it("keeps the order only after staff say how they contacted the customer", async () => {
+      await open(makeDetail({ ...asked, status: "CONFIRMED" }));
+      await click("Keep the order");
+      await submit();
+      expect(shown(dialog())).toContain("Choose how you contacted Aino.");
+      expect(writes).toEqual([]);
+      await act(async () => [...dialog()!.querySelectorAll("label")].find((label) => shown(label) === "Phone")!.querySelector("input")!.click());
+      server = makeDetail({ status: "CONFIRMED", version: 8 });
+      await submit();
+      expect(writes).toEqual([{ path: "/keep", method: "POST", body: { expectedVersion: 7, contactChannel: "PHONE" } }]);
+      expect(note()).toBeNull();
+      expect(shown()).toContain("The order is kept");
+    });
+
+    it("tells in the activity who asked and who kept it", () => {
+      const describe = (action: string, details: object) => describeActivity({ action, actor: "public", detailsJson: JSON.stringify(details) });
+      expect(describe("order.cancel_asked", { fulfillmentMethod: "PICKUP" }).title).toBe("Asked to cancel: can’t come");
+      expect(describe("order.cancel_asked", { fulfillmentMethod: "DELIVERY" }).title).toBe("Asked to cancel: can’t take the delivery");
+      expect(describe("order.cancel_request_kept", { contactChannel: "SMS" })).toEqual({ title: "Kept the order", lines: ["How the customer was contacted: Text message"] });
+    });
+  });
+
   it("says who on the waiting list can get the litres that came free, only to a reader of the list (#1197)", async () => {
     const cancel = async (more: { canReadWaitingList?: boolean }) => {
       await open(makeDetail({ status: "CONFIRMED", fulfillmentDate: "2099-08-13" }), all, more);

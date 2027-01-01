@@ -790,6 +790,8 @@ export const orders = sqliteTable(
     contactedAt: text("contacted_at"),
     contactedBy: text("contacted_by"),
     contactChannel: text("contact_channel"),
+    /** When the customer asked on the order's page to cancel (#1221). Staff who keep the order clear it. Read it with `asksToCancel`: it stays on an order that moved on or ended. */
+    cancelAskedAt: text("cancel_asked_at"),
     fulfillmentStartedAt: text("fulfillment_started_at"),
     readyAt: text("ready_at"),
     dispatchedAt: text("dispatched_at"),

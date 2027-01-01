@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { HandCoins, Info } from "lucide-react";
-import type { OrderStatus } from "@/domain/order-transitions";
+import { WHY_CANCEL, type ContactChannel, type OrderStatus } from "@/domain/order-transitions";
 import { permissionLabel } from "@/lib/permissions";
 import { AdminConfirmDialog, AdminDialog } from "../../presentation";
 import { AdminDialogSum } from "../../ui/primitives";
@@ -11,7 +11,7 @@ import { AdminNote } from "../../ui/admin-messages";
 import type { OrderFailure, OrderRequest } from "../actions/order-page-requests";
 import { firstName, NONE_LEFT, readable } from "../form/question-box";
 import { orderDay, orderLitres, orderMoney, STEPS } from "../list/order-presentation";
-import { ConfirmOrdersDialog } from "./contact-customer";
+import { ConfirmOrdersDialog, contactOf, ContactQuestion } from "./contact-customer";
 import { ChangeCustomerDialog } from "./change-customer-dialog";
 import { DeleteOrderDialog } from "./delete-order-dialog";
 import { DELIVERY_PROBLEMS } from "./order-activity";
@@ -43,6 +43,7 @@ export function OrderDialogs({ kind, ...props }: DialogProps & { kind: Exclude<O
     case "price": return <PriceDialog {...props} />;
     case "problem": return <ProblemDialog {...props} />;
     case "cancel": return <CancelDialog {...props} />;
+    case "keep": return <KeepDialog {...props} />;
     case "newOwner": return <NewOwnerDialog {...props} />;
     case "customer": return <ChangeCustomerDialog detail={props.detail} saving={props.saving} failure={props.failure} onClose={props.onClose} onChange={(payload, name) => props.onSend({ kind: "customer", payload }, `The order is now ${name}'s`)} />;
     case "delete": return <DeleteDialog {...props} />;
@@ -249,7 +250,8 @@ function CancelDialog({ detail, facts, saving, failure, onSend, onClose }: Dialo
   const outcomes = (Object.keys(OUTCOMES) as OrderStatus[]).filter((status) => facts.outcomes.some((outcome) => outcome.status === status));
   const [chosen, setChosen] = useState(outcomes[0]);
   const outcome = outcomes.includes(chosen) ? chosen : outcomes[0];
-  const [reason, setReason] = useState("");
+  const why = WHY_CANCEL[order.fulfillmentMethod];
+  const [reason, setReason] = useState(facts.asksCancel ? `${why[0].toUpperCase()}${why.slice(1)}. Asked on the order’s page.` : "");
   const [checked, setChecked] = useState(false);
   const reasonError = reason.trim().length < 2 ? REASON_ERROR : undefined;
   function submit() {
@@ -257,12 +259,30 @@ function CancelDialog({ detail, facts, saving, failure, onSend, onClose }: Dialo
     if (!reasonError) onSend({ kind: "status", payload: { status: outcome, expectedVersion: order.version, reason: reason.trim() } }, `${order.publicReference} ${OUTCOMES[outcome]!.done}`);
   }
   return (
-    <AdminDialog title="Cancel this order?" description={`${order.customerName}, ${orderLitres(order.volumeMl)} ${order.productNameEn.toLowerCase()}`} busy={saving} cancelLabel="Keep order" onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="danger" saving={saving}>Cancel order</AdminButton>}>
+    <AdminDialog title="Cancel this order?" description={`${order.customerName}, ${orderLitres(order.volumeMl)} ${order.productNameEn.toLowerCase()}`} busy={saving} cancelLabel={/* Keeping it is a decision of its own then. */ facts.asksCancel ? "Back" : "Keep order"} onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="danger" saving={saving}>Cancel order</AdminButton>}>
       <Failure failure={failure} />
       <AdminField label="What happened">{(control) => <AdminSelect {...control} value={outcome} onChange={(event) => setChosen(event.target.value as OrderStatus)}>{outcomes.map((status) => <option key={status} value={status}>{OUTCOMES[status]!.label}</option>)}</AdminSelect>}</AdminField>
       <AdminField label="Reason" error={checked ? reasonError : undefined}>{(control) => <textarea {...control} maxLength={500} value={reason} placeholder="For example: found berries elsewhere" onChange={(event) => setReason(event.target.value)} />}</AdminField>
       <Fact>{orderLitres(order.volumeMl)} go back on sale for {orderDay(order.fulfillmentDate)}.</Fact>
       {heldCents !== undefined && heldCents > 0 && <AdminNote kind="blocking-warning" text={`The customer has paid ${orderMoney(heldCents)}. You can record the return after this.`} />}
+    </AdminDialog>
+  );
+}
+
+/** Keeps an order that the customer asked to cancel (#1221). Staff contact the customer first. */
+function KeepDialog({ detail, facts, saving, failure, onSend, onClose }: DialogProps) {
+  const { order } = detail;
+  const [channel, setChannel] = useState<ContactChannel | null>(null);
+  const [checked, setChecked] = useState(false);
+  const who = firstName(order.customerName);
+  function submit() {
+    setChecked(true);
+    if (channel) onSend({ kind: "keep", payload: { expectedVersion: order.version, contactChannel: channel } }, "The order is kept");
+  }
+  return (
+    <AdminDialog title="Keep the order?" description={[`Contact ${who} first, then keep it.`, contactOf(facts.row)].filter(Boolean).join(" ")} busy={saving} cancelLabel="Back" onClose={onClose} onSubmit={submit} actions={<AdminButton type="submit" kind="main" saving={saving}>Keep the order</AdminButton>}>
+      <Failure failure={failure} />
+      <ContactQuestion who={who} value={channel} checked={checked} onChange={setChannel} />
     </AdminDialog>
   );
 }

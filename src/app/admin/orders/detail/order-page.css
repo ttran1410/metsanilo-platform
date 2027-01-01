@@ -21,6 +21,8 @@
 .ui-order-link-answer { justify-self: start; }
 .ui-order-quiet { color: var(--ui-ink-quiet); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .ui-order-page .ui-order-due:not(#_) { color: var(--ui-needs); }
+.ui-order-asks { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 639px) { .ui-order-asks { flex: 1 0 100%; } .ui-order-asks > .ui-button { flex: 1; } }
 .ui-order-profile { margin-right: -10px; }
 .ui-order-change-customer:not(#_) { justify-self: start; margin-left: -8px; }
 

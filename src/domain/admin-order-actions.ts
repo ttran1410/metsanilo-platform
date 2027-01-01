@@ -285,7 +285,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
   return canReadPayments ? all : all.map(hidePayments);
 }
 import type { OrderDeletion } from "./order-deletion";
-import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, deleteManagerOrder, handOverOrder, orderTotalCents, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
+import { addDeliveryException, addOrderNote, archiveManagerOrder, assertDeliveryFeeChangeAllowed, assertOrderNotLocked, deleteManagerOrder, handOverOrder, keepOrder, orderTotalCents, recordPayment, recordRefund, setDeliveryFee, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "./orders";
 import type { PaymentMethod } from "./payment-methods";
 
 type OrderActionContext = AdminActionContext;
@@ -321,6 +321,10 @@ export type AdminOrderStatusInput = {
 
 export async function transitionAdminOrder(database: Database, context: OrderActionContext, input: AdminOrderStatusInput) {
   return transitionOrder(database, { ...input, actor: prepare(context) });
+}
+
+export async function keepAdminOrder(database: Database, context: OrderActionContext, input: Omit<Parameters<typeof keepOrder>[1], "actor">) {
+  return keepOrder(database, { ...input, actor: prepare(context) });
 }
 
 export type AdminOrderPaymentInput = { orderId: string; amountCents: number; method: PaymentMethod; reference?: string; idempotencyKey: string };

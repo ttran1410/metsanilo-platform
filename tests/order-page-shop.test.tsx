@@ -152,12 +152,29 @@ describe.each(STOREFRONT_LOOK_KEYS)("in the look %s", (storefrontLook) => {
     expect((await read()).text).toContain("Hinta 94 € Sisältää kuljetuksen Sinun");
   });
 
-  it("asks people to say when a delivery does not suit them, until it is on the way", async () => {
-    await change({ ...place, ...DELIVERY, status: "CONFIRMED" });
-    expect((await read()).text).toContain("Jos päivä ei sovi, kerro meille mahdollisimman pian.");
-    expect((await read("en")).text).toContain("If the day does not suit you, please tell us as soon as possible.");
-    await change({ status: "OUT_FOR_DELIVERY" });
-    expect((await read()).text).not.toMatch(/Jos päivä ei sovi|Jos et pääse/);
+  it.each([
+    [{ fulfillmentMethod: "PICKUP" }, "Jos et pääse tulemaan, kerro meille mahdollisimman pian. En pääse tulemaan Jos haluat vaihtaa päivää, soita tai lähetä viesti.", "If you can’t come, please tell us as soon as possible. I can’t come To change the day, call or send a message.",
+      "Pyysit varauksen perumista Kerroit, ettet pääse tulemaan. Varaus on voimassa, kunnes vahvistamme perumisen. Jos pääsetkin tulemaan, soita tai lähetä viesti."],
+    [DELIVERY, "Jos et voi ottaa toimitusta vastaan, kerro meille mahdollisimman pian. En voi ottaa toimitusta vastaan Jos haluat vaihtaa päivää, soita tai lähetä viesti.", "If you can’t take the delivery, please tell us as soon as possible. I can’t take the delivery To change the day, call or send a message.",
+      "Pyysit varauksen perumista Kerroit, ettet voi ottaa toimitusta vastaan. Varaus on voimassa, kunnes vahvistamme perumisen. Jos voitkin ottaa sen vastaan, soita tai lähetä viesti."],
+  ] as const)("lets the customer ask to cancel until the berries leave, with words for the way they get them (#1221): %o", async (values, fi, en, asked) => {
+    await change({ ...place, ...values, status: "CONFIRMED" });
+    expect((await read()).text).toContain(fi);
+    expect((await read("en")).text).toContain(en);
+    await database.update(shops).set({ contactPhone: "" });
+    expect((await read()).text).toContain("Jos haluat vaihtaa päivää, lähetä sähköpostia.");
+    await database.update(shops).set({ contactEmail: "" });
+    const alone = (await read()).text;
+    expect(alone).toMatch(/En pääse tulemaan|En voi ottaa toimitusta vastaan/);
+    expect(alone).not.toContain("vaihtaa päivää");
+    await database.update(shops).set({ contactPhone: "+358405550123" });
+    await change({ cancelAskedAt: "2027-08-11T06:50:00.000Z" });
+    const waiting = (await read()).text;
+    expect(waiting).toContain(asked);
+    expect(waiting).not.toMatch(/Nähdään|Tuomme|kerro meille|vaihtaa päivää/);
+    // It stays on an order that moved on.
+    await change({ status: values.fulfillmentMethod === "DELIVERY" ? "OUT_FOR_DELIVERY" : "PICKED_UP" });
+    expect((await read()).text).not.toMatch(/perumista|En pääse|En voi ottaa|kerro meille/);
   });
 
   it("says that the order is paid, or what is left, and how to pay only while something is", async () => {
@@ -271,6 +288,8 @@ it("does not name the address in the error when the database fails", async () =>
 it("tells about the page in the privacy notice only while it is on", async () => {
   const notice = async () => renderToStaticMarkup(await FinnishPrivacyNoticePage());
   expect(await notice()).toContain("Linkki lakkaa toimimasta 3 kuukautta sen jälkeen, kun varaus on päättynyt, kun teimme linkin tai kun viimeksi pyysimme arvostelua.");
+  expect(await notice()).toContain("Voit myös pyytää sivulla varauksen perumista. Tallennamme, milloin pyysit sitä.");
+  expect(await notice()).toContain("kirjoitat arvostelun, pyydät varauksen perumista, käytät");
   await database.update(shops).set({ orderPageVisible: false });
   expect(await notice()).not.toContain("yksityisellä linkillä");
 });
