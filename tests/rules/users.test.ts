@@ -262,19 +262,21 @@ describe("users and their rights", () => {
     for (const step of steps(admin)) expect((await step()).status).toBe(200);
   });
 
-  it.each<[string, () => Promise<string>]>([
-    ["a manager", () => managerWithout()],
-    ["a worker", () => signInWith("sanna", "STAFF", true, ["shop_users.password_reset"])],
-  ])("[USR-13] Nobody can give a new password to a person who has more rights than they have: %s", async (_who, start) => {
+  const helper = () => signInWith("sanna", "STAFF", true, ["shop_users.password_reset"]);
+  it.each<[string, () => Promise<string>, () => Promise<string>]>([
+    ["a manager", () => managerWithout(), () => signInWith("matti", "STAFF", true, ["orders.delete"])],
+    ["a worker", helper, () => signInWith("matti", "STAFF", true, ["orders.delete"])],
+    ["a worker, for a role with other rights", helper, () => signIn("matti", "CONTENT_CREATOR")],
+  ])("[USR-13] Nobody can give a new password to a person who has more rights than they have: %s", async (_who, start, startOther) => {
     const cookie = await start();
-    const worker = await signInWith("matti", "STAFF", true, ["orders.delete"]);
+    const other = await startOther();
     const before = await person("matti");
     const passwords = () => database.select({ password: authAccounts.password }).from(authAccounts).where(eq(authAccounts.userId, "matti"));
     const password = await passwords();
     expect(await newPassword("matti", cookie)).toMatchObject({ status: 403, code: "FORBIDDEN", message: expect.stringContaining("may do more than you") });
     expect(await person("matti")).toEqual(before);
     expect(await passwords()).toEqual(password);
-    expect((await answer(getOrders(request("orders", "GET", worker)))).status).toBe(200);
+    expect((await answer(getReviews(request("reviews?page=1", "GET", other)))).status).toBe(200);
     // With the same rights or fewer it works, and an admin always can.
     expect((await newPassword("pekka", cookie)).status).toBe(200);
     expect((await newPassword("matti", admin)).status).toBe(200);
