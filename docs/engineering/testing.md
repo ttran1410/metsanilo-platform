@@ -9,14 +9,17 @@ code:
   - scripts/migration-hashes.ts
   - drizzle/migration-hashes.json
   - tests
-last_verified: 2026-12-30
+  - e2e
+last_verified: 2027-01-01
 ---
 
 # Testing
 
 This page covers the automated suite and what a change must run. To choose test cases, test by hand or write a plan, use the [test guide](../testing/README.md).
 
-Vitest runs every automated test in the Node environment, four test files at a time. Files must not depend on each other: integration tests create and migrate their own disposable `file:` databases, and no test may use a shared or remote database, a fixed port, or a fixed path in the repository. `vitest.config.ts` points `TURSO_DATABASE_URL` at a path that cannot be opened, so a test that does not choose its own database fails instead of writing to `local.db` (#708). `tests/shop-location-setup.ts` gives the admin screens a shop in Finland, Pori and Helsinki, because tests render them without the page frame.
+There are two automated suites. Vitest (`tests/`) checks rules and parts of the code. Playwright (`e2e/`) checks the finished shop from the outside, through its API and in a browser ([end-to-end tests](#end-to-end-tests)).
+
+Vitest runs its tests in the Node environment, four test files at a time. Files must not depend on each other: integration tests create and migrate their own disposable `file:` databases, and no test may use a shared or remote database, a fixed port, or a fixed path in the repository. `vitest.config.ts` points `TURSO_DATABASE_URL` at a path that cannot be opened, so a test that does not choose its own database fails instead of writing to `local.db` (#708). `tests/shop-location-setup.ts` gives the admin screens a shop in Finland, Pori and Helsinki, because tests render them without the page frame.
 
 ## Commands
 
@@ -25,25 +28,36 @@ Vitest runs every automated test in the Node environment, four test files at a t
 | `npx vitest run tests/<file>.test.ts` | One test file | While iterating |
 | `npm run verify:quick` | typecheck, lint, `verify:policy`, all tests | Before every commit/push |
 | `npm run verify` | quick + production build | Before opening a PR |
+| `npm --prefix e2e test` | Build + end-to-end tests. Once before: `npm --prefix e2e ci` | When a change touches what the tests in `e2e/` cover. GitHub always runs them |
+| `npm --prefix e2e run check` | Types, lint and format of `e2e/`, which the `verify` commands leave out | When a change touches `e2e/` |
 | `npm run verify:release -- origin/main` | full + database-change rules + full migration chain on a throwaway DB | Before merging anything that touches `src/db/schema.ts`, `drizzle/`, or operator scripts. CI runs the same checks as separate jobs ([below](#in-ci)) |
 | `npm run build-storybook` | Storybook build | Optional; not a release gate |
 
 `verify:release` fails when an applied migration file is deleted, renamed, or moved, when a snapshot is modified, when a migration doesn't match its pin in `drizzle/migration-hashes.json` (a restore to the pinned bytes passes) or has no pin (run `npm run db:pin`), when an existing pin differs from the merge base's manifest, and when `src/db/schema.ts` changes without a new SQL migration. `tests/migration-status.test.ts` fails when the migration journal is out of timestamp order, which would make drizzle skip a migration in production.
 
+## End-to-end tests
+
+`e2e/` is its own project, because its tools must not become packages of the shop ([ADR-0029](../decisions/0029-behavior-tests-in-this-repository.md)). Vitest and the root TypeScript and ESLint settings leave it out. Commands, folders and rules for writing a test are in [e2e/README.md](../../e2e/README.md).
+
+- **It tests your checkout,** including changes that are not committed. It builds a copy in `e2e/.shop`, so a running `npm run dev` is not disturbed.
+- **Your `.env.local` stays out.** The copy skips every `.env` file by name and never opens one. The shop refuses to start next to such a file.
+- **It never reaches real data.** Every run makes a new database in `e2e/.run`. The shop gets only the variables listed in `e2e/environment/settings.ts`. From your shell it gets only `PATH` and `HOME`.
+
 ## In CI
 
-`.github/workflows/verify.yml` runs on every PR and every push to `main`. Its jobs run side by side, so the whole run should stay under 3 minutes and usually takes less than 2.
+`.github/workflows/verify.yml` runs on every PR and every push to `main`. Its jobs run side by side, except `e2e`, which needs the build. The whole run should stay under 3 minutes.
 
 | Job | Runs |
 |---|---|
-| `checks` | `node scripts/verify-local.mjs checks origin/main`: typecheck, lint, policy, database-change rules, and the full migration chain when the database changed |
+| `checks` | `node scripts/verify-local.mjs checks origin/main`: typecheck, lint, policy, database-change rules, and the full migration chain when the database changed. Also types, lint and format of `e2e/` |
 | `tests (1/6)` to `tests (6/6)` | A sixth of the test files each, with their databases in memory: `npm run test -- --shard=1/6` |
 | `build` | `node scripts/verify-local.mjs build`: the production build, starting from the build cache of `main`. It also checks the types of pages and route handlers, which `checks` cannot |
+| `e2e` | The end-to-end tests, on the shop that `build` made. After a failure, the run keeps the report `e2e-report` for 7 days |
 | `verify` | Passes only when every other job passed |
 
 Every job reuses the installed packages of an earlier run while `package-lock.json` and `.nvmrc` are the same (`.github/actions/setup`).
 
-The free GitHub plan runs 20 jobs at a time and one run needs 8, so with three or more runs at once some jobs wait. More test parts would not make a run faster, because `build` is the slowest job.
+The free GitHub plan runs 20 jobs at a time and one run needs 8, so with three or more runs at once some jobs wait. More test parts would not make a run faster, because `build` is the slowest job and `e2e` waits for it.
 
 ## Where tests live
 
@@ -53,6 +67,7 @@ The free GitHub plan runs 20 jobs at a time and one run needs 8, so with three o
 | API contract | `tests/*-route-contract.test.ts`, `tests/order-api.test.ts` | Parsing, authorization, error shape, status codes |
 | URL state | `tests/*-url-state.test.ts` | Admin query-string contracts |
 | Structure | `tests/repository-policy.test.ts`, decomposition tests | Repository and module boundaries |
+| End-to-end | `e2e/tests/api/orders/payments.spec.ts`, `e2e/tests/ui/admin/take-payment.spec.ts` | What staff and customers can do in the finished shop: payments, refunds, delivery fee, handover, order page |
 | Migrations | `tests/contract-migration.test.ts`, `tests/migration-status.test.ts`, `tests/migration-hashes.test.ts` | Chain integrity, data preservation, and every migration matching its pinned hash |
 
 ## What a change needs
@@ -68,4 +83,4 @@ The free GitHub plan runs 20 jobs at a time and one run needs 8, so with three o
 
 ## Known gaps
 
-No automated browser (Playwright/Cypress) suite, coverage threshold, accessibility automation, load test, or backup-restore drill exists. Browser flows are checked manually with the [manual end-to-end test plan](e2e-manual-test-plan.md). [End-to-end test data](e2e-test-data.md) covers users, data, naming, cleanup, and reporting for those runs.
+The end-to-end tests cover only the money rules of an order so far; #1389 adds more. No coverage threshold, accessibility automation, load test, or backup-restore drill exists. Other browser flows are checked manually with the [manual end-to-end test plan](e2e-manual-test-plan.md). [End-to-end test data](e2e-test-data.md) covers users, data, naming, cleanup, and reporting for those runs.

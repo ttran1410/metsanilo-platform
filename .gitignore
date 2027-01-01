@@ -8,6 +8,10 @@ node_modules
 coverage
 playwright-report
 storybook-static
+# The shop that e2e/ builds, and the database, sign-ins and uploads of its last run.
+/e2e/.shop/
+/e2e/.run/
+/e2e/test-results/
 *.tsbuildinfo
 # Local media uploads are runtime data; keep only the directory structure.
 /public/uploads/**/*
