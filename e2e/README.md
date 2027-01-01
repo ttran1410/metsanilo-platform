@@ -64,7 +64,7 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 ## Rules
 
 - **Test a rule at the lowest level that can prove it.** A new rule gets a Vitest test. Here belong whole flows and what only a screen can show ([which test goes where](../docs/testing/README.md#the-three-levels)).
-- **Every test makes its own data.** `orderBuilder` gives each order its own product, so the tests can run in any order. Most orders have the same date, so never count a whole day.
+- **Every test makes its own data.** `orderBuilder` gives each order its own product, so the tests can run in any order. Most orders have the same date, so never count a whole day. A test that must do that, such as one that reads the dashboard, takes `test` from `fixtures/ownShopTest.ts`: it starts a second shop from the same build, with no berries and no orders.
 - **A refusal has two parts:** the right error (`expectApiError`) and nothing changed (`expectMoneyUnchanged`).
 - **A whole workflow is one test** in `tests/ui/workflows`, with a `test.step` for each thing a person does. The words are the ones the owner approved ([approved examples](../docs/testing/README.md#approved-examples)). `customer`, `staff`, `manager` and `content` each have their own browser.
 - **No second try.** A test that fails sometimes is a problem to fix.
