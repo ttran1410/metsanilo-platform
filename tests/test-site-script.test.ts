@@ -32,6 +32,7 @@ if [[ "$*" == *db:seed* && "$SEED_DRY_RUN" == "true" && -n "$FAKE_FILLED" ]]; th
 case "$1" in
   link) mkdir -p .vercel; printf '{"projectName":"%s"}' "\${FAKE_PROJECT:-metsanilo-test}" > .vercel/project.json ;;
   env) printf 'setting %s=%s\\n' "$3" "$(cat)" >> "${log}" ;;
+  project) [[ "$2" != inspect || -z "$FAKE_NO_PROJECT" ]] || exit 1 ;;
 esac`);
   fake("turso", `echo "turso $*" >> "${log}"
 case "$*" in
@@ -123,6 +124,14 @@ describe("scripts/test-site.sh update", () => {
       "npm run --silent db:migrate",
       `vercel deploy --prod --yes --build-env RELEASE_COMMIT_SHA=${SHA} --env RELEASE_COMMIT_SHA=${SHA}`,
     ]);
+  });
+
+  it("creates nothing when there is no test project yet", { timeout: 30_000 }, () => {
+    const { status, output, calls } = run("update", ["y"], { FAKE_NO_PROJECT: "1" });
+    expect(status).not.toBe(0);
+    expect(output).toContain("Run: bash scripts/test-site.sh setup");
+    expect(changed(calls)).toEqual([]);
+    expect(calls.filter((call) => call.startsWith("vercel link"))).toEqual([]);
   });
 
   it("refuses an unknown command", () => {

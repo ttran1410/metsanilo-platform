@@ -62,9 +62,11 @@ if [[ "$MODE" == "setup" ]]; then
   vercel project add "$PROJECT" >/dev/null 2>&1 || true
 else
   turso db show "$DATABASE" >/dev/null 2>&1 || stop "There is no test database yet. Run: bash scripts/test-site.sh setup"
+  # Linking below would create a missing project, without any of its settings.
+  vercel project inspect "$PROJECT" >/dev/null 2>&1 || stop "There is no test project yet. Run: bash scripts/test-site.sh setup"
 fi
 
-vercel link --yes --project "$PROJECT" >/dev/null || stop "Vercel could not open the project '$PROJECT'. Run setup first."
+vercel link --yes --project "$PROJECT" >/dev/null || stop "Vercel could not open the project '$PROJECT'."
 LINKED=$(node -p 'JSON.parse(require("node:fs").readFileSync(".vercel/project.json","utf8")).projectName' 2>/dev/null || true)
 [[ "$LINKED" == "$PROJECT" ]] || stop "Vercel linked another project ('$LINKED'), not '$PROJECT'. Nothing was changed on it."
 

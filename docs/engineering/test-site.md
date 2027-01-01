@@ -32,7 +32,11 @@ vercel login
 turso auth login
 ```
 
-Then, from the repository folder:
+Then, from the repository folder, get the newest code (do this before `setup` and before every `update`, or you run an old copy of the script):
+
+```bash
+git switch main && git pull --ff-only
+```
 
 ```bash
 bash scripts/test-site.sh setup
@@ -50,7 +54,7 @@ It ends with `Done.` and the two addresses. Running it again is safe: it keeps t
 
 Sign in at `https://metsanilo-test.vercel.app/admin`.
 
-- [ ] Open **Storefront**, then the theme page, and publish **Sato**.
+- [ ] Open **Storefront**, then **Look and theme**, and publish **Sato**.
 - [ ] If testers should try them: switch on the chat (Settings, **Website chat**) and the waiting list (Settings, **Storefront**, Pages, **Waiting list**).
 - [ ] Add a small size for the berry in the catalogue, so that testers see the same choices as in the real shop.
 - [ ] Open the shop on your own phone, without signing in to Vercel. It must show the line "Test shop. Orders are not real."
@@ -65,6 +69,10 @@ Photos do not work until the project has its own file store. Only if you need th
 ## Update it
 
 After a fix is merged, put the newest `main` on the test site:
+
+```bash
+git switch main && git pull --ff-only
+```
 
 ```bash
 bash scripts/test-site.sh update
