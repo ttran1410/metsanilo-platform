@@ -1,5 +1,31 @@
 {
   "context": {
     "fileName": ["AGENTS.md"]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "name": "check-changed-start",
+            "type": "command",
+            "command": "node \"$GEMINI_PROJECT_DIR/scripts/check-changed.ts\" --hook",
+            "timeout": 30000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "name": "check-changed",
+            "type": "command",
+            "command": "node \"$GEMINI_PROJECT_DIR/scripts/check-changed.ts\" --hook",
+            "timeout": 120000
+          }
+        ]
+      }
+    ]
   }
 }

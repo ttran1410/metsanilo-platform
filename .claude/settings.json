@@ -50,5 +50,30 @@
       "Bash(gh search issues *)",
       "Bash(curl -fsS https://metsanilo.vercel.app/api/health*)"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/check-changed.ts\" --hook",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/check-changed.ts\" --hook",
+            "timeout": 120,
+            "statusMessage": "Checking types, lint and related tests"
+          }
+        ]
+      }
+    ]
   }
 }
