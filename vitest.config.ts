@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
@@ -7,6 +7,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // e2e/ has its own packages and its own runner.
+    exclude: [...configDefaults.exclude, "e2e/**"],
     // Every test file has its own database, so files can run at the same time. A GitHub machine has 4 processors.
     maxWorkers: 4,
     setupFiles: ["./tests/shop-location-setup.ts"],

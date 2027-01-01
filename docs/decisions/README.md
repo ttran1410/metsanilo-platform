@@ -45,3 +45,4 @@ A decision records **why** the system works a certain way when there was a real 
 | [0026](0026-staff-try-a-look-with-a-cookie.md) | Staff try a look with a cookie of their own | accepted | settings |
 | [0027](0027-count-visits-as-daily-totals.md) | Visits are counted as daily totals, without cookies | accepted | reports |
 | [0028](0028-private-links.md) | Private links instead of accounts | accepted | orders |
+| [0029](0029-behavior-tests-in-this-repository.md) | Behavior tests live in this repository | accepted | operations |
