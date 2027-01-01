@@ -85,17 +85,11 @@ The steps are in [open-and-pause-season.spec.ts](../../e2e/tests/ui/workflows/op
 
 ## E2E-06 Unclear customer
 
-**Data:** profile A with a phone; profile B with an email.
+The steps are in [unclear-customer.spec.ts](../../e2e/tests/ui/workflows/unclear-customer.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: who gets an order (CUS-01, CUS-02, RES-06), an order that waits (CUS-03, CUS-11), the answers (CUS-04 to CUS-07), joining and keeping two profiles (CUS-08, CUS-09), erasing (CUS-10, LNK-26) and another customer for an order (LNK-25).
 
-| # | Role | UI | API | Expected |
-|---|---|---|---|---|
-| 1 | Customer | Order with A's phone and B's email | `POST /api/public/orders` | `201`; the receipt says nothing about it |
-| 2 | Staff | Orders → **More** → Needs a person: Customer to choose → open it → **Confirm** | `/status` `CONFIRMED` | The focus moves to **Who is ordering?**, still New; `409 CUSTOMER_IDENTITY_AMBIGUOUS` |
-| 3 | Staff | Answer with A | `POST /orders/{id}/customer-identity` | Linked; contact on the order unchanged |
-| 4 | Staff | **Confirm** → Phone → **Confirm order** | `/status` | Confirmed |
-| 5 | Admin | Customers → B → **Erase personal data** | `POST /customers/{id}` | Personal data gone |
+**By hand, because the tests leave it out:** Orders → **More** → Needs a person: Customer to choose finds the order. **Confirm** moves the focus to **Who is ordering?**. **New owner of the number** asks once more before it saves. Customers → **Erase personal data** lists what is erased and what stays.
 
-**Variations:** order with A's phone and another name: **they share the number** (the next such order is linked at once); **new owner of the number** (asks once more); A's name as the answer (the next one waits again); merge A and B, then order with the old email of B and A's name → linked to the merged profile.
+**Variations:** merge A and B, then order with the old email of B and A's name → linked to the merged profile.
 
 ## E2E-07 Change or cancel an order
 
