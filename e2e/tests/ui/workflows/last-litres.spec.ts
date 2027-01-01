@@ -10,6 +10,8 @@ test(
     const { newOrderPage, orderDetailPage, waitingListPage } = staff;
     const anna = { name: `Anna ${berry.run}`, mobile: berry.mobile.replace("+35840", "+35841") };
     const liisa = { name: `Liisa ${berry.run}`, mobile: berry.mobile };
+    // The field shows spaces between the digits.
+    const shownNumber = new RegExp(`${[...anna.mobile.slice(-9)].join("\\s?")}$`);
     const reservedMl = () => managerApi.catalog.reservedMl(berry.productId, berry.day);
 
     await test.step("The day has only 5 L left, and the waiting list is switched on", async () => {
@@ -38,7 +40,7 @@ test(
     await test.step("Anna joins the waiting list. Her name and number are still there", async () => {
       await newLookCustomer.reservePage.askForFullDay();
       await expect(newLookCustomer.reservePage.name).toHaveValue(anna.name);
-      await expect(newLookCustomer.reservePage.mobile).not.toHaveValue("");
+      await expect(newLookCustomer.reservePage.mobile).toHaveValue(shownNumber);
       await newLookCustomer.reservePage.joinWaitingList();
       await expect(newLookCustomer.reservePage.waitingListJoined).toBeVisible();
     });

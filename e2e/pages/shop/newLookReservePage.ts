@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { baseURL } from "@environment/settings";
 import type { Customer } from "./reservePage";
 
@@ -21,11 +21,17 @@ export class NewLookReservePage {
 
   /** For a berry with one free day. Unlike in the old look, the customer chooses it. */
   async fillIn(berry: string, size: string, customer: Customer) {
-    await this.page
+    const bucket = this.page
       .getByRole("listitem")
       .filter({ has: this.page.getByRole("heading", { name: berry }) })
-      .getByRole("button", { name: size })
-      .click();
+      .getByRole("button", { name: size });
+    // A press before the page is ready does nothing, so a customer presses again.
+    await expect(async () => {
+      if (await bucket.isVisible()) await bucket.click({ timeout: 2_000 });
+      await expect(this.page.getByRole("heading", { name: "Which day suits you?" })).toBeVisible({
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 20_000 });
     await this.page.getByRole("button", { name: /l left$/ }).click();
     await this.page.getByRole("button", { name: "Continue" }).click();
     await this.name.fill(customer.name);

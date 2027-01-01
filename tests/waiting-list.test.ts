@@ -14,7 +14,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { auditEntries, availability, customers, harvestSeasons, notifications, orders, packages, products, seasons, shops, waitingListEntries } from "@/db/schema";
 import { getAdminNavigationSummary } from "@/domain/admin-navigation-actions";
 import { getAuditSeverity } from "@/domain/audit";
-import { updateAvailability } from "@/domain/availability";
+import { planAvailability, planAvailabilityBatch, updateAvailability } from "@/domain/availability";
 import { anonymizeCustomer, createCustomer } from "@/domain/customers";
 import { getDashboard } from "@/domain/dashboard";
 import { cleanUpOldData } from "@/domain/data-cleanup";
@@ -581,7 +581,7 @@ describe("the last litres of a day and the waiting list (#1444)", () => {
   const timo = { ...kaisa, name: "Timo Esimerkki", phone: "040 555 0102" };
   const views = async () => Object.fromEntries((await list()).body.data.items.map(({ name, view }: { name: string; view: string }) => [name.split(" ")[0], view]));
   const alerts = () => database.select().from(notifications).where(eq(notifications.category, "WAITING_LIST_FREE"));
-  const planned = async (values: { operation: "CAPACITY"; capacityMl: number } | { operation: "SOLD_OUT"; manualSoldOut: boolean; soldOutReason?: string }) => {
+  const editDay = async (values: { operation: "CAPACITY"; capacityMl: number } | { operation: "SOLD_OUT"; manualSoldOut: boolean; soldOutReason?: string }) => {
     const [day] = await database.select().from(availability).where(eq(availability.id, `blue-${NONE_LEFT}`));
     await updateAvailability(database, { ...values, id: day.id, expectedVersion: day.version, actor: "admin" } as Parameters<typeof updateAvailability>[1]);
   };
@@ -618,16 +618,26 @@ describe("the last litres of a day and the waiting list (#1444)", () => {
     expect(await places()).toHaveLength(6);
   });
 
-  it.each(["more litres", "a closed day opens"])("[LNK-18] Staff add litres or open a closed day: they are told who can get berries now: %s", async (how) => {
-    if (how === "a closed day opens") await database.update(availability).set({ capacityMl: 25_000 }).where(eq(availability.id, `blue-${NONE_LEFT}`));
-    await joinList({ ...kaisa, packageId: how === "a closed day opens" ? "ten" : "five" });
-    if (how === "a closed day opens") {
-      await planned({ operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Storm" });
-      await planned({ operation: "CAPACITY", capacityMl: 30_000 });
+  /** The three ways staff change a day: the day itself, the plan of one berry, and the plan of several. */
+  const ways: Record<string, (to: { capacityMl: number; opens: boolean }) => Promise<unknown>> = {
+    "the day": ({ capacityMl, opens }) => editDay(opens ? { operation: "SOLD_OUT", manualSoldOut: false } : { operation: "CAPACITY", capacityMl }),
+    "a plan": async (to) => planAvailability(database, await plan(to)),
+    "a plan of several berries": async (to) => planAvailabilityBatch(database, { plans: [await plan(to)] }),
+  };
+  const plan = async ({ capacityMl, opens }: { capacityMl: number; opens: boolean }) => {
+    const [{ id, version }] = await database.select().from(availability).where(eq(availability.id, `blue-${NONE_LEFT}`));
+    return { productId: "blue", frequency: "DAY" as const, startDate: NONE_LEFT, endDate: NONE_LEFT, capacityMl, ...(opens && { manualSoldOut: false }), expectedRows: [{ date: NONE_LEFT, availabilityId: id, version }] };
+  };
+  it.each(Object.keys(ways).flatMap((way) => [[way, "more litres"], [way, "a closed day opens"]]))("[LNK-18] Staff add litres or open a closed day: they are told who can get berries now: %s, %s", async (way, how) => {
+    const opens = how === "a closed day opens";
+    await joinList({ ...kaisa, packageId: "ten" });
+    if (opens) {
+      await editDay({ operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Storm" });
+      await editDay({ operation: "CAPACITY", capacityMl: 30_000 });
     }
     expect(await alerts()).toEqual([]);
     expect(await views()).toEqual({ Kaisa: "waiting" });
-    await planned(how === "a closed day opens" ? { operation: "SOLD_OUT", manualSoldOut: false } : { operation: "CAPACITY", capacityMl: 25_000 });
+    await ways[way]({ capacityMl: 30_000, opens });
     expect((await alerts()).map(({ body }) => body)).toEqual(["1 person on the waiting list can get bilberry for Mon 10 Aug."]);
     expect(await views()).toEqual({ Kaisa: "to_contact" });
   });
@@ -636,10 +646,13 @@ describe("the last litres of a day and the waiting list (#1444)", () => {
     await joinList(kaisa);
     await freeLitres(NONE_LEFT, 5000);
     expect(await views()).toEqual({ Kaisa: "to_contact" });
+    // Also not after staff asked her.
+    const [{ id, version }] = await places();
+    expect((await change(id, { action: "ASKED", via: "TEXT", expectedVersion: version })).status).toBe(200);
     await webOrder(NONE_LEFT, "was-faster");
     expect(await database.select().from(orders)).toMatchObject([{ customerName: "Muu Asiakas", fulfillmentDate: NONE_LEFT }]);
     // She stays in line for the next time.
-    expect(await views()).toEqual({ Kaisa: "waiting" });
+    expect(await views()).toEqual({ Kaisa: "contacted" });
   });
 });
 
