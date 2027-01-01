@@ -15,6 +15,21 @@ export const orderSchema = z.object({
   finalTotalCents: z.number().int().nullable(),
 });
 
+/** The list of orders, with what a customer chose and typed. */
+export const savedOrdersSchema = z.object({
+  items: z.array(
+    orderSchema.extend({
+      quantity: z.number().int(),
+      volumeMl: z.number().int(),
+      customerName: z.string(),
+      mobile: z.string().nullable(),
+      streetAddress: z.string().nullable(),
+      postalCode: z.string().nullable(),
+      city: z.string().nullable(),
+    }),
+  ),
+});
+
 export const paymentSchema = z.object({
   id: z.string(),
   kind: z.enum(["PAYMENT", "REFUND"]),
@@ -38,9 +53,10 @@ export const orderDetailSchema = z.object({
 export const customerSchema = z.object({ id: z.string() });
 export const orderLinkSchema = z.object({ link: z.object({ path: z.string() }) });
 export const handoverSchema = z.object({ order: orderSchema, payment: paymentSchema.nullable() });
+const packageSchema = z.object({ id: z.string(), volumeMl: z.number().int() });
 export const productSchema = z.object({
   product: z.object({ id: z.string() }),
-  packages: z.tuple([z.object({ id: z.string() })]).rest(z.object({ id: z.string() })),
+  packages: z.array(packageSchema),
 });
 export const seasonListSchema = z.array(z.object({ id: z.string(), nameEn: z.string(), status: z.string() }));
 export const settingsSchema = z.object({
