@@ -11,7 +11,7 @@ code:
   - src/domain/dashboard.ts
   - src/domain/reviews.ts
   - src/domain/customers.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Integration tests
@@ -20,19 +20,7 @@ Each row is one action in one module and its effect in another. Do the action, t
 
 **Both** columns work for UI and API tests. Read the result through the API path given, or on the screen of that module.
 
-## Who affects whom
-
-| Changed module ↓ Affects → | Storefront | Availability | Orders | Customers | Reviews | Reports, dashboard |
-|---|---|---|---|---|---|---|
-| Catalog | INT-01, 02 | INT-03 | INT-02 | | | |
-| Seasons | INT-04, 05 | INT-06, 07 | INT-08 | | | INT-24 |
-| Availability | INT-09, 10 | | INT-11 | | | |
-| Order intake | INT-12 | INT-12 | | INT-15, 16 | | INT-14 |
-| Orders | INT-13 | INT-13, 17 | | INT-20 | INT-21 | INT-18, 19 |
-| Customers | INT-30 | | INT-16, 22 | | INT-22, 30 | |
-| Reviews | INT-23 | | | | | |
-| Settings | INT-25, 26 | | INT-27, 28 | | | |
-| Users | | | INT-29 | | | |
+Who affects whom: [Connections](../product/features.md#connections). Not every connection has a case here yet.
 
 ## Catalog and seasons
 

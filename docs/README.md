@@ -34,6 +34,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 
 | Question | Doc |
 |---|---|
+| Which features exist, and what does a change in one do to another? | [product/features.md](product/features.md) |
 | How do orders, statuses, payments, refunds work? | [product/orders.md](product/orders.md) |
 | How is capacity and availability calculated? | [product/availability.md](product/availability.md) |
 | Who can do what? | [product/access-control.md](product/access-control.md) |
@@ -65,7 +66,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
   ---
   ```
 
-  `npm run verify:policy` (part of `verify:quick` and CI) fails on missing or invalid frontmatter, a `code:` path that does not exist, and broken relative links. It also fails on admin code that reads responses with `response.ok ? response.json() : null` (see [standards](engineering/standards.md)).
+  `npm run verify:policy` (part of `verify:quick` and CI) fails on missing or invalid frontmatter, a `code:` path that does not exist, and broken relative links. It also fails on admin code that reads responses with `response.ok ? response.json() : null` (see [standards](engineering/standards.md)), and on an admin folder or shop page that is not on the [feature page](product/features.md).
 - **Describe the code as it is.** Short sections, tables, testable rules ("Money is integer cents"), file paths in backticks. No history or issue narratives; Git keeps those.
 - **Update in the same PR** as the code change, and bump `last_verified`.
 - **One home per fact.** Link instead of repeating. If two docs say the same thing, delete one copy.

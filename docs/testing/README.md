@@ -6,7 +6,7 @@ code:
   - tests
   - src/app/api/admin/module.ts
   - .agents/skills/playwright-cli
-last_verified: 2026-12-30
+last_verified: 2027-01-01
 ---
 
 # Test guide
@@ -34,19 +34,7 @@ Start here to test Metsänilo by hand or with automation, in the browser or thro
 
 Put a check at the lowest level that can prove it. A price limit is functional. "Cancelling gives the litres back" is integration. "A customer orders and collects berries" is end-to-end.
 
-## Module map
-
-```text
-                 Settings ──► (cutoff, open/closed shop, pages, payment methods, locations, channels)
-                                     │
-Catalog ──► Seasons ──► Availability ──► Storefront ──► Order intake ──► Orders ──► Payments
- product     harvest      litres per day     dates          │              │           │
- package     dates                                          ▼              ▼           ▼
-                                                        Customers      Notifications  Reports
-                                                            │                        Dashboard
-                                         Reviews ◄──────────┘
-        Users and permissions guard every admin action · Audit records every change
-```
+Every module and what it changes elsewhere: [All features on one page](../product/features.md).
 
 ## Test in the browser
 
@@ -154,10 +142,10 @@ For stable browser steps:
 
 ### Integration plan
 
-1. Find the module in [integration.md](integration.md), as source **and** as target.
+1. Find the module under [Connections](../product/features.md#connections), as source **and** as target. Its `INT` cases are in [integration.md](integration.md).
 2. For each link, do the action and read the other module.
 3. Test the refusal too: a refused action must leave the other module unchanged.
-4. New link: add an `INT` row.
+4. New link: add a row to Connections and an `INT` case.
 
 ### End-to-end plan
 
