@@ -111,7 +111,7 @@ Dashboard, notifications, reports, audit ◄── all of the above
 
 | ID | Flow | Steps | Expected |
 |---|---|---|---|
-| PRV-01 | Submit review | Fill the review modal (`classic`) or `/fi/reviews/write` (Sato) and submit | Accepted; status `PENDING`; not shown publicly until approved |
+| PRV-01 | Submit review | Send the review modal (`classic`) or `/fi/reviews/write` (Sato) empty, then fill it in and submit | No star is chosen beforehand, and the missing rating is said at the stars (#930). Accepted; status `PENDING`; not shown publicly until approved |
 | PRV-02 | Review validation | Text of 9 characters; name of 1 character | Client error; API 422 |
 | PRV-03 | Anonymous review | Tick anonymous, leave name empty | Accepted; published name is anonymous |
 | PRV-04 | Verified buyer | Use the reference of a picked up order as contact, then publish the review in Admin | Admin shows **Verified buyer** and what found it; after publishing the shop shows it too (`DIGITAL_ORDER`) |
