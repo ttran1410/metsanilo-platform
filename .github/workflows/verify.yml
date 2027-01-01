@@ -55,55 +55,23 @@ jobs:
           path: .next/cache
           key: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
 
-  # Temporary for #1476: the same iPhone run several times, with measurements.
+  # Temporary for #1476: prove the fix with the real steps, several times.
   iphone:
-    name: iPhone ${{ matrix.variant }} ${{ matrix.copy }}
+    name: iPhone fixed ${{ matrix.copy }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        variant: [as-today, no-core-dumps]
-        copy: [1, 2, 3, 4]
+        copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    env:
+      DEBUG: pw:browser
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - uses: actions/download-artifact@v4
+      - uses: ./.github/actions/e2e
         with:
-          name: shop-build
-          path: .next
-      - working-directory: e2e
-        run: |
-          npm ci --no-audit --no-fund
-          npx playwright install --with-deps webkit
-      - if: matrix.variant == 'no-core-dumps'
-        run: sudo sysctl -w kernel.core_pattern=core
-      - run: cat /proc/sys/kernel/core_pattern; ulimit -c
-      - working-directory: e2e
-        env:
-          E2E_BUILT_CHECKOUT: "true"
-          E2E_IPHONE: "true"
-          DEBUG: pw:browser
-        run: |
-          nproc
-          node diagnose/probe.mjs > probe.log &
-          probe=$!
-          status=0
-          npm test || status=$?
-          kill $probe
-          exit $status
+          name: iPhone-${{ matrix.copy }}
+          iphone: "true"
       - if: always()
-        name: What crashed
-        run: |
-          sudo coredumpctl list --no-pager || true
-          sudo coredumpctl info --no-pager | head -400 || true
-          sudo dmesg -T | grep -iE 'segfault|trap|oom|killed' | head -40 || true
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: diagnose-${{ matrix.variant }}-${{ matrix.copy }}
-          path: |
-            e2e/probe.log
-            e2e/playwright-report
-          retention-days: 7
+        run: sudo coredumpctl list --no-pager || true

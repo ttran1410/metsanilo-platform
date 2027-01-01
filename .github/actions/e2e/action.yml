@@ -31,6 +31,12 @@ runs:
       shell: bash
       working-directory: e2e
       run: npx playwright install --with-deps webkit
+    # If Safari's engine still crashes, Ubuntu writes gigabytes to disk and the test shop's database waits for it.
+    # Nobody reads the dump (#1476).
+    - name: Do not save crash dumps
+      if: inputs.iphone == 'true'
+      shell: bash
+      run: sudo sysctl -w 'kernel.core_pattern=|/bin/false'
     - name: Run the tests
       shell: bash
       working-directory: e2e

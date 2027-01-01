@@ -14,7 +14,7 @@ export const builtCheckout = process.env.E2E_BUILT_CHECKOUT === "true";
 export const shopDirectory = builtCheckout ? checkout : join(project, ".shop");
 
 /** Everything one run creates. Removed at the start of the next run. */
-export const runDirectory = process.env.E2E_RUN_DIRECTORY || join(project, ".run");
+export const runDirectory = join(project, ".run");
 export const sessionFile = (role: string) => join(runDirectory, "sessions", `${role}.json`);
 
 export const port = Number(process.env.SHOP_PORT ?? 3177);
