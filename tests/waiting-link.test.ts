@@ -535,9 +535,15 @@ describe("deleting", () => {
     await joinList({ name: "Liisa Esimerkki", phone: "040 555 0134" });
     const profile = async (who: Person) => (await call(PROFILE, "GET", customerId, who)).data;
     expect((await profile("admin")).erasablePlaces).toEqual({ all: 2, otherNumber: 1 });
-    // Her conversation goes too (#1401), which only a reader of the inbox is told.
+    // Her conversation goes too (#1401). Everybody who may erase is told how many, also without the inbox.
     expect(await profile("admin")).toMatchObject({ erasableConversationCount: 1 });
-    expect(await profile("noInbox")).not.toHaveProperty("erasableConversationCount");
+    await setTestPermission(database, { userId: "noInbox", permission: "customers.anonymize", granted: true });
+    // A changed permission signs the person out.
+    cookies.noInbox = (await authenticatedTestRequest(database, "noinbox@example.test", password)).headers.get("cookie")!;
+    const eraser = await profile("noInbox");
+    expect(eraser).toMatchObject({ erasableConversationCount: 1 });
+    expect(eraser).not.toHaveProperty("conversations");
+    expect(await profile("noList")).not.toHaveProperty("erasableConversationCount");
     // Staff may not erase, so they are not told.
     expect(await profile("noList")).not.toHaveProperty("erasablePlaces");
     await anonymizeCustomer(database, customerId, "admin");

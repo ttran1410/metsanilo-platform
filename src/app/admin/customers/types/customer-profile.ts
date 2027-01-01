@@ -28,7 +28,7 @@ export type CustomerProfile = {
   conversations?: ShownConversation[];
   /** The places in line that an erase deletes, and how many have a number the customer does not. Only for somebody who may erase (#1207). */
   erasablePlaces?: { all: number; otherNumber: number };
-  /** The conversations that an erase deletes. Only for somebody who may erase and read the inbox (#1401). */
+  /** The conversations that an erase deletes. For everybody who may erase, also without `inbox.read`: it is only a number (#1401). */
   erasableConversationCount?: number;
   timelineBySeason: SeasonTimelineGroup[];
   /** `actorName` is null for the customer, automation and people whose account is gone. */
