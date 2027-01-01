@@ -63,7 +63,7 @@ last_verified: 2027-01-01
 | Reservation | Customers | Finds or makes the customer, or asks staff |
 | Orders, Availability, Seasons | Waiting list | Free litres alert staff |
 | Seasons | Waiting list | Ending a season deletes places waiting for any new day |
-| Waiting list | Reservation | A staff order closes the place; the customer's own order does not |
+| Waiting list | Reservation | An order that staff make from the list closes the place. So does the customer's own order with enough litres of that berry for that day |
 | Chatbot | Reservation | Makes the same order, if "Customers can reserve in the chat" is on |
 | Chatbot | Inbox, Waiting list | Hands over to staff, or offers a place |
 | Inbox | Customers, Orders, Waiting list | A conversation can link to all three |

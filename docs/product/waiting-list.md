@@ -103,6 +103,19 @@ People who wait without a day come after everybody who wants exactly that day (#
 
 `POST /api/admin/orders/external` takes `waitingEntry {id, expectedVersion}` and needs `waiting_list.write` too. The place closes with the order in one transaction, also when the order is for another day. When the place changed meanwhile, or the question who orders (#1176) is not answered, no order is saved and the place stays open.
 
+### When the customer reserves the berries themselves (#1414)
+
+`closePlacesOfOwnOrder` runs inside the transaction of every order from the reservation page and the website chat:
+
+| The customer's own order has | What happens |
+|---|---|
+| The same number, berry and day, and at least the litres they wait for | The place closes with the order (`orderId`), and the audit log says `waiting_list.reserved_by_customer` |
+| The same number and berry, at least the litres, and they wait for any new day of the harvest the order is in | The same |
+| The same number and berry, but another day or fewer litres | The place stays open |
+| Another berry or another number | Nothing |
+
+On an open place staff with `orders.read` see every order still to come of the same number and berry, whoever made it: "Anna also ordered 5 L for Sat 7 Aug" (`alsoOrdered`). A cancelled order does not open the place again; the customer can join again. The customer's answer never says that the number was waiting.
+
 `DELETE /api/admin/waiting-list/{id}` with `expectedVersion` and a reason deletes a place in the Archive at once ("Delete now"). The audit entry keeps the reason.
 
 ## The screen
@@ -118,7 +131,7 @@ People who wait without a day come after everybody who wants exactly that day (#
 
 Somebody who waits without a day has "Any new day" as the day, and "Suggested day" when one fits. The list, its date filter, Write, Make the order, the bell, the dashboard and Availability all use the suggested day.
 
-- The preview shows litres wanted, free now and the place in line, one note for the state, who is before but wants more, and the request. A day that cannot be asked for says why (`dayClosedBecause`: sold out by hand, closed, or the berry or size not sold).
+- The preview shows litres wanted, free now and the place in line, one note for the state, who is before but wants more, [their other orders](#when-the-customer-reserves-the-berries-themselves-1414) of the berry, and the request. A day that cannot be asked for says why (`dayClosedBecause`: sold out by hand, closed, or the berry or size not sold).
 - **Write** and **Offer another day** open a ready message in the person's language (`waitingMessage`). Offer another day names up to three days in the next two weeks that have enough litres now (`GET .../{id}/other-days`), and says the wanted day is still full only when it takes orders and has too few litres. Somebody with a linked chat can be [asked there](#asking-in-the-chat-1207). Pressing Text message or WhatsApp opens the app and saves `ASKED` in the same click, with Undo (`KEEP_WAITING`) for somebody not contacted before; for anybody else Undo would also take back the first question, so there is none. The link opens also when the save fails; the preview then says so. "Copy the message" saves nothing.
 - **A landline** (a Finnish number that is no mobile, `isLandline`) gets neither a text message nor WhatsApp, so Write and Offer another day have **Call** and **Mark as asked by phone** (#1211). Call only opens the phone and saves nothing, because nobody may answer; the second button saves `ASKED` with `via: PHONE`, with the same Undo. The words to say stand in the dialog. A number of another country never counts as a landline, because it does not show it.
 - **More** has "Mark as asked by phone, by text message, by WhatsApp" for every number (somebody already asked keeps what they were asked about), Keep waiting, Copy phone number, and the Archive steps.
