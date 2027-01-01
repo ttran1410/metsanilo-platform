@@ -205,7 +205,7 @@ describe("the answer", () => {
     expect(await profile((await saved(order.id)).customerId!)).toMatchObject({ mobile: MATTI_NUMBER, email: "matti@example.com" });
   });
 
-  it("[RES-06] When the phone is one customer's and the email another's, staff choose who it is before they confirm", async () => {
+  it("[RES-06] The phone belongs to one customer and the email to another: staff must choose before confirming", async () => {
     const owner = await matti();
     const anna = await createCustomer(database, { name: "Anna Laine", mobile: OTHER_NUMBER, email: "anna@example.com" });
     const order = await website({ customerName: "Matti Virtanen", mobile: MATTI_NUMBER, email: "anna@example.com" });

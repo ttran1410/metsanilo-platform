@@ -7,34 +7,6 @@ import { expectApiError } from "@helpers/expectApiError";
 import { expectMoneyUnchanged } from "@helpers/expectMoneyUnchanged";
 
 test.describe("Handover with its payment", { tag: ["@api", "@money"] }, () => {
-  for (const { name, wanted, total, status } of [
-    { name: "a pickup", wanted: { status: "READY" }, total: PRICE_CENTS, status: "PICKED_UP" },
-    {
-      name: "a delivery",
-      wanted: { status: "OUT_FOR_DELIVERY", delivery: { feeCents: FEE_CENTS } },
-      total: PRICE_CENTS + FEE_CENTS,
-      status: "DELIVERED",
-    },
-  ] as const) {
-    test(`${name} is paid and handed over in one step`, async ({ orderBuilder, staffApi }) => {
-      const order = await orderBuilder.create(wanted);
-
-      const answer = await readData(
-        await staffApi.orders.handOver(order.id, {
-          expectedVersion: order.version,
-          payment: { amountCents: total, method: "CASH" },
-        }),
-        handoverSchema,
-      );
-
-      expect(answer.order.status).toBe(status);
-      expect(answer.payment).toMatchObject({ amountCents: total, method: "CASH" });
-      const detail = await staffApi.orders.detail(order.id);
-      expect(detail.order).toMatchObject({ status, version: order.version + 1 });
-      expect(detail.paymentSummary).toMatchObject({ status: "PAID", outstandingCents: 0 });
-    });
-  }
-
   test("an order can leave unpaid and be paid later", async ({ orderBuilder, staffApi }) => {
     const order = await orderBuilder.create({ status: "READY" });
 
@@ -52,7 +24,35 @@ test.describe("Handover with its payment", { tag: ["@api", "@money"] }, () => {
     expect((await staffApi.orders.detail(order.id)).paymentSummary.status).toBe("PAID");
   });
 
-  test.describe("[PAY-04] The payment and the handover happen together or not at all", () => {
+  test.describe('[PAY-04] "Pay and hand over" saves both or nothing', () => {
+    for (const { name, wanted, total, status } of [
+      { name: "a pickup", wanted: { status: "READY" }, total: PRICE_CENTS, status: "PICKED_UP" },
+      {
+        name: "a delivery",
+        wanted: { status: "OUT_FOR_DELIVERY", delivery: { feeCents: FEE_CENTS } },
+        total: PRICE_CENTS + FEE_CENTS,
+        status: "DELIVERED",
+      },
+    ] as const) {
+      test(`${name} is paid and handed over in one step`, async ({ orderBuilder, staffApi }) => {
+        const order = await orderBuilder.create(wanted);
+
+        const answer = await readData(
+          await staffApi.orders.handOver(order.id, {
+            expectedVersion: order.version,
+            payment: { amountCents: total, method: "CASH" },
+          }),
+          handoverSchema,
+        );
+
+        expect(answer.order.status).toBe(status);
+        expect(answer.payment).toMatchObject({ amountCents: total, method: "CASH" });
+        const detail = await staffApi.orders.detail(order.id);
+        expect(detail.order).toMatchObject({ status, version: order.version + 1 });
+        expect(detail.paymentSummary).toMatchObject({ status: "PAID", outstandingCents: 0 });
+      });
+    }
+
     test("a refused payment also stops the handover", async ({ orderBuilder, staffApi }) => {
       const order = await orderBuilder.create({ status: "READY" });
 

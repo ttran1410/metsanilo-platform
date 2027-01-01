@@ -51,10 +51,10 @@ Every module and what it changes elsewhere: [All features on one page](../produc
 
 ## Approved examples
 
-An approved example is a rule the owner said yes to, in plain words, such as "the same order sent twice is saved once". It is a test, and its title starts with its ID:
+An approved example is a rule the owner said yes to, in plain words, such as "the same reservation sent twice makes one order". It is a test, and its title starts with its ID:
 
 ```ts
-it("[RES-02] The same order sent twice is saved once", …)
+it("[RES-02] The same reservation sent twice makes one order", …)
 ```
 
 - **The tests are the only list.** `npm run examples` prints it. Never write a second one.

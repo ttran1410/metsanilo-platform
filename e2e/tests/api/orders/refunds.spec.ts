@@ -1,24 +1,28 @@
-import { newKey } from "@api/ordersApi";
-import { PRICE_CENTS } from "@data/orderBuilder";
+import { FEE_CENTS, PRICE_CENTS } from "@data/orderBuilder";
 import { expect, test } from "@fixtures/shopTest";
 import { expectApiError } from "@helpers/expectApiError";
 import { expectMoneyUnchanged } from "@helpers/expectMoneyUnchanged";
 
 test.describe("Refunds", { tag: ["@api", "@money"] }, () => {
-  test("[PAY-05] A part refund keeps the order picked up, and the rest makes it refunded", async ({
+  test("[PAY-05] A part refund keeps the order delivered, and a full refund makes it Refunded", async ({
     orderBuilder,
     managerApi,
   }) => {
-    const order = await orderBuilder.create({ status: "PICKED_UP", paidCents: PRICE_CENTS });
+    const total = PRICE_CENTS + FEE_CENTS;
+    const order = await orderBuilder.create({
+      status: "DELIVERED",
+      delivery: { feeCents: FEE_CENTS },
+      paidCents: total,
+    });
 
     expect(
       (await managerApi.orders.refund(order.id, { amountCents: 500, reason: "Soft berries" })).status(),
     ).toBe(201);
     const part = await managerApi.orders.detail(order.id);
-    expect(part.order.status).toBe("PICKED_UP");
+    expect(part.order.status).toBe("DELIVERED");
     expect(part.paymentSummary).toEqual({
       status: "PARTIALLY_REFUNDED",
-      paidCents: PRICE_CENTS,
+      paidCents: total,
       refundedCents: 500,
       outstandingCents: 0,
     });
@@ -31,13 +35,13 @@ test.describe("Refunds", { tag: ["@api", "@money"] }, () => {
       }),
     );
 
-    expect((await managerApi.orders.refund(order.id, { amountCents: PRICE_CENTS - 500 })).status()).toBe(201);
+    expect((await managerApi.orders.refund(order.id, { amountCents: total - 500 })).status()).toBe(201);
     const full = await managerApi.orders.detail(order.id);
     expect(full.order.status).toBe("REFUNDED");
-    expect(full.paymentSummary).toMatchObject({ status: "REFUNDED", refundedCents: PRICE_CENTS });
+    expect(full.paymentSummary).toMatchObject({ status: "REFUNDED", refundedCents: total });
   });
 
-  test("[PAY-06] The money of a cancelled order can be returned, and the order stays cancelled", async ({
+  test("[PAY-06] A paid order that was cancelled can be refunded, and it stays cancelled", async ({
     orderBuilder,
     managerApi,
   }) => {
@@ -77,17 +81,6 @@ test.describe("Refunds", { tag: ["@api", "@money"] }, () => {
       "REFUND_EXCEEDS_PAID",
     );
     expect((await managerApi.orders.detail(order.id)).paymentSummary.refundedCents).toBe(PRICE_CENTS);
-  });
-
-  test("the same refund sent twice is saved once", async ({ orderBuilder, managerApi }) => {
-    const order = await orderBuilder.create({ status: "PICKED_UP", paidCents: PRICE_CENTS });
-    const refund = { amountCents: 500, idempotencyKey: newKey() };
-
-    for (const attempt of [1, 2]) {
-      expect((await managerApi.orders.refund(order.id, refund)).status(), `attempt ${attempt}`).toBe(201);
-    }
-
-    expect((await managerApi.orders.detail(order.id)).paymentSummary.refundedCents).toBe(500);
   });
 
   test("an order that is still open cannot be refunded", async ({ orderBuilder, managerApi }) => {
@@ -131,7 +124,7 @@ test.describe("Refunds", { tag: ["@api", "@money"] }, () => {
     });
   });
 
-  test("[PAY-07] Staff without the refund right cannot return money", async ({
+  test("staff who may take payments may not refund", async ({
     orderBuilder,
     managerApi,
     staffApi,

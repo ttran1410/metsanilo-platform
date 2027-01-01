@@ -31,11 +31,18 @@ function calls(root: ts.Node) {
   visit(root);
   return found;
 }
+const RUN = /^(?:it|test|describe)\b/;
 const OFF = /^(?:it|test|describe)\b.*\.(?:skip|skipIf|runIf|todo|fixme|fails?)\b/s;
 function isOff(call: ts.CallExpression, source: ts.SourceFile) {
   const around: ts.CallExpression[] = [];
   for (let node: ts.Node = call.parent; node; node = node.parent) if (ts.isCallExpression(node)) around.push(node);
-  return [...around, ...calls(call)].some(({ expression }) => OFF.test(expression.getText(source)));
+  return [...around, ...calls(call)].some(({ expression, arguments: given }) => OFF.test(expression.getText(source)) || (RUN.test(expression.getText(source)) && given.some((options) => ts.isObjectLiteralExpression(options) && /\b(?:skip|todo|fails)\s*:\s*(?!false)/.test(options.getText(source)))));
+}
+/** The test with the loop around it: the loop holds the cases. */
+function withLoop(call: ts.CallExpression) {
+  let whole: ts.Node = call;
+  for (let node: ts.Node = call.parent; node; node = node.parent) if (ts.isForOfStatement(node)) whole = node;
+  return whole;
 }
 const stepsIn = (root: ts.Node, source: ts.SourceFile) => calls(root).filter(({ expression }) => expression.getText(source) === "test.step").map((call) => words(call.arguments[0])!);
 const parse = (file: string, content: string) => ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
@@ -46,8 +53,8 @@ export function examplesIn(file: string, content: string): Example[] {
   return calls(source).flatMap((call) => {
     const [, id, text] = ID.exec(words(call.arguments[0]) ?? "") ?? [];
     const run = call.expression.getText(source);
-    if (!id || !/^(?:it|test|describe)\b/.test(run)) return [];
-    return [{ id, text, steps: stepsIn(call, source), file, line: source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1, code: call.getText(source), off: isOff(call, source) }];
+    if (!id || !RUN.test(run)) return [];
+    return [{ id, text, steps: stepsIn(call, source), file, line: source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1, code: withLoop(call).getText(source), off: isOff(call, source) }];
   });
 }
 

@@ -43,9 +43,10 @@ test(
     await test.step("The customer pays 35 € in cash and gets the berries: the order is paid and picked up, and the 5 L stay used", async () => {
       await orderDetailPage.takeCashAnd("Hand over", "35 €");
       await expect(orderDetailPage.savedMessage("Handed over")).toBeVisible();
-      const { order, paymentSummary } = await managerApi.orders.detail(orderDetailPage.orderId());
+      const { order, payments, paymentSummary } = await managerApi.orders.detail(orderDetailPage.orderId());
       expect(order.status).toBe("PICKED_UP");
       expect(paymentSummary).toMatchObject({ status: "PAID", paidCents: PRICE_CENTS, outstandingCents: 0 });
+      expect(payments).toMatchObject([{ method: "CASH" }]);
       expect(await reservedMl()).toBe(5000);
     });
 

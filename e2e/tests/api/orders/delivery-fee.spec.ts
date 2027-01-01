@@ -70,7 +70,7 @@ test.describe("Delivery fee", { tag: ["@api", "@money"] }, () => {
     { when: "the first payment", wanted: { paidCents: 1000 } },
     { when: "the order has left", wanted: { status: "OUT_FOR_DELIVERY" } },
   ] as const) {
-    test(`[PAY-10] A manager may change the fee later and staff may not: after ${when}`, async ({
+    test(`[PAY-10] After a payment, or after the order left, staff cannot change the fee. A manager can: ${when}`, async ({
       orderBuilder,
       managerApi,
       staffApi,

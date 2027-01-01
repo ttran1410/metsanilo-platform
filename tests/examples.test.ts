@@ -50,6 +50,7 @@ it.each([
   ['test.describe("[ORD-01] One", () => { test.fixme("inside", () => {}); });'],
   ['test("[ORD-01] One", () => { test.skip(); });'],
   ['it.skipIf(true)("[ORD-01] One", () => {});'],
+  ['it("[ORD-01] One", { skip: true }, () => {});'],
   ['it.each([1]).skip("[ORD-01] One", () => {});'],
 ])("sees that an example does not run: %s", (content) => {
   expect(exampleProblems(one(content))).toEqual([expect.stringContaining("[ORD-01] is switched off")]);
@@ -66,6 +67,11 @@ describe("what changed in the approved examples", () => {
     expect(messages(before, before.replace("No address", "Any address"))).toEqual(["[ORD-01] says something else.\nBefore: No address\nNow: Any address"]);
     expect(messages(before, before.replace("[ORD-01] ", ""))).toEqual(["[ORD-01] is gone. It said: No address"]);
     expect(messages(before, before.replace("toBeNull", "toBeDefined"))).toEqual(["[ORD-01] says the same, but its test changed. Check that it still proves: No address"]);
+  });
+
+  it("sees a case that is gone from the loop around a test", () => {
+    const loop = 'for (const when of ["paid", "sent"]) test(`[PAY-10] Only a manager may: ${when}`, () => {});';
+    expect(messages(loop, loop.replace(', "sent"', ""))).toEqual(["[PAY-10] says the same, but its test changed. Check that it still proves: Only a manager may"]);
   });
 
   it("compares the files with an older commit, and knows a test that moved to another file", () => {

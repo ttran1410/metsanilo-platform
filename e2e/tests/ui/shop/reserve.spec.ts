@@ -1,7 +1,7 @@
 import { expect, test } from "@fixtures/shopTest";
 
 test(
-  "[RES-01] When the price changed while the page was open, no order is made and both prices are shown",
+  "[RES-01] The price changed while the page was open: no order is made, and the customer sees both prices",
   { tag: ["@ui", "@money"] },
   async ({ customer: { reservePage }, orderBuilder, managerApi }) => {
     const berry = await orderBuilder.berryForSale();

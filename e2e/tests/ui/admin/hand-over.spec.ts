@@ -2,7 +2,7 @@ import { PRICE_CENTS } from "@data/orderBuilder";
 import { expect, test } from "@fixtures/shopTest";
 
 test(
-  "[PAY-09] A customer can take the berries and pay later, after an extra question, and the order stays unpaid until then",
+  "[PAY-09] Customers pay when they get the berries. Staff can hand over unpaid after an extra question, and the order stays Unpaid",
   { tag: ["@ui", "@money"] },
   async ({ orderBuilder, managerApi, orderDetailPage }) => {
     const order = await orderBuilder.create({ status: "READY", inDays: 0 });

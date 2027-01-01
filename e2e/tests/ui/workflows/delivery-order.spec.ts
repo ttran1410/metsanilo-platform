@@ -24,6 +24,7 @@ test(
       await expect(reservePage.sent).toBeVisible();
       await reservePage.ownPageLink.click();
       await expect(page.getByText("Delivery price is agreed separately")).toBeVisible();
+      expect(await managerApi.catalog.reservedMl(berry.productId, berry.day)).toBe(5000);
     });
 
     await test.step("Staff phone the customer, confirm, pick the berries and mark the order ready", async () => {
@@ -53,9 +54,10 @@ test(
     await test.step("The customer pays 44 € in cash at the door: the order is paid and delivered", async () => {
       await orderDetailPage.takeCashAnd("Mark delivered", "44 €");
       await expect(orderDetailPage.savedMessage("Delivered")).toBeVisible();
-      const { order, paymentSummary } = await saved();
+      const { order, payments, paymentSummary } = await saved();
       expect(order.status).toBe("DELIVERED");
       expect(paymentSummary).toMatchObject({ status: "PAID", paidCents: 4400, outstandingCents: 0 });
+      expect(payments).toMatchObject([{ method: "CASH" }]);
     });
 
     await test.step("Some berries were soft, so the manager returns 4 €: the order stays delivered, and the shop keeps 40 €", async () => {
