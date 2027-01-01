@@ -18,13 +18,11 @@ last_verified: 2027-01-01
 
 # All features on one page
 
-Details: [product docs](overview.md#business-areas).
-
-**Main line:** Catalog → Seasons → Availability → Reservation → Orders → Payments → Reports
+**Main line:** Catalog → Seasons → Availability → Reservation → Orders → Payments → Reports. Details: [product docs](overview.md#business-areas).
 
 ## Features
 
-"Where" is the folder of the screen. "Switch" is the tick in Settings; no switch means always on.
+"Where" is the folder of the screen; `npm run verify:policy` fails when one is missing. "Switch" is the tick in Settings; no switch means always on.
 
 | Feature | What it is for | Where | Switch |
 |---|---|---|---|
@@ -41,9 +39,9 @@ Details: [product docs](overview.md#business-areas).
 | **Supply** | | | |
 | Pickers | Sign-up, trips, litres bought, payment | `/become-a-picker`, `/picker`, `/admin/pickers` | Become a picker (sign-up only) |
 | **Support** | | | |
-| Waiting list | A place in line for a full day | `/admin/waiting-list` | Waiting list (joining in the shop) |
+| Waiting list | A place in line for a full day | `/admin/waiting-list` | Waiting list (joining in the shop, new looks only) |
 | Chatbot | Answers in the shop, new looks only | `/admin/inbox` | Show the chat on the website |
-| Inbox | Staff and customers write to each other | `/admin/inbox` | Customers can write to staff (needs the chat) |
+| Inbox | Staff and customers write to each other | `/admin/inbox` | Customers can write to staff (needs chat) |
 | Private order page | A customer follows one order | `/order` | Customers can follow their order |
 | Reviews | Customers rate, staff publish | `/reviews`, `/admin/reviews` | Reviews |
 | **Control** | | | |
@@ -59,29 +57,28 @@ Details: [product docs](overview.md#business-areas).
 | From | To | What happens |
 |---|---|---|
 | Catalog | Reservation | An archived berry is not offered. Old orders keep their price |
-| Seasons | Availability, Reservation | Days outside an active season are not sold |
+| Seasons | Availability, Reservation | Only days in an active season are sold |
 | Reservation | Availability | An order takes litres from its day |
 | Orders | Availability | Cancelling gives the litres back |
-| Reservation | Customers | The order finds or makes its customer, or asks staff |
-| Orders, Availability, Seasons | Waiting list | When litres come free, staff get an alert |
-| Seasons | Waiting list | Ending a season deletes places that wait for any new day |
-| Waiting list | Reservation | An order that staff make from a place closes it; a customer's own order does not |
-| Chatbot | Reservation | Makes the same order as the reservation page, if "Customers can reserve in the chat" is on |
-| Chatbot | Inbox, Waiting list | Hands the customer to staff, or offers a place in line |
-| Inbox | Customers, Orders, Waiting list | A conversation can be linked to all three |
-| Reservation | Private order page | Each web order gets a link; staff can make others |
+| Reservation | Customers | Finds or makes the customer, or asks staff |
+| Orders, Availability, Seasons | Waiting list | Free litres alert staff |
+| Seasons | Waiting list | Ending a season deletes places waiting for any new day |
+| Waiting list | Reservation | A staff order closes the place; the customer's own order does not |
+| Chatbot | Reservation | Makes the same order, if "Customers can reserve in the chat" is on |
+| Chatbot | Inbox, Waiting list | Hands over to staff, or offers a place |
+| Inbox | Customers, Orders, Waiting list | A conversation can link to all three |
+| Reservation | Private order page | If switched on, web orders get a link; staff can make others |
 | Private order page | Orders | The customer asks to cancel; staff decide |
-| Private order page | Reviews | After the handover, the link gives the right to one review |
-| Orders | Reviews | A review without a link finds its order by contact or order number. Staff publishing it links them |
-| Reviews | Storefront | Published reviews and the average show in the shop |
+| Private order page | Reviews | After handover, the link allows one review |
+| Orders | Reviews | Without a link, a review finds its order by contact or order number |
+| Reviews | Storefront | Published reviews and the average show |
 | Customers | Orders, Reviews, Inbox, Waiting list | Merging joins everything |
-| Customers | Reviews, Inbox, Waiting list, Private order page | Erasing hides the name in reviews and deletes the rest. Orders keep their contact details |
-| Orders, Waiting list, Inbox, Pickers | Dashboard and notifications | New work for staff shows there |
-| Pickers | Nothing in Sell or Reports | Litres bought do not change litres for sale, on purpose |
+| Customers | Reviews, Inbox, Waiting list, Private order page | Erasing makes reviews anonymous and deletes chats, places in line and order links. Orders keep name and contact details |
+| Waiting list, Inbox | Customers | Open places and recent messages keep customer data longer |
+| Orders, Waiting list, Inbox, Pickers, Private order page | Dashboard and notifications | New work for staff shows there |
+| Orders, Payments, Seasons | Reports | Handed-over orders count; a refund lowers only the money |
+| Catalog | Pickers | Each berry has its picker price and trips |
+| Pickers | Nothing in Sell or Reports | Litres bought never change litres for sale, on purpose |
 | Settings | Reservation, Payments | Cutoff, pickup places, ways to pay, refund window |
 
 Users and permissions guard every admin action. The Audit log records every change by staff.
-
-## Keep it true
-
-Add each new screen under "Where", or `npm run verify:policy` fails.
