@@ -10,7 +10,7 @@ import { POST as orderRoute } from "@/app/api/public/chat/orders/route";
 import { POST as questionRoute } from "@/app/api/public/chat/questions/route";
 import { POST as websiteRoute } from "@/app/api/public/orders/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, channelContacts, chatDailyCounts, chatUnknownQuestions, conversationOrders, conversations, customerIdentityKeys, customers, messages, notifications, orderCustomerIdentityReviews, orderLinks, orders, packages, products, requestLimitKeys, requestLimits, shops } from "@/db/schema";
+import { auditEntries, availability, channelContacts, chatDailyCounts, chatUnknownQuestions, conversationOrders, conversations, customerIdentityKeys, customers, messages, notifications, orderCustomerIdentityReviews, orderLinks, orders, packages, products, requestLimitKeys, requestLimits, shops, waitingListEntries } from "@/db/schema";
 import { getAdminOrdersForExport } from "@/domain/admin-order-actions";
 import * as conversationLinks from "@/domain/inbox/conversation-orders";
 import { DEFAULT_ADMIN_ORDERS_SORT } from "@/lib/admin-orders-query";
@@ -99,6 +99,13 @@ describe("the last button of an order in the chat (#1210)", () => {
     expect((await saved()).map(({ status, orderSource, entryPoint, volumeMl }) => ({ status, orderSource, entryPoint, volumeMl }))).toEqual([
       { status: "NEW", orderSource: "WEBSITE", entryPoint: "CHAT", volumeMl: 20_000 }, { status: "NEW", orderSource: "WEBSITE", entryPoint: null, volumeMl: 20_000 },
     ]);
+  });
+
+  it("closes the customer's place on the waiting list, as the reservation page does (#1414)", async () => {
+    await database.insert(waitingListEntries).values({ id: "waits", shopId: SHOP, productId: "blue", packageId: "blue-10", quantity: 1, fulfillmentDate: MONDAY, name: "Aino Laine", phone: "+358405550110", language: "fi", source: "WEBSITE", idempotencyKey: "waits-for-monday", createdAt: NOW, updatedAt: NOW });
+    await send(order());
+    const [{ id }] = await saved();
+    expect(await database.select().from(waitingListEntries)).toMatchObject([{ orderId: id, archivedAt: expect.any(String) }]);
   });
 
   it("is told to staff as Website chat, until they write another way it came in", async () => {

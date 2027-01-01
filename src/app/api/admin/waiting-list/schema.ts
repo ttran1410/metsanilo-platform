@@ -4,7 +4,8 @@ import { hasUserPermission } from "@/domain/access";
 import { fromZodError } from "@/domain/errors";
 import { withConversations } from "@/domain/inbox/views";
 import { EXTERNAL_IDEMPOTENCY_KEY_MIN_LENGTH, IDEMPOTENCY_KEY_MAX_LENGTH } from "@/domain/order-input";
-import { WAITING_LINK_ACTIONS, WAITING_LIST_ACTIONS, WAITING_LIST_ASKED_VIA, WAITING_LIST_STAFF_SOURCES, WAITING_LIST_VIEWS } from "@/domain/waiting-list-values";
+import { withOwnOrders } from "@/domain/waiting-list";
+import { WAITING_LINK_ACTIONS, WAITING_LIST_ACTIONS, WAITING_LIST_ASKED_VIA, WAITING_LIST_STAFF_SOURCES, WAITING_LIST_VIEWS, type WaitingListView } from "@/domain/waiting-list-values";
 import type { AdminExecutionContext } from "../module";
 
 const expected = { expectedVersion: z.number().int().positive() };
@@ -39,9 +40,10 @@ export const filterSchema = z.object({ view: z.enum(WAITING_LIST_VIEWS).optional
 export const daysQuery = z.object({ from: z.iso.date(), to: z.iso.date(), productId: z.string().min(1).optional() })
   .refine(({ from, to }) => from <= to && (Date.parse(to) - Date.parse(from)) / 86_400_000 <= 62, { message: "Choose at most 62 days", path: ["to"] });
 
-/** The places as the person may see them: the conversation only with `inbox.read`, and a suggestion also with `customers.read` (#1207). */
-export async function shownPlaces<Place extends { id: string; phone: string; view: string }>(database: Database, { actor, shop }: AdminExecutionContext, places: Place[], canReadCustomers: boolean) {
-  return await hasUserPermission(database, actor, "inbox.read") ? withConversations(database, { actor, shop: { id: shop.shopId } }, places, { canReadCustomers }) : places;
+/** The places as the person may see them: the conversation only with `inbox.read`, and a suggestion also with `customers.read` (#1207); their orders only with `orders.read` (#1414). */
+export async function shownPlaces<Place extends { id: string; phone: string; productId: string; view: WaitingListView }>(database: Database, { actor, shop }: AdminExecutionContext, places: Place[], canReadCustomers: boolean) {
+  const shown = await hasUserPermission(database, actor, "orders.read") ? await withOwnOrders(database, shop.shopId, places) : places;
+  return await hasUserPermission(database, actor, "inbox.read") ? withConversations(database, { actor, shop: { id: shop.shopId } }, shown, { canReadCustomers }) : shown;
 }
 
 export function parseWith<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
