@@ -9,7 +9,8 @@ import { loadHome, loadReserve } from "@/app/[locale]/_shop/load";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
 import { getPublicCatalog } from "@/domain/availability";
-import { shopDays, type PublicProduct } from "@/domain/storefront-offer";
+import { setSharedSeasonStatus } from "@/domain/shared-seasons";
+import { availabilityStatus, shopDays, type PublicProduct } from "@/domain/storefront-offer";
 import { resetEnvForTests } from "@/lib/env";
 
 const SHOP = "shop-main";
@@ -99,6 +100,40 @@ describe("the berries and days as they are now", () => {
     expect([response.status, body.code, body.data]).toEqual([409, "SHOP_PAUSED", undefined]);
     expect((await loadReserve("fi", {}))!.reservation).toBeUndefined();
     await database.update(shops).set({ active: true });
+  });
+});
+
+describe("a pause of the season or of one berry (#1463)", () => {
+  const berry = async () => (await loadHome("fi"))!.products.find(({ id }) => id === "blue")!;
+
+  it.each(["season", "berry"])("reaches the shop as a pause, without the reason of staff: %s", async (what) => {
+    await database.insert(availability).values({ id: "day", shopId: SHOP, productId: "blue", seasonId: "summer-blue", businessDate: "2027-07-12", capacityMl: 20_000, updatedAt: now });
+    expect(await berry()).toMatchObject({ harvestPaused: false, dates: [{ date: "2027-07-12" }] });
+    const reason = "Secret: the pickers are ill";
+    if (what === "season") await setSharedSeasonStatus(database, "summer", { status: "PAUSED", reason, expectedVersion: 1 }, "manager");
+    else await database.update(harvestSeasons).set({ status: "PAUSED", notes: reason }).where(eq(harvestSeasons.id, "summer-blue"));
+    expect(await berry()).toMatchObject({ harvestPaused: true, dates: [] });
+    expect(await berry()).not.toHaveProperty("newDays");
+    expect((await loadReserve("fi", {}))!.reservation!.products).toMatchObject([{ id: "blue", harvestPaused: true }]);
+    expect(JSON.stringify([await loadHome("fi"), await loadReserve("fi", {})])).not.toContain("Secret");
+  });
+});
+
+describe("a harvest paused before its first day, with a later one of the berry (#1463)", () => {
+  it("offers no waiting for the later one, and sells it once it has days", async () => {
+    await database.update(shops).set({ waitingListVisible: true });
+    await database.delete(harvestSeasons);
+    const later = season("later", "2027-08-01", "2027-08-31", "ACTIVE");
+    await database.insert(seasons).values(later);
+    const first = harvest("blue", { ...summer, startDate: "2027-07-20" });
+    await database.insert(harvestSeasons).values([first, harvest("blue", later)]);
+    const read = async () => { const catalog = (await getPublicCatalog(database))!; return [catalog.pausedProducts.has("blue"), !!catalog.newDayWindows.blue]; };
+    expect(await read()).toEqual([false, true]);
+    await database.update(harvestSeasons).set({ status: "PAUSED" }).where(eq(harvestSeasons.id, first.id));
+    expect(await read()).toEqual([true, false]);
+    await database.insert(availability).values({ id: "day", shopId: SHOP, productId: "blue", seasonId: "later-blue", businessDate: "2027-08-02", capacityMl: 20_000, updatedAt: now });
+    const blue = (await loadHome("fi"))!.products.find(({ id }) => id === "blue")!;
+    expect(availabilityStatus(blue, "2027-07-10", false)).toMatchObject({ status: "available" });
   });
 });
 

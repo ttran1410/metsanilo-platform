@@ -22,7 +22,7 @@ import {
   type PlanDateBlock,
   rowMask,
   salePause,
-  storefrontSaleWindow,
+  isNextHarvestPaused, storefrontSaleWindow,
 } from "./availability-resolver";
 import { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
 export { AVAILABILITY_PLAN_LIMITS } from "./availability-plan-limits";
@@ -319,6 +319,7 @@ export async function getPublicCatalog(database: Pick<Database, "select" | "quer
   const saleWindows = SHARED_SEASONS_ENFORCED
     ? Object.fromEntries([...new Set(rows.map((row) => row.product.id))].map((productId) => [productId, storefrontSaleWindow(seasonsByProduct.get(productId) ?? [], parentSeasons, today)]))
     : null;
+  const pausedProducts = new Set([...seasonsByProduct].filter(([, harvests]) => isNextHarvestPaused(harvests, parentSeasons, today)).map(([productId]) => productId));
   // The last harvest of every listed product has ended, also of those hidden now, and no season goes on or is planned,
   // not even one that has no berries yet. Staff set it with dates and statuses: a new year changes nothing.
   const seasonAhead = [...parentSeasons.values()].some((season) => !season.archivedAt && season.status !== "COMPLETED" && season.endDate >= today);
@@ -328,11 +329,11 @@ export async function getPublicCatalog(database: Pick<Database, "select" | "quer
     : listed.length > 0 && listed.every((product) => product.availableThrough < today));
   const newDayWindows = Object.fromEntries(shop.active && shop.waitingListVisible && !seasonOver
     ? listed.flatMap((product) => {
-        const window = product.showOnReserve && newDayWindow(product, seasonsByProduct.get(product.id) ?? [], parentSeasons, today, SHARED_SEASONS_ENFORCED);
+        const window = product.showOnReserve && !pausedProducts.has(product.id) && newDayWindow(product, seasonsByProduct.get(product.id) ?? [], parentSeasons, today, SHARED_SEASONS_ENFORCED);
         return window ? [[product.id, window] as const] : [];
       })
     : []);
-  return { shop, today, seasonOver, rows: adjustedPublicRows, saleWindows, newDayWindows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
+  return { shop, today, seasonOver, rows: adjustedPublicRows, saleWindows, pausedProducts, newDayWindows, media: media.map((row) => ({ ...row.asset, productId: row.attachment.productId, sortOrder: row.attachment.sortOrder, isPrimary: row.attachment.isPrimary })) };
 }
 
 /** Every product's daily rows and harvests, for the availability page. It holds no orders: their litres are in `reservedMl` (#604 C3). */

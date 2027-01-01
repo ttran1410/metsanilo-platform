@@ -9,7 +9,7 @@ const words = {
     howMany: "Kuinka monta 10 litran ämpäriä?", buckets: (count: number) => count === 1 ? "1 ämpäri" : `${count} ämpäriä`, more: "Enemmän", typeNumber: "Kirjoita määrä", less: "Vähennä", add: "Lisää",
     most: (count: number) => `Tätä marjaa riittää nyt enintään ${count} ${count === 1 ? "ämpäri" : "ämpäriä"} yhdelle päivälle.`, lowered: (count: number) => `Muutimme määräksi ${count}.`,
     onlyOne: (litres: string) => `${litres}\u00a0litran koko: yksi varausta kohti.`, severalOf10: "10 litran ämpäreitä voi varata useita.",
-    days: "Vapaat päivät", left: (litres: string) => `${litres}\u00a0l jäljellä`, only: (litres: string) => `Vain ${litres}\u00a0l`, full: "Täynnä", closed: "Suljettu", noDaysNow: "Ei päiviä juuri nyt", noDays: "Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti, niin autamme.",
+    days: "Vapaat päivät", left: (litres: string) => `${litres}\u00a0l jäljellä`, only: (litres: string) => `Vain ${litres}\u00a0l`, full: "Täynnä", closed: "Suljettu", noDaysNow: "Ei päiviä juuri nyt", berryPaused: "Varaukset tauolla", noDays: "Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti, niin autamme.",
     whyFull: "täynnä", whyNoDays: "ei päiviä juuri nyt", whyFew: (litres: string) => `vain ${litres}\u00a0l jäljellä`, whyClosed: "tälle päivälle ei voi varata", whyHelp: "Yliviivattua päivää ei voi valita. Paina päivää, niin näet syyn.",
     chosen: "Valittu", chooseDayFirst: "Valitse ensin päivä", previousMonth: "Edellinen kuukausi", nextMonth: "Seuraava kuukausi",
     lost: {
@@ -53,7 +53,7 @@ const words = {
     howMany: "How many 10 litre buckets?", buckets: (count: number) => count === 1 ? "1 bucket" : `${count} buckets`, more: "More", typeNumber: "Type the number", less: "One fewer", add: "One more",
     most: (count: number) => `Right now there is enough of this berry for ${count} ${count === 1 ? "bucket" : "buckets"} on one day.`, lowered: (count: number) => `We changed the number to ${count}.`,
     onlyOne: (litres: string) => `${litres}\u00a0litre size: one per reservation.`, severalOf10: "You can reserve several 10 litre buckets.",
-    days: "Free days", left: (litres: string) => `${litres}\u00a0l left`, only: (litres: string) => `Only ${litres}\u00a0l`, full: "Full", closed: "Closed", noDaysNow: "No days right now", noDays: "There are no free days right now. Call or send a message and we will help.",
+    days: "Free days", left: (litres: string) => `${litres}\u00a0l left`, only: (litres: string) => `Only ${litres}\u00a0l`, full: "Full", closed: "Closed", noDaysNow: "No days right now", berryPaused: "Reservations paused", noDays: "There are no free days right now. Call or send a message and we will help.",
     whyFull: "full", whyNoDays: "no days right now", whyFew: (litres: string) => `only ${litres}\u00a0l left`, whyClosed: "this day cannot be reserved", whyHelp: "You cannot choose a crossed-out day. Press it to see why.",
     chosen: "Chosen", chooseDayFirst: "Choose a day first", previousMonth: "Previous month", nextMonth: "Next month",
     lost: {

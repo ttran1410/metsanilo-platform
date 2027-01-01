@@ -186,6 +186,19 @@ export function effectiveAssignmentStatus(assignment: Pick<AssignmentWindow, "st
   return "ACTIVE";
 }
 
+const statusIn = (parents: ReadonlyMap<string, ParentSeason>) => (window: AssignmentWindow) => effectiveAssignmentStatus(window, window.sharedSeasonId ? parents.get(window.sharedSeasonId) : undefined);
+
+/** The harvests that go on or are still to come, the first one first. */
+const pendingHarvests = (windows: AssignmentWindow[], parents: ReadonlyMap<string, ParentSeason>, today: string) => windows
+  .filter((window) => window.endDate >= today && ["UPCOMING", "ACTIVE", "PAUSED"].includes(statusIn(parents)(window)))
+  .sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+/** Staff paused the harvest that goes on, or else the next one, by itself or with its season (#1463). A season that was never started is not paused. */
+export function isNextHarvestPaused(windows: AssignmentWindow[], parents: ReadonlyMap<string, ParentSeason>, today: string): boolean {
+  const [next] = pendingHarvests(windows, parents, today);
+  return !!next && statusIn(parents)(next) === "PAUSED" && parents.get(next.sharedSeasonId ?? "")?.status !== "UPCOMING";
+}
+
 /**
  * The harvest behind a product's storefront label once shared seasons are enforced (#784): the current or next ACTIVE
  * one, or the last one with `ended` when no harvest is still to be sold. Null while a current harvest is paused or not
@@ -193,10 +206,8 @@ export function effectiveAssignmentStatus(assignment: Pick<AssignmentWindow, "st
  * A harvest outside any season cannot sell, so it counts only once its dates have passed.
  */
 export function storefrontSaleWindow(windows: AssignmentWindow[], parents: ReadonlyMap<string, ParentSeason>, today: string): { startDate: string; endDate: string; ended: boolean } | null {
-  const status = (window: AssignmentWindow) => effectiveAssignmentStatus(window, window.sharedSeasonId ? parents.get(window.sharedSeasonId) : undefined);
-  const pending = windows
-    .filter((window) => window.endDate >= today && ["UPCOMING", "ACTIVE", "PAUSED"].includes(status(window)))
-    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const status = statusIn(parents);
+  const pending = pendingHarvests(windows, parents, today);
   if (pending.length) {
     const current = pending.filter((window) => window.startDate <= today);
     const next = (current.length ? current : pending).find((window) => status(window) === "ACTIVE");

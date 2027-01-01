@@ -42,7 +42,7 @@ function Block({ block, locale }: { block: ChatBlock; locale: Locale }) {
     case "text": return <p>{block.text}</p>;
     case "berries": return <Rows rows={block.items.map((item) => ({
       id: item.productId, left: <><strong>{item.name}</strong> {formatLitres(item.volumeMl, locale)} l: {price(item.priceCents, locale)}</>,
-      right: item.state === "available" ? `${t.available}${item.from ? `, ${t.starts(day(item.from))}` : ""}` : item.state === "full" ? t.full : item.state === "upcoming" ? `${t.coming}${item.from ? ` ${t.from(day(item.from))}` : ""}` : item.state === "ask" ? t.byAsk : t.over,
+      right: item.state === "available" ? `${t.available}${item.from ? `, ${t.starts(day(item.from))}` : ""}` : item.state === "full" ? t.full : item.state === "upcoming" ? `${t.coming}${item.from ? ` ${t.from(day(item.from))}` : ""}` : item.state === "paused" ? t.paused : item.state === "ask" ? t.byAsk : t.over,
     }))} />;
     case "prices": return <>{block.items.map((item) => <div key={item.productId}><strong>{item.name}</strong><Rows rows={item.sizes.map((size) => ({ id: String(size.volumeMl), left: <>{formatLitres(size.volumeMl, locale)} l: <strong>{price(size.priceCents, locale)}</strong></>, right: pricePerLitre(size, locale) }))} /></div>)}</>;
     case "days": return <div><strong>{block.name}</strong><Rows rows={block.items.map(({ date, reason, remainingMl }) => ({

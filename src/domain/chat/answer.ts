@@ -8,7 +8,7 @@ import type { OrderDraft, OrderTurn } from "./order";
 import { CANCEL_ON_PAGE, TOPICS, type MatchKey, type TopicKey } from "./words";
 
 /** How a berry stands now, as the shop pages say it. "ask": only staff take orders for it. */
-export type BerryState = "available" | "full" | "upcoming" | "ask" | "over";
+export type BerryState = "available" | "full" | "upcoming" | "paused" | "ask" | "over";
 
 export type ChatBlock =
   | { kind: "text"; text: string }
@@ -151,7 +151,7 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
   const state = (product: HomeProduct): BerryState => {
     if (!product.reservable) return "ask";
     const { status } = availabilityStatus(product, today, false);
-    return status === "upcoming" ? "upcoming" : status === "season_ended" ? "over" : status === "available" ? "available" : "full";
+    return status === "upcoming" || status === "paused" ? status : status === "season_ended" ? "over" : status === "available" ? "available" : "full";
   };
   const open = shut ? [] : products.filter((product) => state(product) === "available");
   const smallest = (product: HomeProduct) => Math.min(...product.packages.map((item) => item.volumeMl));
@@ -177,7 +177,9 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
     : callUs ? [say(SAY.noDays), ...coming.map(soon)]
     : [text(fi ? `Vapaita päiviä ei ole juuri nyt. Sato alkaa ${from(coming[0])}` : `There are no free days right now. The harvest starts ${from(coming[0])}.`)];
   const byAsk = (product: HomeProduct) => text(fi ? `${product.name}: myymme vain sopimuksen mukaan, pieniä eriä. Kysy meiltä.` : `${product.name}: we sell it only by agreement, in small amounts. Ask us.`);
-  const noDays = (product: HomeProduct) => text(isFull(product)
+  const noDays = (product: HomeProduct) => text(state(product) === "paused"
+    ? fi ? `${product.name}: varaukset ovat tauolla.` : `${product.name}: reservations are paused.`
+    : isFull(product)
     ? fi ? `${product.name} on täynnä: kaikki päivät on varattu. Uusia päiviä tulee sadon mukaan.` : `${product.name} is full: every day is reserved. New days come with the harvest.`
     : fi ? `${product.name}: vapaita päiviä ei ole nyt. Uusia päiviä tulee sadon mukaan.` : `${product.name}: there are no free days now. New days come with the harvest.`);
 
