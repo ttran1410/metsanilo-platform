@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { PenLine, Rocket, CheckCircle2, X } from "lucide-react";
 import type { Locale } from "@/lib/format";
 import { useAdminDialogFocus } from "@/app/admin/ui/primitives";
+import { reviewWords } from "../../_shop/review-words";
 import { initialReviewForm, reviewFormAfterClose } from "./review-form-state";
 
 export function ReviewModal({
@@ -18,9 +19,10 @@ export function ReviewModal({
   onSuccess?: () => void;
 }) {
   const [form, setForm] = useState(initialReviewForm);
-  const { rating, displayName, isAnonymous, contact, reviewText, consent, errorMsg, submittedSuccess } = form;
+  const { rating, ratingMissing, displayName, isAnonymous, contact, reviewText, errorMsg, submittedSuccess } = form;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const pending = React.useRef(false);
+  const firstStarRef = React.useRef<HTMLButtonElement>(null);
 
   function updateForm(changes: Partial<typeof initialReviewForm>) {
     setForm((current) => ({ ...current, ...changes }));
@@ -66,8 +68,6 @@ export function ReviewModal({
       step2: "2. Nimesi / Nimimerkki (Julkaistaan)",
       step3: "3. Puhelin tai tilausnumero (Vahvistusta varten, ei julkaista)",
       step4: "4. Kokemuksesi",
-      step5: "5. Julkaisulupa (GDPR)",
-      consentText: "Annan luvan julkaista arvosteluni Metsänilon verkkosivustolla.",
       anonymous: "Julkaise arvostelu anonyymisti",
       placeholderName: "Maija V. / Pori",
       placeholderContact: "040 123 4567 tai R-9102",
@@ -88,8 +88,6 @@ export function ReviewModal({
       step2: "2. Your Name / Nickname (Public)",
       step3: "3. Phone or Order Ref (For verification, kept private)",
       step4: "4. Your Review",
-      step5: "5. Publication Consent (GDPR)",
-      consentText: "I agree to have my review published on Metsänilo website.",
       anonymous: "Publish this review anonymously",
       placeholderName: "Maija V. / Pori",
       placeholderContact: "040 123 4567 or R-9102",
@@ -105,16 +103,20 @@ export function ReviewModal({
     },
   }[locale];
 
+  /** On the press, because the browser's own check of the other fields comes before the submit event. */
+  function askRating(event: React.MouseEvent) {
+    if (rating) return;
+    event.preventDefault();
+    updateForm({ ratingMissing: true, errorMsg: "" });
+    firstStarRef.current?.focus();
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (pending.current || submittedSuccess) return;
     updateForm({ errorMsg: "" });
     dialogRef.current?.scrollTo({ top: 0 });
 
-    if (!consent) {
-      updateForm({ errorMsg: locale === "fi" ? "Hyväksy julkaisulupa jatkaaksesi." : "Please check publication consent." });
-      return;
-    }
     if (!isAnonymous && displayName.trim().length < 2) {
       updateForm({ errorMsg: locale === "fi" ? "Syötä vähintään 2 merkkiä nimeen." : "Name must be at least 2 characters." });
       return;
@@ -204,24 +206,26 @@ export function ReviewModal({
                 <p id="review-modal-rating" className="block text-xs font-bold text-[var(--store-ink)] mb-1.5">
                   {copy.step1}
                 </p>
-                <div className="flex items-center gap-2" role="group" aria-labelledby="review-modal-rating">
+                <div className="flex items-center gap-2" role="group" aria-labelledby="review-modal-rating" aria-describedby={ratingMissing ? "review-modal-rating-error" : undefined}>
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       key={star}
+                      ref={star === 1 ? firstStarRef : undefined}
                       type="button"
                       className={`text-2xl transition-transform ${
                         rating >= star ? "scale-110 text-amber-500" : "text-slate-300 hover:text-amber-400"
                       }`}
-                      onClick={() => updateForm({ rating: star })}
+                      onClick={() => updateForm({ rating: star, ratingMissing: false })}
                       aria-label={`${star}/5 (${copy.ratingLabels[star]})`}
                       aria-pressed={rating === star}
                     >
                       ★
                     </button>
                   ))}
-                  <span className="text-xs font-bold text-[var(--store-ink)] ml-2">
+                  {rating > 0 && <span className="text-xs font-bold text-[var(--store-ink)] ml-2">
                      {rating}/5 ({copy.ratingLabels[rating]})
-                  </span>
+                  </span>}
+                  {ratingMissing && <span id="review-modal-rating-error" role="alert" className="text-sm font-bold text-[var(--form-control-error-border)] ml-2">{reviewWords[locale].chooseRating}</span>}
                 </div>
               </div>
 
@@ -285,18 +289,7 @@ export function ReviewModal({
                 />
               </div>
 
-              {/* Permission to publish */}
-              <div className="space-y-2.5 pt-1">
-                <label className="flex items-start gap-2.5 text-xs text-[var(--store-ink)] cursor-pointer leading-snug">
-                  <input
-                    type="checkbox"
-                    checked={consent}
-                    onChange={(e) => updateForm({ consent: e.target.checked })}
-                    className="w-4 h-4 mt-0.5 rounded accent-[var(--forest)] flex-shrink-0 cursor-pointer"
-                  />
-                  <span className="font-semibold">{copy.consentText}</span>
-                </label>
-              </div>
+              <p id="review-modal-permission" className="pt-1 text-xs font-semibold leading-snug text-[var(--store-ink)]">{reviewWords[locale].permission}</p>
 
               <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-center justify-end gap-3 pt-4 border-t border-[var(--store-line)]">
                 <button
@@ -310,6 +303,8 @@ export function ReviewModal({
                 <button
                   type="submit"
                   disabled={isSubmitting}
+                  aria-describedby="review-modal-permission"
+                  onClick={askRating}
                   className="btn btn-accent text-white font-bold text-xs px-6 py-2.5 rounded-full shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <Rocket className="w-3.5 h-3.5" />

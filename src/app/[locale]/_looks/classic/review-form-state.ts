@@ -1,10 +1,11 @@
 export const initialReviewForm = {
-  rating: 5,
+  /** 0: none is chosen yet. */
+  rating: 0,
+  ratingMissing: false,
   displayName: "",
   isAnonymous: false,
   contact: "",
   reviewText: "",
-  consent: true,
   errorMsg: "",
   submittedSuccess: false,
 };

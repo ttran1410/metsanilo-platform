@@ -96,7 +96,7 @@ For a review that waits or was rejected, has a contact, and has no order or veri
 
 | Page | Rules |
 | --- | --- |
-| `classic`: popup on `/{locale}/reviews` | Five stars are chosen beforehand and the permission to publish is a ticked box (#930). Every field has its label, and each star button says its rating and whether it is chosen (#748). `/{locale}/reviews/write` redirects to the Reviews page |
+| `classic`: popup on `/{locale}/reviews` | No star is chosen beforehand: sending without one shows an error beside the stars, before any other check. Sending is the permission, said above the button in the words of the shared form (#930). Every field has its label, and each star button says its rating and whether it is chosen (#748). `/{locale}/reviews/write` redirects to the Reviews page |
 | Sato: `/{locale}/reviews/write`, the shared form `_shop/review-form.tsx` | No star is chosen beforehand. Sending is the permission, said above the button. **Publish without a name** replaces the name field, and the typed name is not sent. Contact is optional |
 | Every look: the [page of an order](orders.md#the-customers-page-1218), the same shared form | No contact field. The name is filled in with the short name and can be changed. When the send is refused because the review was sent already, the form or the link is gone, or the order is not handed over, the page changes to say so |
 

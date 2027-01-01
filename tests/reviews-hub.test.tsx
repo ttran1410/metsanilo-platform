@@ -63,9 +63,9 @@ it.each([
 });
 
 it.each([
-  ["en", "Sort by:", "Write a Review", ["1. Select Rating", "2. Your Name / Nickname (Public)", "3. Phone or Order Ref (For verification, kept private)", "4. Your Review"], "5/5 (Excellent!)", "2/5 (Fair)"],
-  ["fi", "Järjestä:", "Kirjoita arvostelu", ["1. Valitse tähtiluokitus", "2. Nimesi / Nimimerkki (Julkaistaan)", "3. Puhelin tai tilausnumero (Vahvistusta varten, ei julkaista)", "4. Kokemuksesi"], "5/5 (Erinomainen!)", "2/5 (Välttävä)"],
-] as const)("names every control and says which rating is chosen in %s (#748)", async (locale, sort, write, [rating, name, contact, text], five, two) => {
+  ["en", "Sort by:", "Write a Review", ["1. Select Rating", "2. Your Name / Nickname (Public)", "3. Phone or Order Ref (For verification, kept private)", "4. Your Review"], "2/5 (Fair)"],
+  ["fi", "Järjestä:", "Kirjoita arvostelu", ["1. Valitse tähtiluokitus", "2. Nimesi / Nimimerkki (Julkaistaan)", "3. Puhelin tai tilausnumero (Vahvistusta varten, ei julkaista)", "4. Kokemuksesi"], "2/5 (Välttävä)"],
+] as const)("names every control and says which rating is chosen in %s (#748)", async (locale, sort, write, [rating, name, contact, text], two) => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -78,7 +78,7 @@ it.each([
     expect([name, contact, text].map((label) => labelled(label)?.tagName)).toEqual(["INPUT", "INPUT", "TEXTAREA"]);
     const stars = container.querySelector("[role=dialog] [role=group]")!;
     expect(document.getElementById(stars.getAttribute("aria-labelledby")!)!.textContent).toBe(rating);
-    expect(pressed()).toEqual([five]);
+    expect(pressed()).toEqual([]);
     await act(async () => stars.querySelector<HTMLButtonElement>(`[aria-label="${two}"]`)!.click());
     expect(pressed()).toEqual([two]);
   } finally {
