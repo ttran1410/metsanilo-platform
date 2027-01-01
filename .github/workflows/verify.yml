@@ -17,9 +17,8 @@ concurrency:
 
 # The jobs run side by side to stay under 3 minutes. Only `e2e` and `phones`
 # wait: they start the shop that `build` made. More test parts do not help: the
-# build is the slowest job. Together they run what
-# `npm run verify:release -- origin/main`, `npm --prefix e2e run check` and
-# `npm --prefix e2e test` run on one machine.
+# build is the slowest job. Without `phones`, they run together what
+# `npm run verify:release -- origin/main` runs on one machine.
 jobs:
   checks:
     runs-on: ubuntu-latest

@@ -69,7 +69,7 @@ For a persistent local Turso dev server instead of `file:local.db`, run `./scrip
 
 ```bash
 npm run verify:quick                    # typecheck, lint, policy, tests
-npm run verify                          # + production build
+npm run verify                          # + production build and end-to-end tests
 npm run verify:release -- origin/main   # + migration rules and full migration chain
 ```
 

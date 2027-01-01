@@ -1,12 +1,14 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { errorsOnly } from "./errors-only.ts";
+import { freePort, takeTurn } from "./full-check-turn.ts";
 import { migrationChangeSetProblem, migrationHashProblems, readJournalTags, readMigrationFileHashes, readPinnedHashes, readPinnedHashesAt } from "./migration-hashes.ts";
 
 const mode = process.argv[2] ?? "quick";
 const baseRef = process.argv[3] ?? "main";
-// CI runs `checks`, `build` and the tests as separate jobs; together they are `release`.
+// CI runs `checks`, `build`, the tests and the end-to-end tests as separate jobs; together they are `release`.
 const validModes = new Set(["quick", "full", "release", "checks", "build"]);
 
 if (!validModes.has(mode)) {
@@ -35,24 +37,81 @@ function run(command, args, options = {}) {
   return options.capture ? (result.stdout ?? "").trim() : "";
 }
 
+/** Removed when this process ends in any way: `run` stops it at the first error. */
+function temporaryDirectory(name) {
+  const directory = mkdtempSync(join(tmpdir(), name));
+  process.once("exit", () => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
 function npm(script, options) {
   run("npm", ["run", script], options);
 }
 
-/** Runs scripts at the same time and prints each one's output when it ends, so the lines do not mix. */
-async function npmTogether(scripts) {
-  const codes = await Promise.all(scripts.map((script) => new Promise((resolve, reject) => {
-    const child = spawn("npm", ["run", script], { stdio: ["ignore", "pipe", "pipe"] });
+const running = new Set();
+
+/** Runs commands at the same time. Prints each one when it ends, so the lines do not mix: all of it, or one line when `short`. */
+async function together(steps, { short = false } = {}) {
+  const codes = await Promise.all(steps.map(({ name, args, env = process.env }) => new Promise((resolve, reject) => {
+    const started = Date.now();
+    // Its own group, so that a stopped check also stops the processes that npm started.
+    const child = spawn("npm", args, { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    running.add(child);
     let output = "";
     child.stdout.on("data", (chunk) => { output += chunk; });
     child.stderr.on("data", (chunk) => { output += chunk; });
     child.on("error", reject);
     child.on("close", (code) => {
-      console.info(`\n> npm run ${script}\n${output.trim()}\n${script} ${code === 0 ? "passed" : "FAILED"}`);
+      running.delete(child);
+      const result = `${name} ${code === 0 ? "passed" : "FAILED"} (${Math.round((Date.now() - started) / 1000)} s)`;
+      if (!short) console.info(`\n> npm ${args.join(" ")}\n${output.trim()}\n${result}`);
+      else console.info(code === 0 ? result : `\n${result}: npm ${args.join(" ")}\n${errorsOnly(output)}\n`);
       resolve(code);
     });
   })));
-  if (codes.some((code) => code !== 0)) process.exit(1);
+  return codes.every((code) => code === 0);
+}
+
+function stopRunning(signal) {
+  for (const child of running) {
+    try { process.kill(-child.pid, signal); } catch { /* It has already ended. */ }
+  }
+}
+
+let stopping = false;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, async () => {
+    if (stopping) return;
+    stopping = true;
+    // Playwright stops its shop only after SIGINT, and needs a moment for it.
+    stopRunning("SIGINT");
+    for (let waited = 0; running.size && waited < 10_000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+    stopRunning("SIGKILL");
+    process.exit(1);
+  });
+}
+
+const script = (name) => ({ name, args: ["run", name] });
+const CHECKS = ["typecheck", "lint", "verify:policy"].map(script);
+const E2E = ["--prefix", "e2e"];
+
+/** Everything that can block a merge on GitHub, so without the phones, one after another: the first red step is the one to fix. */
+async function localChecks({ endToEnd }) {
+  const finish = await takeTurn({ onWait: () => console.info("Two full checks are already running on this computer. This one starts when one of them ends. In a hurry? npm run verify:github") });
+  try {
+    if (endToEnd && !existsSync("e2e/node_modules") && !await together([{ name: "e2e packages", args: [...E2E, "ci", "--no-audit", "--no-fund"] }], { short: true })) return false;
+    const checks = endToEnd ? [...CHECKS, { name: "e2e types, lint and format", args: [...E2E, "run", "check"] }] : CHECKS;
+    if (!await together(checks, { short: true })) return false;
+    if (!await together([{ name: "tests", args: ["run", "test", "--", "--reporter=agent"] }], { short: true })) return false;
+    if (!endToEnd) return true;
+    const passed = await together([{ name: "build and end-to-end tests", args: [...E2E, "test", "--", "--project=api", "--project=laptop"], env: { ...process.env, SHOP_PORT: String(await freePort()) } }], { short: true });
+    // The report of a failure stays until the next run. `.shop` stays too: it makes the next build faster.
+    for (const left of [".run", ...(passed ? ["test-results", "playwright-report"] : [])]) rmSync(join("e2e", left), { recursive: true, force: true });
+    if (!passed) console.info("More about the failure: npm --prefix e2e run report");
+    return passed;
+  } finally {
+    finish();
+  }
 }
 
 function git(args) {
@@ -113,7 +172,7 @@ function validateMigrationPins(mergeBase) {
 }
 
 function validateMigrationChain() {
-  const directory = mkdtempSync(join(tmpdir(), "metsanilo-migration-check-"));
+  const directory = temporaryDirectory("metsanilo-migration-check-");
   const databasePath = join(directory, "migration-test.db");
   const environment = {
     ...process.env,
@@ -123,16 +182,12 @@ function validateMigrationChain() {
   delete environment.TURSO_AUTH_TOKEN;
   delete environment.RELEASE_PREFLIGHT;
 
-  try {
-    console.info(`\nApplying the full migration chain to disposable database: ${databasePath}`);
-    run("npm", ["run", "db:migrate"], { env: environment });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  console.info(`\nApplying the full migration chain to disposable database: ${databasePath}`);
+  run("npm", ["run", "db:migrate"], { env: environment });
 }
 
 function buildWithLocalEnvironment() {
-  const directory = mkdtempSync(join(tmpdir(), "metsanilo-build-check-"));
+  const directory = temporaryDirectory("metsanilo-build-check-");
   const environment = {
     ...process.env,
     TURSO_DATABASE_URL: `file:${join(directory, "build.db")}`,
@@ -144,24 +199,11 @@ function buildWithLocalEnvironment() {
   delete environment.TURSO_AUTH_TOKEN;
   delete environment.RELEASE_PREFLIGHT;
 
-  try {
-    npm("build", { env: environment });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  npm("build", { env: environment });
 }
 
-if (mode !== "build") {
-  await npmTogether(["typecheck", "lint", "verify:policy"]);
-}
-
-if (mode === "quick" || mode === "full" || mode === "release") {
-  npm("test");
-}
-
-if (mode === "full" || mode === "release" || mode === "build") {
-  buildWithLocalEnvironment();
-}
+if (mode === "build") buildWithLocalEnvironment();
+else if (!await (mode === "checks" ? together(CHECKS) : localChecks({ endToEnd: mode !== "quick" }))) process.exit(1);
 
 if (mode === "release" || mode === "checks") {
   const mergeBase = git(["merge-base", baseRef, "HEAD"]);
