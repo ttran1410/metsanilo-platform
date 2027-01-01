@@ -5,7 +5,7 @@ code:
   - src/app/admin/ui
   - src/app/admin/inbox
   - src/app/admin/portal-auth.ts
-last_verified: 2026-12-30
+last_verified: 2027-01-01
 ---
 
 # The inbox: what staff see and do
@@ -102,6 +102,7 @@ In the prototype, choose Staff, then “Mikko writes one more message” or “J
 | --- | --- |
 | Loading | Grey rows in the list’s shape |
 | Nobody waits | “Everybody has an answer” |
+| Somebody has waited 2 hours when staff answer (#1438) | “Late, waiting …” with a clock in the row, and “Waiting over 2 hours” on Today |
 | Nothing found | “Nothing matches” and a button to clear the search |
 | Sending | “Sending…”, then “not seen yet” or “seen” |
 | Not sent | A red message with “Try again” |
@@ -111,6 +112,7 @@ In the prototype, choose Staff, then “Mikko writes one more message” or “J
 ## What the customer notices
 
 - The answer comes in the chat window. If they closed the page, staff call or text.
+- After 2 hours without an answer, counted when staff answer, the open chat says that we call or text (#1438).
 - The answer comes from Metsänilo, not from a named person, unless staff sign it.
 - Ready texts are in Finnish or English, by the language in the customer’s details. Staff can change it.
 

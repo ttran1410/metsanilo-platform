@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, shops } from "@/db/schema";
+import { answerHoursOf, assertAnswerHours } from "./answer-hours";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { assertLevelRule, levelRuleOf } from "./customer-levels";
@@ -10,11 +11,11 @@ import { isRefundWindowDays } from "./refund-window";
 import { settingsConflict } from "./settings-conflict";
 import { countryOf, countryTimeZones } from "./shop-location";
 
-type AdminSettingsField = "country" | "usualCity" | "timezone" | "contactPhone" | "contactEmail" | "contactHours" | "nameFi" | "nameEn" | "businessName" | "businessId" | "howItWorksVisible" | "aboutUsVisible" | "reviewsVisible" | "pickersVisible" | "waitingListVisible" | "orderPageVisible" | "visitCountingEnabled" | "chatEnabled" | "chatStaffEnabled" | "chatOrdersEnabled" | "chatPromiseFi" | "chatPromiseEn" | "active" | "sameDayCutoffEnabled" | "sameDayCutoffTime" | "refundWindowDays" | "customerLevelPeriodMonths" | "vipMinOrders" | "vipMinVolumeMl" | "regularMinOrders";
+type AdminSettingsField = "country" | "usualCity" | "timezone" | "contactPhone" | "contactEmail" | "contactHours" | "nameFi" | "nameEn" | "businessName" | "businessId" | "howItWorksVisible" | "aboutUsVisible" | "reviewsVisible" | "pickersVisible" | "waitingListVisible" | "orderPageVisible" | "visitCountingEnabled" | "chatEnabled" | "chatStaffEnabled" | "chatOrdersEnabled" | "chatPromiseFi" | "chatPromiseEn" | "chatAnswerDays" | "chatAnswerFrom" | "chatAnswerTo" | "active" | "sameDayCutoffEnabled" | "sameDayCutoffTime" | "refundWindowDays" | "customerLevelPeriodMonths" | "vipMinOrders" | "vipMinVolumeMl" | "regularMinOrders";
 export type AdminSettingsUpdate = Partial<Pick<typeof shops.$inferInsert, AdminSettingsField>>;
 
 /** The names the settings API uses where they differ from the columns. */
-const API_NAMES: Record<string, string> = { contactPhone: "phone", contactEmail: "email", contactHours: "hours", customerLevelPeriodMonths: "customerLevels", vipMinOrders: "customerLevels", vipMinVolumeMl: "customerLevels", regularMinOrders: "customerLevels" };
+const API_NAMES: Record<string, string> = { contactPhone: "phone", contactEmail: "email", contactHours: "hours", customerLevelPeriodMonths: "customerLevels", vipMinOrders: "customerLevels", vipMinVolumeMl: "customerLevels", regularMinOrders: "customerLevels", chatAnswerDays: "answerHours", chatAnswerFrom: "answerHours", chatAnswerTo: "answerHours" };
 
 function definedFields(values: AdminSettingsUpdate) {
   return Object.entries(values).filter(([, value]) => value !== undefined) as [AdminSettingsField, string | boolean | number | null][];
@@ -45,6 +46,8 @@ export async function updateAdminSettings(database: Database, context: AdminActi
     }
     // The four numbers are one rule, also when only some of them are sent.
     assertLevelRule(levelRuleOf(shop));
+    // So are the days and the two times.
+    assertAnswerHours(answerHoursOf(shop));
     const changed = (Object.keys(changes) as AdminSettingsField[]).filter((field) => before[field] !== shop[field]);
     // The two are one rule as well. Every admin page needs a zone in which it can show a date.
     if ((changed.includes("country") || changed.includes("timezone")) && !countryTimeZones(countryOf(shop)).includes(shop.timezone)) throw new DomainError("VALIDATION_ERROR", "The time zone is not one of the country's", 422, { timezone: "Choose a time zone of the chosen country." });

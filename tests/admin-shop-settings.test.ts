@@ -54,6 +54,22 @@ async function stored() {
 }
 
 describe("shop settings saves", () => {
+  it("saves the hours when staff answer as one setting, and refuses hours that say nothing (#1438)", async () => {
+    const everyDay = { days: [1, 2, 3, 4, 5, 6, 7], from: "08:00", to: "20:00" };
+    const weekdays = { days: [1, 2, 3, 4, 5], from: "09:00", to: "17:30" };
+    expect(await (await save({ answerHours: weekdays, expected: { answerHours: everyDay } })).json()).toMatchObject({ data: { answerHours: weekdays } });
+    expect(await stored()).toMatchObject({ chatAnswerDays: "12345", chatAnswerFrom: "09:00", chatAnswerTo: "17:30" });
+    expect(JSON.parse((await audits())[0].detailsJson!)).toMatchObject({ before: { chatAnswerDays: "1234567" }, after: { chatAnswerDays: "12345", chatAnswerTo: "17:30" } });
+    // A page opened before that.
+    const stale = await save({ answerHours: { ...everyDay, to: "21:00" }, expected: { answerHours: everyDay } });
+    expect([stale.status, (await stale.json()).detail.changedFields]).toEqual([409, ["answerHours"]]);
+    for (const [wrong, field] of [[{ days: [] }, "days"], [{ days: [8] }, "days.0"], [{ from: "18:00" }, "to"], [{ to: "25:00" }, "to"], [{ from: "" }, "from"]] as const) {
+      const response = await save({ answerHours: { ...weekdays, ...wrong }, expected: { answerHours: weekdays } });
+      expect([response.status, Object.keys((await response.json()).fieldErrors)], JSON.stringify(wrong)).toEqual([422, [`answerHours.${field}`]]);
+    }
+    expect(await stored()).toMatchObject({ chatAnswerDays: "12345", chatAnswerFrom: "09:00", chatAnswerTo: "17:30" });
+  });
+
   it("keeps another session's change to an unrelated section", async () => {
     // Both sessions loaded the defaults; A hides a page, then stale B saves a contact phone.
     expect((await save({ howItWorksVisible: false, expected: { howItWorksVisible: true } })).status).toBe(200);

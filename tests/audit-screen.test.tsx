@@ -119,6 +119,11 @@ describe("what an entry says (#959)", () => {
     expect(words("capacity.reserved", { quantity: 1, volumeMl: 5000 }).facts.map(({ label }) => label)).toEqual(["Quantity", "Litres"]);
   });
 
+  it("names the days when staff answer (#1438)", () => {
+    const words = auditWords({ action: "shop.settings_updated", diff: parseAuditDiff(JSON.stringify({ before: { chatAnswerDays: "1234567", chatAnswerTo: "20:00" }, after: { chatAnswerDays: "126", chatAnswerTo: "17:00" } })) });
+    expect(words.changes).toEqual([{ label: "Days when we answer", before: "Every day", after: "Monday, Tuesday, Saturday" }, { label: "We answer until", before: "20:00", after: "17:00" }]);
+  });
+
   it("says what started a cleanup, and how much it deleted and why (#1194)", () => {
     const words = auditWords({ action: "data.cleaned_up", diff: parseAuditDiff(JSON.stringify({ startedBy: "DASHBOARD", requestCounts: 37 })) });
     expect(words).toMatchObject({ changes: [], reason: null, facts: [{ label: "Started by", text: "Opening the dashboard" }, { label: "Request counts", text: "37, from earlier days" }] });

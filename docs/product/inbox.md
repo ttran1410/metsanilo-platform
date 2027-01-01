@@ -18,7 +18,8 @@ code:
   - src/domain/inbox/conversation-orders.ts
   - src/domain/inbox/order-start.ts
   - src/domain/order-message.ts
-last_verified: 2026-12-31
+  - src/domain/answer-hours.ts
+last_verified: 2027-01-01
 ---
 
 # Inbox
@@ -53,6 +54,7 @@ A customer writes from the [website chat](../design/inbox-chat-waiting-list/chat
 - **Same answer for everybody.** No key, a wrong one, an old one and one from another shop all get `404 CONVERSATION_ENDED`. The answer to the first message never says whether the number is saved.
 - **One conversation per device.** A browser that has one gets `409 CONVERSATION_OPEN` for a second first message. A key that is in use refuses any other first message. The same message sent again after a lost answer is saved once.
 - **What they see.** Their own messages and staff's answers, the newest 100, as "Our staff". Never notes, calls or who answered. An answer shown on the screen is marked `READ`.
+- **Slow answer (#1438).** A customer who has [waited too long](#waiting-too-long-1438) reads "We have not answered yet. You can close the page: we call or text you." ("Emme ole vielä vastanneet. Voit sulkea sivun: soitamme tai lähetämme tekstiviestin."). It takes the place of "Your message has been sent".
 - **What they asked the bot** comes with the first message: at most ten questions and the topic each reached, in `meta_json`. The bot's answers are not taken from the browser. The inbox shows the questions above the first message, in the customer's words, with the English name of the topic, or "No answer". An answer of the shop's own shows its question, or "A deleted answer" (#1206).
 - **After the 30 days** nothing that staff write can reach the customer, so a reply is refused with `CHANNEL_NOT_AVAILABLE` and `reply.reason` is `TOO_OLD` (#1360). Staff call or text, and can still write a note. `chatClosedToVisitor` is the one rule for this and for a chat the customer ended.
 - **End the chat on this device** empties the contact's `external_id`, so also a copy of the key stops working. Staff keep the conversation. An answer the customer never saw is under Needs reply at once, and staff can no longer reply there (`reply.reason` `ENDED`, and `CHANNEL_NOT_AVAILABLE` for a reply that is sent anyway): they call or text.
@@ -123,8 +125,17 @@ With `waiting_list.read`, `getConversation` adds `waiting` (`waitingBeside`, [th
 
 Both need `inbox.read`, and they show nothing while the shop has no conversation.
 
-- **The dashboard** lists the people under Needs reply, the longest wait first, as "Wrote to you" or "Answer not seen", and as its last row "Nobody watches today" until somebody watches, only while customers can write to staff. **I'm watching** saves it from there; when a colleague was first, nothing changes and the row leaves. The rows are described with [Needs you now](reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard).
+- **The dashboard** lists the people under Needs reply, the longest wait first, as "Wrote to you", "Waiting over 2 hours" or "Answer not seen", and as its last row "Nobody watches today" until somebody watches, only while customers can write to staff. **I'm watching** saves it from there; when a colleague was first, nothing changes and the row leaves. The rows are described with [Needs you now](reports-and-dashboard.md#dashboard-getdashboard-get-apiadmindashboard).
 - **The bell** gets `NEW_CONVERSATION`, "Somebody wrote in the website chat.", saved with the message that starts a conversation or opens a closed one again. Further messages ring nothing. It never has the name, the number or the text, because notifications are not deleted, and it opens the inbox ([notifications](notifications-and-automation.md)).
+
+## Waiting too long (#1438)
+
+A customer who has waited 2 hours (`LATE_ANSWER_HOURS`) is late. Only the hours when staff answer count (`src/domain/answer-hours.ts`): the days and the times in [Settings, Website chat](settings-and-themes.md#shop-settings-getput-apiadminshop-settings), by the shop's clock, also when the clocks change. Until somebody changes them it is every day from 8:00 to 20:00, so a message at 23:00 is late at 10:00 the next day, and one at 19:00 at 9:00. It is worked out on reading, so no timer runs, and new hours change at once who is late.
+
+Staff and the customer share one clock, `unanswered_since`: the first message that nobody has answered. A reply, a written-down call or text, and Close end it. Later keeps it, unlike `waiting_since`, which starts again at the chosen time. A reminder about a customer who has an answer is never late.
+
+- **Staff** see it in the inbox row ("Late, waiting 3 h 5 min") and on the dashboard ("Waiting over 2 hours"), not while the conversation is set for later.
+- **The customer** reads it in the open chat, also while staff set the conversation for later, but not when they cannot write.
 
 ## Watching today (`watch.ts`)
 
@@ -136,14 +147,14 @@ Both need `inbox.read`, and they show nothing while the shop has no conversation
 
 - Views: **Needs reply** (open, and somebody waits), **Mine** (given to me, not closed), **Answered**, **Later**, **Closed**, **All** (without blocked contacts), each with its count.
 - A website answer that is not `READ` 10 minutes after it was sent shows under Needs reply, marked `answerNotSeen`, until it is read or staff write down a call or a text message. After the customer ended the chat on their device it shows there at once.
-- Needs reply shows the longest wait first; the others the newest first.
+- Needs reply shows the longest wait first; the others the newest first. A row that has [waited too long](#waiting-too-long-1438) says "Late, waiting …", with a clock and a tinted mark.
 - **New is personal.** `unread` counts the customer messages after your own mark and after the last answer, in a conversation that is not closed. Somebody without a mark sees only what nobody answered. `markSeen` moves the mark forward only, so an old tab cannot bring messages back. `markUnread` moves it to just before the customer's last message, only while the customer waits (`NOTHING_TO_MARK` otherwise). Reading writes no audit entry.
 - Reading never clears Needs reply; only an answer, a call, Close or Later does.
 - **The name** in a row is the saved customer's for a reader of customers. While nobody checked the link and the typed name does not fit, it is the typed one, so nobody greets the wrong person. The preview says who wrote the last words.
 - **The menu count** (`countNeedingReply`) is the number under Needs reply. The menu asks every 30 seconds, so it is one query that writes nothing. A later time that has come counts already; opening the inbox wakes the conversation.
 - The search matches the typed name and number, the saved customer's name and number for a reader of customers, and words of messages that are still kept. The search words stay in the address, as on every admin list, and never go to logs, errors or the audit log.
 - `getConversation` adds the contact, whether the person may answer (`reply`), for readers of customers the customer and the question, for readers of orders the linked orders (`linkedOrders`), and for readers of both the customer's open orders (`openOrders`). `listMessages` gives 50 at a time, newest first.
-- `inboxUpdates` returns the list and the open conversation with a short fingerprint of them. While the fingerprint is the one the screen sent, it returns nothing more. It also says whether the person may still answer (`canReply`), and block and delete (`canManage`). So it also catches what does not change the conversation: an answer not seen after 10 minutes, a link or block on the contact, a renamed customer or colleague, a deleted conversation, and a later time that ended, which it wakes.
+- `inboxUpdates` returns the list and the open conversation with a short fingerprint of them. While the fingerprint is the one the screen sent, it returns nothing more. It also says whether the person may still answer (`canReply`), and block and delete (`canManage`). So it also catches what does not change the conversation: an answer not seen after 10 minutes, a customer who became late, a link or block on the contact, a renamed customer or colleague, a deleted conversation, and a later time that ended, which it wakes.
 
 The routes are listed in [technical.md](../design/inbox-chat-waiting-list/technical.md#api). `PUT /read` and `DELETE /conversations/{id}` answer 200 with no data.
 
@@ -158,7 +169,7 @@ The routes are listed in [technical.md](../design/inbox-chat-waiting-list/techni
 - **Ready texts** (#1204) are three texts in `src/domain/order-message.ts`: we call today, the pickup place and time, and cancelled. They are in the saved customer's language, else in Finnish, and staff can switch. One goes under what is already written, and nothing is sent. The greeting has the typed name until somebody checked who is writing, and only "Hei!" or "Hello!" without a name. The place and time are those of Settings now. A missing place shows as `[paikka]` or `[place]`, and Send stops until it is filled in; other brackets stop nothing. No ready text holds the facts of an order, because anybody can type any number in the chat. The one exception is the reply that waits after [New order](#orders-in-a-conversation-1204), because staff agreed that order with this visitor.
 - **Drafts** stay in the tab (`sessionStorage`) for one person: at most 20, only the text, the conversation's ID and whether it is a note or a call, so a note never comes back as a reply. A draft goes when it is sent, saved or emptied and when its conversation is gone. All go at sign-out, at the end of the session and when the sign-in page opens.
 - **Close and Later** put the conversation away and can be undone for 10 seconds. Undo uses the saved version: when somebody changed the conversation meanwhile, it changes nothing and says so. Later offers 3 hours, tomorrow at 8, Monday at 8 or a chosen time, by the shop's clock.
-- **Not seen** (#1205). While an answer is not seen, a yellow note above the writing box offers **Call**, which opens the phone, and **I called** and **Sent as text**, which write it down. After the customer ended the chat it shows at once, also when they still wait for the first answer. It shows too when they still wait and the chat is too old to open. Pressing twice, or again after a lost answer, writes it down once.
+- **Not seen** (#1205). While an answer is not seen, a yellow note above the writing box offers **Call**, which opens the phone, and **I called** and **Sent as text**, which write it down. **Write as text message** (#1438) opens a text message on the phone with the unseen answers in it, the oldest first, leaving out what came before the last written-down call or text. It writes nothing down. A landline has neither it nor **Sent as text**. After the customer ended the chat the note shows at once, also when they still wait for the first answer. It shows too when they still wait and the chat is too old to open. Pressing twice, or again after a lost answer, writes it down once.
 - **Who is writing?** (#1205) stands in the customer's part, with the box of the order forms. When the name fits: Same person or Somebody else. When the number belongs to somebody else: that customer, they share the number, new owner of the number, or Wrong number. When several customers have it: one button for each. When nobody has it any more: Save as a new customer. Nothing changes before an answer. A new owner is asked once more in a dialog, because the number leaves the earlier profile. Somebody else and Wrong number can be undone for 10 seconds.
 - **Call and text message** (#1211) stand beside each number in the customer's part, with only Call for a [landline](waiting-list.md). They open the phone and write nothing down: that is **Call** above the writing box. The same number has them once. Without `customers.read` only the number the visitor typed shows, so only that has them.
 - **The customer.** While the link is unchecked and the person cannot answer the question, "Nobody has checked that this is the customer" stands above the saved details. The panel has the note, the orders, "Take it" and "Mark as unread", which shows only while the customer waits.

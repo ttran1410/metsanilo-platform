@@ -675,7 +675,7 @@ describe("the dashboard and the bell (#1203)", () => {
     await database.update(shops).set({ chatEnabled: true, chatStaffEnabled: true }).where(eq(shops.id, "shop-main"));
     const { inbox } = await dashboard("staff");
     expect(inbox).toMatchObject({ total: 3, nobodyWatches: true });
-    expect(inbox.items.find(({ id }: { id: string }) => id === sari.conversationId)).toEqual({ id: sari.conversationId, name: "Sari Anneli Niemi", answerNotSeen: false });
+    expect(inbox.items.find(({ id }: { id: string }) => id === sari.conversationId)).toEqual({ id: sari.conversationId, name: "Sari Anneli Niemi", answerNotSeen: false, late: false });
     expect(inbox.items.map(({ answerNotSeen }: { answerNotSeen: boolean }) => answerNotSeen).filter(Boolean)).toHaveLength(1);
     expect((await dashboard("reader")).inbox.items.map(({ name }: { name: string }) => name).sort()).toEqual(["Olli Salo", "Pekka Niemi", "Sari Niemi"]);
     expect(await dashboard("clerk")).not.toHaveProperty("inbox");

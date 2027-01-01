@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarX2, ChevronRight, CircleCheck, CircleDot, Clock3, Inbox, MessageCircleQuestionMark, MessageSquare } from "lucide-react";
+import { LATE_ANSWER_HOURS } from "@/domain/answer-hours";
 import type { Dashboard } from "@/domain/dashboard";
 import { TRIAGE_NEW_MINUTES } from "@/domain/order-triage";
 import type { OrderStatus } from "@/domain/order-transitions";
@@ -45,9 +46,9 @@ function why({ reason, status, waitingMinutes = 0, fromChat, outstandingCents, f
 const freeOn = ({ fulfillmentDate }: WaitingItem) => { const day = orderDay(fulfillmentDate); return day.includes(" ") ? `Free on ${day}` : `Free ${day}`; };
 
 /** A customer waits for the first answer, or has not seen the last one. */
-const wrote = ({ answerNotSeen, free }: InboxWork["items"][number]) => {
+const wrote = ({ answerNotSeen, late, free }: InboxWork["items"][number]) => {
   const and = free ? ", and berries are free" : "";
-  return answerNotSeen ? { text: `Answer not seen${and}` } : { text: free ? `Wrote${and}` : "Wrote to you", fresh: true as const };
+  return answerNotSeen ? { text: `Answer not seen${and}` } : late ? { text: `Waiting over ${LATE_ANSWER_HOURS} hours${and}` } : { text: free ? `Wrote${and}` : "Wrote to you", fresh: true as const };
 };
 
 function WhyIcon({ item }: { item: NeedsActionItem }) {

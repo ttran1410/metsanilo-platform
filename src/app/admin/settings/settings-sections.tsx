@@ -11,6 +11,7 @@ import { PhoneField } from "../../phone-field";
 import { methodName } from "../orders/detail/payment-method-names";
 import { AdminBadge, AdminButton, AdminButtonLink, AdminField, AdminIconButton, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
+import { AnswerHoursFields } from "./answer-hours";
 import { fieldId, isCoreSource, isDefaultPlace, rowKey, setDefaultPlace, type Place, type SettingsPart, type SettingsRows, type SettingsState, type Source } from "./settings-model";
 
 export type SettingsForm = {
@@ -129,7 +130,7 @@ export function OrderSources({ form, onAdd, onDelete }: { form: SettingsForm; on
 
 export function WebsiteChat({ form, canReadInbox }: { form: SettingsForm; canReadInbox: boolean }) {
   const at = { form, part: "shop" as const, row: form.state.draft.shop![0] };
-  const wrongPromise = (["chatPromiseFi", "chatPromiseEn"] as const).some((field) => form.errors[fieldId("shop", "shop", field)]);
+  const wrongPromise = (["chatPromiseFi", "chatPromiseEn", "answerHours"] as const).some((field) => form.errors[fieldId("shop", "shop", field)]);
   return <>
     <Block title="Chat on the website" help="Turn off to hide “Ask us” from every page at once. The Classic look never shows it.">
       <Check {...at} field="chatEnabled">Show the chat on the website</Check>
@@ -143,6 +144,7 @@ export function WebsiteChat({ form, canReadInbox }: { form: SettingsForm; canRea
     {/* From the tick on, before it is saved, so that nobody reads a promise that staff could not check. A wrong one stays in view. */}
     {((at.row.chatEnabled && at.row.chatStaffEnabled) || wrongPromise) && <Block title="When we answer" help="The customer sees this before and after writing to staff.">
       <TextField {...at} field="chatPromiseFi" label="Finnish" lang="fi" maxLength={120} /><TextField {...at} field="chatPromiseEn" label="English" lang="en" maxLength={120} />
+      <AnswerHoursFields form={form} />
     </Block>}
     {/* Also while the chat is off, so the answers can be checked before customers see them. */}
     {canReadInbox && <Block title="Bot answers" help="What the bot says about berries, prices and pickup.">

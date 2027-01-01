@@ -17,7 +17,7 @@ code:
   - src/domain/inbox/visitor.ts
   - src/app/[locale]/_shop/use-conversation.ts
   - src/domain/visits-report.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Website chatbot
@@ -234,7 +234,8 @@ If a day is full, the bot’s answer has the button “Tell me if Friday frees u
 | The phone number is new, or belongs to a customer | A new number makes a new customer. A saved number joins that customer, marked “nobody has checked it”. Staff say who is writing, see [side-effects.md](side-effects.md#two-people-one-phone-number). The chat never changes what is saved about the customer. |
 | The customer asks about a reservation | Staff give order details only by calling or texting the number on the order, never in the chat. Anyone could type someone else’s number. |
 | Staff answer | The chat button shows “1 new”. The mark changes from “Not seen yet” to “Seen” when the customer reads it. |
-| Not seen after 10 minutes, or the page is closed | After 10 minutes the conversation comes back to Needs reply, marked “Answer not seen”, at once if the customer ended the chat on their device. The inbox then offers Call, “I called” and “Sent as text”, so staff write down how they answered. |
+| Not seen after 10 minutes, or the page is closed | After 10 minutes the conversation comes back to Needs reply, marked “Answer not seen”, at once if the customer ended the chat on their device. The inbox then offers Call, “Write as text message” with the unseen answers, “I called” and “Sent as text”, so staff write down how they answered. A landline has only Call and “I called”. |
+| No answer in 2 hours, counted in the hours when staff answer (#1438) | Staff see it as late in the inbox and on the dashboard, and a customer with the chat open reads that we call or text. See [inbox](../../product/inbox.md#waiting-too-long-1438). |
 | The customer writes again within 30 days on the same device | The same conversation opens again. |
 | The customer writes later from Messenger | It is a separate conversation. Both are linked to the same customer once staff confirm who it is. |
 
@@ -259,7 +260,7 @@ The chat is a new channel, `WEB_CHAT`, in the tables of the Technical design tab
 
 The first texts live in the code. “Use the original text” only removes the staff version; added words and on or off stay, and so does the row with its version, so an old open form is always noticed.
 
-There is no table for settings. Chat on or off (`chat_enabled`, #1199), messages to staff (`chat_staff_enabled`, #1205), orders in the chat (`chat_orders_enabled`, #1210) and the promised reply time (`chat_promise_fi`, `chat_promise_en`, #1206) are columns of `shops`, saved with the shop's other settings.
+There is no table for settings. Chat on or off (`chat_enabled`, #1199), messages to staff (`chat_staff_enabled`, #1205), orders in the chat (`chat_orders_enabled`, #1210) and the promised reply time (`chat_promise_fi`, `chat_promise_en`, #1206) and the hours when staff answer (`chat_answer_days`, `chat_answer_from`, `chat_answer_to`, #1438) are columns of `shops`, saved with the shop's other settings.
 
 ### The answer
 

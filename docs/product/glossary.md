@@ -42,6 +42,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | **Payment status** and **order status** | "status" | An order can be Delivered and unpaid |
 | **Refund** for money given back | "negative payment" | Refunds are their own records and never reopen a balance |
 | **Take this order anyway** for one order on a closed day, **cutoff override** for one day | "override" | Different permissions and effects |
+| **Opening hours** for the text customers read, **answer hours** for when staff answer the chat | "hours" for both | Opening hours are free text in Shop details. Only answer hours are counted |
 | **The switch** for `SHARED_SEASONS_ENFORCED` | "the feature" | Off: product sale dates control sales. On: active seasons and harvests do |
 
 ## Business terms
@@ -93,6 +94,8 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Second name | Another person who orders as the same customer, such as a partner with the same phone number. **Also orders** on screen. For staff only ([customers](customers.md#second-names-srcdomaincustomer-second-namests-1175)). |
 | Customer level | VIP, regular or none, worked out from handed-over orders by the shop's rule. For staff only ([customers](customers.md#customer-levels-srcdomaincustomer-levelsts-951)). |
 | Place in line | One person's wish for litres of a full day, or of any new day of one harvest (#1209): berry, size, quantity, day or harvest, name, number and language (`waiting_list_entries`). It has no customer, and its turn is worked out on reading ([waiting list](waiting-list.md)). |
+| Answer hours | The days of the week and the times from and to when staff answer the website chat, set in Settings, Website chat. |
+| Late | A customer who has waited 2 answer hours for a reply ([inbox](inbox.md#waiting-too-long-1438)). |
 | Picker | A person who picks berries with the shop's team and may sell the berries that pass the quality check to the shop (`pickers`). Never a user and never a customer, even when the same person is both ([pickers](pickers.md)). Statuses: New, Called, In the team, Not now. |
 | Quality level | Clean (Puhdistetut) or Needs cleaning (Puhdistamattomat): how the shop judges a picker's berries. Spoiled berries are not bought. What each means is written in Settings, Picker prices ([pickers](pickers.md#picker-prices-1188)). |
 | Usual picker price | What the shop usually pays a picker for one litre of a berry at each quality level, in Settings (`picker_prices`, #1188). Only the starting value of a trip ([pickers](pickers.md#picker-prices-1188)). |

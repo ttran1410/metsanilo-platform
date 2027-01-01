@@ -6,6 +6,7 @@ import { channelAccounts, channelContacts, conversationReads, conversations, cus
 import { todayInTimezone } from "@/lib/format";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { assertAdminActionContext, type AdminActionContext } from "../admin-action-context";
+import { ANSWER_COLUMNS, waitsTooLong } from "../answer-hours";
 import { ownAnswerNames } from "../chat/staff-answers";
 import { TOPICS } from "../chat/words";
 import { nameFits } from "../customer-search";
@@ -14,7 +15,6 @@ import { askWhoOrdered } from "../order-customer-identity-review";
 import { CLOSED_ORDER_STATUSES } from "../order-transitions";
 import { findDefaultLocation, pickupDetails } from "../pickup-details";
 import { shopCountry } from "../shop-location";
-import { shopToday } from "../shop-time";
 import { matchesText } from "../text-search";
 import { cameAfter, chatClosedToVisitor, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
 import { linkedOrders, orderSummary } from "./conversation-orders";
@@ -60,7 +60,9 @@ async function inboxClock(database: Database, context: AdminActionContext, now: 
   const shopId = context.shop.id;
   const me = context.actor.id;
   await wakeSnoozed(database, shopId, now.toISOString());
-  const today = await shopToday(database, shopId, now);
+  const shop = await database.query.shops.findFirst({ columns: ANSWER_COLUMNS, where: eq(shops.id, shopId) });
+  if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
+  const today = todayInTimezone(shop.timezone, now);
   const keptFrom = await oldestKeptMessageTime(database, shopId, today);
   const answerNotSeen = answerNotSeenAt(now);
   const views: Record<InboxView, SQL> = {
@@ -74,13 +76,13 @@ async function inboxClock(database: Database, context: AdminActionContext, now: 
   /** A message that is still kept: younger than 24 months, or of a customer with a hold. Needs `customers` joined. */
   const kept = (column: SQLWrapper) => or(sql`${column} >= ${keptFrom}`, holdActive(today))!;
   const shown = and(eq(conversations.shopId, shopId), kept(conversations.lastMessageAt))!;
-  return { shopId, me, today, kept, shown, views, answerNotSeen };
+  return { shopId, me, today, kept, shown, views, answerNotSeen, lateSince: (since: string | null) => since !== null && waitsTooLong(since, shop, now) ? since : null };
 }
 type Clock = Awaited<ReturnType<typeof inboxClock>>;
 
 /** The rows of the list, one shape for the list, the detail and the updates. */
 async function readRows(database: Database, clock: Clock, rights: ReadRights, where: SQL, order: SQL[], limit: number, offset = 0) {
-  const { me, answerNotSeen } = clock;
+  const { me, answerNotSeen, lateSince } = clock;
   const answer = alias(messages, "answer");
   const mark = alias(messages, "mark");
   const lastAnswerAt = sql`(select max(${answer.createdAt}) from ${messagesAs("answer")} where ${answer.conversationId} = ${conversations.id} and ${isAnswer(answer)})`;
@@ -120,6 +122,8 @@ async function readRows(database: Database, clock: Clock, rights: ReadRights, wh
         preview: row.preview && { kind: row.preview.type, text: row.preview.body?.slice(0, 200) ?? null, ...(metaOf(row.preview.meta).via && { via: "TEXT" as const }), from: row.preview.direction === "IN" ? "CUSTOMER" as const : row.preview.direction === "OUT" ? "STAFF" as const : "NOTE" as const, sender: row.preview.writerId ? { id: row.preview.writerId, name: row.preview.writer } : null },
         status: row.conversation.status,
         waitingSince: row.conversation.waitingSince,
+        /** When they started to wait, once it is too long, counted only in the hours when the shop answers (#1438). Later does not start it again. */
+        lateSince: lateSince(row.conversation.unansweredSince),
         snoozedUntil: row.conversation.snoozedUntil,
         lastMessageAt: row.conversation.lastMessageAt,
         assignee: row.assignee?.id ? { id: row.assignee.id, name: row.assignee.name } : null,

@@ -6,7 +6,7 @@ code:
   - src/app/[locale]/_shop/use-reservation.ts
   - src/app/admin/orders
   - src/domain/orders.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # How the three parts work together
@@ -126,7 +126,7 @@ The system never decides that “yes” means yes. “Yes, but only 5 litres” 
 
 | Case | Rule |
 | --- | --- |
-| The message in the chat is not seen in 10 minutes | The conversation comes back to Needs reply, marked “Answer not seen”. The inbox offers “Send as text message”, with the same words |
+| The message in the chat is not seen in 10 minutes | The conversation comes back to Needs reply, marked “Answer not seen”. The inbox offers “Write as text message”, with the same words; a landline gets only Call |
 | No answer in about two hours | Contacted says so. Staff press “No answer” and write to the next person. **Not built yet** ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)): a row on the dashboard, and “Ask again” for somebody marked “No answer” when litres are free |
 | They say yes, but the berries are gone | The order is refused as today. The place stays, and staff can offer another day |
 | They wait for two days | Two places, two cards, one conversation |

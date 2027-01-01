@@ -60,7 +60,7 @@ export const EveryReason: Story = { args: { initialData: { ...data, needsAction:
   item(12, "Tiina Lehto", "blueberry", 5000, { reason: "EXCEPTION", status: "CANCELLED_BY_CUSTOMER" }),
 ] } } } };
 /** Somebody waits, an answer was not seen, and nobody watches the chat (#1203). */
-export const InboxWaits: Story = { args: { initialData: { ...data, needsAction: { total: 2, items: items.slice(0, 2) }, inbox: { total: 2, items: [{ id: "story-chat-1", name: "Mikko Koski", answerNotSeen: false }, { id: "story-chat-2", name: null, answerNotSeen: true }], nobodyWatches: true } } } };
+export const InboxWaits: Story = { args: { initialData: { ...data, needsAction: { total: 2, items: items.slice(0, 2) }, inbox: { total: 2, items: [{ id: "story-chat-1", name: "Mikko Koski", answerNotSeen: false, late: false }, { id: "story-chat-2", name: null, answerNotSeen: true, late: false }], nobodyWatches: true } } } };
 export const QuietDay: Story = { args: { initialData: { ...data, needsAction: { total: 0, items: [] }, volume: { configuredMl: 0, reservedMl: 0, remainingMl: 0, byProduct: [] } } } };
 const nobody = { count: 0, volumeMl: 0 };
 export const FinishedDay: Story = { args: { initialData: { ...data, needsAction: { total: 0, items: [] }, funnel: { intake: nobody, confirm: nobody, packing: nobody, ready: nobody, done: { count: 31, volumeMl: 230000 } }, financials: { outstandingCents: 0, collectedCents: 222000, grossBookedCents: 222000, pendingFeeCount: 0 } } } };

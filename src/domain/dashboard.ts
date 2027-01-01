@@ -96,7 +96,7 @@ async function loadInbox(database: Database, { context, ...rights }: NonNullable
     listConversations(database, context, { q: "", page: 1, pageSize: NEEDS_ACTION_LIMIT, offset: 0 }, "needs_reply", rights),
     staffChat(database),
   ]);
-  return { total, items: items.map(({ id, name, answerNotSeen }) => ({ id, name, answerNotSeen })), /** Only while customers can write (#1205): in the winter nobody needs to watch. */ nobodyWatches: canWrite && watcher === null };
+  return { total, items: items.map(({ id, name, answerNotSeen, lateSince }) => ({ id, name, answerNotSeen, late: lateSince !== null })), /** Only while customers can write (#1205): in the winter nobody needs to watch. */ nobodyWatches: canWrite && watcher === null };
 }
 
 const paidCentsSql = sql<number>`coalesce((select sum("order_payments"."amount_cents") from "order_payments"

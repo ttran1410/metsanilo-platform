@@ -6,12 +6,12 @@ code:
   - src/app/admin
   - src/domain/orders.ts
   - src/domain/customers.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Waiting list, website chat and inbox
 
-Approved by the owner on 30 December 2026. **Built**, with every part switched off until the owner turns it on in Settings ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)). What it does today is in the product pages: the [waiting list](../../product/waiting-list.md) and the [inbox](../../product/inbox.md); the bot is in [chatbot.md](chatbot.md). Feature: [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192).
+Approved by the owner on 30 December 2026. **Built**, with every part switched off until the owner turns it on in Settings ([#1208](https://github.com/ttran1410/metsanilo-platform/issues/1208)). What it does today is in the product pages: the [waiting list](../../product/waiting-list.md) and the [inbox](../../product/inbox.md); the bot is in [chatbot.md](chatbot.md). Feature: [#1192](https://github.com/ttran1410/metsanilo-platform/issues/1192). Added on 1 January 2027 ([#1438](https://github.com/ttran1410/metsanilo-platform/issues/1438)): the unseen answer as a text message and the mark after 2 hours are built. Closing a silent conversation by itself and keeping the bot chat over a reload are not built.
 
 **Not built yet**, and waiting until after the release, by the owner on 31 December 2026: a dashboard reminder when somebody asked has not answered in two hours, "Ask again", a sound for a new message, and giving a conversation to a colleague ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)). Small differences from the plan are in [#1376](https://github.com/ttran1410/metsanilo-platform/issues/1376). Where the pictures differ from what is built on purpose is in [compare.md](compare.md#where-the-pictures-are-out-of-date).
 

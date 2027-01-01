@@ -12,7 +12,7 @@ import { GET as startRoute } from "@/app/api/public/chat/start/route";
 import { createDatabaseConnection, db, resetDatabaseForTests, type Database } from "@/db/client";
 import { auditEntries, channelContacts, conversations, customerIdentityKeys, customers, messages, requestLimitKeys, requestLimits, shops, users } from "@/db/schema";
 import { blockContact } from "@/domain/inbox/contacts";
-import { sendReply, writeNote } from "@/domain/inbox/conversations";
+import { closeConversation, sendReply, snoozeConversation, writeNote } from "@/domain/inbox/conversations";
 import { resetEnvForTests } from "@/lib/env";
 
 const SHOP = "shop-main";
@@ -85,7 +85,7 @@ describe("the first message to staff (#1205)", () => {
     expect(status).toBe(201);
     expect(cookie).toBe(`metsanilo-chat=${message.visitorKey}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
     expect((await start(first(), { https: true })).cookie).toMatch(/; Secure$/);
-    expect(body.data).toEqual({ messages: [{ id: expect.any(String), from: "CUSTOMER", text: message.message, sentAt: "2027-07-10T09:00:00.000Z" }], unseen: 0, canWrite: true });
+    expect(body.data).toEqual({ messages: [{ id: expect.any(String), from: "CUSTOMER", text: message.message, sentAt: "2027-07-10T09:00:00.000Z" }], unseen: 0, canWrite: true, late: false });
     const [saved] = await rows();
     expect(JSON.parse(saved.metaJson!)).toEqual({ asked: message.trail, madeCustomer: expect.any(String) });
     expect(await database.select({ waitingSince: conversations.waitingSince }).from(conversations)).toContainEqual({ waitingSince: "2027-07-10T09:00:00.000Z" });
@@ -208,6 +208,62 @@ describe("the key (#1205)", () => {
     const again = first({ message: "Uusi asia" });
     expect(texts(await start(again, { key: message.visitorKey }))).toEqual([["CUSTOMER", "Uusi asia"]]);
     expect([await database.$count(conversations), await database.$count(customers)]).toEqual([2, 1]);
+  });
+});
+
+describe("when nobody has answered for 2 hours (#1438)", () => {
+  // The first message comes at 12:00 in Helsinki, when the shop answers.
+  const late = async (key: string) => (await read(key)).body.data.late;
+  const opened = async () => {
+    const message = first();
+    await start(message);
+    const [conversation] = await database.select().from(conversations);
+    return { key: message.visitorKey, id: conversation.id, version: conversation.version };
+  };
+
+  it("tells the customer, and stops when staff answer or write down a call", async () => {
+    const { key, id } = await opened();
+    vi.setSystemTime(new Date("2027-07-10T10:59:00.000Z"));
+    expect(await late(key)).toBe(false);
+    vi.setSystemTime(new Date("2027-07-10T11:00:00.000Z"));
+    expect(await late(key)).toBe(true);
+    await answer();
+    expect(await late(key)).toBe(false);
+    await write(key);
+    vi.setSystemTime(new Date("2027-07-10T14:00:00.000Z"));
+    expect(await late(key)).toBe(true);
+    await writeNote(database, anna, id, { kind: "CALL", idempotencyKey: "a-call-that-was-made" });
+    expect(await late(key)).toBe(false);
+  });
+
+  it("still tells them after staff set it for later, but not after staff closed it or blocked them", async () => {
+    const { key, id, version } = await opened();
+    vi.setSystemTime(new Date("2027-07-10T11:00:00.000Z"));
+    await snoozeConversation(database, anna, id, { expectedVersion: version, until: "2027-07-10T15:00:00.000Z" });
+    expect(await late(key)).toBe(true);
+    const [contact] = await database.select().from(channelContacts);
+    await database.update(channelContacts).set({ blockedAt: "2027-07-10T11:00:00.000Z" });
+    expect(await late(key)).toBe(false);
+    await database.update(channelContacts).set({ blockedAt: contact.blockedAt });
+    const [{ version: now }] = await database.select().from(conversations);
+    await closeConversation(database, anna, id, { expectedVersion: now });
+    expect(await late(key)).toBe(false);
+    // A new question days later starts a new wait.
+    vi.setSystemTime(new Date("2027-07-12T09:00:00.000Z"));
+    await write(key);
+    expect(await late(key)).toBe(false);
+  });
+
+  it("counts from the first unanswered message, in the shop's own hours", async () => {
+    await database.update(shops).set({ chatAnswerFrom: "13:00" });
+    const { key } = await opened();
+    vi.setSystemTime(new Date("2027-07-10T11:30:00.000Z"));
+    await write(key);
+    vi.setSystemTime(new Date("2027-07-10T11:59:00.000Z"));
+    expect(await late(key)).toBe(false);
+    vi.setSystemTime(new Date("2027-07-10T12:00:00.000Z"));
+    expect(await late(key)).toBe(true);
+    await database.update(shops).set({ chatAnswerFrom: "08:00" });
   });
 });
 

@@ -170,7 +170,7 @@ export async function receiveCustomerMessage(database: Database, input: Customer
     const messageId = randomUUID();
     await tx.insert(messages).values({ id: messageId, shopId, conversationId: conversation.id, channelAccountId: account.id, direction: "IN", type: "TEXT", body, metaJson: Object.keys(meta).length ? JSON.stringify(meta) : null, idempotencyKey, status: "RECEIVED", sentAt: now, createdAt: now });
     await tx.update(conversations).set({
-      status: "OPEN", waitingSince: conversation.waitingSince ?? now, snoozedUntil: null, closedAt: null, closedBy: null,
+      status: "OPEN", waitingSince: conversation.waitingSince ?? now, unansweredSince: conversation.unansweredSince ?? now, snoozedUntil: null, closedAt: null, closedBy: null,
       lastInboundAt: now, lastMessageAt: now, lastMessageId: messageId, version: sql`${conversations.version} + 1`, updatedAt: now,
     }).where(and(eq(conversations.id, conversation.id), eq(conversations.shopId, shopId)));
     // One alert for each conversation that starts or opens again, not for each message. Nobody's name or words: it is never deleted.
@@ -248,7 +248,7 @@ export async function sendReply(database: Database, context: AdminActionContext,
     }).returning();
     const assigned = conversation.assignedUserId ? null : me;
     const updated = await write(tx, conversation, {
-      status: "OPEN", waitingSince: null, snoozedUntil: null, closedAt: null, closedBy: null, assignedUserId: conversation.assignedUserId ?? me, lastMessageAt: now, lastMessageId: message.id,
+      status: "OPEN", waitingSince: null, unansweredSince: null, snoozedUntil: null, closedAt: null, closedBy: null, assignedUserId: conversation.assignedUserId ?? me, lastMessageAt: now, lastMessageId: message.id,
     }, now);
     await audit(tx, shopId, me, "message.sent", id, { messageId: message.id, ...(assigned && { assignedTo: assigned }) }, now);
     await together?.(tx, { messageId: message.id, now });
@@ -282,7 +282,7 @@ export async function writeNote(database: Database, context: AdminActionContext,
       return { message: shownMessage(message), conversation: shownConversation(updated) };
     }
     const updated = await write(tx, conversation, {
-      status: "OPEN", waitingSince: null, snoozedUntil: null, closedAt: null, closedBy: null, assignedUserId: conversation.assignedUserId ?? me, lastMessageAt: now, lastMessageId: message.id,
+      status: "OPEN", waitingSince: null, unansweredSince: null, snoozedUntil: null, closedAt: null, closedBy: null, assignedUserId: conversation.assignedUserId ?? me, lastMessageAt: now, lastMessageId: message.id,
     }, now);
     return { message: shownMessage(message), conversation: shownConversation(updated) };
   });
@@ -330,10 +330,20 @@ export async function closeConversation(database: Database, context: AdminAction
     const before = await current(tx, context.shop.id, id, input.expectedVersion);
     if (before.status === "CLOSED") return shownConversation(before);
     const now = new Date().toISOString();
-    const updated = await write(tx, before, { status: "CLOSED", waitingSince: null, snoozedUntil: null, closedAt: now, closedBy: context.actor.id }, now);
+    const updated = await write(tx, before, { status: "CLOSED", waitingSince: null, unansweredSince: null, snoozedUntil: null, closedAt: now, closedBy: context.actor.id }, now);
     await audit(tx, context.shop.id, context.actor.id, "conversation.closed", id, { from: before.status }, now);
     return shownConversation(updated);
   });
+}
+
+/** The first customer message that nobody has answered, whatever staff did with the conversation. */
+async function firstUnanswered(reader: Reader, { id, shopId }: Pick<ConversationRow, "id" | "shopId">) {
+  const last = alias(messages, "last_answer");
+  const [first] = await reader.select({ createdAt: messages.createdAt }).from(messages)
+    .where(and(eq(messages.shopId, shopId), eq(messages.conversationId, id), eq(messages.direction, "IN"),
+      sql`not exists (select 1 from ${messagesAs("last_answer")} where ${last.conversationId} = ${id} and ${isAnswer(last)} and ${cameAfter(last, messages.createdAt, messages.id)})`))
+    .orderBy(asc(messages.createdAt), asc(messages.id)).limit(1);
+  return first?.createdAt ?? null;
 }
 
 /**
@@ -342,14 +352,10 @@ export async function closeConversation(database: Database, context: AdminAction
  */
 async function waitingSinceFromMessages(tx: Reader, conversation: Pick<ConversationRow, "id" | "shopId" | "remindedAt">) {
   const conversationId = conversation.id;
-  const last = alias(messages, "last_answer");
-  const [first] = await tx.select({ createdAt: messages.createdAt }).from(messages)
-    .where(and(eq(messages.shopId, conversation.shopId), eq(messages.conversationId, conversationId), eq(messages.direction, "IN"),
-      sql`not exists (select 1 from ${messagesAs("last_answer")} where ${last.conversationId} = ${conversationId} and ${isAnswer(last)} and ${cameAfter(last, messages.createdAt, messages.id)})`))
-    .orderBy(asc(messages.createdAt), asc(messages.id)).limit(1);
+  const first = await firstUnanswered(tx, conversation);
   const [{ lastAnswer }] = await tx.select({ lastAnswer: sql<string | null>`max(${messages.createdAt})` }).from(messages).where(and(eq(messages.shopId, conversation.shopId), eq(messages.conversationId, conversationId), isAnswer()));
   const reminder = conversation.remindedAt && conversation.remindedAt > (lastAnswer ?? "") ? conversation.remindedAt : null;
-  return [first?.createdAt, reminder].filter((time): time is string => !!time).sort()[0] ?? null;
+  return [first, reminder].filter((time): time is string => !!time).sort()[0] ?? null;
 }
 
 /**
@@ -364,7 +370,7 @@ export async function reopenConversation(database: Database, context: AdminActio
     const { contact } = await loadConversation(tx, context.shop.id, id);
     if (contact.blockedAt) throw new DomainError("CONTACT_BLOCKED", "Unblock the visitor first", 409);
     const now = new Date().toISOString();
-    const updated = await write(tx, before, { status: "OPEN", waitingSince: await waitingSinceFromMessages(tx, before), snoozedUntil: null, closedAt: null, closedBy: null }, now);
+    const updated = await write(tx, before, { status: "OPEN", waitingSince: await waitingSinceFromMessages(tx, before), unansweredSince: before.unansweredSince ?? await firstUnanswered(tx, before), snoozedUntil: null, closedAt: null, closedBy: null }, now);
     if (before.status === "CLOSED") await audit(tx, context.shop.id, context.actor.id, "conversation.reopened", id, {}, now);
     return shownConversation(updated);
   });

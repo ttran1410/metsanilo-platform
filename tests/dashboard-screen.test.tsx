@@ -112,8 +112,8 @@ describe("what the dashboard shows", () => {
     expect(areaText("Needs you now")).not.toContain("Nothing needs you now");
   });
 
-  const mikko = { id: "c1", name: "Mikko Esimerkki", answerNotSeen: false };
-  const nameless = { id: "c2", name: null, answerNotSeen: true };
+  const mikko = { id: "c1", name: "Mikko Esimerkki", answerNotSeen: false, late: false };
+  const nameless = { id: "c2", name: null, answerNotSeen: true, late: false };
   const cells = () => [...container.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => shownText(cell)!));
 
   it("puts who wrote above the orders and the chat nobody watches last, with a step only for a person who may answer (#1203)", async () => {
@@ -136,6 +136,13 @@ describe("what the dashboard shows", () => {
     expect(rows()).toEqual(["Mikko EsimerkkiWrote to youReply", "Website visitorAnswer not seenOpen", "Customer aNew for 42 minConfirm", "Customer bNew, 9 min agoConfirm"]);
     await click("Show all 5");
     expect(rows().at(-1)).toBe("Website chatNobody watches todayI’m watching");
+  });
+
+  it("says in words who has waited over 2 hours, and keeps an answer that was not seen apart (#1438)", async () => {
+    await render(dashboard({ inbox: { total: 2, items: [{ ...mikko, late: true }, nameless], nobodyWatches: false } }, []));
+    expect(cells().map((row) => row[0])).toEqual(["Waiting over 2 hours", "Answer not seen"]);
+    await render(dashboard({ waitingList: [], inbox: { total: 1, items: [{ ...mikko, late: true, free: { productId: "blue", productNameEn: "Blueberry", wantedMl: 10000 } }], nobodyWatches: false } }, []));
+    expect(cells().map((row) => row[0])).toEqual(["Waiting over 2 hours, and berries are free"]);
   });
 
   it("says in one row that somebody wrote and that their berries are free (#1207)", async () => {
@@ -264,7 +271,7 @@ describe("a day that needs nobody", () => {
 
   it.each<[string, Partial<Dashboard>, string]>([
     ["the inbox did not load", { inbox: null }, "This did not load."],
-    ["somebody waits in the inbox", { inbox: { total: 1, items: [{ id: "c1", name: "Mikko Esimerkki", answerNotSeen: false }], nobodyWatches: false } }, "Wrote to you"],
+    ["somebody waits in the inbox", { inbox: { total: 1, items: [{ id: "c1", name: "Mikko Esimerkki", answerNotSeen: false, late: false }], nobodyWatches: false } }, "Wrote to you"],
     ["nobody watches the chat", { inbox: { total: 0, items: [], nobodyWatches: true } }, "Nobody watches today"],
   ])("never looks finished while %s (#1203)", async (_case, more, says) => {
     for (const small of [false, true]) {
