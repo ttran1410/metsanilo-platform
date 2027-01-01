@@ -69,3 +69,46 @@ describe("a package that cannot be ordered (#1092)", () => {
     expect(quantity()!.value).toBe("1");
   });
 });
+
+describe("the quantity (#747)", () => {
+  const render = (locale: Locale) => act(async () => root.render(createElement(OrderForm, {
+    locale, products: [{ ...berry, dates: [{ date: "2099-08-10", remainingMl: 50000, acceptsOrders: true, soldOut: false }] }], pickup: { name: "", address: "", instructions: "", time: "" }, idempotencyKey: "key-1234567890123456",
+    contact: { phone: "", email: "", hours: "" }, country: "FI", usualCity: "Pori", paymentMethods: [], today: "2099-08-01",
+  })));
+  const quantity = () => container.querySelector<HTMLInputElement>('input[name="quantity"]')!;
+
+  it.each<[Locale, string, string, string]>([
+    ["fi", "Määrä", "Vähennä määrää", "Lisää määrää"],
+    ["en", "Quantity", "Decrease quantity", "Increase quantity"],
+  ])("has names in %s, and pressing the label or the help changes nothing", async (locale, name, less, more) => {
+    await render(locale);
+    await act(async () => container.querySelector<HTMLButtonElement>(`[aria-label="${more}"]`)!.click());
+    expect([...quantity().labels!].map((label) => label.textContent)).toEqual([name]);
+    expect(container.querySelector(`[aria-label="${less}"]`)!.closest("label")).toBeNull();
+    const help = container.querySelector<HTMLElement>(`#${quantity().getAttribute("aria-describedby")}`)!;
+    for (const words of [quantity().labels![0], help]) await act(async () => words.click());
+    expect(quantity().value).toBe("2");
+  });
+
+  const type = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(quantity(), value);
+    quantity().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  it.each([["1.5", "1"], ["2.9", "2"], ["12", "12"], ["101", "100"]])("makes %s the whole number %s", async (typed, kept) => {
+    await render("en");
+    await type(typed);
+    expect(quantity().value).toBe(kept);
+  });
+
+  it("writes no number into a field that is still being typed in, so 1.5 does not become 15", async () => {
+    await render("en");
+    await type("3");
+    // What a browser says while the field is empty or holds "1.".
+    await type("");
+    expect(quantity().value).toBe("");
+    expect(container.querySelector(".summary-selection small")!.textContent).toContain("3 items");
+    await act(async () => quantity().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    expect(quantity().value).toBe("3");
+  });
+});

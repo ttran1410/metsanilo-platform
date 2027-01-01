@@ -1,4 +1,6 @@
-import React from "react";
+// @vitest-environment happy-dom
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ReviewsHub, type PublishedReview } from "@/app/[locale]/_looks/classic/reviews-hub";
@@ -58,4 +60,29 @@ it.each([
       rollup={{ reviewCount: 1, ratingAvg: 3, starDistribution: {} }} timezone={timezone} />,
   );
   expect(html).toContain(day);
+});
+
+it.each([
+  ["en", "Sort by:", "Write a Review", ["1. Select Rating", "2. Your Name / Nickname (Public)", "3. Phone or Order Ref (For verification, kept private)", "4. Your Review"], "5/5 (Excellent!)", "2/5 (Fair)"],
+  ["fi", "Järjestä:", "Kirjoita arvostelu", ["1. Valitse tähtiluokitus", "2. Nimesi / Nimimerkki (Julkaistaan)", "3. Puhelin tai tilausnumero (Vahvistusta varten, ei julkaista)", "4. Kokemuksesi"], "5/5 (Erinomainen!)", "2/5 (Välttävä)"],
+] as const)("names every control and says which rating is chosen in %s (#748)", async (locale, sort, write, [rating, name, contact, text], five, two) => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  const labelled = (label: string) => [...container.querySelectorAll("label")].find((item) => item.textContent === label)?.control;
+  const pressed = () => [...container.querySelectorAll("[role=group] [aria-pressed=true]")].map((star) => star.getAttribute("aria-label"));
+  try {
+    await act(async () => root.render(<ReviewsHub locale={locale} initialReviews={[guest]} rollup={{ reviewCount: 1, ratingAvg: 3, starDistribution: {} }} timezone="Europe/Helsinki" />));
+    expect(labelled(sort)?.tagName).toBe("SELECT");
+    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === write)!.click());
+    expect([name, contact, text].map((label) => labelled(label)?.tagName)).toEqual(["INPUT", "INPUT", "TEXTAREA"]);
+    const stars = container.querySelector("[role=dialog] [role=group]")!;
+    expect(document.getElementById(stars.getAttribute("aria-labelledby")!)!.textContent).toBe(rating);
+    expect(pressed()).toEqual([five]);
+    await act(async () => stars.querySelector<HTMLButtonElement>(`[aria-label="${two}"]`)!.click());
+    expect(pressed()).toEqual([two]);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
 });

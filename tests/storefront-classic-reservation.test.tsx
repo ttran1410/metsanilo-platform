@@ -11,7 +11,7 @@ const berry = (litres: number, euros: number, more: Partial<PublicProduct> = {})
 
 let root: Root;
 let sent: Array<Record<string, unknown>>;
-let now: PublicProduct | undefined;
+let now: PublicProduct | PublicProduct[] | undefined;
 let code = "PACKAGE_CHANGED";
 beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -19,7 +19,7 @@ beforeEach(async () => {
   code = "PACKAGE_CHANGED";
   HTMLElement.prototype.scrollIntoView = () => undefined;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (address, init) => {
-    if (String(address).startsWith("/api/public/catalog?")) return now ? Response.json({ data: { products: [now] } }) : Response.json({}, { status: 500 });
+    if (String(address).startsWith("/api/public/catalog?")) return now ? Response.json({ data: { products: [now].flat() } }) : Response.json({}, { status: 500 });
     sent.push(JSON.parse(String(init!.body)));
     return Response.json({ code }, { status: 409 });
   });
@@ -81,5 +81,84 @@ describe("the one-page form, after a size changed (#1365, #1366)", () => {
     await send();
     expect(plain(".form-error")).not.toContain("on nyt");
     expect(plain(".summary-total strong")).toBe("40,00 €");
+  });
+});
+
+describe("the one-page form, after the shop refused the day or the berry (#922)", () => {
+  const chosen = (name: string) => [...document.querySelectorAll<HTMLInputElement>(`[name="${name}"]`)].map((radio) => [radio.value, radio.checked]);
+  const typed = () => ["customerName", "mobile"].map((name) => document.querySelector<HTMLInputElement>(`[name="${name}"]`)!.value);
+  const choose = (name: string, value: string) => act(async () => document.querySelector<HTMLInputElement>(`[name="${name}"][value="${value}"]`)!.click());
+  const cranberry = berry(10, 60, { id: "cran", name: "Karpalo", packages: [{ ...size("ten", 10, 60), id: "cran-ten" }] });
+
+  it.each(["DATE_CLOSED", "SOLD_OUT", "CAPACITY_CHANGED", "SAME_DAY_CUTOFF", "NOT_AVAILABLE"])("offers the days as they are now after %s, and chooses none for the customer", async (refusal) => {
+    code = refusal;
+    now = berry(10, 40, { dates: [{ ...day("2027-08-04", 11), acceptsOrders: false }, day("2027-08-05", 128), day("2027-08-06", 128)] });
+    await send();
+    expect(chosen("fulfillmentDate")).toEqual([["2027-08-05", false], ["2027-08-06", false]]);
+    expect([submit().disabled, typed()]).toEqual([true, ["Aino Laine", "040 555 0110"]]);
+    expect(document.activeElement).toBe(document.querySelector(".form-error"));
+    await choose("fulfillmentDate", "2027-08-06");
+    await send();
+    expect(sent.map(({ fulfillmentDate, idempotencyKey }) => [fulfillmentDate, idempotencyKey])).toEqual([["2027-08-04", "key-1"], ["2027-08-06", "key-1"]]);
+  });
+
+  it("says so when the size has another price too", async () => {
+    code = "SOLD_OUT";
+    now = berry(10, 45, { dates: [day("2027-08-05", 128)] });
+    await send();
+    expect(plain(".form-error")).toBe("Tälle päivälle ei ole enää riittävästi kapasiteettia. Valitse toinen päivä. Marjojen hinta on nyt 45,00 €. Hinta oli 40,00 €, kun avasit sivun.");
+    expect(plain(".summary-total strong")).toBe("45,00 €");
+  });
+
+  it("returns to the customer's own day when fewer buckets fit it", async () => {
+    await press("Lisää määrää");
+    await choose("fulfillmentDate", "2027-08-05");
+    code = "CAPACITY_CHANGED";
+    now = berry(10, 40, { dates: [day("2027-08-04", 30), day("2027-08-05", 11)] });
+    await send();
+    expect(chosen("fulfillmentDate")).toEqual([["2027-08-04", false]]);
+    await press("Vähennä määrää");
+    expect(chosen("fulfillmentDate")).toEqual([["2027-08-04", false], ["2027-08-05", true]]);
+  });
+
+  it("keeps the form and what was typed when the berry is gone, and lets the customer choose another", async () => {
+    code = "NOT_AVAILABLE";
+    now = [cranberry];
+    await send();
+    expect(plain(".form-error")).toBe("Tätä marjaa tai kokoa ei voi enää varata. Valitse toinen. Nimesi ja numerosi ovat tallessa.");
+    expect([chosen("productId"), submit().disabled, typed()]).toEqual([[["cran", false]], true, ["Aino Laine", "040 555 0110"]]);
+    await choose("productId", "cran");
+    await send();
+    expect(sent[1]).toMatchObject({ productId: "cran", packageId: "cran-ten", customerName: "Aino Laine" });
+  });
+
+  it("keeps the form when no berry is left", async () => {
+    code = "NOT_AVAILABLE";
+    now = [];
+    await send();
+    expect([submit().disabled, typed()]).toEqual([true, ["Aino Laine", "040 555 0110"]]);
+  });
+
+  it("chooses no other size when only the size is gone", async () => {
+    code = "NOT_AVAILABLE";
+    now = berry(10, 40, { packages: [size("five", 5, 25)] });
+    await send();
+    expect([chosen("packageId"), submit().disabled]).toEqual([[["five", false]], true]);
+  });
+
+  it("does not blame the number of litres when the berry has no open day", async () => {
+    code = "DATE_CLOSED";
+    now = berry(10, 40, { dates: [] });
+    await send();
+    expect(plain(".fulfillment-date-field")).toContain("Ei päiviä juuri nyt");
+    expect(plain(".fulfillment-date-field")).not.toContain("kapasiteettia");
+  });
+
+  it("keeps the message and the day when the days cannot be read", async () => {
+    code = "DATE_CLOSED";
+    now = undefined;
+    await send();
+    expect(plain(".form-error")).toContain("Tätä päivää ei voi enää varata.");
+    expect([chosen("fulfillmentDate"), submit().disabled]).toEqual([[["2027-08-04", true], ["2027-08-05", false]], false]);
   });
 });

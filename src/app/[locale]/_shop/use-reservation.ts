@@ -40,15 +40,18 @@ export type ReservationSetup = {
   waitFor?: { productId: string; packageId: string; date?: string; newDays?: boolean };
 };
 
+/** The shop refused the chosen day, berry or size, so what the page offers is out of date (#922). */
+const REFUSED_CHOICE = ["DATE_CLOSED", "SOLD_OUT", "CAPACITY_CHANGED", "SAME_DAY_CUTOFF", "NOT_AVAILABLE"];
+
 /**
  * The one-page form of `classic`. The new looks use `use-reservation-steps.ts`. The form names its fields as
  * `validateReservationFields` does, and puts `data-field` around each, so a wrong one can be found.
  */
 export function useReservation({ locale, products: loadedProducts, country, idempotencyKey: initialIdempotencyKey, initialProductId, initialPackageId, today }: Pick<ReservationSetup, "locale" | "products" | "country" | "idempotencyKey" | "initialProductId" | "initialPackageId" | "today">) {
-  /** The sizes as they are now, after the shop said that one has changed. The days stay as they were loaded. */
-  const [sizesNow, setSizesNow] = useState<PublicProduct["packages"]>([]);
-  const products = useMemo(() => loadedProducts.map((item) => ({ ...item, packages: item.packages.map((size) => sizesNow.find(({ id }) => id === size.id) ?? size) })), [loadedProducts, sizesNow]);
-  // As loaded, so a size that fits no day any more after a change does not take the form away with what was typed.
+  /** The berries as they are now, after a refusal. */
+  const [productsNow, setProductsNow] = useState<PublicProduct[]>();
+  const products = productsNow ?? loadedProducts;
+  // As loaded, so a berry or size that cannot be reserved any more does not take the form away with what was typed.
   const orderableProducts = loadedProducts.filter(canOrderProduct);
   const resolvedInitialProductId = initialProductId && orderableProducts.some((item) => item.id === initialProductId) ? initialProductId : (orderableProducts[0]?.id ?? "");
   const [productId, setProductId] = useState(resolvedInitialProductId);
@@ -56,11 +59,11 @@ export function useReservation({ locale, products: loadedProducts, country, idem
   const availablePackages = product?.packages.filter((item) => canOrderVolume(product, item.volumeMl)) ?? [];
   const defaultPackage = availablePackages.find((item) => item.isDefault && item.volumeMl === 10000) ?? availablePackages.find((item) => item.isDefault) ?? availablePackages.find((item) => item.volumeMl === 10000) ?? availablePackages.slice().sort((a, b) => b.volumeMl - a.volumeMl)[0];
   const [packageId, setPackageId] = useState(initialPackageId && availablePackages.some((item) => item.id === initialPackageId) ? initialPackageId : (defaultPackage?.id ?? ""));
-  // Also when it fits no day any more after a change: another size is the customer's choice.
-  const selectedPackage = product?.packages.find((item) => item.id === packageId) ?? defaultPackage;
+  // Also when it fits no day any more, and none when it is gone: another size is the customer's choice.
+  const selectedPackage = product?.packages.find((item) => item.id === packageId);
   const [quantity, setQuantity] = useState(1);
   const [date, setDate] = useState("");
-  /** After a change of the size, no other day is chosen for the customer. */
+  /** After a refusal, no other day is chosen for the customer. */
   const [keepsDay, setKeepsDay] = useState(false);
   const [method, setMethod] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [idempotencyKey, setIdempotencyKey] = useState(initialIdempotencyKey);
@@ -107,7 +110,7 @@ export function useReservation({ locale, products: loadedProducts, country, idem
     setKeepsDay(false);
   }
 
-  const changeQuantity = (next: number) => setQuantity(Math.max(1, Math.min(100, next || 1)));
+  const changeQuantity = (next: number) => setQuantity(Math.max(1, Math.min(100, Math.trunc(next) || 1)));
 
   function clearFieldError(field: string) {
     if (!(field in fieldErrors)) return;
@@ -179,7 +182,8 @@ export function useReservation({ locale, products: loadedProducts, country, idem
       shownVolumeMl: selectedPackage.volumeMl * quantity,
     };
     const answer = await sendReservation(payload);
-    const loaded = !answer.receipt && isChangedSize(answer.code) ? await loadProductsNow(locale) : undefined;
+    const refusedChoice = !answer.receipt && REFUSED_CHOICE.includes(answer.code ?? "");
+    const loaded = refusedChoice || (!answer.receipt && isChangedSize(answer.code)) ? await loadProductsNow(locale) : undefined;
     setSubmitting(false);
     if (answer.receipt) {
       setReceipt(answer.receipt);
@@ -187,10 +191,23 @@ export function useReservation({ locale, products: loadedProducts, country, idem
       return;
     }
     const next = loaded?.find((item) => item.id === productId)?.packages.find((item) => item.id === selectedPackage.id);
-    if (loaded && next) return showChangedSize(loaded, next, selectedPackage);
+    if (loaded && next && !refusedChoice) return showChangedSize(loaded, next, selectedPackage);
+    const changed = loaded && refusedChoice ? showChoicesNow(loaded, next, selectedPackage) : undefined;
     const serverErrors = localizeServerFieldErrors(answer.fieldErrors, locale, country);
-    setError({ message: refusalText(answer.code, locale), reveal: Object.keys(serverErrors).length === 0, paused: answer.code === "SHOP_PAUSED" });
+    setError({ message: [refusalText(answer.code, locale), changed].filter(Boolean).join(" "), reveal: Object.keys(serverErrors).length === 0, paused: answer.code === "SHOP_PAUSED" });
     showFieldErrors(serverErrors, form);
+  }
+
+  /** Shows the berries, sizes and days as they are now (#922). The day stays chosen only while it has room. Returns what changed about the size, if anything. */
+  function showChoicesNow(loaded: PublicProduct[], next: PublicProduct["packages"][number] | undefined, was: PublicProduct["packages"][number]) {
+    const count = next && canTakeSeveral(next) ? quantity : 1;
+    setProductsNow(loaded);
+    setQuantity(count);
+    setDate((current) => current || selectedDate);
+    setKeepsDay(true);
+    if (!next || (next.priceCents === was.priceCents && next.volumeMl === was.volumeMl)) return undefined;
+    const words = changedSizeText({ ...was, quantity }, { ...next, quantity: count }, locale, formatEuros);
+    return `${words.title}. ${words.before}`;
   }
 
   /** The size has another price or other litres now (#1365, #1366): the form shows them, and the customer sends again, or chooses a day that has room. */
@@ -199,7 +216,8 @@ export function useReservation({ locale, products: loadedProducts, country, idem
     const words = changedSizeText({ ...was, quantity }, { ...next, quantity: count }, locale, formatEuros);
     const { berry: noRoom } = reservationWords[locale].lost;
     const fits = !!product && orderableDays(product, next.volumeMl * count).some((item) => item.date === selectedDate);
-    setSizesNow(loaded.flatMap((item) => item.packages));
+    const sizes = loaded.flatMap((item) => item.packages);
+    setProductsNow(products.map((item) => ({ ...item, packages: item.packages.map((size) => sizes.find(({ id }) => id === size.id) ?? size) })));
     setPackageId(next.id);
     setQuantity(count);
     setDate(selectedDate);
@@ -210,7 +228,7 @@ export function useReservation({ locale, products: loadedProducts, country, idem
   return {
     /** No berry can be reserved online now. */
     closed: orderableProducts.length === 0,
-    product, productId, changeProduct,
+    products, product, productId, changeProduct,
     selectedPackage, changePackage,
     quantity, changeQuantity,
     orderableDates, selectedDate, setDate,

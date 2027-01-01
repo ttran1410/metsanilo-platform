@@ -201,10 +201,10 @@ export function ReviewModal({
             <form onSubmit={handleSubmit} className="space-y-4 text-left">
               {/* Star Rating Selection */}
               <div>
-                <label className="block text-xs font-bold text-[var(--store-ink)] mb-1.5">
+                <p id="review-modal-rating" className="block text-xs font-bold text-[var(--store-ink)] mb-1.5">
                   {copy.step1}
-                </label>
-                <div className="flex items-center gap-2">
+                </p>
+                <div className="flex items-center gap-2" role="group" aria-labelledby="review-modal-rating">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       key={star}
@@ -213,6 +213,8 @@ export function ReviewModal({
                         rating >= star ? "scale-110 text-amber-500" : "text-slate-300 hover:text-amber-400"
                       }`}
                       onClick={() => updateForm({ rating: star })}
+                      aria-label={`${star}/5 (${copy.ratingLabels[star]})`}
+                      aria-pressed={rating === star}
                     >
                       ★
                     </button>
@@ -225,10 +227,11 @@ export function ReviewModal({
 
               {/* Name */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-[var(--store-ink)]">
+                <label htmlFor="review-modal-name" className="block text-xs font-bold text-[var(--store-ink)]">
                   {copy.step2}
                 </label>
                 <input
+                  id="review-modal-name"
                   type="text"
                   required={!isAnonymous}
                   minLength={isAnonymous ? undefined : 2}
@@ -251,10 +254,11 @@ export function ReviewModal({
 
               {/* Phone / Reference */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-[var(--store-ink)]">
+                <label htmlFor="review-modal-contact" className="block text-xs font-bold text-[var(--store-ink)]">
                   {copy.step3}
                 </label>
                 <input
+                  id="review-modal-contact"
                   type="text"
                   className="w-full text-sm border border-[var(--store-line)] bg-[var(--store-surface)] rounded-xl p-3 text-[var(--store-ink)] focus:outline-none focus:border-[var(--store-focus)] focus:ring-1 focus:ring-[var(--store-focus)] transition-all"
                   placeholder={copy.placeholderContact}
@@ -265,10 +269,11 @@ export function ReviewModal({
 
               {/* Review Text */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-[var(--store-ink)]">
+                <label htmlFor="review-modal-text" className="block text-xs font-bold text-[var(--store-ink)]">
                   {copy.step4}
                 </label>
                 <textarea
+                  id="review-modal-text"
                   required
                   minLength={10}
                   maxLength={2000}
