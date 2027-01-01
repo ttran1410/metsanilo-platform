@@ -15,7 +15,7 @@ export class OrderDetailPage {
 
   /** On a phone this button is under "More actions". */
   async openTakePayment() {
-    if (onPhone(this.page)) await this.page.getByRole("button", { name: "TRIAL no such button" }).click();
+    if (onPhone(this.page)) await this.page.getByRole("button", { name: "More actions" }).click();
     await this.page.getByRole("button", { name: "Take payment" }).click();
   }
 
