@@ -142,7 +142,7 @@ beforeEach(() => {
   phone = false; clock = 0; writes = []; reads = []; instead = {};
   replace.mockReset();
   refresh.mockReset();
-  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, pickersVisible: false, waitingListVisible: false, orderPageVisible: false, visitCountingEnabled: false, chatEnabled: false, chatStaffEnabled: false, chatOrdersEnabled: false, chatPromiseFi: "Vastaamme yleensä saman päivän aikana.", chatPromiseEn: "We usually answer the same day.", active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
+  shop = { nameFi: "Metsänilo", nameEn: "Metsanilo", businessName: "", businessId: "", phone: "", email: "", hours: "9–17", country: "FI", usualCity: "Pori", timezone: "Europe/Helsinki", howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true, pickersVisible: false, waitingListVisible: false, orderPageVisible: false, visitCountingEnabled: false, chatEnabled: false, chatStaffEnabled: false, chatOrdersEnabled: false, chatPromiseFi: "Vastaamme yleensä saman päivän aikana.", chatPromiseEn: "We usually answer the same day.", answerHours: { days: [1, 2, 3, 4, 5, 6, 7], from: "08:00", to: "20:00" }, active: true, sameDayCutoffEnabled: false, sameDayCutoffTime: "15:00", refundWindowDays: 0, customerLevels: { periodMonths: 24, vipMinOrders: 5, vipMinVolumeMl: 50_000, regularMinOrders: 3 } };
   lists = {
     methods: ["CASH", "BANK_TRANSFER", "MOBILEPAY", "CARD", "OTHER"].map((method) => ({ method, enabled: method === "CASH", instructionsFi: null, instructionsEn: null, updatedAt: "default" })),
     places: [["market", "Market", "PICKUP", true], ["station", "Station", "PICKUP", false], ["farm", "Farm", "DELIVERY_ORIGIN", true]].map(([id, nameEn, kind, isDefault]) => ({ id, type: kind, nameFi: "Paikka", nameEn, address: "Tie 1, Pori", instructionsFi: "", instructionsEn: "", active: true, isDefault, updatedAt: "loaded" })),
@@ -241,6 +241,21 @@ describe("one save button", () => {
     expect(writes.at(-1)).toEqual({ method: "PUT", path: "shop-settings", body: {
       chatStaffEnabled: true, chatPromiseEn: "We answer in two days.", expected: { chatStaffEnabled: false, chatPromiseEn: "We usually answer the same day." },
     } });
+    // The hours are one setting, so they are saved together (#1438).
+    await check("Sunday");
+    await check("Saturday");
+    await type("To", "07:00");
+    await press("Save changes");
+    expect(writes).toHaveLength(2);
+    expect(text()).toContain("Choose a later time than the first one.");
+    await type("To", "17:00");
+    await press("Save changes");
+    expect(writes.at(-1)!.body).toEqual({ answerHours: { days: [1, 2, 3, 4, 5], from: "08:00", to: "17:00" }, expected: { answerHours: { days: [1, 2, 3, 4, 5, 6, 7], from: "08:00", to: "20:00" } } });
+    expect(text(".ui-toast")).toBe("Hours when we answer saved");
+    for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]) await check(day);
+    await press("Save changes");
+    expect(text()).toContain("Choose at least one day.");
+    await press("Discard");
     // Reservations have their own box too (#1210).
     await check("Customers can reserve in the chat");
     await press("Save changes");

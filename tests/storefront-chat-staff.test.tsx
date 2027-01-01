@@ -15,7 +15,7 @@ const PAY = { topic: "pay", blocks: [{ kind: "text", text: "Pay when you collect
 const CAREFUL = { topic: null, blocks: [{ kind: "text", text: "A person always answers this." }], next: [], staff: true, askHelped: false };
 const mine = { id: "m1", from: "CUSTOMER" as const, text: "Can my son collect them?", sentAt: "2027-07-10T09:00:00.000Z" };
 const theirs = { id: "m2", from: "STAFF" as const, text: "Yes, he can.", sentAt: "2027-07-10T09:01:00.000Z" };
-const talk = (messages: VisitorConversation["messages"], patch: Partial<VisitorConversation> = {}): VisitorConversation => ({ messages, unseen: 0, canWrite: true, ...patch });
+const talk = (messages: VisitorConversation["messages"], patch: Partial<VisitorConversation> = {}): VisitorConversation => ({ messages, unseen: 0, canWrite: true, late: false, ...patch });
 
 type Call = { method: string; url: string; body?: Record<string, unknown> };
 let root: Root;
@@ -203,6 +203,21 @@ describe("writing to staff (#1205)", () => {
     await sendWith("message");
     expect(text()).toContain("This is a preview. Nothing is sent.");
     expect(sent.filter(({ url }) => url.startsWith("conversation"))).toEqual([]);
+  });
+});
+
+describe("when nobody has answered for 2 hours (#1438)", () => {
+  it.each([["en", "We have not answered yet.You can close the page: we call or text you."], ["fi", "Emme ole vielä vastanneet.Voit sulkea sivun: soitamme tai lähetämme tekstiviestin."]] as const)("says so in the open chat until staff answer (%s)", async (locale, words) => {
+    conversation = talk([mine]);
+    await draw({ wrote: true, locale });
+    await open();
+    expect(text()).not.toContain(words);
+    conversation = talk([mine], { late: true });
+    await pass(60_000);
+    expect(text()).toContain(words);
+    conversation = talk([mine, theirs], { unseen: 1 });
+    await pass(60_000);
+    expect(text()).not.toContain(words);
   });
 });
 

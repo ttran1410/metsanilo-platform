@@ -28,7 +28,7 @@ type Memory = {
   sending: boolean;
   problem?: ConversationProblem;
 };
-const NOTHING: VisitorConversation = { messages: [], unseen: 0, canWrite: true };
+const NOTHING: VisitorConversation = { messages: [], unseen: 0, canWrite: true, late: false };
 const EMPTY: Memory = { status: "unknown", view: "assistant", focus: false, conversation: NOTHING, sentTo: null, typed: { message: "", phone: "", name: "" }, fieldErrors: {}, draft: "", sending: false };
 let memory = EMPTY;
 const listeners = new Set<() => void>();

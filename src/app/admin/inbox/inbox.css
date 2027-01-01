@@ -23,6 +23,8 @@
 .ui-list-phone-row[aria-expanded="true"] .ui-account-initials { background: var(--ui-panel); }
 .ui-inbox-row > :is(strong, .ui-inbox-words) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-inbox-row > b { color: var(--ui-needs); font-size: var(--ui-text-label); font-weight: 650; font-variant-numeric: tabular-nums; }
+.ui-inbox-row > b[data-late] { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 9px; background: var(--ui-needs-soft); }
+.ui-inbox-row > b[data-late] svg { width: 13px; height: 13px; flex: none; }
 .ui-inbox-words { grid-column: 2; color: var(--ui-ink-quiet); }
 .ui-inbox-words:last-child { grid-column: 2 / 4; }
 .ui-inbox-row[data-new] > .ui-inbox-words { color: var(--ui-ink); font-weight: 650; }

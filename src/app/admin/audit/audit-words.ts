@@ -1,3 +1,4 @@
+import { WEEKDAYS } from "@/domain/answer-hours";
 import type { AuditChange, AuditListItem } from "@/domain/audit";
 import type { CleanedKind, CleanupStart } from "@/domain/data-cleanup";
 import { MESSAGES_KEPT_MONTHS } from "@/domain/inbox/inbox-values";
@@ -21,7 +22,7 @@ import { SEASON_STATUS_LABELS } from "../seasons/season-model";
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   itemSubtotalCents: "Berries", catalogItemSubtotalCents: "Price in the catalog", deliveryFeeCents: "Delivery fee", finalTotalCents: "Total", totalCents: "Total", amountCents: "Amount", priceCents: "Price",
   volumeMl: "Litres", capacityMl: "Capacity", reservedMl: "Reserved", targetVolumeMl: "Target",
-  questionFi: "Question in Finnish", questionEn: "Question in English", answerFi: "Answer in Finnish", answerEn: "Answer in English", chatPromiseFi: "When we answer, in Finnish", chatPromiseEn: "When we answer, in English",
+  questionFi: "Question in Finnish", questionEn: "Question in English", answerFi: "Answer in Finnish", answerEn: "Answer in English", chatPromiseFi: "When we answer, in Finnish", chatPromiseEn: "When we answer, in English", chatAnswerDays: "Days when we answer", chatAnswerFrom: "We answer from", chatAnswerTo: "We answer until",
   nameFi: "Name in Finnish", nameEn: "Name in English", descriptionFi: "Finnish description", descriptionEn: "English description", labelFi: "Name in Finnish", labelEn: "Name in English",
   productNameEn: "Berry", packageLabelEn: "Package", fulfillmentDate: "Day", fulfillmentMethod: "Handover", businessDate: "Day", rescheduledDate: "New day",
   lookKey: "Look", themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", role: "Role", targetRole: "Role",
@@ -56,6 +57,7 @@ export function valueText(field: string, value: unknown, action = ""): string {
   if (field === "contactChannel" && Object.hasOwn(CHANNELS, text)) return CHANNELS[text];
   if (field === "country" && isPhoneCountry(text)) return countryName(text, "en");
   if (field === "lookKey") return STOREFRONT_LOOK_KEYS.filter((key) => key === text).map((key) => storefrontLook(key).name)[0] ?? text;
+  if (field === "chatAnswerDays") return text === "1234567" ? "Every day" : [...text].map((day) => WEEKDAYS[Number(day) - 1] ?? day).join(", ");
   if (field === "themeKey") return STOREFRONT_LOOK_KEYS.flatMap((key) => storefrontLook(key).themes).find(({ key }) => key === text)?.name ?? text;
   if (field === "status" || field === "value") {
     if (action.includes("season") && Object.hasOwn(SEASON_STATUS_LABELS, text)) return SEASON_STATUS_LABELS[text as keyof typeof SEASON_STATUS_LABELS];

@@ -18,6 +18,14 @@ export const customerLevelsSchema = z.object({
   regularMinOrders: atLeastOne,
 }).refine((rule) => rule.regularMinOrders < rule.vipMinOrders, { path: ["regularMinOrders"], message: "Use fewer orders than for a VIP." });
 
+const answerTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Write a time such as 15:00.");
+/** When staff answer the website chat (#1438). */
+export const answerHoursSchema = z.object({
+  days: z.array(z.number().int().min(1).max(7)).min(1, "Choose at least one day."),
+  from: answerTime,
+  to: answerTime,
+}).refine(({ from, to }) => from < to, { path: ["to"], message: "Choose a later time than the first one." });
+
 /** `country` is the one that is saved now: a number without a code was typed beside its code, also when the same save moves the shop. */
 export const shopSettingsFields = (country: PhoneCountry) => z.object({
   // Saved in the international form, like the numbers of customers (#1157).
@@ -51,6 +59,7 @@ export const shopSettingsFields = (country: PhoneCountry) => z.object({
   chatOrdersEnabled: z.boolean().optional(),
   chatPromiseFi: promise.optional(),
   chatPromiseEn: promise.optional(),
+  answerHours: answerHoursSchema.optional(),
   active: z.boolean().optional(),
   sameDayCutoffEnabled: z.boolean().optional(),
   sameDayCutoffTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Write a time such as 15:00.").optional(),

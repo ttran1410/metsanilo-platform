@@ -336,20 +336,26 @@ export async function closeConversation(database: Database, context: AdminAction
   });
 }
 
+/** The first customer message that nobody has answered, whatever staff did with the conversation. */
+export async function firstUnanswered(reader: Reader, { id, shopId }: Pick<ConversationRow, "id" | "shopId">) {
+  const last = alias(messages, "last_answer");
+  const [first] = await reader.select({ createdAt: messages.createdAt }).from(messages)
+    .where(and(eq(messages.shopId, shopId), eq(messages.conversationId, id), eq(messages.direction, "IN"),
+      sql`not exists (select 1 from ${messagesAs("last_answer")} where ${last.conversationId} = ${id} and ${isAnswer(last)} and ${cameAfter(last, messages.createdAt, messages.id)})`))
+    .orderBy(asc(messages.createdAt), asc(messages.id)).limit(1);
+  return first?.createdAt ?? null;
+}
+
 /**
  * When the customer started to wait: the first customer message after the last answer, or a later time that came back
  * after it, whichever is first. Null when nobody waits.
  */
 async function waitingSinceFromMessages(tx: Reader, conversation: Pick<ConversationRow, "id" | "shopId" | "remindedAt">) {
   const conversationId = conversation.id;
-  const last = alias(messages, "last_answer");
-  const [first] = await tx.select({ createdAt: messages.createdAt }).from(messages)
-    .where(and(eq(messages.shopId, conversation.shopId), eq(messages.conversationId, conversationId), eq(messages.direction, "IN"),
-      sql`not exists (select 1 from ${messagesAs("last_answer")} where ${last.conversationId} = ${conversationId} and ${isAnswer(last)} and ${cameAfter(last, messages.createdAt, messages.id)})`))
-    .orderBy(asc(messages.createdAt), asc(messages.id)).limit(1);
+  const first = await firstUnanswered(tx, conversation);
   const [{ lastAnswer }] = await tx.select({ lastAnswer: sql<string | null>`max(${messages.createdAt})` }).from(messages).where(and(eq(messages.shopId, conversation.shopId), eq(messages.conversationId, conversationId), isAnswer()));
   const reminder = conversation.remindedAt && conversation.remindedAt > (lastAnswer ?? "") ? conversation.remindedAt : null;
-  return [first?.createdAt, reminder].filter((time): time is string => !!time).sort()[0] ?? null;
+  return [first, reminder].filter((time): time is string => !!time).sort()[0] ?? null;
 }
 
 /**

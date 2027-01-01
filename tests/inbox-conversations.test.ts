@@ -310,6 +310,25 @@ describe("new, for each person", () => {
   });
 });
 
+describe("late (#1438)", () => {
+  it("marks who has waited 2 hours of the time when the shop answers, also after staff set it for later, until staff answer", async () => {
+    // 19:00 in Helsinki. The shop answers from 8 to 20.
+    at("2027-07-01T16:00:00.000Z");
+    const { conversationId, messageId } = await first("kaisa", "Kaisa Virta", "040 555 0101");
+    const marks = async (view: "needs_reply" | "answered" = "needs_reply") => (await list(anna, view)).items.map(({ late }) => late);
+    at("2027-07-02T05:59:00.000Z");
+    expect(await marks()).toEqual([false]);
+    at("2027-07-02T06:00:00.000Z");
+    expect(await marks()).toEqual([true]);
+    // Other hours count at once: here the shop opens at 10.
+    await database.update(shops).set({ chatAnswerFrom: "10:00" }).where(eq(shops.id, "shop-main"));
+    expect(await marks()).toEqual([false]);
+    await database.update(shops).set({ chatAnswerFrom: "08:00" }).where(eq(shops.id, "shop-main"));
+    await reply(anna, conversationId, messageId);
+    expect(await marks("answered")).toEqual([false]);
+  });
+});
+
 describe("answer not seen", () => {
   it("shows a website answer nobody has seen in 10 minutes under Needs reply, until it is read or staff call", async () => {
     at("2027-07-01T09:00:00.000Z");

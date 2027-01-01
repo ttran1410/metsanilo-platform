@@ -55,6 +55,10 @@ export const shops = sqliteTable("shops", {
   /** When staff usually answer, as the customer reads it before and after writing to them (#1206). */
   chatPromiseFi: text("chat_promise_fi").notNull().default("Vastaamme yleensä saman päivän aikana."),
   chatPromiseEn: text("chat_promise_en").notNull().default("We usually answer the same day."),
+  /** When staff answer the chat: weekdays 1 to 7 from Monday, and a time from and to (#1438). Waiting counts only then. See `src/domain/answer-hours.ts`. */
+  chatAnswerDays: text("chat_answer_days").notNull().default("1234567"),
+  chatAnswerFrom: text("chat_answer_from").notNull().default("08:00"),
+  chatAnswerTo: text("chat_answer_to").notNull().default("20:00"),
   /** Whether the private links of orders work (#1217). Off until Settings has its tick (#1218). */
   orderPageVisible: integer("order_page_visible", { mode: "boolean" }).notNull().default(false),
   /** What the two quality levels mean; pickers read them next to the price (#1188). See `src/domain/picker-prices.ts`. */

@@ -46,6 +46,7 @@
 .ui-settings-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ui-settings-line > .ui-settings-check { margin-right: auto; }
 .ui-settings-checks { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.ui-settings-days:not(#_) { min-width: 0; margin: 0; padding: 0; border: 0; }
 .ui-settings-source { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 76px; align-items: start; gap: 12px; }
 .ui-settings-check:not(#_) { display: inline-flex; min-height: 36px; align-items: center; gap: 8px; color: var(--ui-ink); font-size: inherit; font-weight: 600; cursor: pointer; }
 .ui-settings-check input:not(#_) { width: 18px; height: 18px; min-height: 0; flex: none; margin: 0; accent-color: var(--ui-action); }

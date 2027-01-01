@@ -37,7 +37,7 @@ const talk = (id: string, name: string, values: Partial<ConversationDetail> = {}
   messages: [message(`${id}-1`, 185, { body: `Hei, ${name} kysyy` })],
   detail: {
     id, version: 1, channel: "WEB_CHAT", name, preview: { kind: "TEXT", text: `Hei, ${name} kysyy`, from: "CUSTOMER", sender: null }, status: "OPEN", waitingSince: at(185), snoozedUntil: null, lastMessageAt: at(185),
-    assignee: null, unread: 1, answerNotSeen: false, blocked: false, customerLink: { status: "LINKED", checked: false, customerId: `c-${id}`, nameFits: true },
+    assignee: null, unread: 1, answerNotSeen: false, late: false, blocked: false, customerLink: { status: "LINKED", checked: false, customerId: `c-${id}`, nameFits: true },
     contact: { id: `contact-${id}`, version: 1, name, phone: "+358405550131", blocked: false }, reply: { allowed: true, until: null },
     pickup: { fi: { name: "Kauppatori", address: "Pori", instructions: "", time: "20:00" }, en: { name: "Market square", address: "Pori", instructions: "", time: "20:00" } },
     customer: { id: `c-${id}`, name, phone: "+358405550131", language: "fi", note: null }, question: null, suggestedCustomers: 0, openOrders: [], linkedOrders: [], ...values,
@@ -619,6 +619,49 @@ describe("an answer the customer has not seen (#1205)", () => {
     expect(control("I called")).toBeUndefined();
     expect(shownText(document.querySelector(".ui-inbox-message:last-child")!)).toContain("Sent as text");
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  const answers = (values: Array<Partial<Message>>) => { find("mikko").messages = [find("mikko").messages[0], ...values.map((value, index) => message(`a${index}`, 60 - index, { direction: "OUT", status: "SENT", ...value }))]; };
+  const textLink = () => control("Write as text message")?.getAttribute("href");
+
+  it("opens a text message with every answer that was not seen, and writes nothing down (#1438)", async () => {
+    unseen();
+    answers([{ body: "Nähty", status: "READ" }, { body: "Kyllä voi & sopii?" }, { type: "NOTE", body: "Vain meille" }, { body: "Ei lähtenyt", status: "FAILED" }, { body: "Nähdään torilla." }]);
+    await open("?open=mikko");
+    expect(textLink()).toBe(`sms:+358405550131?&body=${encodeURIComponent("Kyllä voi & sopii?\n\nNähdään torilla.")}`);
+    await act(async () => { const link = control("Write as text message")!; link.addEventListener("click", (event) => event.preventDefault()); link.click(); });
+    expect(sent(NOTES)).toEqual([]);
+    expect(control("Sent as text")).toBeDefined();
+  });
+
+  it("leaves out answers from before a call, and has no text message without an answer (#1438)", async () => {
+    unseen();
+    answers([{ body: "Ennen soittoa" }, { type: "CALL", body: null }, { body: "Soiton jälkeen" }]);
+    await open("?open=mikko");
+    expect(textLink()).toMatch(/body=Soiton%20j%C3%A4lkeen$/);
+    find("mikko").messages = [find("mikko").messages[0]];
+    Object.assign(find("mikko").detail, { waitingSince: at(185), answerNotSeen: false, reply: { allowed: false, reason: "ENDED" } });
+    await open("?open=mikko");
+    await wait(5_100);
+    expect(textLink()).toBeUndefined();
+    expect(control("Sent as text")).toBeDefined();
+  });
+
+  it("offers only a call for a landline (#1438)", async () => {
+    unseen();
+    answers([{ body: "Kyllä voi." }]);
+    Object.assign(find("mikko").detail.contact!, { phone: "+35826335500" });
+    Object.assign(find("mikko").detail.customer!, { phone: "+35826335500" });
+    await open("?open=mikko");
+    expect(text()).toContain("The answer is not seen yet. Call the customer.");
+    expect([control("Call") !== undefined, control("I called") !== undefined, textLink(), control("Sent as text")]).toEqual([true, true, undefined, undefined]);
+  });
+
+  it("says in the list who has waited too long (#1438)", async () => {
+    find("mikko").detail.late = true;
+    await open();
+    expect(shownText(row("mikko"))).toContain("Late, waiting 3 h 5 min");
+    expect(shownText(row("sari"))).not.toContain("Late");
   });
 
   it("writes down a call", async () => {

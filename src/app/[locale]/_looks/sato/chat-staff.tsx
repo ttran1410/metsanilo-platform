@@ -91,7 +91,7 @@ export function StaffForm({ setup, country, promise, asked }: { setup: ChatSetup
 /** What the customer and staff wrote. An answer never says who of the staff wrote it. */
 export function StaffMessages({ setup, promise }: { setup: ChatSetup; promise: string }) {
   const t = chatWords[setup.locale];
-  const { conversation: { messages, canWrite }, sentTo, draft, sending, problem, focus } = useConversation();
+  const { conversation: { messages, canWrite, late }, sentTo, draft, sending, problem, focus } = useConversation();
   const [ending, setEnding] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -99,7 +99,7 @@ export function StaffMessages({ setup, promise }: { setup: ChatSetup; promise: s
   const keep = useRef<HTMLButtonElement>(null);
   const newest = messages.at(-1)?.id;
   // A line or a question under the messages makes their box smaller: the newest stays in view.
-  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [newest, problem, canWrite, ending]);
+  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [newest, problem, canWrite, ending, late]);
   useEffect(() => { if (focus) { log.current?.focus({ preventScroll: true }); tookViewFocus(); } }, [focus]);
 
   const send = (event: FormEvent) => { event.preventDefault(); void sendNext(); field.current?.focus(); };
@@ -108,8 +108,8 @@ export function StaffMessages({ setup, promise }: { setup: ChatSetup; promise: s
       {messages.map(({ id, from, text }) => from === "CUSTOMER"
         ? <p key={id} className="sato-chat-me sato-chat-words"><span className="sr-only">{t.you}: </span>{text}</p>
         : <div key={id} className="sato-chat-answer"><p className="sato-chat-who">{t.staff}</p><p className="sato-chat-words">{text}</p></div>)}
-      {/* Until the first answer, for the customer who wrote it now. */}
-      {sentTo && !messages.some(({ from }) => from === "STAFF") && <div className="sato-note"><strong>{t.sent}</strong><p>{promise} {t.sentNext(formatPhone(sentTo))}</p></div>}
+      {/* Until the first answer, for the customer who wrote it now. After too long a wait, for everybody who still waits (#1438). */}
+      {late ? <div className="sato-note"><strong>{t.late}</strong><p>{t.lateNext}</p></div> : sentTo && !messages.some(({ from }) => from === "STAFF") && <div className="sato-note"><strong>{t.sent}</strong><p>{promise} {t.sentNext(formatPhone(sentTo))}</p></div>}
     </div>
     <div role="alert" className="sato-chat-problem">{(problem || !canWrite) && <Problem kind={canWrite ? problem! : "closed"} setup={setup} />}</div>
     {(canWrite || draft) && <form className="sato-chat-form" onSubmit={send}>
