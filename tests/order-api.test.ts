@@ -2968,7 +2968,7 @@ describe("extra money of a paid order that gets smaller (#600)", () => {
     await expect(giveBack(id, 100)).rejects.toMatchObject({ code: "INVALID_ORDER", status: 409 });
     await edit(id, "package-5l");
     expect(await money(id)).toMatchObject({ paidCents: 4500, outstandingCents: 0, toReturnCents: 2000, status: "PAID" });
-    await expect(giveBack(id, 2001)).rejects.toMatchObject({ code: "REFUND_EXCEEDS_PAID", status: 409, message: expect.stringContaining("Only 20.00 €") });
+    await expect(giveBack(id, 2001)).rejects.toMatchObject({ code: "REFUND_EXCEEDS_PAID", status: 409, message: expect.not.stringMatching(/\d/) });
     await giveBack(id, 1500);
     expect(await money(id)).toMatchObject({ toReturnCents: 500, status: "PAID" });
     await giveBack(id, 500);
@@ -2993,10 +2993,12 @@ describe("extra money of a paid order that gets smaller (#600)", () => {
     await walk(id, "CONFIRMED", "PICKING", "READY", "PICKED_UP");
     expect(await money(id)).toMatchObject({ toReturnCents: 2000, status: "PAID" });
     expect(await salesCents()).toBe(2500);
+    await expect(archiveManagerOrder(database, id, "test-actor")).rejects.toMatchObject({ code: "MONEY_TO_RETURN", status: 409 });
     await giveBack(id, 2000);
     expect(await money(id)).toMatchObject({ toReturnCents: 0, status: "PAID" });
     expect(await read(id)).toMatchObject({ status: "PICKED_UP" });
     expect(await salesCents()).toBe(2500);
+    expect(await archiveManagerOrder(database, id, "test-actor")).toMatchObject({ archived: true });
   });
 
   it("asks for the money again when the order grows after a return, also after an unpaid handover", async () => {

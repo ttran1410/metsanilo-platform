@@ -613,7 +613,7 @@ export async function recordRefund(database: Database, input: { orderId: string;
     // Before the handover only what was paid too much goes back (#600). For more, the order is changed or cancelled first.
     const open = !isClosedOrderStatus(order.status);
     if (open && toReturnCents === 0) throw new DomainError("INVALID_ORDER", "Complete or cancel the order before refunding it", 409);
-    if (open && input.amountCents > toReturnCents) throw new DomainError("REFUND_EXCEEDS_PAID", `Only ${(toReturnCents / 100).toFixed(2)} € was paid too much. To return more, change or cancel the order first.`, 409);
+    if (open && input.amountCents > toReturnCents) throw new DomainError("REFUND_EXCEEDS_PAID", "That is more than was paid too much. To return more, change or cancel the order first.", 409);
     const endedWithoutHandover = isCapacityReleasingStatus(order.status);
     const shop = await tx.query.shops.findFirst({ where: eq(shops.id, SHOP_ID), columns: { refundWindowDays: true, timezone: true } });
     if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
@@ -889,9 +889,12 @@ export async function archiveManagerOrder(database: Database, orderId: string, a
     }
     // Unpaid leaves archived orders out, so the money would be forgotten (#1169).
     const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.orderId, orderId), eq(orderPayments.shopId, SHOP_ID)));
-    if (isOrderOwed({ status: current.status, paymentStatus: summarizeOrderPayments(current, payments).status })) {
+    const { status: paymentStatus, toReturnCents } = summarizeOrderPayments(current, payments);
+    if (isOrderOwed({ status: current.status, paymentStatus })) {
       throw new DomainError("PAYMENT_DUE", `Order ${current.publicReference} still has money owed. Take the payment before archiving.`, 409);
     }
+    // Needs attention leaves them out too (#600).
+    if (toReturnCents > 0) throw new DomainError("MONEY_TO_RETURN", `The customer paid too much for order ${current.publicReference}. Return the extra money before archiving.`, 409);
 
     const now = nowIso();
     await tx
