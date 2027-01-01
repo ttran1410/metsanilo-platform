@@ -40,6 +40,19 @@ export const productSchema = z.object({
   product: z.object({ id: z.string() }),
   packages: z.tuple([z.object({ id: z.string() })]),
 });
+export const seasonListSchema = z.array(z.object({ id: z.string(), nameEn: z.string(), status: z.string() }));
+export const settingsSchema = z.object({
+  active: z.boolean(),
+  sameDayCutoffEnabled: z.boolean(),
+  orderPageVisible: z.boolean(),
+  reviewsVisible: z.boolean(),
+});
+export const paymentMethodsSchema = z.array(z.object({ method: z.string(), enabled: z.boolean() }));
+export const daysSchema = z.object({
+  rows: z.array(
+    z.object({ availability: z.object({ productId: z.string(), reservedMl: z.number().int() }) }),
+  ),
+});
 export const newUserSchema = z.object({ temporaryPassword: z.string() });
 
 export const errorSchema = z.object({

@@ -18,7 +18,7 @@ import { listNotifications } from "@/domain/notifications";
 import { receiveCustomerMessage } from "@/domain/inbox/conversations";
 import { addAdminDeliveryException, addAdminOrderNote, archiveAdminOrder, deleteAdminOrder, getAdminOrderEditData, recordAdminOrderPayment, recordAdminOrderRefund, transitionAdminOrder, unarchiveAdminOrder, updateAdminOrderPricing } from "@/domain/admin-order-actions";
 import { runAdminAutomation } from "@/domain/admin-automation-actions";
-import { CLOSED_ORDER_STATUSES } from "@/domain/order-transitions";
+import { CLOSED_ORDER_STATUSES, isOrderOwed, type OrderStatus } from "@/domain/order-transitions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
 import { searchManagerOrders } from "@/domain/admin-search";
 import { parseAdminListQuery } from "@/lib/admin-list-query";
@@ -104,14 +104,7 @@ afterEach(() => {
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe("public order transaction and API", () => {
-  it.each([
-    ["before the cutoff without an override", "2099-08-13T12:29:00Z", null, "2099-08-13", true, 201, null, true],
-    ["at the cutoff without an override", "2099-08-13T12:30:00Z", null, "2099-08-13", true, 409, "SAME_DAY_CUTOFF", false],
-    ["at the cutoff with CLOSED", "2099-08-13T12:30:00Z", "CLOSED", "2099-08-13", true, 409, "SAME_DAY_CUTOFF", false],
-    ["at the cutoff with OPEN", "2099-08-13T12:30:00Z", "OPEN", "2099-08-13", true, 201, null, true],
-    ["after the cutoff for tomorrow", "2099-08-13T12:30:00Z", null, "2099-08-14", true, 201, null, true],
-    ["after the cutoff when disabled", "2099-08-13T12:30:00Z", null, "2099-08-13", false, 201, null, true],
-  ] as const)("keeps catalog and checkout consistent %s", async (_name, now, cutoffOverride, fulfillmentDate, sameDayCutoffEnabled, status, code, catalogAccepts) => {
+  const ordersAround = async (_name: string, now: string, cutoffOverride: "OPEN" | "CLOSED" | null, fulfillmentDate: string, sameDayCutoffEnabled: boolean, status: number, code: string | null, catalogAccepts: boolean) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(now));
     await database.update(shops).set({ sameDayCutoffEnabled, sameDayCutoffTime: "15:30" }).where(eq(shops.id, "shop-main"));
@@ -129,7 +122,17 @@ describe("public order transaction and API", () => {
     expect(await response.json()).toMatchObject(code ? { code, correlationId: expect.any(String) } : { data: { fulfillmentDate }, correlationId: expect.any(String) });
     expect((await database.query.availability.findFirst({ where: eq(availability.id, fulfillmentDate === "2099-08-13" ? "availability-main" : "availability-next") }))?.reservedMl).toBe(status === 201 ? 5000 : 0);
     expect(await database.select().from(orders)).toHaveLength(status === 201 ? 1 : 0);
-  });
+  };
+  it.each([
+    ["at the cutoff without an override", "2099-08-13T12:30:00Z", null, "2099-08-13", true, 409, "SAME_DAY_CUTOFF", false],
+    ["at the cutoff with CLOSED", "2099-08-13T12:30:00Z", "CLOSED", "2099-08-13", true, 409, "SAME_DAY_CUTOFF", false],
+    ["after the cutoff for tomorrow", "2099-08-13T12:30:00Z", null, "2099-08-14", true, 201, null, true],
+  ] as const)("[RES-04] After today's closing time, a customer can order for tomorrow but not for today: %s", ordersAround);
+  it.each([
+    ["before the cutoff without an override", "2099-08-13T12:29:00Z", null, "2099-08-13", true, 201, null, true],
+    ["at the cutoff with OPEN", "2099-08-13T12:30:00Z", "OPEN", "2099-08-13", true, 201, null, true],
+    ["after the cutoff when disabled", "2099-08-13T12:30:00Z", null, "2099-08-13", false, 201, null, true],
+  ] as const)("keeps catalog and checkout consistent %s", ordersAround);
 
   it("returns the shop's business date, not the UTC date, near midnight", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -327,7 +330,7 @@ describe("public order transaction and API", () => {
     const row = await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") });
     expect(row?.reservedMl).toBe(20000);
   });
-  it("reserves capacity once for an idempotent replay", async () => {
+  it("[RES-02] The same reservation sent twice makes one order", async () => {
     const first = await submitOrder(database, pickupInput("same-request"));
     const replay = await submitOrder(database, pickupInput("same-request"));
     expect(replay.publicReference).toBe(first.publicReference);
@@ -950,7 +953,7 @@ describe("completed order financial lock", () => {
     return (await database.query.orders.findFirst({ where: eq(orders.id, order.id) }))!;
   }
 
-  it("blocks core and pricing changes across every closed status while preserving metadata updates", async () => {
+  it("[ORD-06] After handover, berries, day and price are locked, but contact details can be corrected", async () => {
     await database.update(availability).set({ capacityMl: 100000 }).where(eq(availability.id, "availability-main"));
     for (const [index, status] of CLOSED_ORDER_STATUSES.entries()) {
       const order = await createOrderInStatus(`closed-lock-${index}`, status);
@@ -967,6 +970,18 @@ describe("completed order financial lock", () => {
         orderId: order.id,
         expectedVersion: order.version,
         quantity: order.quantity + 1,
+      })).rejects.toMatchObject({ code: "ORDER_LOCKED", status: 409 });
+
+      await expect(updateManagerOrder(database, { actor: "test-actor",
+        orderId: order.id,
+        expectedVersion: order.version,
+        fulfillmentDate: "2099-08-14",
+      })).rejects.toMatchObject({ code: "ORDER_LOCKED", status: 409 });
+
+      await expect(updateManagerOrder(database, { actor: "test-actor",
+        orderId: order.id,
+        expectedVersion: order.version,
+        packageId: "package-10l",
       })).rejects.toMatchObject({ code: "ORDER_LOCKED", status: 409 });
 
       await expect(updateAdminOrderPricing(database, context, {
@@ -1261,7 +1276,7 @@ describe("fulfillment method and fee after dispatch or payment (#767, #794)", ()
   const noAddress = { streetAddress: null, postalCode: null, city: null };
   const saved = async (id: string) => (await database.query.orders.findFirst({ where: eq(orders.id, id), columns: { fulfillmentMethod: true, streetAddress: true, postalCode: true, city: true } }))!;
 
-  it.each([["none is sent", {}], ["one is sent", { streetAddress: "Test street 2", postalCode: "not a postcode", city: "Turku" }]])("removes the address when a delivery becomes a pickup and %s (#1282)", async (_name, address) => {
+  it.each([["none is sent", {}], ["one is sent", { streetAddress: "Test street 2", postalCode: "not a postcode", city: "Turku" }]])("[ORD-01] A delivery that becomes a pickup keeps no address: %s", async (_name, address) => {
     const order = await delivery("READY", false);
     const updated = await updateManagerOrder(database, { ...actor, orderId: order.id, expectedVersion: order.version, fulfillmentMethod: "PICKUP", ...address });
     expect(updated).toMatchObject({ fulfillmentMethod: "PICKUP", ...noAddress });
@@ -1883,7 +1898,7 @@ describe("order operations", () => {
     expect((await state()).order).toMatchObject({ status: "REFUNDED", version: order.version + 1 });
   });
 
-  it("confirms only with how the customer was contacted, and keeps it through the next steps (#925)", async () => {
+  it("[ORD-03] Staff can confirm only after saying how they contacted the customer", async () => {
     await database.update(availability).set({ capacityMl: 1_000_000 });
     for (const contactChannel of ["PHONE", "SMS", "WHATSAPP", "FACEBOOK"] as const) {
       const receipt = await submitOrder(database, pickupInput(`contact-${contactChannel}`));
@@ -2763,5 +2778,103 @@ describe("payment visibility in order views (#455)", () => {
       expect(await getJson("/api/admin/orders/counts", cookies[viewer])).toMatchObject({ UNPAID: 1, TRIAGE: 1, ALL: 2, DELIVERY: 1 });
       expect(await getJson("/api/admin/orders/counts?from=2099-08-13&to=2099-08-13", cookies[viewer])).toMatchObject({ UNPAID: 1, ALL: 2, DELIVERY: 0 });
     }
+  });
+});
+
+describe("the workflows of a pickup and a delivery (#1389)", () => {
+  const actor = { actor: "test-actor" };
+  const atHome = { fulfillmentMethod: "DELIVERY" as const, streetAddress: "Test street 1" };
+  const read = async (id: string) => (await database.query.orders.findFirst({ where: eq(orders.id, id) }))!;
+  const reservedMl = async (date: string) => (await database.query.availability.findFirst({ where: eq(availability.businessDate, date) }))!.reservedMl;
+  const placed = async (input: Parameters<typeof submitOrder>[1]) => (await database.query.orders.findFirst({ where: eq(orders.publicReference, (await submitOrder(database, input)).publicReference) }))!;
+  async function walk(order: { id: string }, ...steps: Exclude<OrderStatus, "NEW">[]) {
+    for (const status of steps) await transitionOrder(database, { ...actor, orderId: order.id, status, contactChannel: "PHONE", expectedVersion: (await read(order.id)).version });
+    return read(order.id);
+  }
+  async function post(path: "orders" | "delivery-exception", body: unknown, id = "") {
+    const request = (headers: HeadersInit) => new Request("http://localhost", { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (path === "orders") return (await import("@/app/api/public/orders/route")).POST(request({}));
+    const { headers } = await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "staff@example.com", password: "Valid!pass123", role: "STAFF" });
+    return (await import("@/app/api/admin/orders/[id]/delivery-exception/route")).POST(request({ cookie: headers.get("cookie")! }), { params: Promise.resolve({ id }) });
+  }
+
+  it("[LNK-06] A new web order makes one notification", async () => {
+    expect((await post("orders", pickupInput("one-notification"))).status).toBe(201);
+    const [order] = await database.select().from(orders);
+    expect(await database.select().from(notifications)).toMatchObject([{ category: "NEW_ORDER", orderId: order.id }]);
+  });
+
+  it("[RES-08] A delivery needs a street. The postcode may be empty, but not wrong", async () => {
+    const send = async (address: object) => {
+      const response = await post("orders", { ...pickupInput("home-delivery", "2099-08-14"), ...atHome, ...address });
+      return { status: response.status, body: await response.json() };
+    };
+    expect(await send({ streetAddress: "" })).toMatchObject({ status: 422, body: { fieldErrors: { streetAddress: expect.any(String) } } });
+    expect(await send({ postalCode: "2810" })).toMatchObject({ status: 422, body: { fieldErrors: { postalCode: expect.any(String) } } });
+    expect(await database.select().from(orders)).toEqual([]);
+    expect((await send({})).status).toBe(201);
+    expect(await database.select().from(orders)).toMatchObject([{ streetAddress: "Test street 1", postalCode: null }]);
+  });
+
+  it("[ORD-02] An order cannot be handed over before it is ready", async () => {
+    const order = await placed(pickupInput("too-early"));
+    for (const steps of [[], ["CONFIRMED"], ["PICKING"]] as const) {
+      const before = await walk(order, ...steps);
+      await expect(walk(order, "PICKED_UP")).rejects.toMatchObject({ code: "INVALID_TRANSITION", status: 409 });
+      expect(await read(order.id)).toEqual(before);
+    }
+  });
+
+  it("[ORD-09] The customer never comes: No-show needs a reason, gives the litres back, and nothing is owed", async () => {
+    const order = await walk(await placed(pickupInput("never-came")), "CONFIRMED", "PICKING", "READY");
+    await expect(walk(order, "NO_SHOW")).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422, message: expect.stringMatching(/reason/i) });
+    expect(await reservedMl(order.fulfillmentDate)).toBe(5000);
+    await transitionOrder(database, { ...actor, orderId: order.id, status: "NO_SHOW", reason: "Did not come", expectedVersion: order.version });
+    expect(await read(order.id)).toMatchObject({ status: "NO_SHOW" });
+    expect(await reservedMl(order.fulfillmentDate)).toBe(0);
+    await expect(recordPayment(database, { ...actor, idempotencyKey: crypto.randomUUID(), orderId: order.id, amountCents: 2500, method: "CASH" })).rejects.toMatchObject({ code: "INVALID_ORDER", message: expect.stringContaining("nothing is owed") });
+    expect(isOrderOwed({ ...await read(order.id), paymentStatus: "UNPAID" })).toBe(false);
+  });
+
+  it('[ORD-10] "Nobody home" saves a note, and the order stays on its way until staff decide', async () => {
+    const order = await placed({ ...pickupInput("nobody-home", "2099-08-14"), ...atHome });
+    await setDeliveryFee(database, { ...actor, orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 500 });
+    const before = await walk(order, "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY");
+    expect((await post("delivery-exception", { type: "CUSTOMER_UNAVAILABLE", nextAction: "Call again" }, order.id)).status).toBe(200);
+    expect(await read(order.id)).toEqual(before);
+    expect(await reservedMl(order.fulfillmentDate)).toBe(5000);
+    const saved = await database.select().from(auditEntries).where(eq(auditEntries.entityId, order.id));
+    expect(saved.find(({ action }) => action === "order.delivery_exception.customer_unavailable")?.detailsJson).toContain("Call again");
+  });
+
+  it("[PAY-07] Staff can take payments, but need an extra right to refund", async () => {
+    const order = await placed(pickupInput("refund-right"));
+    await provisionAuthenticatedTestUser(database, { shopId: "shop-main", email: "staff@example.com", password: "Valid!pass123", role: "STAFF", id: "staff" });
+    const signIn = async () => (await authenticatedTestRequest(database, "staff@example.com", "Valid!pass123")).headers.get("cookie")!;
+    let cookie = await signIn();
+    const money = async (path: "payment" | "refund", amountCents: number) => {
+      const { POST } = path === "payment" ? await import("@/app/api/admin/orders/[id]/payment/route") : await import("@/app/api/admin/orders/[id]/refund/route");
+      const body = JSON.stringify({ idempotencyKey: crypto.randomUUID(), amountCents, method: "CASH", reason: "Soft berries" });
+      return (await POST(new Request("http://localhost", { method: "POST", headers: { cookie, "content-type": "application/json" }, body }), { params: Promise.resolve({ id: order.id }) })).status;
+    };
+    expect(await money("payment", 2500)).toBe(201);
+    await walk(order, "CONFIRMED", "PICKING", "READY", "PICKED_UP");
+    expect(await money("refund", 500)).toBe(403);
+    await setTestPermission(database, { userId: "staff", permission: "orders.refund", granted: true });
+    // New rights end the old sign-in.
+    cookie = await signIn();
+    expect(await money("refund", 500)).toBe(201);
+    expect((await database.select().from(orderPayments)).map(({ kind, amountCents }) => [kind, amountCents])).toEqual([["PAYMENT", 2500], ["REFUND", 500]]);
+  });
+
+  it("[PAY-03] A delivery without a fee cannot be paid or leave the shop. 0 € is a fee", async () => {
+    const order = await walk(await placed({ ...pickupInput("no-fee-yet", "2099-08-14"), ...atHome }), "CONFIRMED", "PICKING", "READY");
+    const pay = () => recordPayment(database, { ...actor, idempotencyKey: crypto.randomUUID(), orderId: order.id, amountCents: 2500, method: "CASH" });
+    await expect(pay()).rejects.toMatchObject({ code: "DELIVERY_FEE_PENDING", status: 409 });
+    await expect(walk(order, "OUT_FOR_DELIVERY")).rejects.toMatchObject({ code: "DELIVERY_FEE_PENDING", status: 409 });
+    expect(await read(order.id)).toEqual(order);
+    await setDeliveryFee(database, { ...actor, orderId: order.id, expectedVersion: order.version, deliveryFeeCents: 0 });
+    await expect(pay()).resolves.toMatchObject({ amountCents: 2500 });
+    expect(await walk(order, "OUT_FOR_DELIVERY")).toMatchObject({ status: "OUT_FOR_DELIVERY" });
   });
 });

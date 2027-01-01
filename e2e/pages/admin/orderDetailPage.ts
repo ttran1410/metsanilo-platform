@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { onPhone } from "@data/screens";
 import { TakePaymentDialog } from "@components/admin/takePaymentDialog";
+import { choose } from "@helpers/choose";
 
 export class OrderDetailPage {
   readonly takePaymentDialog: TakePaymentDialog;
@@ -11,6 +12,64 @@ export class OrderDetailPage {
 
   async goto(orderId: string) {
     await this.page.goto(`/admin/orders/${orderId}`);
+  }
+
+  /** From the list of new orders, the way staff find one. */
+  async openNewOrderOf(customerName: string) {
+    await this.page.goto(`/admin/orders?view=NEEDS_CONFIRMATION&q=${encodeURIComponent(customerName)}`);
+    await this.page.getByText(customerName).first().click();
+    // On a phone the row opens the order at once. On a larger screen it opens a preview first.
+    if (!onPhone(this.page)) await this.page.getByRole("link", { name: "Open order" }).click();
+    await this.page.waitForURL(/\/admin\/orders\/[^?/]+$/);
+  }
+
+  /** Of the order that is open now. */
+  orderId() {
+    return new URL(this.page.url()).pathname.split("/").at(-1)!;
+  }
+
+  /** The button for what the order needs next, such as "Start picking". */
+  async takeStep(name: string) {
+    await this.page.getByRole("button", { name, exact: true }).click();
+  }
+
+  async confirmAfterContact(channel: string) {
+    await this.takeStep("Confirm");
+    const dialog = this.page.getByRole("dialog", { name: "Confirm the order" });
+    await choose(dialog, channel);
+    await dialog.getByRole("button", { name: "Confirm order" }).click();
+  }
+
+  async setDeliveryFee(amount: string) {
+    await this.takeStep("Set delivery fee");
+    const dialog = this.page.getByRole("dialog", { name: "Set delivery fee" });
+    await dialog.getByLabel("Fee €").fill(amount);
+    await dialog.getByRole("button", { name: /^Set/ }).click();
+  }
+
+  /** The question about the money, before an unpaid order leaves. */
+  get unpaidDialog(): Locator {
+    return this.page.getByRole("dialog").filter({ hasText: "To collect" });
+  }
+
+  /** Handing over an unpaid order asks about the money first. `total`: what the button says. */
+  async takeCashAnd(step: "Hand over" | "Mark delivered", total: string) {
+    await this.takeStep(step);
+    const dialog = this.unpaidDialog;
+    await dialog.getByLabel("Paid with").selectOption("Cash");
+    await dialog.getByRole("button", { name: `Take ${total} and ${step.toLowerCase()}` }).click();
+  }
+
+  async returnMoney(amount: string, reason: string) {
+    await this.page.getByRole("button", { name: "More actions" }).click();
+    await this.page
+      .getByRole("menuitem", { name: "Return money" })
+      .or(this.page.getByRole("button", { name: "Return money" }))
+      .click();
+    const dialog = this.page.getByRole("dialog", { name: "Return money" });
+    await dialog.getByLabel("Amount €").fill(amount);
+    await dialog.getByLabel("Reason").fill(reason);
+    await dialog.getByRole("button", { name: /^Record/ }).click();
   }
 
   /** On a phone this button is under "More actions". */

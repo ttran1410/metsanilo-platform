@@ -1,9 +1,12 @@
-import { test as base, type APIRequestContext } from "@playwright/test";
+import { test as base, type APIRequestContext, type Page } from "@playwright/test";
 import { ShopApi } from "@api/shopApi";
 import { OrderBuilder } from "@data/orderBuilder";
 import type { Person } from "@data/people";
 import { baseURL, sessionFile } from "@environment/settings";
 import { OrderDetailPage } from "@pages/admin/orderDetailPage";
+import { ReviewsPage } from "@pages/admin/reviewsPage";
+import { OwnOrderPage } from "@pages/shop/ownOrderPage";
+import { ReservePage } from "@pages/shop/reservePage";
 
 interface ShopFixtures {
   managerApi: ShopApi;
@@ -14,9 +17,19 @@ interface ShopFixtures {
   /** Makes orders as the manager. */
   orderBuilder: OrderBuilder;
   orderDetailPage: OrderDetailPage;
+  /** One browser per person, for a flow that goes from one person to the next. */
+  customer: { page: Page; reservePage: ReservePage; ownOrderPage: OwnOrderPage };
+  staff: { orderDetailPage: OrderDetailPage };
+  manager: { orderDetailPage: OrderDetailPage };
+  content: { reviewsPage: ReviewsPage };
 }
 
-export const test = base.extend<ShopFixtures & { openApi: (person?: Person) => Promise<ShopApi> }>({
+export const test = base.extend<
+  ShopFixtures & {
+    openApi: (person?: Person) => Promise<ShopApi>;
+    openBrowser: (person?: Person) => Promise<Page>;
+  }
+>({
   openApi: async ({ playwright }, use) => {
     const opened: APIRequestContext[] = [];
     await use(async (person) => {
@@ -31,12 +44,33 @@ export const test = base.extend<ShopFixtures & { openApi: (person?: Person) => P
     });
     await Promise.all(opened.map((context) => context.dispose()));
   },
+  openBrowser: async ({ browser }, use) => {
+    const opened: Page[] = [];
+    await use(async (person) => {
+      // The size and the other settings of the project stay; only the sign-in changes.
+      const storageState = person ? sessionFile(person) : { cookies: [], origins: [] };
+      const page = await (await browser.newContext({ storageState })).newPage();
+      opened.push(page);
+      return page;
+    });
+    await Promise.all(opened.map((page) => page.context().close()));
+  },
   managerApi: async ({ openApi }, use) => use(await openApi("manager")),
   staffApi: async ({ openApi }, use) => use(await openApi("staff")),
   contentApi: async ({ openApi }, use) => use(await openApi("content")),
   guestApi: async ({ openApi }, use) => use(await openApi()),
   orderBuilder: async ({ managerApi }, use) => use(new OrderBuilder(managerApi)),
   orderDetailPage: async ({ page }, use) => use(new OrderDetailPage(page)),
+  customer: async ({ openBrowser }, use) => {
+    const page = await openBrowser();
+    await use({ page, reservePage: new ReservePage(page), ownOrderPage: new OwnOrderPage(page) });
+  },
+  staff: async ({ openBrowser }, use) =>
+    use({ orderDetailPage: new OrderDetailPage(await openBrowser("staff")) }),
+  manager: async ({ openBrowser }, use) =>
+    use({ orderDetailPage: new OrderDetailPage(await openBrowser("manager")) }),
+  content: async ({ openBrowser }, use) =>
+    use({ reviewsPage: new ReviewsPage(await openBrowser("content")) }),
 });
 
 export { expect } from "@playwright/test";

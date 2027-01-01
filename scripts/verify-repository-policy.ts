@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { approvedExamples, exampleProblems } from "./examples";
 
 export type PolicyIssue = { level: "error" | "warning"; message: string };
 
@@ -119,7 +120,7 @@ function sharedAgentFiles(rootDir: string): Array<{ folder: string; entry: strin
 }
 
 export function collectPolicyIssues(rootDir = dirname(dirname(fileURLToPath(import.meta.url)))): PolicyIssue[] {
-  const issues: PolicyIssue[] = [];
+  const issues: PolicyIssue[] = exampleProblems(approvedExamples(rootDir)).map((message) => ({ level: "error", message }));
 
   for (const path of [canonical, ...nestedDirectories.map((directory) => `${directory}/AGENTS.md`)]) {
     if (!existsSync(join(rootDir, path))) issues.push({ level: "error", message: `${path} is missing` });

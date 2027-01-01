@@ -60,6 +60,7 @@ npm run verify:quick                     # typecheck + lint + policy + tests
 npm run verify                           # + production build and end-to-end tests, about 3 minutes. Once, before the PR
 npm run verify:release -- origin/main    # + migration rules and full chain on a throwaway DB
 npm run verify:github                    # push, wait for GitHub, print only its errors. Work is finished when it is green
+npm run examples                         # what the owner approved, printed from the tests
 npm run db:status                        # applied/pending migrations of the local database
 ```
 
@@ -129,7 +130,7 @@ Other workflows: production release ([.agents/skills/release/SKILL.md](.agents/s
 - Tool with subagents (Claude Code loads the briefs through `.claude/agents/`; Gemini CLI and Codex can run a subagent with the brief as its instructions): start one subagent per role, several in parallel when the phase says ×2-3, each with a different focus, and read the key files they return yourself.
 - Tool without subagents: do the role yourself, in order, without editing files during that role, and write its output in the format the brief asks for before moving on.
 
-State assumptions; if product policy is unclear or instructions conflict, stop and ask. Never weaken a test to pass. Squash merge only, by the owner.
+State assumptions; if product policy is unclear or instructions conflict, stop and ask. Never weaken a test to pass. A test whose title starts with an ID such as `[ORD-01]` is an [approved example](docs/testing/README.md#approved-examples): only the owner changes it. Squash merge only, by the owner.
 
 ## Cross-tool execution
 

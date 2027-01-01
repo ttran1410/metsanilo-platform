@@ -38,6 +38,8 @@ export function shopEnvironment(secrets: { admin: string; auth: string }): NodeJ
     TURSO_DATABASE_URL: `file:${join(runDirectory, "shop.db")}`,
     SHOP_ID: "shop-main",
     SHOP_SLUG: "metsanilo",
+    // As in the live shop: only days of an open harvest in an open season are sold.
+    SHARED_SEASONS_ENFORCED: "true",
     BETTER_AUTH_URL: baseURL,
     BETTER_AUTH_SECRET: secrets.auth,
     MEDIA_STORAGE: "local",

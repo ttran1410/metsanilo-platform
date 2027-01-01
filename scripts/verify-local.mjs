@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { errorsOnly } from "./errors-only.ts";
+import { changesSince } from "./examples.ts";
 import { freePort, takeTurn } from "./full-check-turn.ts";
 import { migrationChangeSetProblem, migrationHashProblems, readJournalTags, readMigrationFileHashes, readPinnedHashes, readPinnedHashesAt } from "./migration-hashes.ts";
 
@@ -205,8 +206,18 @@ function buildWithLocalEnvironment() {
 if (mode === "build") buildWithLocalEnvironment();
 else if (!await (mode === "checks" ? together(CHECKS) : localChecks({ endToEnd: mode !== "quick" }))) process.exit(1);
 
+/** Warns and blocks nothing: an example may change, but only when the owner says so (#1389). */
+function showChangedExamples(mergeBase) {
+  for (const { file, line, message } of changesSince(process.cwd(), mergeBase)) {
+    // GitHub shows this beside the changed lines. It reads a new line only as %0A.
+    if (process.env.GITHUB_ACTIONS) console.info(`::warning file=${file},line=${line},title=An approved example changed::${message.replaceAll("%", "%25").replaceAll("\n", "%0A")}`);
+    else console.info(`\nAn approved example changed, ${file}:${line}\n${message}`);
+  }
+}
+
 if (mode === "release" || mode === "checks") {
   const mergeBase = git(["merge-base", baseRef, "HEAD"]);
+  showChangedExamples(mergeBase);
   const entries = changedEntries(mergeBase);
   validateMigrationPins(mergeBase);
   if (validateDatabaseChangeSet(entries)) validateMigrationChain();

@@ -82,6 +82,10 @@ async function answer(cookie: string | null, orderId: string, body: unknown) {
   const response = await answerRoute(new Request(`http://localhost/api/admin/orders/${orderId}/customer-identity`, { method: "POST", headers: { ...(cookie && { cookie }), "content-type": "application/json" }, body: JSON.stringify(body) }), { params: Promise.resolve({ id: orderId }) });
   return { status: response.status, body: await response.json() };
 }
+async function confirm(cookie: string, orderId: string, expectedVersion = 1) {
+  const response = await statusRoute(new Request("http://localhost", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ status: "CONFIRMED", expectedVersion, contactChannel: "PHONE" }) }), { params: Promise.resolve({ id: orderId }) });
+  return { status: response.status, body: await response.json() };
+}
 const first = (question: WaitingQuestion) => "customer" in question ? question.customer : (question as Extract<WaitingQuestion, { kind: "CHOOSE" }>).customers[0];
 const give = (kind: "CUSTOMER" | "SHARED" | "NEW_OWNER", question: WaitingQuestion): WaitingAnswer => ({ answer: kind, customerId: first(question).id, version: first(question).version });
 
@@ -201,13 +205,14 @@ describe("the answer", () => {
     expect(await profile((await saved(order.id)).customerId!)).toMatchObject({ mobile: MATTI_NUMBER, email: "matti@example.com" });
   });
 
-  it("chooses one when the number and the email belong to two customers", async () => {
+  it("[RES-06] The phone belongs to one customer and the email to another: staff must choose before confirming", async () => {
     const owner = await matti();
     const anna = await createCustomer(database, { name: "Anna Laine", mobile: OTHER_NUMBER, email: "anna@example.com" });
     const order = await website({ customerName: "Matti Virtanen", mobile: MATTI_NUMBER, email: "anna@example.com" });
     const question = await asks(order.id);
     expect(question).toMatchObject({ kind: "CHOOSE", field: null, customers: expect.arrayContaining([expect.objectContaining({ id: owner.id }), expect.objectContaining({ id: anna.id })]) });
     const { cookie } = await signIn();
+    expect(await confirm(cookie, order.id)).toMatchObject({ status: 409, body: { code: "CUSTOMER_IDENTITY_AMBIGUOUS" } });
     const other = await createCustomer(database, { name: "Eero Salo", mobile: "+358405550000" });
     // Only those two can be chosen.
     expect(await answer(cookie, order.id, { expectedVersion: 1, answer: { answer: "CUSTOMER", customerId: other.id, version: 1 } })).toMatchObject({ status: 409, body: { code: "CUSTOMER_QUESTION_OPEN" } });
@@ -216,6 +221,7 @@ describe("the answer", () => {
     expect(await secondNamesOf(database, SHOP, anna.id)).toEqual([]);
     expect((await answer(cookie, order.id, { expectedVersion: 1, answer: { answer: "CUSTOMER", customerId: anna.id, version: 1 } })).status).toBe(200);
     expect((await saved(order.id)).customerId).toBe(anna.id);
+    expect((await confirm(cookie, order.id, 2)).status).toBe(200);
   });
 
   it("chooses one of two customers with the number", async () => {

@@ -58,7 +58,10 @@ test.describe("Payments", { tag: ["@api", "@money"] }, () => {
     });
   });
 
-  test("one cent more than what is left to pay is refused", async ({ orderBuilder, managerApi }) => {
+  test("[PAY-01] A payment larger than what is left to pay is refused", async ({
+    orderBuilder,
+    managerApi,
+  }) => {
     const order = await orderBuilder.create({ paidCents: 1000 });
 
     await expectMoneyUnchanged(managerApi.orders, order.id, async () => {
@@ -67,17 +70,30 @@ test.describe("Payments", { tag: ["@api", "@money"] }, () => {
     });
   });
 
-  test("the same payment sent four times is saved once", async ({ orderBuilder, managerApi }) => {
-    const order = await orderBuilder.create();
-    const payment = { amountCents: 1000, idempotencyKey: newKey() };
+  test.describe("[PAY-02] The same payment or refund sent twice is saved once", () => {
+    test("the same payment sent four times is saved once", async ({ orderBuilder, managerApi }) => {
+      const order = await orderBuilder.create();
+      const payment = { amountCents: 1000, idempotencyKey: newKey() };
 
-    const responses = await Promise.all([1, 2, 3].map(() => managerApi.orders.pay(order.id, payment)));
-    responses.push(await managerApi.orders.pay(order.id, payment));
+      const responses = await Promise.all([1, 2, 3].map(() => managerApi.orders.pay(order.id, payment)));
+      responses.push(await managerApi.orders.pay(order.id, payment));
 
-    expect(responses.map((response) => response.status())).toEqual([201, 201, 201, 201]);
-    const { payments, paymentSummary } = await managerApi.orders.detail(order.id);
-    expect(payments).toHaveLength(1);
-    expect(paymentSummary.paidCents).toBe(1000);
+      expect(responses.map((response) => response.status())).toEqual([201, 201, 201, 201]);
+      const { payments, paymentSummary } = await managerApi.orders.detail(order.id);
+      expect(payments).toHaveLength(1);
+      expect(paymentSummary.paidCents).toBe(1000);
+    });
+
+    test("the same refund sent twice is saved once", async ({ orderBuilder, managerApi }) => {
+      const order = await orderBuilder.create({ status: "PICKED_UP", paidCents: PRICE_CENTS });
+      const refund = { amountCents: 500, idempotencyKey: newKey() };
+
+      for (const attempt of [1, 2]) {
+        expect((await managerApi.orders.refund(order.id, refund)).status(), `attempt ${attempt}`).toBe(201);
+      }
+
+      expect((await managerApi.orders.detail(order.id)).paymentSummary.refundedCents).toBe(500);
+    });
   });
 
   test("a used key with another amount is refused", async ({ orderBuilder, managerApi }) => {
