@@ -14,6 +14,7 @@ import { anonymizeCustomer } from "@/domain/customers";
 import { listOldPickers } from "@/domain/pickers";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
+import { withoutRandomDigits } from "./without-random-digits";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-pickers-test-"));
 let database: Database;
@@ -186,7 +187,7 @@ describe("changing a picker", () => {
       { action: "picker.status_changed", actor: "manager", entityType: "picker" },
       { action: "picker.updated", actor: "admin", entityType: "picker" },
     ]);
-    for (const { detailsJson } of entries) expect(detailsJson).not.toMatch(/Juha|Lehto|555|Pori|Rauma|Secret/);
+    for (const { detailsJson } of entries) expect(withoutRandomDigits(detailsJson)).not.toMatch(/Juha|Lehto|555|Pori|Rauma|Secret/);
   });
 });
 

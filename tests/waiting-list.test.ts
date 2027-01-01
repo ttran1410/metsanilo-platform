@@ -29,6 +29,7 @@ import { resetEnvForTests } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { authenticatedTestRequest, provisionAuthenticatedTestUser, setTestPermission } from "./auth-fixture";
+import { withoutRandomDigits } from "./without-random-digits";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-waiting-list-test-"));
 let database: Database;
@@ -359,7 +360,7 @@ describe("staff's work with a place", () => {
     const entries = await database.select().from(auditEntries).where(eq(auditEntries.entityType, "waiting_list_entry"));
     expect(entries.map(({ action, actor }) => [action, actor])).toEqual([["waiting_list.created", "admin"], ["waiting_list.archived", "admin"], ["waiting_list.deleted", "admin"]]);
     expect(JSON.parse(entries[2].detailsJson!)).toMatchObject({ reason: "Asked us to" });
-    for (const { detailsJson } of entries) expect(detailsJson).not.toMatch(/Kaisa|555|0101/);
+    for (const { detailsJson } of entries) expect(withoutRandomDigits(detailsJson)).not.toMatch(/Kaisa|555|0101/);
     expect(getAuditSeverity("waiting_list.deleted")).toBe("HIGH");
     expect(getAuditSeverity("data.cleaned_up")).toBe("STANDARD");
   });
