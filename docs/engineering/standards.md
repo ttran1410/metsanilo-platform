@@ -2,6 +2,7 @@
 status: current
 area: engineering
 code:
+  - eslint.config.mjs
   - src/app/api/response.ts
   - src/app/api/admin/module.ts
   - src/domain/errors.ts
@@ -9,17 +10,21 @@ code:
   - src/lib/media-storage.ts
   - src/db/schema.ts
   - src/app/admin/shared/admin-response.ts
-last_verified: 2026-12-19
+last_verified: 2027-01-01
 ---
 
 # Engineering standards
 
 Coding rules for review. The non-negotiable rules are in [AGENTS.md](../../AGENTS.md); area-specific behavior is in [docs/product/](../product/overview.md); UI rules are in [design](../design/current.md).
 
+## Layers
+
+`npm run lint` refuses an import against the layers and says where the code belongs: no React, Next.js or `@/app` in `src/domain`, no `@/app` in `src/lib` and `src/db`, and no tables or query helpers in `src/app`. `import type` and passing `db()` to a domain function are allowed. Exceptions stand with their reason in `eslint.config.mjs`; do not switch the rule off in a file. It sees imports only, so `db().query.orders` in a page still needs a reviewer's eye.
+
 ## API and errors
 
 - Route handlers are adapters: parse input, authorize, call one domain action, serialize. No business rules or transactions in handlers.
-- Admin routes use `executeAdminRoute` in `src/app/api/admin/module.ts` with the required permission. Routes about the signed-in user's own account (`/api/admin/profile`) pass `authenticatedOnly: true`: an active session in this shop, no permission.
+- Admin routes use `executeAdminRoute` in `src/app/api/admin/module.ts` with the required permission. Routes about the signed-in user's own account (`/api/admin/profile`) pass `authenticatedOnly: true`: an active session in this shop, no permission. `tests/admin-routes-without-permission.test.ts` finds every admin route by itself and expects 403 for a signed-in person without permissions; the own-account routes are its only exceptions, each with a reason.
 - Validate JSON, query, and path parameters at the boundary with zod; schema failures go through `fromZodError`.
 - Expected domain failures throw `DomainError` with a stable code (`src/domain/errors.ts`). Handlers return `success(data, status)` or `failure(error, request)` from `src/app/api/response.ts`, which keeps the code, HTTP status, field errors, and correlation ID. Never expose stack traces, SQL, or another shop's data.
 - Admin client code reads API responses with `readAdminResponse` or `adminRequest` (`src/app/admin/shared/admin-response.ts`) and files with `fetchAdminFile` instead of a bare `response.json()` or `response.blob()`: a proxy or platform error page is not JSON, and the screen must show the envelope message or its own failure message, not the JSON parser's text. A screen that loads one record shows its not-found message only for a 404 `NOT_FOUND`; any other failure shows the error message with its correlation ID (`adminLoadErrorMessage`). A failed save or export passes `supportIdOf(error)` to `AdminNote`, and no message names an HTTP status. `npm run verify:policy` rejects `response.ok ? response.json() : null` under `src/app/admin`, because it turns every failure into "not found".

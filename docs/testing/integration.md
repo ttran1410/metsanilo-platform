@@ -11,7 +11,7 @@ code:
   - src/domain/dashboard.ts
   - src/domain/reviews.ts
   - src/domain/customers.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Integration tests
@@ -20,19 +20,7 @@ Each row is one action in one module and its effect in another. Do the action, t
 
 **Both** columns work for UI and API tests. Read the result through the API path given, or on the screen of that module.
 
-## Who affects whom
-
-| Changed module ↓ Affects → | Storefront | Availability | Orders | Customers | Reviews | Reports, dashboard |
-|---|---|---|---|---|---|---|
-| Catalog | INT-01, 02 | INT-03 | INT-02 | | | |
-| Seasons | INT-04, 05 | INT-06, 07 | INT-08 | | | INT-24 |
-| Availability | INT-09, 10 | | INT-11 | | | |
-| Order intake | INT-12 | INT-12 | | INT-15, 16 | | INT-14 |
-| Orders | INT-13 | INT-13, 17 | | INT-20 | INT-21 | INT-18, 19 |
-| Customers | INT-30 | | INT-16, 22 | | INT-22, 30 | |
-| Reviews | INT-23 | | | | | |
-| Settings | INT-25, 26 | | INT-27, 28 | | | |
-| Users | | | INT-29 | | | |
+Who affects whom: [Connections](../product/features.md#connections). Not every connection has a case here yet.
 
 ## Catalog and seasons
 
@@ -68,7 +56,7 @@ Repeat INT-12 with two orders at the same moment for the last 5 L: one is accept
 | ID | Action | Check | Expected |
 |---|---|---|---|
 | INT-18 | Pick up and pay an order | Sales report for the **fulfillment date**; payments report for the **day of payment** | Order and litres; the money |
-| INT-19 | Refund it in full | Order; sales report; payments report | `REFUNDED`; no longer in fulfilled sales; refund listed on the day it was made |
+| INT-19 | Refund it in full | Order; sales report; payments report | `REFUNDED`; still counted as an order with its litres, with 0 € of sales; refund listed on the day it was made |
 | INT-20 | Finish an order | Customer page | Listed under its season |
 | INT-21 | Write a review with the reference of an order that is ready; hand the order over; publish the review | Review in admin before and after the handover; the shop | Not matched, with the reason; then verified buyer by itself; linked to the order when it is published |
 | INT-22 | Merge two customers | Orders and reviews of the second | Belong to the first |

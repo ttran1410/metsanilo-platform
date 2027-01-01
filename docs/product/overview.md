@@ -17,7 +17,7 @@ last_verified: 2027-01-01
 
 # Product overview
 
-Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). Customers browse a Finnish/English storefront, reserve a package of berries for a fulfillment date, and choose pickup or delivery. Staff run orders, capacity, catalog, customers, pickers, reviews, settings, reports, and users in the `/admin` portal. This folder describes what the code does today; each file lists the code that implements it in its frontmatter.
+Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). Customers browse a Finnish/English storefront, reserve a package of berries for a fulfillment date, and choose pickup or delivery. Staff run orders, capacity, catalog, customers, pickers, reviews, settings, reports, and users in the `/admin` portal. Every feature and its connections are on [one page](features.md). This folder describes what the code does today; each file lists the code that implements it in its frontmatter.
 
 ## Global rules
 
