@@ -1,6 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
 import { readData } from "./readData";
-import { daysSchema } from "./schemas";
+import { daysSchema, seasonDetailSchema, seasonListSchema } from "./schemas";
 
 export class CatalogApi {
   constructor(private readonly request: APIRequestContext) {}
@@ -21,6 +21,13 @@ export class CatalogApi {
 
   seasons() {
     return this.request.get("/api/admin/seasons");
+  }
+
+  /** The season with this English name, and its berries. */
+  async seasonCalled(nameEn: string) {
+    const seasons = await readData(await this.seasons(), seasonListSchema);
+    const { id } = seasons.find((season) => season.nameEn === nameEn)!;
+    return readData(await this.request.get(`/api/admin/seasons/${id}`), seasonDetailSchema);
   }
 
   /** Opens a harvest of the berry in the season, with the same litres for sale on each of the days. */

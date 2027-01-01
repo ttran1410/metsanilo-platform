@@ -59,6 +59,18 @@ export const productSchema = z.object({
   packages: z.array(packageSchema),
 });
 export const seasonListSchema = z.array(z.object({ id: z.string(), nameEn: z.string(), status: z.string() }));
+export const seasonDetailSchema = z.object({
+  season: z.object({ id: z.string(), status: z.string(), startDate: z.string(), endDate: z.string() }),
+  assignments: z.array(
+    z.object({
+      productId: z.string(),
+      startDate: z.string(),
+      endDate: z.string(),
+      status: z.string(),
+      usage: z.object({ orderCount: z.number(), plannedDays: z.number() }),
+    }),
+  ),
+});
 export const settingsSchema = z.object({
   active: z.boolean(),
   sameDayCutoffEnabled: z.boolean(),

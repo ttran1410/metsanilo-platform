@@ -63,7 +63,7 @@ it("[RES-02] The same reservation sent twice makes one order", …)
 - **Each example is at the lowest level that can prove all of it.**
 - **Only the owner changes one.** `verify:policy` fails when an ID is used twice or its test is switched off. The pull request shows a warning with the old and the new words when an example changed, and when only its test changed. It blocks nothing.
 
-`E2E` is a whole workflow, `RES` a reservation, `ORD` an order, `PAY` money, and `LNK` what one feature does to another. Decided on 2027-01-01 (#1389). The pickup, the delivery, the phone order, changing or cancelling, and the last litres are done; the other workflows follow.
+`E2E` is a whole workflow, `RES` a reservation, `ORD` an order, `PAY` money, `SEA` a season, and `LNK` what one feature does to another. Decided on 2027-01-01 (#1389). The pickup, the delivery, the phone order, changing or cancelling, the last litres, and opening and pausing a season are done; the other workflows follow.
 
 ## Test in the browser
 

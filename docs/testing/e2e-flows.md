@@ -15,7 +15,7 @@ last_verified: 2027-01-01
 
 # End-to-end flows
 
-Nine flows cover how the shop earns money and stays safe. E2E-01 to E2E-04 and E2E-07 are automated, and their steps are in the tests. In the others each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
+Nine flows cover how the shop earns money and stays safe. E2E-01 to E2E-05 and E2E-07 are automated, and their steps are in the tests. In the others each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
 
 | Flow | Business value | Roles | Run it |
 |---|---|---|---|
@@ -65,23 +65,11 @@ The steps are in [phone-order.spec.ts](../../e2e/tests/ui/workflows/phone-order.
 
 ## E2E-05 Open and pause a season
 
-**Data:** product with packages and no harvest; dates in the future; seasons control sales (`SHARED_SEASONS_ENFORCED`).
+The steps are in [open-and-pause-season.spec.ts](../../e2e/tests/ui/workflows/open-and-pause-season.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: what is on sale (SEA-01, SEA-06, SEA-07), the days of a harvest (SEA-03 to SEA-05), pausing (SEA-08, LNK-20, LNK-21), selling again (SEA-09), copying (SEA-10), removing a berry (SEA-11), the waiting list (LNK-22, LNK-23) and the report (LNK-24).
 
-| # | Role | UI | API | Expected |
-|---|---|---|---|---|
-| 1 | Manager | Seasons → **New season**: **Start empty** (or **Copy** the latest season), names, first and last day; **Next: berries** | `GET /seasons/product-options?startDate&endDate` | Every active berry; a copy ticks the old season's berries with their days |
-| 2 | Manager | Tick the product; its days start as the whole season. Give litres per day and weekdays; **Next: check** | — | The check says **Will be on sale**, with days and litres in all |
-| 3 | Manager | **Back** twice and forward again | — | Nothing typed is lost |
-| 4 | Manager | **Start selling** | `POST /seasons` with `id` and `products`, then `PATCH /seasons/{id}` `status`, `harvests` | Active; the product shows On sale; the message names the berries without litres, which show **No litres planned** and sell once they get litres |
-| 5 | Customer | Order a day | `POST /api/public/orders` | `201` |
-| 6 | Manager | **Pause**, with a reason | `PATCH /seasons/{id}` `status`, `reason` | Paused; the page shows the reason |
-| 7 | Customer | Order again | same | `409 DATE_CLOSED`, `SEASON_NOT_ACTIVE` |
-| 8 | Manager | **Resume season**; customer orders | same | `201` |
-| 9 | Manager | Three dots → **Complete season** | `PATCH /seasons/{id}` | `409 SEASON_HAS_UNFINISHED_ORDERS` |
-| 10 | Staff, Manager | Finish the orders, complete the season, then archive it | same | Completed; archive refused with `409 SEASON_WINDOWS_OPEN` while a harvest is still open |
-| 11 | Manager | Complete each harvest, then archive the season | `PATCH /seasons/{id}/products/{productId}`; `PATCH /seasons/{id}` | Archived |
+**By hand, because the tests leave it out:** in **New season**, **Back** twice and forward again loses nothing that was typed. Archive the completed season: it is refused while a harvest is still open (`409 SEASON_WINDOWS_OPEN`); complete each harvest, then archive it.
 
-**Changing the harvests** (#1249). Run these between steps 8 and 9, with a second active product that has no harvest, and orders of the first product on two days.
+**Changing the harvests** (#1249). By hand, in an active season, with a second active product that has no harvest, and orders of the first product on two days.
 
 | # | Role | UI | API | Expected |
 |---|---|---|---|---|
@@ -93,7 +81,7 @@ The steps are in [phone-order.spec.ts](../../e2e/tests/ui/workflows/phone-order.
 | F | Two managers | Both open **Edit days** of one harvest. The first saves another last day; the second types a target and saves, then **Load the latest version** and saves again | `PATCH /seasons/{id}/products/{productId}` | `409 STALE_VERSION`, which names who changed what; the form stays open with the new last day and the typed target; the second save goes through |
 | G | Staff without `availability.write` | Open the season and a berry's Harvest | — | No litres fields and no **Sell again** |
 
-**Variations:** **Plan harvest** without an open season → **Copy** the latest one, and the berry arrives ticked; a harvest in another season that shares days → those days are striped and name that season; **Save for later** in step 4: nothing is on sale, and the season page shows what is missing; a berry without litres, or without a package, is named **Not on sale yet**; a season that began last week (past days get no litres); starting fails, then **Start selling** again saves nothing twice; with the switch off, **New season** opens the plain form, then **Add berries**, **Plan litres** in Availability and **Start season** one by one; two harvests of one product; staff finish an order during the pause; staff add litres to an order during the pause → refused, fewer litres → saved; **sell again** (#1248): with the switch on, after the harvest's last day passes, or all its days from today are full, the bar or the product's Harvest → **Sell again**, later days and litres → `PATCH /seasons/{id}/products/{productId}` `sell_again`: one harvest, longer; the customer can order the new days and not the days between; its first orders stay out of Review orders; the bar shows two selling periods.
+**Variations:** **Plan harvest** without an open season → **Copy** the latest one, and the berry arrives ticked; a harvest in another season that shares days → those days are striped and name that season; **Save for later** in the last step of **New season**: nothing is on sale, and the season page shows what is missing; a berry without litres, or without a package, is named **Not on sale yet**; a season that began last week (past days get no litres); starting fails, then **Start selling** again saves nothing twice; with the switch off, **New season** opens the plain form, then **Add berries**, **Plan litres** in Availability and **Start season** one by one; two harvests of one product; staff finish an order during the pause; staff add litres to an order during the pause → refused, fewer litres → saved; **sell again** (#1248): with the switch on, after the harvest's last day passes, or all its days from today are full, the bar or the product's Harvest → **Sell again**, later days and litres → `PATCH /seasons/{id}/products/{productId}` `sell_again`: one harvest, longer; the customer can order the new days and not the days between; its first orders stay out of Review orders; the bar shows two selling periods.
 
 ## E2E-06 Unclear customer
 
@@ -146,17 +134,16 @@ Restore every setting afterwards. Do not run this next to other flows.
 
 ## What was checked
 
-E2E-01 to E2E-04 and E2E-07 run on every pull request.
+E2E-01 to E2E-05 and E2E-07 run on every pull request.
 
 On 27 December 2026 at `796dde1`, on a throwaway database:
 
 | Flows | Checked through the API | Checked in the browser |
 |---|---|---|
-| E2E-05 | Steps 1 to 9 | Activating the harvest in step 4 |
 | E2E-06 | All steps | — |
 | E2E-08 | Steps 1 to 5 | — |
 | E2E-09 | Steps 1 (without the waiting order), 3, 5 and 6 | — |
 
-On 31 December 2026 the 17 season cases of #1249 were tried in the browser at `cd5fa53d`, on a throwaway database, at computer and phone width, by mouse or touch and by keyboard. They cover steps 1 to 4 and A to G of E2E-05, and selling again. In F the second manager still lost what they typed; #1287 fixes that.
+On 31 December 2026 the 17 season cases of #1249 were tried in the browser at `cd5fa53d`, on a throwaway database, at computer and phone width, by mouse or touch and by keyboard. They cover making and starting a season, and A to G of E2E-05, and selling again. In F the second manager still lost what they typed; #1287 fixes that.
 
 Steps and **Variations** not listed come from the code and the product docs. Update this table when you run them.

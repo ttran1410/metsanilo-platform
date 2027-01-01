@@ -7,6 +7,7 @@ import { EditOrderPage } from "@pages/admin/editOrderPage";
 import { NewOrderPage } from "@pages/admin/newOrderPage";
 import { OrderDetailPage } from "@pages/admin/orderDetailPage";
 import { ReviewsPage } from "@pages/admin/reviewsPage";
+import { SeasonsPage } from "@pages/admin/seasonsPage";
 import { WaitingListPage } from "@pages/admin/waitingListPage";
 import { NewLookReservePage } from "@pages/shop/newLookReservePage";
 import { OwnOrderPage } from "@pages/shop/ownOrderPage";
@@ -31,7 +32,7 @@ interface ShopFixtures {
     orderDetailPage: OrderDetailPage;
     waitingListPage: WaitingListPage;
   };
-  manager: { orderDetailPage: OrderDetailPage };
+  manager: { orderDetailPage: OrderDetailPage; seasonsPage: SeasonsPage };
   content: { reviewsPage: ReviewsPage };
 }
 
@@ -89,8 +90,10 @@ export const test = base.extend<
       waitingListPage: new WaitingListPage(page),
     });
   },
-  manager: async ({ openBrowser }, use) =>
-    use({ orderDetailPage: new OrderDetailPage(await openBrowser("manager")) }),
+  manager: async ({ openBrowser }, use) => {
+    const page = await openBrowser("manager");
+    await use({ orderDetailPage: new OrderDetailPage(page), seasonsPage: new SeasonsPage(page) });
+  },
   content: async ({ openBrowser }, use) =>
     use({ reviewsPage: new ReviewsPage(await openBrowser("content")) }),
 });
