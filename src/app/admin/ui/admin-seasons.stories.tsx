@@ -36,7 +36,7 @@ const running = berries([], { status: "ACTIVE", effectiveStatus: "ACTIVE" });
 
 function detailOf(one: SharedSeason, assignments: SeasonAssignment[]): SeasonDetail {
   const targeted = assignments.filter((row) => row.targetVolumeMl !== null);
-  return { season: one, assignments, totals: { harvestCount: assignments.length, targetCount: targeted.length, targetVolumeMl: targeted.reduce((sum, row) => sum + row.targetVolumeMl!, 0), reservedVolumeMl: 180_000, orderMetrics: { orderCount: 18, orderedVolumeMl: 180_000, fulfilledVolumeMl: 0, fulfilledTowardsTargetMl: 0 } } };
+  return { season: one, assignments, peopleWaiting: 3, totals: { harvestCount: assignments.length, targetCount: targeted.length, targetVolumeMl: targeted.reduce((sum, row) => sum + row.targetVolumeMl!, 0), reservedVolumeMl: 180_000, orderMetrics: { orderCount: 18, orderedVolumeMl: 180_000, fulfilledVolumeMl: 0, fulfilledTowardsTargetMl: 0 } } };
 }
 const listed = (one: SharedSeason, productCount: number, pausedCount = 0): SeasonListItem => ({ ...one, productCount, pausedCount, progress: { targetCount: productCount, targetVolumeMl: 1_950_000, fulfilledTowardsTargetMl: 0 } });
 const options = berries([]).map(({ product }) => ({ ...product!, harvests: product!.id === "raspberry" ? [{ startDate: "2027-06-20", endDate: "2027-06-30", seasonName: "Early summer" }] : product!.id === "cloudberry" ? [{ startDate: "2027-05-01", endDate: "2027-10-15", seasonName: "Long season" }] : [], legacyReservations: product!.id === "blueberry" ? [{ date: "2027-07-10", reservedMl: 6000, remainingMl: 4000 }] : [] }));

@@ -552,6 +552,14 @@ export async function noteFreedLitres(tx: Transaction, shopId: string, freed: Fr
   }
 }
 
+/** How many people wait for any new day of these harvests, before staff complete one and `forgetPlacesIn` deletes their places (#1464). One number is one person. */
+export async function loadPeopleWaiting(database: Database, shopId: string, harvestIds: string[]) {
+  const { today } = await shopClock(database, shopId);
+  const places = harvestIds.length ? await database.select({ harvestId: waitingListEntries.harvestId, phone: waitingListEntries.phone }).from(waitingListEntries)
+    .where(and(openPlaces(shopId, today), inArray(waitingListEntries.harvestId, harvestIds))) : [];
+  return (harvestId?: string) => new Set(places.filter((place) => !harvestId || place.harvestId === harvestId).map(({ phone }) => phone)).size;
+}
+
 /** Deletes the places without a day of harvests that ended, inside the same transaction, as the shop's form promised (#1209). */
 export async function forgetPlacesIn(tx: Transaction, shopId: string, harvestIds: string[], startedBy: "SEASON_COMPLETED" | "HARVEST_DELETED") {
   const deleted = await tx.delete(waitingListEntries).where(and(eq(waitingListEntries.shopId, shopId), inArray(waitingListEntries.harvestId, harvestIds))).returning({ id: waitingListEntries.id });

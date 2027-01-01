@@ -19,6 +19,7 @@ import {
   asStaleSeasonForm, availabilityHref, formatRange, gapReasons, gapsAfterSeasonStart, harvestLimits, leftOutHarvests, loadedOf, nameProducts, NO_DAYS, onLatestVersion, productName, removalBlockers, SALE_DATES_WARNING, SEASON_STATUS_LABELS, seasonDates, seasonLimits, sendSeasonCommand, suggestHarvestDates, toFormFailure, withFittingDays,
   type DateRange, type FormFailure, type HeldDays, type Loaded, type SeasonAssignment, type SeasonDetail, type SeasonStatus, type SharedSeason,
 } from "./season-model";
+import { PeopleWaitingNote } from "./season-parts";
 
 /** Every form about a season or a harvest. A refused save keeps what was typed. */
 
@@ -361,6 +362,7 @@ export function HarvestDialog({ harvest, berry, season: opened, others, enforced
       <TargetField value={values.target} error={form.errors.targetVolumeMl} onChange={set} />
       <AdminField label="State" error={form.errors.status}>{(control) => <AdminSelect {...control} value={values.status} onChange={(event) => set({ status: event.target.value as SeasonStatus })}>{(["UPCOMING", "ACTIVE", "PAUSED", "COMPLETED"] as const).map((status) => <option key={status} value={status}>{SEASON_STATUS_LABELS[status]}</option>)}</AdminSelect>}</AdminField>
       {pausing && <ReasonField value={reason} error={form.errors.reason} onChange={(value) => { setReason(value); form.typed("reason"); }} />}
+      {values.status === "COMPLETED" && harvest.status !== "COMPLETED" && <PeopleWaitingNote count={harvest.peopleWaiting} productId={harvest.productId} />}
       <NotesField value={values.notes} error={form.errors.notes} onChange={(notes) => set({ notes })} />
     </FormDialog>
     {changing && opened && <ChangeSeasonDaysDialog seasonId={opened.id} enforced={enforced} onClose={() => setChanging(false)} onSaved={seasonSaved} />}

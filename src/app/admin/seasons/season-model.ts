@@ -66,6 +66,8 @@ export type SeasonAssignment = {
   orderMetrics?: OrderMetrics | null;
   /** Null when the viewer can neither change seasons nor read orders. */
   usage: { hasUnfinishedOrders: boolean; hasSales: boolean; hasOrders: boolean; /** Null when the viewer may not read orders. */ orderCount: number | null; plannedDays: number; /** The first and the last day with an order, which new dates may not leave out. */ orderDays: { first: string; last: string } | null } | null;
+  /** How many people wait for any new day of it; null when the viewer may not read the waiting list. */
+  peopleWaiting?: number | null;
   /** Season detail only. */
   otherHarvests?: HeldDays[];
 };
@@ -78,7 +80,7 @@ export type SeasonTotals = {
   reservedVolumeMl: number;
   orderMetrics: (OrderMetrics & { fulfilledTowardsTargetMl: number }) | null;
 };
-export type SeasonDetail = { season: SharedSeason; totals: SeasonTotals; assignments: SeasonAssignment[] };
+export type SeasonDetail = { season: SharedSeason; totals: SeasonTotals; /** How many people wait for any new day in it; null when the viewer may not read the waiting list. */ peopleWaiting: number | null; assignments: SeasonAssignment[] };
 export type SeasonAction = "ACTIVE" | "PAUSED" | "COMPLETED" | "ARCHIVE" | "DELETE";
 
 export const SEASON_STATUS_LABELS: Record<SeasonAssignment["effectiveStatus"], string> = {

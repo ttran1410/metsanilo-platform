@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { eq, inArray, like } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, orders, packages, products, seasons, shops, userPermissions, users } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, orders, packages, products, seasons, shops, userPermissions, users, waitingListEntries } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { GET as listSeasons, POST as createSeason } from "@/app/api/admin/seasons/route";
 import { DELETE as deleteSeason, GET as getSeason, PATCH as commandSeason } from "@/app/api/admin/seasons/[id]/route";
@@ -317,6 +317,30 @@ describe("season and member commands", () => {
     expect(Object.values(await read()).map((row) => (row as unknown[])[0])).toEqual(["PAUSED", "PAUSED"]);
     await commandSeason(call(adminCookie, `${base}/${summer.id}`, "PATCH", { action: "status", expectedVersion: 2, status: "ACTIVE" }), id);
     expect(await read()).toMatchObject({ blueberry: { 0: "ACTIVE" }, raspberry: { 0: "PAUSED" } });
+  });
+
+  it("counts the people who wait for any new day, only for staff who may read the waiting list (#1464)", async () => {
+    const summer = (await createSummer()).body.data;
+    const [blueberry, raspberry] = [(await assign(summer.id, "blueberry")).body.data, (await assign(summer.id, "raspberry")).body.data];
+    const now = new Date().toISOString();
+    const place = (id: string, harvest: { id: string; productId: string } | null, phone: string, more: Partial<typeof waitingListEntries.$inferInsert> = {}) => ({
+      id, shopId: SHOP, productId: harvest?.productId ?? "blueberry", packageId: `package-${harvest?.productId ?? "blueberry"}`, quantity: 1, harvestId: harvest?.id ?? null, name: "Kaisa Esimerkki", phone, language: "fi" as const, source: "WEBSITE" as const, idempotencyKey: id, createdAt: now, updatedAt: now, ...more,
+    });
+    await database.insert(waitingListEntries).values([
+      // One person waits for both berries.
+      place("a", blueberry, "+358405550101"), place("b", raspberry, "+358405550101"), place("c", blueberry, "+358405550102"),
+      // Done already, and one who waits for a day: completing deletes no place of these people.
+      place("d", blueberry, "+358405550103", { archivedAt: now }), place("e", null, "+358405550104", { fulfillmentDate: "2027-07-10" }),
+    ]);
+    const read = async (cookie: string) => {
+      const season = await json(await getSeason(call(cookie, `${base}/${summer.id}`), params({ id: summer.id })));
+      const product = await json(await listProductSeasons(call(cookie, "http://localhost/api/admin/products/blueberry/seasons"), params({ id: "blueberry" })));
+      for (const { body } of [season, product]) expect(JSON.stringify(body)).not.toMatch(/Kaisa|4055501/);
+      return [season.body.data.peopleWaiting, ...["blueberry", "raspberry"].map((id) => season.body.data.assignments.find((row: { productId: string }) => row.productId === id).peopleWaiting), product.body.data[0].peopleWaiting];
+    };
+    expect(await read(adminCookie)).toEqual([2, 2, 1, 2]);
+    await setPermissions("viewer-user", { "catalog.product.read": true, "catalog.product.write": true, "orders.read": true, "waiting_list.read": false });
+    expect(await read(viewerCookie)).toEqual([null, null, null, null]);
   });
 
   it("moves a season with its harvests in one request, and only with the write permission (#710)", async () => {

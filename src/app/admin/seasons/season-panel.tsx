@@ -22,7 +22,7 @@ import {
   availabilityHref, canSellAgain, gapReasons, gapsAfterHarvestStart, harvestDates, harvestSaleText, hasEnded, litres, loadedOf, loadedQuery, nameProducts, nextYear, ordersHref, productName, SALE_DATES_WARNING, seasonBlockers, seasonDates, seasonMonths, sendSeasonCommand, stillApplies, targetProgress, toFormFailure,
   type SeasonAction, type SeasonAssignment, type SeasonDetail, type SeasonTotals, type SharedSeason,
 } from "./season-model";
-import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, SalePeriodMarks, SalePeriodsKey, seasonState, sellsOnSomeDays, startHarvestLabel, StateBadge } from "./season-parts";
+import { Figures, harvestMenu, HarvestSteps, harvestState, PauseNote, PeopleWaitingNote, SalePeriodMarks, SalePeriodsKey, seasonState, sellsOnSomeDays, startHarvestLabel, StateBadge } from "./season-parts";
 import { SeasonSetupDialog } from "./season-setup";
 
 export type SeasonAccess = { canManage: boolean; canPlanCapacity: boolean; canLinkOrders: boolean; moduleAccess: AdminModuleAccess };
@@ -71,7 +71,7 @@ export function SeasonPanel({ seasonId, access, enforced, today, startsWithCopy,
   </AdminListState></section>;
 }
 
-function LoadedSeason({ detail: { season, totals, assignments }, access: { canManage, canPlanCapacity, moduleAccess }, enforced, today, startsWithCopy, reload, onOpen }: { detail: SeasonDetail; access: SeasonAccess; enforced: boolean; today: string; startsWithCopy: boolean; reload: () => void; onOpen: (id: string) => void }) {
+function LoadedSeason({ detail: { season, totals, peopleWaiting, assignments }, access: { canManage, canPlanCapacity, moduleAccess }, enforced, today, startsWithCopy, reload, onOpen }: { detail: SeasonDetail; access: SeasonAccess; enforced: boolean; today: string; startsWithCopy: boolean; reload: () => void; onOpen: (id: string) => void }) {
   const phone = usePhone();
   const [dialog, setDialog] = useState<OpenDialog | null>(startsWithCopy && canManage ? { kind: "duplicate" } : null);
   const [failure, setFailure] = useState<{ title: string; text: string } | null>(null);
@@ -230,6 +230,7 @@ function LoadedSeason({ detail: { season, totals, assignments }, access: { canMa
       return run(() => sendSeasonCommand(path, "PATCH", closeAction === "ARCHIVE" ? { action: "archive", ...loaded } : { action: "status", status: closeAction, ...loaded }), () => succeed(`${name} ${copy[closeAction].past}`));
     }}>
       {blockers.length > 0 && <ul className="ui-season-blockers">{blockers.map(({ assignment, reason }) => <li key={assignment.id}><AdminProductName color={assignment.product?.color ?? null}>{productName(assignment)}: {reason}</AdminProductName></li>)}</ul>}
+      {closeAction === "COMPLETED" && blockers.length === 0 && <PeopleWaitingNote count={peopleWaiting} />}
     </AdminConfirmDialog>}
     {harvest && dialog?.kind === "harvest" && dialog.action === "edit" && <HarvestDialog title={`Edit ${harvestName}`} berry={productName(harvest)} season={dialog.season ?? season} harvest={harvest} others={harvest.otherHarvests ?? []} enforced={enforced} onClose={close} onLoadLatest={loadLatest} onSeasonSaved={reload} onSave={async (payload) => {
       await sendSeasonCommand(memberPath(harvest), "PATCH", { action: "update", assignmentId: harvest.id, ...payload });

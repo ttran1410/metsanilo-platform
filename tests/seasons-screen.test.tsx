@@ -30,7 +30,7 @@ let root: Root;
 let phone: boolean;
 let sent: Sent[];
 let list: SeasonListItem[];
-let shown: { season: SharedSeason; assignments: SeasonAssignment[] };
+let shown: { season: SharedSeason; assignments: SeasonAssignment[]; peopleWaiting?: number | null };
 let options: object[];
 /** Answers instead of the server while it returns something. */
 let instead: (request: Sent) => Answer | Promise<Answer> | undefined;
@@ -75,8 +75,8 @@ async function open({ query = "", access = {}, enforced = true, today = "2027-05
   await settle();
 }
 /** Opens one season with these berries. */
-async function openSeason(assignments: SeasonAssignment[], { season = {}, ...page }: { season?: Partial<SharedSeason> } & Parameters<typeof open>[0] = {}) {
-  shown = { season: { ...summer, ...season }, assignments };
+async function openSeason(assignments: SeasonAssignment[], { season = {}, peopleWaiting = null, ...page }: { season?: Partial<SharedSeason>; peopleWaiting?: number | null } & Parameters<typeof open>[0] = {}) {
+  shown = { season: { ...summer, ...season }, assignments, peopleWaiting };
   list = [{ ...shown.season, productCount: assignments.length, pausedCount: 0, progress: null }];
   await open(page);
 }
@@ -587,6 +587,35 @@ describe("closing a season or a harvest", () => {
     expect(dialogText()).not.toContain("rasp");
     expect(buttons(dialog())).toEqual(["Close"]);
     expect(writes()).toEqual([]);
+  });
+
+  it("says how many people wait for new days before a season is completed, and still completes it (#1464)", async () => {
+    for (const [peopleWaiting, said] of [[3, "3 people still wait for new days. Completing deletes their places on the waiting list."], [1, "1 person still waits for new days. Completing deletes their place on the waiting list."], [0, null], [null, null]] as const) {
+      await openSeason([berry("blue")], { peopleWaiting });
+      await pick("Summer 2027", "Complete season");
+      if (said) expect(dialogText()).toContain(said);
+      else expect(dialogText()).not.toMatch(/wait/);
+      expect(dialog()!.querySelector("a")?.getAttribute("href")).toBe(said ? "/admin/waiting-list" : undefined);
+      sent = [];
+      await press("Complete season");
+      expect(writes()).toHaveLength(1);
+    }
+    // Nothing can be completed yet, so there is nothing to warn about.
+    await openSeason([berry("blue", { usage: { ...idle, hasUnfinishedOrders: true } })], { peopleWaiting: 3 });
+    await pick("Summer 2027", "Complete season");
+    expect([buttons(dialog()), dialogText().includes("still wait")]).toEqual([["Close"], false]);
+  });
+
+  it("says it also when one harvest is completed, only for the state Completed (#1464)", async () => {
+    await openSeason([berry("blue", { peopleWaiting: 2 })]);
+    await pick("blue", "Edit days");
+    for (const [state, warns] of [["PAUSED", false], ["COMPLETED", true], ["ACTIVE", false], ["COMPLETED", true]] as const) {
+      await type(field("State"), state);
+      expect(dialogText().includes("2 people still wait for new days.")).toBe(warns);
+    }
+    expect(dialog()!.querySelector("a[href^='/admin/waiting-list']")?.getAttribute("href")).toBe("/admin/waiting-list?productId=blue");
+    await submit();
+    expect(writes()).toMatchObject([{ body: { status: "COMPLETED" } }]);
   });
 
   it("completes a season, and leaves the address of one it deleted", async () => {
