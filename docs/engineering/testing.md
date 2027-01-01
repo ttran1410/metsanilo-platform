@@ -94,5 +94,3 @@ The free GitHub plan runs 20 jobs at a time and one run needs up to 10, so with 
 ## Known gaps
 
 Apart from fitting the screen, the end-to-end tests cover only the money rules of an order so far; #1389 adds more. The layout check does not cover the page of a picker, a single season, or a page with a dialog open. No coverage threshold, accessibility automation, load test, or backup-restore drill exists. Other browser flows are checked manually with the [manual end-to-end test plan](e2e-manual-test-plan.md). [End-to-end test data](e2e-test-data.md) covers users, data, naming, cleanup, and reporting for those runs.
-
-[TRIAL](does-not-exist.md)
