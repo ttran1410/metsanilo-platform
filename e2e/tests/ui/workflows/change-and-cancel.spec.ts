@@ -18,7 +18,9 @@ test(
       today: await managerApi.catalog.reservedMl(berry.productId, berry.day),
       tomorrow: await managerApi.catalog.reservedMl(berry.productId, tomorrow),
     });
-    const saved = async () => (await managerApi.orders.detail(orderDetailPage.orderId())).order;
+    // Kept from when staff open the order: on a phone the page goes back to the list after a cancellation.
+    let orderId = "";
+    const saved = async () => (await managerApi.orders.detail(orderId)).order;
 
     await test.step("10 L cost 70 €, and tomorrow has 20 L too", async () => {
       expect(await reservedMl()).toEqual({ today: 0, tomorrow: 0 });
@@ -37,6 +39,7 @@ test(
 
     await test.step("Staff call her and confirm the order", async () => {
       await orderDetailPage.openNewOrderOf(name);
+      orderId = orderDetailPage.orderId();
       await orderDetailPage.confirmAfterContact("Phone");
       await expect(orderDetailPage.savedMessage("Order confirmed")).toBeVisible();
     });
@@ -71,7 +74,7 @@ test(
     });
 
     await test.step("Staff see that she can't come and cancel the order: tomorrow has its 20 L again", async () => {
-      await orderDetailPage.goto(orderDetailPage.orderId());
+      await orderDetailPage.goto(orderId);
       await expect(orderDetailPage.customerCannotCome("Liisa")).toBeVisible();
       await orderDetailPage.cancel();
       await expect(orderDetailPage.savedMessage("cancelled")).toBeVisible();

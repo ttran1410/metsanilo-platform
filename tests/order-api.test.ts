@@ -11,7 +11,7 @@ import { createUser, hasUserPermission, listUserPermissions, requirePermission }
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
 import { addOrderNote, archiveManagerOrder, deleteManagerOrder, findCreatedOrder, getManagerOrder, getOrderQueue, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
 import { createProduct as createProductDomain, deleteProduct as deleteProductDomain } from "@/domain/products";
-import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate } from "@/domain/availability";
+import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate, updateAvailability } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
 import { listNotifications } from "@/domain/notifications";
@@ -343,7 +343,7 @@ describe("public order transaction and API", () => {
     expect(await database.select().from(notifications)).toHaveLength(1);
   });
 
-  it("allows only one of two concurrent customers to take the last package", async () => {
+  it("[RES-11] Two customers send at the same moment for the last 5 L: only one gets them", async () => {
     // Separate clients model separate serverless function invocations.
     const firstClient = createDatabaseConnection(databaseUrl);
     const secondClient = createDatabaseConnection(databaseUrl);
@@ -357,10 +357,54 @@ describe("public order transaction and API", () => {
       throw new Error(results.map((result) => result.status === "rejected" ? String(result.reason) : "ok").join(" | "));
     }
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    const refused = results.flatMap((result) => result.status === "rejected" ? [result.reason.code] : []);
+    expect(refused).toEqual([expect.stringMatching(/^(SOLD_OUT|CAPACITY_CHANGED)$/)]);
     const row = await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") });
     expect(row?.reservedMl).toBe(5000);
     expect(await database.select().from(orders)).toHaveLength(1);
+  });
+
+  describe("the last litres of a day (#1444)", () => {
+    const today = async () => (await database.query.availability.findFirst({ where: eq(availability.id, "availability-main") }))!;
+    const change = async (values: { operation: "CAPACITY"; capacityMl: number } | { operation: "SOLD_OUT"; manualSoldOut: boolean; soldOutReason?: string }) =>
+      updateAvailability(database, { ...values, id: "availability-main", expectedVersion: (await today()).version, actor: "test-actor" } as Parameters<typeof updateAvailability>[1]);
+
+    it("[RES-12] A customer wants 10 L but 5 L are left: no order is made, and nobody gets half an order", async () => {
+      const before = await today();
+      await expect(submitOrder(database, { ...pickupInput("wants-too-much"), packageId: "package-10l" })).rejects.toMatchObject({ code: "CAPACITY_CHANGED", status: 409 });
+      expect(await database.select().from(orders)).toEqual([]);
+      expect(await database.select().from(notifications)).toEqual([]);
+      expect(await today()).toEqual(before);
+      // The 5 L are still for sale.
+      await submitOrder(database, pickupInput("takes-what-is-left"));
+      expect((await today()).reservedMl).toBe(5000);
+    });
+
+    it("[RES-13] Staff cannot set a day's litres lower than what is already reserved", async () => {
+      await change({ operation: "CAPACITY", capacityMl: 20_000 });
+      await submitOrder(database, pickupInput("reserved-litres"));
+      const before = await today();
+      await expect(change({ operation: "CAPACITY", capacityMl: 4999 })).rejects.toMatchObject({ code: "BELOW_RESERVED", status: 409 });
+      expect(await today()).toEqual(before);
+      await change({ operation: "CAPACITY", capacityMl: 5000 });
+      expect(await today()).toMatchObject({ capacityMl: 5000, reservedMl: 5000 });
+    });
+
+    it("[RES-14] Staff close a day with a reason: old orders stay, and no new orders come in", async () => {
+      await change({ operation: "CAPACITY", capacityMl: 20_000 });
+      await submitOrder(database, pickupInput("before-closing"));
+      const [old] = await database.select().from(orders);
+      await expect(change({ operation: "SOLD_OUT", manualSoldOut: true })).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 422 });
+      await change({ operation: "SOLD_OUT", manualSoldOut: true, soldOutReason: "Storm" });
+      await expect(submitOrder(database, pickupInput("after-closing"))).rejects.toMatchObject({ status: 409 });
+      expect(await database.select().from(orders)).toEqual([old]);
+      expect(await today()).toMatchObject({ manualSoldOutReason: "Storm", capacityMl: 20_000, reservedMl: 5000 });
+      // The old order goes on as usual.
+      await transitionOrder(database, { actor: "test-actor", orderId: old.id, status: "CONFIRMED", contactChannel: "PHONE", expectedVersion: old.version });
+      await change({ operation: "SOLD_OUT", manualSoldOut: false });
+      await submitOrder(database, pickupInput("after-opening"));
+      expect((await today()).reservedMl).toBe(10_000);
+    });
   });
 
   it("releases capacity once when a new order is cancelled", async () => {
