@@ -9,7 +9,7 @@ code:
   - src/lib/release.ts
   - src/app/api/health/route.ts
   - vercel.json
-last_verified: 2026-12-30
+last_verified: 2027-01-01
 ---
 
 # Release to production
@@ -41,7 +41,7 @@ Do these once; repeat only if the check fails.
 
 2. **Confirm Git auto-deploy is off.** `vercel.json` sets `git.deploymentEnabled: false`. In the Vercel dashboard, Project → Settings → Git should show no production deployments from pushes.
 3. **Remove tokens you do not need.** `.env.production.local` should not hold a `VERCEL_TOKEN`. If it does, delete the line and revoke the token in Vercel → Account Settings → Tokens unless the GitHub reminder workflow uses it (that one belongs in GitHub secrets only).
-4. **Turn on branch protection for `main`** so step 1 can trust CI: require the `verify` check, require a pull request, and enable "Automatically delete head branches" (Settings → General).
+4. **Check that `main` is protected** so step 1 can trust CI: the ruleset `main: verify must pass` is active (Settings → Rules; see [Git flow](workflow.md#git-flow)). Also enable "Automatically delete head branches" (Settings → General).
 5. **Attach the domain to the project.** In the Vercel dashboard, Project → Settings → Domains must list `metsanilo.vercel.app` for Production. Without it, `vercel promote` leaves the domain on the old deployment.
 
 ## Release steps
