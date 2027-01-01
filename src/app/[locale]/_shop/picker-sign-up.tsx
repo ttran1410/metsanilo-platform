@@ -104,7 +104,7 @@ export function PickerSignUp({ locale, country, levels, shop, parts }: PickerDat
         }),
       });
       const body = await response.json().catch(() => ({}));
-      if (response.ok) { setSent(typed.mobile); go("sent"); return; }
+      if (response.ok) { /* Also for somebody who left the page meanwhile. */ kept = undefined; setSent(typed.mobile); go("sent"); return; }
       if (response.status === 429) return setProblem("too many");
       if (body.code === "NOT_AVAILABLE") return setProblem("closed");
       const fieldErrors = (body.fieldErrors ?? {}) as Record<string, string>;

@@ -114,6 +114,17 @@ it("opens from the beginning in the other language once somebody has signed up (
   expect(button("Sign up")).toBeTruthy();
 });
 
+it("opens from the beginning in the other language also for somebody who left while it was sending (#1420)", async () => {
+  let arrive = () => {};
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { arrive = () => resolve(json(201, { data: { received: true } })()); })));
+  await fillIn();
+  await click(button("Lähetä"));
+  await act(async () => root.render(null));
+  await act(async () => arrive());
+  await draw("en");
+  expect(button("Sign up")).toBeTruthy();
+});
+
 it("keeps the step, what was typed and the key when the language changes after a lost answer", async () => {
   await fillIn();
   await click(button("Lähetä"));
