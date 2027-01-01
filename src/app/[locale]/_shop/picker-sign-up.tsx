@@ -33,10 +33,12 @@ const STEP_FIELDS: Record<1 | 2 | 3, Field[]> = { 1: ["name", "mobile", "town"],
 let kept: Kept | undefined;
 
 /** The page "Become a picker" and its form in three steps, the same in every look. A look draws only the frame around it. */
-export function PickerSignUp({ locale, country, idempotencyKey, levels, shop, parts }: PickerData & { parts: PickerParts }) {
+export function PickerSignUp({ locale, country, levels, shop, parts }: PickerData & { parts: PickerParts }) {
   const t = pickerWords[locale];
-  // Only after a change of language: the other language's page starts from the same step with the same key.
-  const [start] = useState(() => kept && kept.locale !== locale ? kept : { locale, key: idempotencyKey, step: "page" as Step, typed: EMPTY });
+  // Only after a change of language: the other language's page starts from the same step with the same key. Otherwise a key
+  // of its own each time the form opens, never one from the server: Back draws the page from memory, with the key that the
+  // last person used, and the server would take the next person for a repeat (#1420).
+  const [start] = useState(() => kept && kept.locale !== locale ? kept : { locale, key: crypto.randomUUID(), step: "page" as Step, typed: EMPTY });
   const [step, setStep] = useState<Step>(start.step);
   const [typed, setTyped] = useState<Typed>(start.typed);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -47,7 +49,8 @@ export function PickerSignUp({ locale, country, idempotencyKey, levels, shop, pa
   const moved = useRef(false);
   const contact = { phone: shop.contactPhone ?? "", email: shop.contactEmail ?? "" };
 
-  useEffect(() => { kept = { locale, key: start.key, step, typed }; }, [locale, start.key, step, typed]);
+  // After sending there is nothing to keep: the form opens from the beginning again.
+  useEffect(() => { kept = step === "sent" ? undefined : { locale, key: start.key, step, typed }; }, [locale, start.key, step, typed]);
   // The heading of a new step gets the focus, so a screen reader starts from it; not on the first page.
   useEffect(() => {
     if (!moved.current) return;
@@ -101,7 +104,7 @@ export function PickerSignUp({ locale, country, idempotencyKey, levels, shop, pa
         }),
       });
       const body = await response.json().catch(() => ({}));
-      if (response.ok) { setSent(typed.mobile); kept = undefined; go("sent"); return; }
+      if (response.ok) { /* Also for somebody who left the page meanwhile. */ kept = undefined; setSent(typed.mobile); go("sent"); return; }
       if (response.status === 429) return setProblem("too many");
       if (body.code === "NOT_AVAILABLE") return setProblem("closed");
       const fieldErrors = (body.fieldErrors ?? {}) as Record<string, string>;

@@ -44,19 +44,26 @@ async function type(label: string, value: string) {
 const click = async (element: Element) => act(async () => { (element as HTMLElement).click(); });
 const button = (name: string) => [...document.querySelectorAll("button")].find((item) => item.textContent === name)!;
 
-async function fillIn() {
-  await act(async () => root.render(createElement(PickerSignUp, {
-    locale: "fi", country: "FI", idempotencyKey: "00000000-0000-4000-8000-000000000001", today: "2027-07-01",
+const draw = (locale: "fi" | "en" = "fi") => act(async () => root.render(createElement(PickerSignUp, {
+    key: locale, locale, country: "FI", today: "2027-07-01",
     shop: { contactPhone: "+358401234567", contactEmail: "", logoUrl: null, storefrontLook: "sato", storefrontTheme: "forest-harvest", reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true, pickersVisible: true, chatEnabled: false },
     levels: { clean: "Kypsiä ja ehjiä.", needsCleaning: "Hyviä, lehtiä mukana." }, parts: sato.picker.parts,
   })));
+/** Leaves the page and comes back to it, as with the Back button: the same page again, drawn from memory. */
+async function leaveAndComeBack(locale?: "fi" | "en") {
+  await act(async () => root.render(null));
+  await draw(locale);
+}
+
+async function fillIn(name = "Mari Salo", mobile = "040 555 0132") {
+  await draw();
   // The quality texts come from Settings.
   expect(text()).toContain("Kypsiä ja ehjiä.");
   await click(button("Ilmoittaudu"));
   await click(button("Jatka"));
   expect(text()).toContain("Kirjoita nimesi.");
-  await type("Nimi", "Mari Salo");
-  await type("Puhelinnumero", "040 555 0132");
+  await type("Nimi", name);
+  await type("Puhelinnumero", mobile);
   await type("Paikkakunta, jossa asut", "Ulvila");
   await click(button("Jatka"));
   await click(byLabel("Iltaisin"));
@@ -66,11 +73,11 @@ async function fillIn() {
   await click(byLabel("Olen täyttänyt 18 vuotta ja asun Suomessa"));
 }
 
-it("sends what was typed with the page's key, and leaves the trap field empty", async () => {
+it("sends what was typed with a key, and leaves the trap field empty", async () => {
   await fillIn();
   answers.push(json(201, { data: { received: true } }));
   await click(button("Lähetä"));
-  expect(sent).toEqual([{ name: "Mari Salo", mobile: "040 555 0132", town: "Ulvila", weekdays: false, evenings: true, weekends: false, hasCar: false, experience: "SOMETIMES", message: null, language: "fi", confirmedAdultInFinland: true, idempotencyKey: "00000000-0000-4000-8000-000000000001" }]);
+  expect(sent).toEqual([{ name: "Mari Salo", mobile: "040 555 0132", town: "Ulvila", weekdays: false, evenings: true, weekends: false, hasCar: false, experience: "SOMETIMES", message: null, language: "fi", confirmedAdultInFinland: true, idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/) }]);
   expect(sent[0]).not.toHaveProperty(PICKER_TRAP_FIELD);
   expect(text()).toContain("Kiitos ilmoittautumisesta!");
   expect(text()).toContain("040 555 0132");
@@ -82,8 +89,49 @@ it("after a lost connection says so, and sends again with the same key", async (
   expect(text()).toContain("Emme tiedä, tuliko ilmoittautumisesi perille");
   answers.push(json(201, { data: { received: true } }));
   await click(button("Lähetä"));
-  expect(sent.map(({ idempotencyKey }) => idempotencyKey)).toEqual(["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000001"]);
+  expect(sent).toHaveLength(2);
+  expect(sent[1].idempotencyKey).toBe(sent[0].idempotencyKey);
   expect(text()).toContain("Kiitos ilmoittautumisesta!");
+});
+
+it("signs up a second person after Back with a key of their own (#1420)", async () => {
+  answers.push(json(201, { data: { received: true } }), json(201, { data: { received: true } }));
+  await fillIn();
+  await click(button("Lähetä"));
+  await leaveAndComeBack();
+  await fillIn("Olli Salo", "040 555 0133");
+  await click(button("Lähetä"));
+  expect(sent.map(({ name }) => name)).toEqual(["Mari Salo", "Olli Salo"]);
+  expect(sent[1].idempotencyKey).not.toBe(sent[0].idempotencyKey);
+});
+
+it("opens from the beginning in the other language once somebody has signed up (#1420)", async () => {
+  answers.push(json(201, { data: { received: true } }));
+  await fillIn();
+  await click(button("Lähetä"));
+  await leaveAndComeBack("en");
+  expect(text()).not.toContain("Thank you");
+  expect(button("Sign up")).toBeTruthy();
+});
+
+it("opens from the beginning in the other language also for somebody who left while it was sending (#1420)", async () => {
+  let arrive = () => {};
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { arrive = () => resolve(json(201, { data: { received: true } })()); })));
+  await fillIn();
+  await click(button("Lähetä"));
+  await act(async () => root.render(null));
+  await act(async () => arrive());
+  await draw("en");
+  expect(button("Sign up")).toBeTruthy();
+});
+
+it("keeps the step, what was typed and the key when the language changes after a lost answer", async () => {
+  await fillIn();
+  await click(button("Lähetä"));
+  await leaveAndComeBack("en");
+  answers.push(json(201, { data: { received: true } }));
+  await click(button("Send"));
+  expect(sent[1]).toMatchObject({ name: "Mari Salo", language: "en", idempotencyKey: sent[0].idempotencyKey });
 });
 
 it("keeps what was typed when the page was turned off or there were too many tries", async () => {
