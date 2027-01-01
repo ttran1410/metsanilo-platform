@@ -33,11 +33,12 @@ test(
       await expect(newOrderPage.name).toHaveValue(name);
     });
 
+    // Both days have 20 L, so the number alone would also find today when tomorrow is the 20th.
     await test.step("Staff choose 5 L for tomorrow: the form shows the price and the litres left", async () => {
       await newOrderPage.chooseBerries(
         berry.name,
         "5 litres",
-        new RegExp(`\\b${Number(tomorrow.slice(8))}\\b`),
+        new RegExp(`^(?!Today)\\S+ ${Number(tomorrow.slice(8))}\\b`),
       );
       await expect(newOrderPage.form.getByText("15 L left after this order")).toBeVisible();
       await expect(newOrderPage.form.getByText("35 €").first()).toBeVisible();

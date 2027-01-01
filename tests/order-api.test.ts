@@ -2900,7 +2900,7 @@ describe("the phone order (#1429)", () => {
     expect((await phone("manager", { ...anyway, ...unplanned })).status).toBe(201);
     expect((await days()).at(-1)).toMatchObject({ businessDate: "2099-09-01", capacityMl: 5000, reservedMl: 5000, acceptsOrders: false });
     expect((await phone("manager", { ...anyway, fulfillmentDate: "2099-08-14" })).status).toBe(201);
-    expect((await days()).find(({ id }) => id === "availability-next")).toMatchObject({ acceptsOrders: false, reservedMl: 5000 });
+    expect((await days()).find(({ id }) => id === "availability-next")).toMatchObject({ acceptsOrders: false, capacityMl: 10_000, reservedMl: 5000 });
   });
 
   it("[RES-09] Nobody can sell more litres than the day has left, not even a manager", async () => {

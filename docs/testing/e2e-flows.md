@@ -15,7 +15,7 @@ last_verified: 2027-01-01
 
 # End-to-end flows
 
-Nine flows cover how the shop earns money and stays safe. The first two are automated, and their steps are in the test. In the others each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
+Nine flows cover how the shop earns money and stays safe. E2E-01, E2E-02 and E2E-04 are automated, and their steps are in the tests. In the others each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
 
 | Flow | Business value | Roles | Run it |
 |---|---|---|---|
@@ -168,7 +168,6 @@ On 27 December 2026 at `796dde1`, on a throwaway database:
 | Flows | Checked through the API | Checked in the browser |
 |---|---|---|
 | E2E-03 | Steps 1, 3 to 5 | — |
-| E2E-04 | All steps, except that the day in step 4 stays closed to customers | — |
 | E2E-05 | Steps 1 to 9 | Activating the harvest in step 4 |
 | E2E-06 | All steps | — |
 | E2E-07 | Steps 1 to 5 | — |

@@ -375,13 +375,13 @@ describe("staff's work with a place", () => {
   });
 });
 
-describe("the order and the place close together, or not at all", () => {
+describe("[LNK-12] An order that staff make from the waiting list closes that place together with the order", () => {
   const order = async (body: object, cookie = cookies.admin) => answer(await ORDER(send("http://localhost/api/admin/orders/external", "POST", {
     productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: ROOM, fulfillmentMethod: "PICKUP", customerName: "Kaisa Esimerkki", mobile: "040 555 0101",
     status: "NEW", source: "PHONE", idempotencyKey: `staff-order-${Math.random().toString(36).slice(2)}`, ...body,
   }, cookie)));
 
-  it("[LNK-12] An order that staff make from the waiting list closes that place together with the order", async () => {
+  it("closes the place with the order, on another day than the one wanted", async () => {
     const { id } = (await add(kaisa)).body.data;
     const made = await order({ waitingEntry: { id, expectedVersion: 1 } });
     expect(made.status).toBe(201);
