@@ -50,16 +50,16 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 
 ## Folders
 
-| Folder                  | What belongs there                                                                                             |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `tests/api`, `tests/ui` | The tests, by area of the shop                                                                                 |
-| `tests/setup`           | Creates the people and signs them in, once per run                                                             |
-| `api`                   | One client per area of the API, and the shape of its answers                                                   |
-| `pages`, `components`   | Page objects, and the parts a page is made of                                                                  |
-| `data`                  | People and orders for the tests, and what a workflow needs first (`shopIsReady.ts`)                            |
-| `fixtures`              | What a test can ask for: `managerApi`, `staffApi`, `contentApi`, `guestApi`, `orderBuilder`, `orderDetailPage` |
-| `helpers`               | Checks that many tests share                                                                                   |
-| `environment`           | Builds and starts the shop                                                                                     |
+| Folder                  | What belongs there                                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/api`, `tests/ui` | The tests, by area of the shop                                                                                                                                                          |
+| `tests/setup`           | Creates the people and signs them in, once per run                                                                                                                                      |
+| `api`                   | One client per area of the API, and the shape of its answers                                                                                                                            |
+| `pages`, `components`   | Page objects, and the parts a page is made of                                                                                                                                           |
+| `data`                  | People and orders for the tests, and what a workflow needs first (`shopIsReady.ts`)                                                                                                     |
+| `fixtures`              | What a test can ask for: `managerApi`, `staffApi`, `contentApi`, `guestApi`, `orderBuilder`, `orderDetailPage`, and for a flow between people `customer`, `staff`, `manager`, `content` |
+| `helpers`               | Checks that many tests share                                                                                                                                                            |
+| `environment`           | Builds and starts the shop                                                                                                                                                              |
 
 ## Rules
 

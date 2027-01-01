@@ -58,7 +58,7 @@ A run makes its databases in one folder and removes it at the end; what a stoppe
 
 | Job | Runs |
 |---|---|
-| `checks` | `node scripts/verify-local.mjs checks origin/main`: typecheck, lint, policy, database-change rules, and the full migration chain when the database changed. Also types, lint and format of `e2e/` |
+| `checks` | `node scripts/verify-local.mjs checks origin/main`: typecheck, lint, policy, database-change rules, and the full migration chain when the database changed. Also types, lint and format of `e2e/`. It warns, without failing, when an [approved example](../testing/README.md#approved-examples) changed |
 | `tests (1/6)` to `tests (6/6)` | A sixth of the test files each, with their databases in memory: `npm run test -- --shard=1/6` |
 | `build` | `node scripts/verify-local.mjs build`: the production build, starting from the build cache of `main`. It also checks the types of pages and route handlers, which `checks` cannot |
 | `e2e` | The API tests, and the browser tests on a laptop, on the shop that `build` made. After a failure, the run keeps a report for 7 days |
@@ -77,7 +77,7 @@ The free GitHub plan runs 20 jobs at a time and one run needs up to 10, so with 
 | API contract | `tests/*-route-contract.test.ts`, `tests/order-api.test.ts` | Parsing, authorization, error shape, status codes |
 | URL state | `tests/*-url-state.test.ts` | Admin query-string contracts |
 | Structure | `tests/repository-policy.test.ts`, decomposition tests | Repository and module boundaries |
-| End-to-end | `e2e/tests/api/orders/payments.spec.ts`, `e2e/tests/ui/admin/take-payment.spec.ts` | What staff and customers can do in the finished shop: payments, refunds, delivery fee, handover, order page. `e2e/tests/ui/layout/every-page.spec.ts`: every main page fits the screen |
+| End-to-end | `e2e/tests/api/orders/payments.spec.ts`, `e2e/tests/ui/admin/take-payment.spec.ts` | What staff and customers can do in the finished shop: payments, refunds, delivery fee, handover, order page. `e2e/tests/ui/workflows/`: whole workflows, from person to person. `e2e/tests/ui/layout/every-page.spec.ts`: every main page fits the screen |
 | Migrations | `tests/contract-migration.test.ts`, `tests/migration-status.test.ts`, `tests/migration-hashes.test.ts` | Chain integrity, data preservation, and every migration matching its pinned hash |
 
 ## What a change needs
@@ -93,4 +93,4 @@ The free GitHub plan runs 20 jobs at a time and one run needs up to 10, so with 
 
 ## Known gaps
 
-Apart from fitting the screen, the end-to-end tests cover only the money rules of an order so far; #1389 adds more. The layout check does not cover the page of a picker, a single season, or a page with a dialog open. No coverage threshold, accessibility automation, load test, or backup-restore drill exists. Other browser flows are checked manually with the [manual end-to-end test plan](e2e-manual-test-plan.md). [End-to-end test data](e2e-test-data.md) covers users, data, naming, cleanup, and reporting for those runs.
+Apart from fitting the screen, the end-to-end tests cover the money rules of an order, a pickup and a delivery from the reservation to the end, and a price that changes during a reservation. The other workflows of #1389 follow. The layout check does not cover the page of a picker, a single season, or a page with a dialog open. No coverage threshold, accessibility automation, load test, or backup-restore drill exists. Other browser flows are checked manually with the [manual end-to-end test plan](e2e-manual-test-plan.md). [End-to-end test data](e2e-test-data.md) covers users, data, naming, cleanup, and reporting for those runs.

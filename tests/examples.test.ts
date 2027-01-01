@@ -45,6 +45,16 @@ it("refuses an ID that is used twice, switched off or unknown", () => {
   ]);
 });
 
+it.each([
+  ['describe.skip("group", () => { it("[ORD-01] One", () => {}); });'],
+  ['test.describe("[ORD-01] One", () => { test.fixme("inside", () => {}); });'],
+  ['test("[ORD-01] One", () => { test.skip(); });'],
+  ['it.skipIf(true)("[ORD-01] One", () => {});'],
+  ['it.each([1]).skip("[ORD-01] One", () => {});'],
+])("sees that an example does not run: %s", (content) => {
+  expect(exampleProblems(one(content))).toEqual([expect.stringContaining("[ORD-01] is switched off")]);
+});
+
 describe("what changed in the approved examples", () => {
   const before = 'it("[ORD-01] No address", () => { expect(address).toBeNull(); });';
 
@@ -66,12 +76,19 @@ describe("what changed in the approved examples", () => {
     mkdirSync(join(root, "tests"));
     write("moved.test.ts", before);
     write("changed.test.ts", 'it("[PAY-01] Refused", () => {});');
+    const ready = (sum: string) => `test.step("The shop is ready", () => { test.step("The day has ${sum}", () => {}); });`;
+    mkdirSync(join(root, "e2e/data"), { recursive: true });
+    writeFileSync(join(root, "e2e/data/shopIsReady.ts"), ready("20 L"));
     git("init", "-q");
     git("add", ".");
     git("commit", "-qm", "before");
     rmSync(join(root, "tests/moved.test.ts"));
     write("here.test.ts", before);
     write("changed.test.ts", '\nit("[PAY-01] Accepted", () => {});');
-    expect(changesSince(root, "HEAD")).toEqual([{ file: "tests/changed.test.ts", line: 2, message: "[PAY-01] says something else.\nBefore: Refused\nNow: Accepted" }]);
+    writeFileSync(join(root, "e2e/data/shopIsReady.ts"), ready("5 L"));
+    expect(changesSince(root, "HEAD")).toEqual([
+      { file: "e2e/data/shopIsReady.ts", line: 1, message: "[The shop is ready] says something else.\nBefore: What every workflow needs first\nThe day has 20 L\nNow: What every workflow needs first\nThe day has 5 L" },
+      { file: "tests/changed.test.ts", line: 2, message: "[PAY-01] says something else.\nBefore: Refused\nNow: Accepted" },
+    ]);
   });
 });

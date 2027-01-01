@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 
@@ -7,7 +7,7 @@ import ts from "typescript";
  * The examples the owner approved (#1389). Each is a test whose title starts with its ID, such as "[ORD-01] …".
  * `npm run examples` prints them, so nobody keeps a second list.
  */
-export type Example = { id: string; text: string; /** What a workflow does, one after another. */ steps: string[]; file: string; line: number; /** The whole test, to see that it changed. */ code: string; /** `.skip`, `.todo` or `.fixme`. */ off: boolean };
+export type Example = { id: string; text: string; /** What a workflow does, one after another. */ steps: string[]; file: string; line: number; /** The whole test, to see that it changed. */ code: string; /** It, a group around it or a test inside it does not run. */ off: boolean };
 
 const FEATURES: Record<string, string> = { E2E: "Workflows", RES: "Reservations", ORD: "Orders", PAY: "Payments", LNK: "What one feature does to another" };
 const TESTS = ["tests/**/*.test.{ts,tsx}", "e2e/tests/**/*.spec.ts"];
@@ -31,6 +31,12 @@ function calls(root: ts.Node) {
   visit(root);
   return found;
 }
+const OFF = /^(?:it|test|describe)\b.*\.(?:skip|skipIf|runIf|todo|fixme|fails?)\b/s;
+function isOff(call: ts.CallExpression, source: ts.SourceFile) {
+  const around: ts.CallExpression[] = [];
+  for (let node: ts.Node = call.parent; node; node = node.parent) if (ts.isCallExpression(node)) around.push(node);
+  return [...around, ...calls(call)].some(({ expression }) => OFF.test(expression.getText(source)));
+}
 const stepsIn = (root: ts.Node, source: ts.SourceFile) => calls(root).filter(({ expression }) => expression.getText(source) === "test.step").map((call) => words(call.arguments[0])!);
 const parse = (file: string, content: string) => ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
 
@@ -41,11 +47,18 @@ export function examplesIn(file: string, content: string): Example[] {
     const [, id, text] = ID.exec(words(call.arguments[0]) ?? "") ?? [];
     const run = call.expression.getText(source);
     if (!id || !/^(?:it|test|describe)\b/.test(run)) return [];
-    return [{ id, text, steps: stepsIn(call, source), file, line: source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1, code: call.getText(source), off: /\.(?:skip|todo|fixme|fails?)\b/.test(run) }];
+    return [{ id, text, steps: stepsIn(call, source), file, line: source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1, code: call.getText(source), off: isOff(call, source) }];
   });
 }
 
 export const approvedExamples = (root: string) => globSync(TESTS, { cwd: root }).sort().flatMap((file) => examplesIn(file, readFileSync(join(root, file), "utf8")));
+
+/** What every workflow needs first, in the form of an example, so that a change of it is seen too. */
+function readyIn(content: string): Example {
+  const source = parse(READY, content);
+  // The first step only holds the others.
+  return { id: "The shop is ready", text: "What every workflow needs first", steps: stepsIn(source, source).slice(1), file: READY, line: 1, code: content, off: false };
+}
 
 /** What is wrong in any case, whatever changed. */
 export function exampleProblems(examples: Example[]) {
@@ -73,8 +86,10 @@ export function changedExamples(before: Example[], now: Example[]) {
 export function changesSince(root: string, commit: string) {
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   // Without renames a moved file is an old one that is gone and a new one, so both are read.
-  const changed = git("diff", "--name-only", "--no-renames", "--diff-filter=MD", commit, "--", "tests", "e2e/tests").split("\n").filter((file) => /\.(?:test|spec)\.tsx?$/.test(file));
-  return changedExamples(changed.flatMap((file) => examplesIn(file, git("show", `${commit}:${file}`))), approvedExamples(root));
+  const changed = git("diff", "--name-only", "--no-renames", "--diff-filter=MD", commit, "--", "tests", "e2e/tests", READY).split("\n").filter((file) => file === READY || /\.(?:test|spec)\.tsx?$/.test(file));
+  const before = changed.flatMap((file) => file === READY ? [readyIn(git("show", `${commit}:${file}`))] : examplesIn(file, git("show", `${commit}:${file}`)));
+  const ready = existsSync(join(root, READY)) ? [readyIn(readFileSync(join(root, READY), "utf8"))] : [];
+  return changedExamples(before, [...approvedExamples(root), ...ready]);
 }
 
 export function listOf(examples: Example[], ready: string[]) {
@@ -94,10 +109,7 @@ export function listOf(examples: Example[], ready: string[]) {
 
 function main() {
   const root = process.cwd();
-  const source = parse(READY, readFileSync(READY, "utf8"));
-  // The first step only holds the others.
-  const ready = stepsIn(source, source).slice(1);
-  console.info(listOf(approvedExamples(root), ready));
+  console.info(listOf(approvedExamples(root), readyIn(readFileSync(join(root, READY), "utf8")).steps));
 }
 
 if (process.argv[1]?.endsWith("/scripts/examples.ts")) main();
