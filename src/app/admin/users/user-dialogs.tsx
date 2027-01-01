@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Copy } from "lucide-react";
 import type { RolePermissionReview } from "@/domain/admin-user-actions";
 import { validateEmail } from "@/lib/email";
-import { permissionLabel, type Role } from "@/lib/permissions";
+import { permissionLabel } from "@/lib/permissions";
 import { AdminRequestError } from "../shared/admin-response";
 import { AdminButton, AdminField, AdminRadioCards } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
@@ -17,7 +17,8 @@ const focusWrong = (fields: HTMLElement | null) => setTimeout(() => fields?.quer
 
 export function AddUserDialog({ actor, onClose, onCreated }: { actor: Actor; onClose: () => void; onCreated: (created: FirstPassword) => void }) {
   const fields = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState({ name: "", email: "", role: "STAFF" as Role });
+  const roles = rolesToGive(actor);
+  const [draft, setDraft] = useState(() => ({ name: "", email: "", role: roles[0].value }));
   const [tried, setTried] = useState(false);
   const [taken, setTaken] = useState<{ email: string; by?: string } | null>(null);
   const [failure, setFailure] = useState<UserFailure | null>(null);
@@ -50,7 +51,7 @@ export function AddUserDialog({ actor, onClose, onCreated }: { actor: Actor; onC
       <AdminField label="Email" error={emailError}>{(control) => <input {...control} type="email" autoComplete="off" value={draft.email} onChange={(event) => set({ email: event.target.value })} />}</AdminField>
     </div>
     <h3>What will they do?</h3>
-    <AdminRadioCards label="What will they do?" value={draft.role} options={rolesToGive(actor)} onChange={(role) => set({ role })} />
+    <AdminRadioCards label="What will they do?" value={draft.role} options={roles} onChange={(role) => set({ role })} />
   </AdminDialog>;
 }
 

@@ -17,7 +17,8 @@ export type UserRow = {
   customOverrides: { granted: Permission[]; revoked: Permission[] };
 };
 export type UserPermissions = { canManage: boolean; canAssign: boolean; canResetPasswords: boolean; canReadPermissions: boolean; canReadAudit: boolean };
-export type Actor = { id: string; role: Role };
+/** With the actor's own permissions: nobody gives one that they do not have (#1488). */
+export type Actor = { id: string; role: Role; permissions: Permission[] };
 
 /** In words, not as a list of permissions. */
 export const ROLES: Array<{ value: Role; label: string; text: string }> = [
@@ -27,8 +28,13 @@ export const ROLES: Array<{ value: Role; label: string; text: string }> = [
   { value: "ADMIN", label: "Admin", text: "Everything, including users and settings." },
 ];
 export const roleName = (role: Role) => ROLES.find(({ value }) => value === role)!.label;
-/** Only an admin makes somebody a manager or an admin. */
-export const rolesToGive = (actor: Actor) => ROLES.filter(({ value }) => actor.role === "ADMIN" || value === "STAFF" || value === "CONTENT_CREATOR");
+/** Only an admin makes somebody a manager or an admin, and nobody gives a permission that they do not have. With a `draft`, for that person. */
+export const rolesToGive = (actor: Actor, draft?: AccessDraft) => ROLES.filter(({ value }) => value === draft?.role || (
+  (actor.role === "ADMIN" || value === "STAFF" || value === "CONTENT_CREATOR")
+  && (draft ? permissionsOf({ ...draft, role: value }) : defaultPermissionsForRole(value)).every((permission) => mayGive(actor, permission, draft?.base))
+));
+/** What the person has already may stay, also after it was unticked and not saved. */
+export const mayGive = (actor: Actor, permission: Permission, user?: UserRow) => actor.permissions.includes(permission) || Boolean(user?.permissions.includes(permission));
 
 export const firstName = ({ displayName }: Pick<UserRow, "displayName">) => displayName.trim().split(/\s+/)[0];
 

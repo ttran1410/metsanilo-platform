@@ -5,7 +5,7 @@ import { defaultPermissionsForRole, isHighRiskPermission, permissionLabel, type 
 import { AdminBadge, AdminButton, AdminButtonLink, AdminHelp, AdminSelect, initials } from "../ui/admin-controls";
 import { AdminListPreview, usePhone } from "../ui/admin-list";
 import { AdminNote } from "../ui/admin-messages";
-import { allowedActions, draftAccess, firstName, firstPasswordEnds, hasExpired, PERMISSION_GROUPS, permissionsOf, roleName, rolesToGive, setPermission, type AccessDraft, type Actor, type UserPermissions, type UserRow } from "./user-access";
+import { allowedActions, draftAccess, firstName, firstPasswordEnds, hasExpired, mayGive, PERMISSION_GROUPS, permissionsOf, roleName, rolesToGive, setPermission, type AccessDraft, type Actor, type UserPermissions, type UserRow } from "./user-access";
 import type { UserFailure } from "./user-requests";
 
 export type UserStep = "password" | "name" | "signOut" | "suspend" | "activate";
@@ -49,6 +49,7 @@ export function UserPanel({ user, actor, permissions, draft, busy, failure, onDr
   const differences = [...on].filter((permission) => !defaults.has(permission)).length + [...defaults].filter((permission) => !on.has(permission)).length;
   const unsaved = access.text !== access.saved;
   const canEdit = can.permissions && access.role !== "ADMIN";
+  const closed = (permission: Permission) => !on.has(permission) && !mayGive(actor, permission, access.base);
   const canSave = can.role || can.permissions;
   const name = firstName(user);
   const self = user.id === actor.id;
@@ -71,21 +72,22 @@ export function UserPanel({ user, actor, permissions, draft, busy, failure, onDr
       <div className="ui-user-role">
         {can.role
           ? <div className="ui-field"><div className="ui-field-label"><label htmlFor="user-role">Role</label><AdminHelp about="the role" text="The role sets the starting permissions. You can add or remove single ones below." /></div>
-            <AdminSelect id="user-role" value={access.role} disabled={busy} onChange={(event) => onDraft(draftAccess(access.base, { role: event.target.value as Role, added: access.added, removed: access.removed }))}>{rolesToGive(actor).map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</AdminSelect></div>
+            <AdminSelect id="user-role" value={access.role} disabled={busy} onChange={(event) => onDraft(draftAccess(access.base, { role: event.target.value as Role, added: access.added, removed: access.removed }))}>{rolesToGive(actor, access).map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</AdminSelect></div>
           : <p><small>Role</small><strong>{roleName(user.role)}</strong></p>}
         {!phone && signOut}
       </div>
       {!canSave && <p className="ui-user-quiet">{self ? "Nobody changes their own role or permissions. Ask another admin." : permissions.canManage || permissions.canAssign ? "Only an admin can change this person." : "You can look, but not change users."}</p>}
       {permissions.canReadPermissions && <section aria-label="Permissions">
         <h3>Permissions <span>{access.role === "ADMIN" ? "An admin may do everything" : differences === 0 ? `Same as ${roleName(access.role)}` : `${differences} ${differences === 1 ? "differs" : "differ"} from ${roleName(access.role)}`}</span></h3>
+        {canEdit && PERMISSION_GROUPS.some((group) => group.permissions.some(closed)) && <p className="ui-user-quiet">You can only give permissions that you have yourself.</p>}
         {PERMISSION_GROUPS.map((group) => {
           const different = group.permissions.filter(differs);
           return <details key={group.key} className="ui-user-group">
             <summary><span>{group.label}{different.map((permission) => <small key={permission}>{permissionLabel(permission)}, {on.has(permission) ? "added" : "removed"}</small>)}</span><span>{group.permissions.filter((permission) => on.has(permission)).length} on</span><ChevronRight aria-hidden="true" /></summary>
-            <ul>{group.permissions.map((permission) => <li key={permission}><label><input type="checkbox" checked={on.has(permission)} disabled={!canEdit || busy} onChange={(event) => onDraft(setPermission(access, permission, event.target.checked))} /><span>{permissionLabel(permission)}{isHighRiskPermission(permission) && <small>Sensitive</small>}</span></label></li>)}</ul>
+            <ul>{group.permissions.map((permission) => <li key={permission}><label><input type="checkbox" checked={on.has(permission)} disabled={!canEdit || busy || closed(permission)} onChange={(event) => onDraft(setPermission(access, permission, event.target.checked))} /><span>{permissionLabel(permission)}{isHighRiskPermission(permission) && <small>Sensitive</small>}</span></label></li>)}</ul>
           </details>;
         })}
-        {canEdit && differences > 0 && <AdminButton size="small" className="ui-user-reset" disabled={busy} onClick={() => onDraft(draftAccess(access.base, { role: access.role, added: [], removed: [] }))}>Same as {roleName(access.role)}</AdminButton>}
+        {canEdit && differences > 0 && ![...defaults].some(closed) && <AdminButton size="small" className="ui-user-reset" disabled={busy} onClick={() => onDraft(draftAccess(access.base, { role: access.role, added: [], removed: [] }))}>Same as {roleName(access.role)}</AdminButton>}
       </section>}
       {(inPanel.length > 0 || permissions.canReadAudit || (phone && (signOut || suspend))) && <section aria-label="Account">
         <h3>Account</h3>

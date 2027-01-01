@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { defaultPermissionsForRole, resolveUserPermissions, type Role } from "@/lib/permissions";
-import type { UserRow } from "../users/user-access";
+import type { Actor, UserRow } from "../users/user-access";
 import { AddUserDialog, FirstPasswordDialog, NameDialog, OldDifferencesDialog } from "../users/user-dialogs";
 import { UsersWorkspace } from "../users/users-workspace";
 import { adminFont } from "./admin-font";
@@ -34,11 +34,12 @@ function answerWith(users: UserRow[], fails = false) {
 
 const review = { fromRole: "STAFF" as const, rows: [{ id: "1", permission: "orders.refund", granted: true, updatedAt: "" }, { id: "2", permission: "customers.write", granted: false, updatedAt: "" }] };
 const all = { canManage: true, canAssign: true, canResetPasswords: true, canReadPermissions: true, canReadAudit: true };
+const actor = (id: string, role: Role): Actor => ({ id, role, permissions: defaultPermissionsForRole(role) });
 const nothing = () => undefined;
 const meta = {
   title: "Admin / Users", component: UsersWorkspace, // Storybook does not follow changes of the address, so the person is open from the start.
   parameters: { layout: "fullscreen", nextjs: { appDirectory: true, navigation: { pathname: "/admin/users", query: { open: "pekka" } } } },
-  args: { actor: { id: "admin", role: "ADMIN" }, permissions: all },
+  args: { actor: actor("admin", "ADMIN"), permissions: all },
   beforeEach: answerWith(team()),
   decorators: [(Story) => <><div className={`admin-app ${adminFont.variable}`}><header className="ui-header-row"><div id="ui-header-actions" className="ui-header-actions" /></header><div className="ui-shell-content" style={{ margin: 0 }}><Story /></div></div><AdminToastRegion className={adminFont.variable} /></>],
 } satisfies Meta<typeof UsersWorkspace>;
@@ -51,12 +52,12 @@ export const Suspended: Story = { beforeEach: answerWith(team(suspended)) };
 export const FirstPasswordWaiting: Story = { beforeEach: answerWith([newcomer, ...team()]), parameters: open("kaisa") };
 export const FirstPasswordExpired: Story = { beforeEach: answerWith([{ ...newcomer, temporaryPasswordExpiresAt: ago(5) }]), parameters: open("kaisa") };
 export const Yourself: Story = { parameters: open("admin") };
-export const AnotherAdmin: Story = { args: { actor: { id: "owner", role: "ADMIN" } }, parameters: open("admin") };
-export const ManagerLooksAtManager: Story = { args: { actor: { id: "manager", role: "MANAGER" } }, parameters: open("maria") };
-export const ViewOnly: Story = { args: { actor: { id: "viewer", role: "STAFF" }, permissions: { canManage: false, canAssign: false, canResetPasswords: false, canReadPermissions: true, canReadAudit: false } } };
+export const AnotherAdmin: Story = { args: { actor: actor("owner", "ADMIN") }, parameters: open("admin") };
+export const ManagerLooksAtManager: Story = { args: { actor: actor("manager", "MANAGER") }, parameters: open("maria") };
+export const ViewOnly: Story = { args: { actor: actor("viewer", "STAFF"), permissions: { canManage: false, canAssign: false, canResetPasswords: false, canReadPermissions: true, canReadAudit: false } } };
 export const LoadFailed: Story = { beforeEach: answerWith([], true), parameters: open("") };
-export const Add: Story = { render: () => <AddUserDialog actor={{ id: "admin", role: "ADMIN" }} onClose={nothing} onCreated={nothing} /> };
-export const AddByManager: Story = { render: () => <AddUserDialog actor={{ id: "manager", role: "MANAGER" }} onClose={nothing} onCreated={nothing} /> };
+export const Add: Story = { render: () => <AddUserDialog actor={actor("admin", "ADMIN")} onClose={nothing} onCreated={nothing} /> };
+export const AddByManager: Story = { render: () => <AddUserDialog actor={actor("manager", "MANAGER")} onClose={nothing} onCreated={nothing} /> };
 export const Created: Story = { render: () => <FirstPasswordDialog created={{ displayName: "Kaisa Example", role: "STAFF", password: "Marja-0000" }} onClose={nothing} /> };
 export const ChangeName: Story = { render: () => <NameDialog user={pekka} onClose={nothing} onSaved={nothing} /> };
 export const OlderDifferences: Story = { render: () => <OldDifferencesDialog user={pekka} review={review} canConfirm busy={false} onClose={nothing} onConfirm={nothing} /> };
