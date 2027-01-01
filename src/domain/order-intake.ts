@@ -17,6 +17,7 @@ import { shopCountry } from "./shop-location";
 import { linkNewOrder } from "./inbox/conversation-orders";
 import { closeWaitingPlace } from "./waiting-list";
 import { createOrderLink } from "./order-links";
+import { assertOrderSource, isBuiltInSource } from "./order-source";
 
 export const nowIso = () => new Date().toISOString();
 export const publicReference = () => `R-${randomBytes(5).toString("hex").toUpperCase()}`;
@@ -114,7 +115,8 @@ export type ExternalOrderChannelInput = {
   postalCode?: string;
   city?: string;
   notes?: string;
-  source: "PHONE" | "SMS" | "WHATSAPP" | "FACEBOOK" | "WEBSITE" | "OTHER";
+  /** A key of the shop's order sources. */
+  source: string;
   status: "NEW" | "CONFIRMED";
   deliveryFeeCents?: number | null;
   /** The price agreed for the berries. Another price than the catalog's needs `canChangeItemPrice` and a reason. */
@@ -435,6 +437,7 @@ async function intakeOrder(
       }
       return { receipt: toReceipt(replay), order: replay };
     }
+    if (normalizedInput.channel === "EXTERNAL") await assertOrderSource(tx, normalizedInput.shopId, normalizedInput.source);
 
     const allowOverride = normalizedInput.channel === "EXTERNAL" && Boolean(normalizedInput.allowDateOverride);
     const sale = await resolveSale(tx, { ...normalizedInput, allowOverride, forStaff: normalizedInput.channel === "EXTERNAL" });
@@ -591,7 +594,7 @@ async function intakeOrder(
     const isConfirmed = status === "CONFIRMED";
     const contactedAt = isConfirmed ? createdAt : null;
     const contactedBy = isConfirmed ? canonicalActor : null;
-    const contactChannel = isConfirmed ? (isExternal ? normalizedInput.source : "OTHER") : null;
+    const contactChannel = isConfirmed ? (isExternal && isBuiltInSource(normalizedInput.source) ? normalizedInput.source : "OTHER") : null;
 
     const createdOrder = {
       id: orderId,

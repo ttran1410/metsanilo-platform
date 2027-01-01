@@ -25,7 +25,7 @@ export function PastOrder(props: PastOrderProps) {
   return <PastOrderForm key={round} {...props} onAgain={() => setRound(round + 1)} />;
 }
 
-const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.paymentAmountCents || errors.reason ? (errors.fulfillmentDate || errors.completedAt || errors.deliveryFee || errors.postalCode ? 1 : 2) : 1;
+const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile || errors.orderSource ? 0 : errors.paymentAmountCents || errors.reason ? (errors.fulfillmentDate || errors.completedAt || errors.deliveryFee || errors.postalCode ? 1 : 2) : 1;
 
 function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, canChangeCustomers = false, canReadOrders = false, canRecordPayment = false, onAgain }: PastOrderProps & { onAgain: () => void }) {
   const router = useRouter();

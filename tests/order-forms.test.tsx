@@ -812,6 +812,21 @@ describe("a new order (#947, #937)", () => {
     expect(field("Name").value).toBe("Aino Laine");
   });
 
+  it("asks for another way the order came in when the chosen one was switched off meanwhile (#1430)", async () => {
+    onSave = refusal("VALIDATION_ERROR", "Not in use", { source: "NOT_IN_USE" });
+    await openNew();
+    await writeCustomer();
+    await submit();
+    expect(errorOf("Came in by")).toContain("not in use any more");
+
+    usePhoneScreen();
+    await openNew();
+    await writeCustomer();
+    for (let step = 0; step < 3; step += 1) await submit();
+    expect(shown()).toContain("Step 1 of 3");
+    expect(shown()).toContain("not in use any more");
+  });
+
   it("marks what is missing and focuses the first wrong field", async () => {
     await openNew();
     await submit();

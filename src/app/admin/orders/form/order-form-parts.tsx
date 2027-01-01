@@ -217,8 +217,8 @@ export function CustomerFields({ draft, set, errors, phone, title, sources, cust
         {phone && customer && <div className="ui-note ui-note-good"><CircleCheck aria-hidden="true" /><p><strong>{customer.name}</strong><br />{[orders, lastOrder(customer), customer.notes].filter(Boolean).join(". ")}</p>{onCustomer && !keepsCustomer && <AdminButton kind="quiet" size="small" onClick={() => onCustomer(null)}>Not this customer</AdminButton>}</div>}
         {phone && about}
         {phone
-          ? <div className="ui-field"><span className="ui-field-label">Came in by</span><Choices label="Came in by" kind="words" value={draft.orderSource} options={sources.map(({ key, labelEn }) => ({ value: key, title: labelEn }))} onChange={(orderSource) => set({ orderSource, facebookProfile: draft.facebookProfile })} /></div>
-          : <AdminField label="Came in by">{(control) => <AdminSelect {...control} value={draft.orderSource} onChange={(event) => set({ orderSource: event.target.value, facebookProfile: draft.facebookProfile })}>{sources.map(({ key, labelEn }) => <option key={key} value={key}>{labelEn}</option>)}</AdminSelect>}</AdminField>}
+          ? <div className="ui-field"><span className="ui-field-label">Came in by</span><Choices label="Came in by" kind="words" value={draft.orderSource} options={sources.map(({ key, labelEn }) => ({ value: key, title: labelEn }))} onChange={(orderSource) => set({ orderSource, facebookProfile: draft.facebookProfile })} />{errors.orderSource && <p className="ui-field-error" role="alert"><CircleAlert aria-hidden="true" />{errors.orderSource}</p>}</div>
+          : <AdminField label="Came in by" error={errors.orderSource}>{(control) => <AdminSelect {...control} value={draft.orderSource} onChange={(event) => set({ orderSource: event.target.value, facebookProfile: draft.facebookProfile })}>{sources.map(({ key, labelEn }) => <option key={key} value={key}>{labelEn}</option>)}</AdminSelect>}</AdminField>}
       </div>
       {!phone && about}
       {showsMore ? <div className="ui-entry-thirds">

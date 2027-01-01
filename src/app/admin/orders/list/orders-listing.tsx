@@ -337,7 +337,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
         } : undefined}
         openId={address.open}
         preview={address.open && (open
-          ? <OrderPreview order={open} products={products} canTransition={canTransition} saving={steppedVersion === `${open.id}:${open.version}`} error={stepError} onStep={(step) => takeStep(open, step)} onClose={() => setList({ open: "" })} />
+          ? <OrderPreview order={open} products={products} sources={sources} canTransition={canTransition} saving={steppedVersion === `${open.id}:${open.version}`} error={stepError} onStep={(step) => takeStep(open, step)} onClose={() => setList({ open: "" })} />
           : detail.failure && <AdminListPreview id={address.open} title="Order" onClose={() => setList({ open: "" })}>
             <AdminListState icon={<FileQuestion aria-hidden="true" />} title={missing ? "This order does not exist" : "The order did not load"} text={missing || !detail.failure ? "It may have been deleted." : formatAdminQueryError(detail.failure, "The order did not load")}>{missing ? <AdminButton onClick={() => setList({ open: "" })}>Back to orders</AdminButton> : <AdminButton kind="main" onClick={detail.retry}>Try again</AdminButton>}</AdminListState>
           </AdminListPreview>)}

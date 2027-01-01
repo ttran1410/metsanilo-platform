@@ -5,6 +5,7 @@ import { auditEntries, fulfillmentLocations, notifications, orderPayments, order
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
 import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
+import { assertOrderSource } from "./order-source";
 import { DomainError } from "./errors";
 import { orderTotalCents, transitionOrder } from "./orders";
 import { assertPaymentMethodEnabled } from "./payment-methods";
@@ -36,7 +37,7 @@ export async function createHistoricalOrder(database: Database, input: {
   itemSubtotalCents?: number; deliveryFeeCents?: number; completedStatus: "PICKED_UP" | "DELIVERED";
   /** When the customer received the order, with an offset. An inline payment gets the same time (#765). */
   completedAt: string;
-  source: "PHONE" | "SMS" | "WHATSAPP" | "FACEBOOK" | "WEBSITE" | "OTHER"; reason: string; paymentAmountCents?: number; paymentMethod?: "CASH" | "BANK_TRANSFER" | "MOBILEPAY" | "CARD" | "OTHER";
+  source: string; reason: string; paymentAmountCents?: number; paymentMethod?: "CASH" | "BANK_TRANSFER" | "MOBILEPAY" | "CARD" | "OTHER";
   /** What staff answered about who got the order (#1176). Without the one that is needed, nothing is saved. */
   customerAnswers?: CustomerAnswer[];
   /** Whether the actor may add a second name to a customer, and see a saved contact detail in a question; both fail closed. */
@@ -76,6 +77,7 @@ export async function createHistoricalOrder(database: Database, input: {
       if (saved.idempotencyFingerprint === idempotencyFingerprint) return saved;
       throw new DomainError("IDEMPOTENCY_CONFLICT", "This form already saved an order with other details. Find it in Orders and correct it there. To record another order, reload this page.", 409);
     }
+    await assertOrderSource(tx, shopId, input.source);
     const row = (await tx.select({ product: products, package: packages, shop: shops }).from(products).innerJoin(packages, and(eq(packages.id, input.packageId), eq(packages.productId, products.id), eq(packages.shopId, shopId))).innerJoin(shops, eq(shops.id, shopId)).where(and(eq(products.id, input.productId), eq(products.shopId, shopId))).limit(1))[0];
     if (!row) throw new DomainError("NOT_FOUND", "Product or package not found", 404);
     // Nobody drives to a pickup, so it has no address (#741).

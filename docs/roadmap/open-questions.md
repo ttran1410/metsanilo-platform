@@ -38,11 +38,6 @@ These questions are unanswered and block or shape future work. Each one lists wh
 - Code today: Staff defaults do not include `orders.refund`. Admin and Manager have it, and Admin or Manager can grant it to individual Staff users.
 - Owner: shop owner.
 
-**Q17. Should external and historical orders accept custom order channels?**
-- Code today: Settings lets staff add custom order-source keys, but `/api/admin/orders/external` and `/api/admin/orders/historical` accept only the six default keys.
-- Options: accept every active configured source, or restrict custom sources to display only.
-- Owner: shop owner, then engineering.
-
 ## Legal and compliance
 
 **Q5. What are the legal retention periods?**

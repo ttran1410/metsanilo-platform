@@ -29,7 +29,8 @@ const command = z.object({
   city: z.string().optional(),
   notes: z.string().optional(),
   status: z.enum(["NEW", "CONFIRMED"]),
-  source: z.enum(["PHONE", "SMS", "WHATSAPP", "FACEBOOK", "WEBSITE", "OTHER"]),
+  /** A built-in source or one that the shop added; the domain checks it (#1430). */
+  source: z.string(),
   deliveryFeeCents: z.number().int().nonnegative().optional(),
   /** The price agreed for the berries; another price than the catalog's needs `orders.pricing` and a reason (#947). */
   agreedItemSubtotalCents: z.number().int().nonnegative().optional(),
