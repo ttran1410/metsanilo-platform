@@ -32,6 +32,9 @@ export type TopicWords = {
 /** After how to cancel, on How it works and in the chat, only while customers have a page for their order (#1221, #1402). */
 export const CANCEL_ON_PAGE: Texts = { fi: "Jos sinulla on linkki varauksesi sivulle, voit pyytää perumista myös siellä.", en: "If you have the link to your reservation’s page, you can also ask to cancel there." };
 
+/** "Ovatko marjat puhtaita" asks (#1471); "puhtaita mustikoita" only describes the berries wanted. */
+const ASKED_CLEAN = ["marjat", "mustikat", "puolukat", "vadelmat", "kantarellit", "ne", "ovatko"].flatMap((before) => [`!${before} puhtaita`, `!${before} puhtaat`]);
+
 export const TOPICS: readonly TopicWords[] = [
   { key: "now", question: { fi: "Mitä marjoja on nyt?", en: "Which berries are there now?" }, words: { fi: ["valikoim*", "saatavi*", "tarjolla", "mitä marjoja", "~marjoja", "~onko", "~teillä", "~nyt", "myynnissä"], en: ["available", "which berries", "what berries", "selection", "~berries", "~now", "do you have", "in stock"] } },
   { key: "price", question: { fi: "Paljonko marjat maksavat?", en: "What do the berries cost?" }, words: { fi: ["!hin*", "paljonko", "kuinka paljon", "mitä maksaa", "~maksaa", "maksavat", "kallis*", "euro*", "~litra*"], en: ["!price*", "cost*", "how much", "expensive", "euro*", "~litre*"] } },
@@ -56,7 +59,7 @@ export const TOPICS: readonly TopicWords[] = [
   },
   {
     key: "clean", question: { fi: "Onko marjat puhdistettu?", en: "Are the berries cleaned?" },
-    words: { fi: ["!puhd*", "!puhta*", "!peratt*", "peratu*", "rosk*", "lehti*", "!pakast*", "pakat*", "tuore*", "pestä", "pesty*"], en: ["!clean*", "leaves", "!freez*", "fresh*", "packed", "wash*"] },
+    words: { fi: ["!puhd*", ...ASKED_CLEAN, "!peratt*", "peratu*", "rosk*", "lehti*", "!pakast*", "pakat*", "tuore*", "pestä", "pesty*"], en: ["!clean*", "leaves", "!freez*", "fresh*", "packed", "wash*"] },
     text: { fi: "Kyllä. Marjat puhdistetaan ja tarkistetaan käsin. Voit syödä ne tuoreina tai laittaa pakastimeen.", en: "Yes. The berries are cleaned and checked by hand. Eat them fresh or put them in the freezer." },
   },
   {
@@ -69,7 +72,7 @@ export const TOPICS: readonly TopicWords[] = [
     key: "picker", question: { fi: "Miten pääsen poimijaksi?", en: "How do I become a picker?" },
     words: {
       fi: ["!poimijaksi", "!poimijoiksi", "!tarvitsetteko poimij*", "!tarvitaanko poimij*", "!haetteko poimij*", "!etsittekö poimij*", "!otatteko poimij*", "!uusia poimij*", "!tulla poimimaan", "!pääsenkö poimimaan"],
-      en: ["!a picker*", "!as picker*", "!become picker*", "!need pickers", "!hiring pickers", "!new pickers", "!picking job*"],
+      en: ["!be a picker*", "!as a picker*", "!become a picker*", "!as picker*", "!become picker*", "!need pickers", "!hiring pickers", "!new pickers", "!picking job*"],
     },
   },
   { key: "season", question: { fi: "Milloin kausi alkaa?", en: "When does the season start?" }, words: { fi: ["!kausi*", "!kaude*", "sato*", "alkaa", "alkavat", "~milloin", "~tulee", "loppu*", "ensi vuo*"], en: ["!season*", "harvest", "start*", "~when", "next year", "end*"] } },

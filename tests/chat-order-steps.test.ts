@@ -130,7 +130,7 @@ describe("what the words tell", () => {
 });
 
 describe("which words start an order", () => {
-  it.each(["Haluaisin 10 litraa mustikkaa torstaiksi", "Haluaisin tilata mustikkaa", "mustikkaa 10 litraa", "Varaan 10 litraa", "Haluaisin tilata 10 litraa torstaiksi", "Hei, ottaisin mustikkaa kotiin", "I would like 10 litres of bilberries", "I'd like bilberries", "I want to order 10 litres for my grandmother", "bilberries, 5 l, on 5 May", "Hello, I will take 10 litres of bilberries"])("%s", (question) => {
+  it.each(["Haluaisin 10 litraa mustikkaa torstaiksi", "Haluaisin tilata mustikkaa", "mustikkaa 10 litraa", "Varaan 10 litraa", "Haluaisin tilata 10 litraa torstaiksi", "Hei, ottaisin mustikkaa kotiin", "I would like 10 litres of bilberries", "I'd like bilberries", "I want to order 10 litres for my grandmother", "bilberries, 5 l, on 5 May", "Hello, I will take 10 litres of bilberries", "Haluan 10 litraa puhtaita mustikoita"])("%s", (question) => {
     expect(start(question)).toBeDefined();
   });
 
@@ -147,6 +147,8 @@ describe("which words start an order", () => {
     // A question without a question mark.
     "Koska saan 10 litraa mustikkaa", "Monelta 10 litraa mustikkaa haetaan", "Paljon 10 litraa mustikkaa kustantaa", "Should I order 10 litres of bilberries", "Will 10 litres of bilberries fit in my car", "Have you 10 litres of bilberries",
     "Haluan kysyä mustikasta", "I want to know about bilberries", "I need help with bilberries",
+    // Working as a picker is not buying (#1471).
+    "Haluan mustikan poimijaksi", "Haluan tulla poimimaan mustikkaa", "Haluaisin poimijaksi, minulla on 10 litraa mustikkaa", "I want to be a picker for bilberries",
     // Only staff sell it, or its harvest has not started.
     "Haluaisin 5 litraa vadelmaa", "Haluaisin 5 litraa kantarellia",
   ])("%s does not", (question) => {

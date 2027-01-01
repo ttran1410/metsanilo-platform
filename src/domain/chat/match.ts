@@ -47,7 +47,9 @@ export function hit(pattern: string, text: string, words: string[]): string | nu
 
 /** Every single word of the lists. A phrase gives its words. */
 const LIST_WORDS = [...TOPICS.flatMap((topic) => [...topic.words.fi, ...topic.words.en]), ...[CAREFUL, OFF, RECIPE, OTHER_BERRIES, PERSON, HELLO, THANKS].flatMap((list) => [...list.fi, ...list.en]), ...Object.values(BERRY_SYNONYMS).flat()]
-  .flatMap((pattern) => pattern.replace(/^[!~=]/, "").split(" "));
+  .flatMap((pattern) => pattern.replace(/^[!~=]/, "").split(" "))
+  // "Make" of "cannot make it" is also a name, which a missed question must not keep.
+  .filter((word) => word !== "make");
 
 /** Whether the chat knows a word: an everyday word, a day, or a word of its lists or of a berry. A typing mistake does not count. */
 export function knowsWord(word: string, berries: BerryWords[], staff = NO_STAFF_WORDS) {

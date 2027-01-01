@@ -108,9 +108,16 @@ describe("a typed question finds its topic", () => {
     // A time about the shop is not the time of day.
     ["What time is pickup?", "pickup"], ["Paljonko kello on kun nouto alkaa?", "pickup"],
     ["en pääsekään tulemaan", "change"], ["En ehdikään tänään", "change"], ["I cannot make it", "change"], ["I can't make it on Friday", "change"],
-    ["ovatko marjat puhtaita", "clean"], ["bluberries", "berry"], ["Do you have bluberries?", "berry"],
+    ["ovatko marjat puhtaita", "clean"], ["Ovatko mustikat puhtaita?", "clean"],
+    // "Puhtaat" before a berry only describes it.
+    ["Paljonko puhtaat mustikat maksaa?", "price"], ["Puhtaat marjat, mikä hinta?", "price"], ["Onko puhtaita mustikoita nyt?", "berry"], ["Ovatko marjat puhtaasti suomalaisia?", "origin"],
+    ["bluberries", "berry"], ["Do you have bluberries?", "berry"],
   ])("takes %s for %s (#1471)", (question, topic) => {
     expect(reached(matchQuestion(question, BERRIES, TUESDAY))).toBe(topic);
+  });
+
+  it("does not take a question about the berries for one about working as a picker (#1471)", () => {
+    expect(reached(matchQuestion("Are the berries picked by a picker?", BERRIES, TUESDAY))).not.toBe("picker");
   });
 
   it.each([
@@ -138,6 +145,8 @@ describe("a typed question finds its topic", () => {
     ["heippa tässä maija onko lahjakortteja", "tässä onko lahjakortteja"],
     ["Hyvää päivää, tässä maija onko lahjakortteja", "päivää tässä onko lahjakortteja"],
     ["good morning, it's john do you sell jam", "good morning its do you sell jam"],
+    // "Make" is a name, also while "cannot make it" is a phrase of the chat (#1471).
+    ["hei tässä Make onko mustikkaa", "hei tässä onko mustikkaa"], ["Voinko tuoda koiran? terveisin Make", "voinko tuoda koiran terveisin"],
     // No name: the useful word stays.
     ["onko täällä jäätelöä", "onko täällä jäätelöä"], ["what is its packaging", "what is its packaging"],
   ])("keeps %s without the name (#1423)", (question, kept) => {
