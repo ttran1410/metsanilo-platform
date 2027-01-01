@@ -459,6 +459,20 @@ describe("sell a harvest again: its new days and their litres (#1248)", () => {
     expect(await offered()).toEqual(["2099-07-15", "2099-07-16", "2099-07-17"]);
   });
 
+  it("keeps the days closed that still had litres from before the harvest was made shorter (#1419)", async () => {
+    // Planned until 20 July, then shortened to 10 July. The litres of the later days stay saved outside the harvest.
+    await database.insert(availability).values(["2099-07-12", "2099-07-14", "2099-07-16", "2099-07-18"].map((date) => row(date)));
+    expect(await offered()).toEqual([]);
+    await sell(["2099-07-15", "2099-07-17"]);
+    expect(await offered()).toEqual(["2099-07-15", "2099-07-17"]);
+    expect(await dayOf("2099-07-14")).toMatchObject({ capacityMl: 0, version: 2 });
+    // After the new last day, so still outside the harvest: nothing changes.
+    expect(await dayOf("2099-07-18")).toMatchObject({ version: 1 });
+    const planned = (await database.select().from(auditEntries).where(eq(auditEntries.action, "availability.planned"))).map(({ actor, detailsJson }) => ({ actor, ...JSON.parse(detailsJson!) }));
+    expect(planned).toEqual(expect.arrayContaining([expect.objectContaining({ actor: "staff-1", capacityMl: 0, dates: ["2099-07-12", "2099-07-14", "2099-07-16"] })]));
+    expect(planned).toHaveLength(2);
+  });
+
   it("never plans below what orders hold on a full day, and saves nothing then", async () => {
     await expect(sell(["2099-07-10", "2099-07-15"], 1000)).rejects.toMatchObject({ code: "BELOW_RESERVED" });
     expect(await dayOf("2099-07-15")).toBeUndefined();
