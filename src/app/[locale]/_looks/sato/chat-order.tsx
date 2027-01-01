@@ -12,7 +12,7 @@ import { askStaffText, chatOrderWords, dayText, sizesText } from "../../_shop/ch
 import { leaveChatForPage } from "../../_shop/chat-place";
 import { chatWords } from "../../_shop/chat-words";
 import { capital, changedSizeText, longDay, price, reservationWords, shortDay } from "../../_shop/reservation-words";
-import { asksWho, type Chat, type OpenOrder, type OrderField, type OrderLost, type SentFromChat } from "../../_shop/use-chat";
+import { asksWho, type ChangedSize, type Chat, type OpenOrder, type OrderField, type OrderLost, type SentFromChat } from "../../_shop/use-chat";
 import { waitingWords, wishDay } from "../../_shop/waiting-words";
 import { Note, PausedNote, ReceivedNote } from "./contact";
 import { Field } from "./details-step";
@@ -46,13 +46,16 @@ const question = (turn: OrderTurn, locale: Locale) => {
 };
 
 /** What the bot says about an order: why something did not fit, and its question. The buttons are only under the open step. */
-export function OrderWords({ turn, locale, lost, canWrite, open }: { turn: OrderTurn; locale: Locale; lost?: OrderLost; canWrite: boolean; open: boolean }) {
+export function OrderWords({ turn, locale, lost, changedSize, canWrite, open }: { turn: OrderTurn; locale: Locale; lost?: OrderLost; changedSize?: ChangedSize; canWrite: boolean; open: boolean }) {
   const refusal = lost && reservationWords[locale].lost[lost.why];
   // The refusal has said already that this day is full.
   const notes = turn.notes.filter((note) => !(refusal && (note.kind === "berry-gone" || (note.kind === "day" && note.date === lost.date))));
   const asked = question(turn, locale);
+  const changed = changedSize?.now && changedSizeText(changedSize.was, changedSize.now, locale);
   return <>
-    {refusal && <Note bad title={refusal.title(capital(longDay(lost.date, locale)))} text={refusal.text} />}
+    {refusal && <Note bad title={refusal.title(shortDay(lost.date, locale))} text={refusal.text} />}
+    {/* The question after it is how much, so it does not say "send again". */}
+    {changedSize && <Note bad title={changed?.title} text={[changed?.before, reservationWords[locale].changedSize.notMade].filter(Boolean).join(" ")} />}
     {notes.map((note) => <p key={note.kind}>{noteText(note, locale, canWrite)}</p>)}
     {/* Said already, when it was the open step: not read aloud again. */}
     {!open && asked && <p aria-live="off">{asked}</p>}

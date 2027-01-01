@@ -176,7 +176,7 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
       }
     }
     const name = made.nameEn;
-    if (!start) return onDone(made.id, `${name} saved for later. Customers see nothing yet.`);
+    if (!start) return onDone(made.id, `${name} saved for later. It is not on sale yet.`);
     const starts = made.assignments.filter((harvest) => starting.some((product) => product.id === harvest.productId)).map((harvest) => ({ assignmentId: harvest.id, ...loadedOf(harvest) }));
     try {
       await sendSeasonCommand(`/${encodeURIComponent(made.id)}`, "PATCH", { action: "status", status: "ACTIVE", ...loadedOf(made), harvests: starts });

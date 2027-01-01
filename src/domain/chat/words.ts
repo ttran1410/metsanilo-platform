@@ -29,6 +29,9 @@ export type TopicWords = {
   staff?: true;
 };
 
+/** After how to cancel, on How it works and in the chat, only while customers have a page for their order (#1221, #1402). */
+export const CANCEL_ON_PAGE: Texts = { fi: "Jos sinulla on linkki varauksesi sivulle, voit pyytää perumista myös siellä.", en: "If you have the link to your reservation’s page, you can also ask to cancel there." };
+
 export const TOPICS: readonly TopicWords[] = [
   { key: "now", question: { fi: "Mitä marjoja on nyt?", en: "Which berries are there now?" }, words: { fi: ["valikoim*", "saatavi*", "tarjolla", "mitä marjoja", "~marjoja", "~onko", "~teillä", "~nyt", "myynnissä"], en: ["available", "which berries", "what berries", "selection", "~berries", "~now", "do you have", "in stock"] } },
   { key: "price", question: { fi: "Paljonko marjat maksavat?", en: "What do the berries cost?" }, words: { fi: ["!hin*", "paljonko", "kuinka paljon", "mitä maksaa", "~maksaa", "maksavat", "kallis*", "euro*", "~litra*"], en: ["!price*", "cost*", "how much", "expensive", "euro*", "~litre*"] } },

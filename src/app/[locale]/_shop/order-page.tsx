@@ -19,7 +19,7 @@ export type OrderParts = Record<"main" | "lead" | "steps" | "facts" | "number" |
  * The page behind the private link of an order (#1218), shared by every look: the review form after the handover, and
  * how the order is doing before it. A link can be passed on, so it shows only what `OrderLinkPage` has.
  */
-export function OrderPage({ locale, shop, today, country, order: loaded, paymentMethods, canReserve, linkToken, parts }: OrderPageData & { parts: OrderParts }) {
+export function OrderPage({ locale, shop, today, country, order: loaded, paymentMethods, canReserve, seasonOver, linkToken, parts }: OrderPageData & { parts: OrderParts }) {
   const [closed, setClosed] = useState<LinkClosed | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -40,7 +40,7 @@ export function OrderPage({ locale, shop, today, country, order: loaded, payment
   const t = orderWords[locale];
   const r = reservationWords[locale];
   const order = closed === "ENDED" || closed === "NOT_FOUND" ? { state: closed } : closed && loaded.state === "OPEN" ? { ...loaded, review: closed } : loaded;
-  const { title, text, byEmail } = orderHeading(order, locale, today, canReserve);
+  const { title, text, byEmail } = orderHeading(order, locale, today, { canReserve, seasonOver });
   const { contactPhone: phone, contactEmail: email } = shop;
   const lead = phone || !email ? text : byEmail ?? text;
   const berries = ({ productName, volumeMl, quantity }: OpenOrder) => `${productName[locale]}, ${sizeText({ volumeMl: volumeMl / quantity }, quantity, locale)}`;

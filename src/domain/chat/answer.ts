@@ -5,7 +5,7 @@ import { availabilityStatus, isFull, newDaysOffer, packageSizes, shopDays, type 
 import type { PhoneCountry } from "../phone-number";
 import type { Match } from "./match";
 import type { OrderDraft, OrderTurn } from "./order";
-import { TOPICS, type MatchKey, type TopicKey } from "./words";
+import { CANCEL_ON_PAGE, TOPICS, type MatchKey, type TopicKey } from "./words";
 
 /** How a berry stands now, as the shop pages say it. "ask": only staff take orders for it. */
 export type BerryState = "available" | "full" | "upcoming" | "ask" | "over";
@@ -61,6 +61,8 @@ export type ChatFacts = {
   usualCity: string;
   /** Settings has the tick "Waiting list" (#1196). */
   waitingList: boolean;
+  /** Settings has the tick "Customers can follow their order". */
+  orderPages?: boolean;
   /** Answers offer "Reserve here" (#1210). */
   orders?: boolean;
   /** What staff changed or added, by topic (#1206). */
@@ -243,7 +245,8 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
   const definition = TOPICS.find((item) => item.key === match.key);
   const own = staffAnswer(match.key)?.answer[locale];
   if (!definition) return out(match.key as TopicKey, [text(own ?? "")]);
-  const written = text(own ?? definition.text?.[locale] ?? "");
+  // Staff's own text stays as they wrote it.
+  const written = text(own ?? [definition.text?.[locale], match.key === "change" && facts.orderPages && CANCEL_ON_PAGE[locale]].filter(Boolean).join(" "));
   switch (match.key) {
     case "now":
       return shut

@@ -104,6 +104,9 @@ export const newDaysOffer = (product: PublicProduct) => canOrderProduct(product)
 /** Its days are taken, and not only closed or missing: "Full" is true then. */
 export const isFull = (product: PublicProduct) => !canOrderProduct(product) && product.dates.some((day) => day.acceptsOrders);
 
+/** The same for one size: days take orders, and none has room for it. Without such a day there is nothing to be full (#1402). */
+export const isSizeFull = (product: PublicProduct, volumeMl: number) => !canOrderVolume(product, volumeMl) && product.dates.some((day) => day.acceptsOrders);
+
 export type AvailabilityStatus = "paused" | "upcoming" | "available" | "ask" | "batches_updating" | "season_ended";
 
 /** The state of a product, or of one of its packages when `volumeMl` is given. `from` is the first day of the harvest. */

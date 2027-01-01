@@ -13,15 +13,17 @@ let root: Root;
 let sent: Array<Record<string, unknown>>;
 let now: PublicProduct | PublicProduct[] | undefined;
 let code = "PACKAGE_CHANGED";
+let receipt: object | undefined;
 beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   sent = [];
   code = "PACKAGE_CHANGED";
+  receipt = undefined;
   HTMLElement.prototype.scrollIntoView = () => undefined;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (address, init) => {
     if (String(address).startsWith("/api/public/catalog?")) return now ? Response.json({ data: { products: [now].flat() } }) : Response.json({}, { status: 500 });
     sent.push(JSON.parse(String(init!.body)));
-    return Response.json({ code }, { status: 409 });
+    return receipt ? Response.json({ data: receipt }, { status: 201 }) : Response.json({ code }, { status: 409 });
   });
   root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => root.render(<OrderForm locale="fi" products={[berry(10, 40)]} pickup={{ name: "Tori", address: "Tori 1", instructions: "", time: "17:00" }} idempotencyKey="key-1" contact={{ phone: "", email: "", hours: "" }} country="FI" usualCity="" paymentMethods={["CASH"]} today="2027-08-03" />));
@@ -38,6 +40,12 @@ const plain = (selector: string) => document.querySelector(selector)!.textConten
 const send = async () => { await act(async () => document.querySelector("form")!.requestSubmit()); await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); }); };
 const press = (name: string) => act(async () => document.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!.click());
 const submit = () => document.querySelector<HTMLButtonElement>("[type=submit]")!;
+
+it.each([["pickup", { pickup: { name: "Tori", address: "Tori 1", instructions: "", time: "17:00" }, delivery: null }, "Noutopäivä"], ["delivery", { pickup: null, delivery: { streetAddress: "Tie 1", postalCode: "28100", city: "Pori" } }, "Toimituspäivä"]])("calls the day of a %s by its name on the receipt (#1402)", async (_, how, name) => {
+  receipt = { publicReference: "R-1", productName: "Mustikka", packageLabel: "10 l", volumeMl: 10_000, itemSubtotalCents: 4000, fulfillmentDate: "2027-08-04", ...how };
+  await send();
+  expect(plain("section").match(/([NT][a-z]+päivä): /)![1]).toBe(name);
+});
 
 describe("the one-page form, after a size changed (#1365, #1366)", () => {
   it("shows the new price and sends again with the same key", async () => {

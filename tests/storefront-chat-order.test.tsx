@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatButton, ChatHost } from "@/app/[locale]/_looks/sato/chat";
+import { OrderWords } from "@/app/[locale]/_looks/sato/chat-order";
 import { askStaffText, dayText, sizesText } from "@/app/[locale]/_shop/chat-order-words";
 import { ChatPlace, ChatVisitor, forgetChatForTests } from "@/app/[locale]/_shop/chat-place";
 import { forgetChatMemoryForTests } from "@/app/[locale]/_shop/use-chat";
@@ -31,6 +33,8 @@ let root: Root;
 let sent: Array<{ url: string; body: Record<string, unknown> }>;
 let steps: (body: { draft?: OrderDraft; question?: string }) => ChatAnswer | Response;
 let orders: () => Response | Promise<Response>;
+/** What the shop sells now, read after a refusal. */
+let catalog: () => Response;
 const refused = (code: string, status: number, fieldErrors?: object) => Response.json({ code, message: "No", correlationId: "c", fieldErrors }, { status });
 
 beforeEach(() => {
@@ -38,8 +42,10 @@ beforeEach(() => {
   sent = [];
   steps = ({ draft = FULL }) => ({ ...NOTHING, order: turnFor(draft) });
   orders = () => Response.json({ data: receipt }, { status: 201 });
+  catalog = () => Response.json({}, { status: 500 });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (address, init) => {
     const url = String(address), body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (url.startsWith("/api/public/catalog?")) return catalog();
     sent.push({ url, body });
     if (url.includes("/start")) return Response.json({ data: { greeting: "Hello", notice: null, contact: { phone: null, email: null }, questions: [], writeToStaff: { country: "FI", promise: { fi: "", en: "" } } } });
     if (url.endsWith("/orders")) return orders();
@@ -219,7 +225,7 @@ describe("a reservation in the chat window (#1210)", () => {
       return { ...NOTHING, order: { ...turn, days: [{ date: SATURDAY, remainingMl: 20_000 }], notes: [{ kind: "day", date: THURSDAY, remainingMl: 0, reason: "full", again: false }], wait: { productId: "mu", packageId: "mu-10", date: THURSDAY } } };
     };
     await press(SEND);
-    expect(log()).toContain("Thursday 5 August just filled up");
+    expect(log()).toContain("Thu 5 Aug just filled up");
     expect(log()).not.toContain("is not free");
     expect(named("Tell me if Thursday 5 Aug frees up")!.getAttribute("href")).toBe(`/en/reserve?product=mu&package=mu-10&wait=${THURSDAY}`);
     await press("Sat 7 Aug");
@@ -246,6 +252,8 @@ describe("a reservation in the chat window (#1210)", () => {
     expect(document.activeElement?.textContent).toBe(`The berries now cost €94The price was ${was} when you opened this page. No reservation has been made yet, and your details are kept. If the new price suits you, send again.`);
     expect(document.querySelector("dl")!.textContent).toContain("Aino Laine");
     expect(lastPart()).toBe("Price €94Send again");
+    // Said once, in the summary.
+    expect(log().split("No reservation has been made yet")).toHaveLength(2);
     // A question in the middle does not hide it.
     await say("How do I pay?");
     expect(log()).toContain("The berries now cost €94");
@@ -264,6 +272,8 @@ describe("a reservation in the chat window (#1210)", () => {
     steps = ({ draft = {} }) => draft.volumeMl === 8_000 ? { ...NOTHING, order: { ...turnFor(draft), berry: { ...berry, size: eight } } }
       : { ...NOTHING, order: { ...turnFor({ ...draft, volumeMl: undefined }), berry: { name: "Bilberry" }, step: "amount", amounts: [{ volumeMl: 8_000, priceCents: 4000 }], notes: [{ kind: "sizes", volumesMl: [5_000, 8_000] }] } as OrderTurn };
     await press(SEND);
+    // The shop's sizes could not be read, but nothing was sent.
+    expect(log()).toContain("No reservation has been made yet, and your details are kept.");
     expect(log()).toContain("We sell these sizes: 5 and 8 litres.");
     expect(document.activeElement?.textContent).toContain("How much?");
     await press("8 l, €40");
@@ -272,6 +282,27 @@ describe("a reservation in the chat window (#1210)", () => {
     await press(SEND);
     const [first, second] = sentOrders();
     expect(second).toEqual({ ...first, quantity: 1, shownSubtotalCents: 4000, shownVolumeMl: 8_000 });
+  });
+
+  it.each([
+    ["one of a size", 10_000, 1, 4700, "The size is now 9 lIt was 10 l when you opened this page. The price is the same, €47. No reservation has been made yet, and your details are kept."],
+    ["several buckets", 20_000, 2, 9400, "The size is now 9 l and the price is €47You chose 2 × 10 l for €94. Only one of this size can be reserved. No reservation has been made yet, and your details are kept."],
+  ])("says that the size changed and nothing was sent, for %s, before it asks how much (#1402)", async (_, volumeMl, quantity, priceCents, said) => {
+    const before = { ...berry, size: { ...berry.size, quantity, priceCents } };
+    steps = () => ({ ...NOTHING, order: { ...turnFor({ ...FULL, volumeMl }), berry: before } });
+    await open();
+    await toSummary();
+    orders = () => refused("PACKAGE_CHANGED", 409);
+    catalog = () => Response.json({ data: { products: [{ id: "mu", packages: [{ id: "mu-5", volumeMl: 5_000, priceCents: 2500 }, { id: "mu-10", volumeMl: 9_000, priceCents: 4700 }], dates: [] }] } });
+    steps = ({ draft = {} }) => ({ ...NOTHING, order: draft.volumeMl === 9_000 ? { ...turnFor(draft), berry: { ...berry, size: { packageId: "mu-10", packageMl: 9_000, quantity: 1, priceCents: 4700 } } }
+      : { ...turnFor({ ...draft, volumeMl: undefined }), berry: { name: "Bilberry" }, step: "amount", amounts: [{ volumeMl: 9_000, priceCents: 4700 }], notes: [{ kind: "sizes", volumesMl: [5_000, 9_000] }] } as OrderTurn });
+    await press(SEND);
+    expect(log().replaceAll("\u00a0", " ")).toContain(said);
+    expect(heading()).toContain("How much?");
+    await press("9 l, €47");
+    await press(SEND);
+    const [first, second] = sentOrders();
+    expect([second.idempotencyKey, second.shownVolumeMl, second.customerName]).toEqual([first.idempotencyKey, 9_000, "Aino Laine"]);
   });
 
   it("treats a failure inside the shop as a lost answer: it may have come after the reservation was saved", async () => {
@@ -412,4 +443,10 @@ describe("the words", () => {
     expect(askStaffText({ name: "Mustikka", volumeMl: 10_000, date: THURSDAY, full: true }, "fi")).toBe("Haluaisin 10 litraa mustikkaa, torstaina 5.8. Päivä on täynnä. Löytyisikö silti jotain?");
     expect(askStaffText({ name: "Kantarelli", volumeMl: 10_000 }, "fi")).toBe("Kantarelli, 10 litraa. Löytyisikö silti jotain?");
   });
+});
+
+it("names a lost day as the reservation page does (#1402)", () => {
+  const titles = (locale: "fi" | "en") => (["full", "closed"] as const).map((why) => renderToStaticMarkup(<OrderWords turn={turnFor({ ...FULL, date: undefined })} locale={locale} lost={{ why, date: THURSDAY }} canWrite={false} open />).match(/<strong>(.*?)<\/strong>/)![1]);
+  expect(titles("fi")).toEqual(["Päivä to 5.8. ehti täyttyä", "Päivää to 5.8. ei voi enää varata"]);
+  expect(titles("en")).toEqual(["Thu 5 Aug just filled up", "Thu 5 Aug can no longer be reserved"]);
 });

@@ -65,6 +65,9 @@ export async function loadOrderPage(locale: Locale, secret: string) {
   const shop = await storefrontShop();
   if (!shop) return undefined;
   const order = await readOrderLink(db(), PrivateLinkToken.read(secret));
+  // Only these two lead to reserving again.
+  const over = order.state === "OPEN" && (order.stage === "CANCELLED" || order.stage === "NOT_PICKED_UP");
+  const seasonOver = over && (await getPublicCatalog(db()))?.seasonOver === true;
   return {
     locale,
     shop: shopInfo(shop),
@@ -73,8 +76,10 @@ export async function loadOrderPage(locale: Locale, secret: string) {
     order,
     /** For an order that has not been handed over. */
     paymentMethods: order.state === "OPEN" && order.coming ? await paymentMethodsOn() : [],
-    /** False while the web shop is paused: then the page does not lead to reserving again. */
-    canReserve: shop.active,
+    /** False while the web shop is paused or the season is over: then the page does not lead to reserving again. */
+    canReserve: shop.active && !seasonOver,
+    /** By the rule of the reservation page (#1402). Read only for an order that was cancelled or not collected. */
+    seasonOver,
     /** For sending the review or asking to cancel, and only while the page offers one of them. A `PrivateLinkToken` cannot go to the browser: it hides itself. */
     linkToken: order.state === "OPEN" && (order.review === "FORM" || order.coming?.cancel === "CAN_ASK") ? secret : undefined,
   };

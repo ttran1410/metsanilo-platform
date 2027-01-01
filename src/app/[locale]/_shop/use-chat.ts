@@ -6,22 +6,25 @@ import type { SentOrder } from "@/domain/orders";
 import type { PaymentMethod } from "@/domain/payment-methods";
 import { readPhone } from "@/domain/phone-number";
 import type { Locale } from "@/lib/format";
+import { canTakeSeveral } from "./catalog";
 import { callChat, type ChatProblem, type Reply } from "./chat-call";
 import { chatOrderWords } from "./chat-order-words";
 import type { ChatSetup } from "./chat-place";
 import { localizeServerFieldErrors, validateReservationFields } from "./order-form-validation";
-import { reservationWords } from "./reservation-words";
-import { isChangedSize } from "./send-reservation";
+import { reservationWords, type ShownSize } from "./reservation-words";
+import { isChangedSize, loadProductsNow } from "./send-reservation";
 
 /** What was said. An answer keeps the language it was asked in, also after the page changes language. */
 export type ChatEntry =
   | { id: number; kind: "start"; start: ChatOpening }
   | { id: number; kind: "me"; text: string }
-  | { id: number; kind: "answer"; answer: ChatAnswer; locale: Locale; helped?: boolean; /** The shop refused the last button for this reason. */ lost?: OrderLost; /** Stopped after a lost answer, so the shop may have the reservation. */ received?: boolean; /** The shop refused the last button and has nothing more to reserve. */ refused?: boolean }
+  | { id: number; kind: "answer"; answer: ChatAnswer; locale: Locale; helped?: boolean; /** The shop refused the last button for this reason. */ lost?: OrderLost; /** The litres of the size had changed, so the amount is asked again. */ changedSize?: ChangedSize; /** Stopped after a lost answer, so the shop may have the reservation. */ received?: boolean; /** The shop refused the last button and has nothing more to reserve. */ refused?: boolean }
   | { id: number; kind: "sent"; sent: SentFromChat; locale: Locale };
 
 /** A reservation made here. The receipt has no quantity and no phone number. */
 export type SentFromChat = { receipt: SentOrder; quantity: number; mobile: string; paymentMethods: PaymentMethod[] };
+/** `now` is missing when the shop's sizes could not be read again. */
+export type ChangedSize = { was: ShownSize; now?: ShownSize };
 export type OrderLost = { why: "full" | "closed" | "today" | "gone"; date: string };
 const LOST: Partial<Record<string, OrderLost["why"]>> = { SOLD_OUT: "full", CAPACITY_CHANGED: "full", DATE_CLOSED: "closed", SAME_DAY_CUTOFF: "today", NOT_AVAILABLE: "gone" };
 
@@ -109,7 +112,7 @@ export function useChat({ locale, preview }: ChatSetup) {
   const setTyped = (text: string) => set({ typed: text });
 
   /** Sends a question. The customer's words and the answer appear together, so nothing is shown that was not sent. */
-  async function ask(asked: ChatAsk, { focus = false, silent = false, lost, wasCents }: { /** A press in the open step, which goes away: the focus goes to the next one. */ focus?: boolean; /** Read again after a refusal: the customer said nothing. */ silent?: boolean; lost?: OrderLost; wasCents?: number } = {}) {
+  async function ask(asked: ChatAsk, { focus = false, silent = false, lost, wasCents, changedSize }: { /** A press in the open step, which goes away: the focus goes to the next one. */ focus?: boolean; /** Read again after a refusal: the customer said nothing. */ silent?: boolean; lost?: OrderLost; wasCents?: number; changedSize?: ChangedSize } = {}) {
     if (memory.sending) return false;
     const question = "question" in asked ? asked.question.trim() : "";
     if ("question" in asked && !question) return false;
@@ -124,7 +127,7 @@ export function useChat({ locale, preview }: ChatSetup) {
     const entry = memory.next + 1, refused = !!lost || wasCents !== undefined;
     const said: ChatEntry[] = [
       ...silent ? [] : [{ id: memory.next, kind: "me" as const, text: "question" in asked ? question : asked.label }],
-      { id: entry, kind: "answer", answer: reply.data, locale, lost, refused: refused && !reply.data.order, received: !refused && !reply.data.order && open?.unsure },
+      { id: entry, kind: "answer", answer: reply.data, locale, lost, changedSize: reply.data.order?.step === "amount" ? changedSize : undefined, refused: refused && !reply.data.order, received: !refused && !reply.data.order && open?.unsure },
     ];
     const turn = reply.data.order;
     // Kept until the summary shows it, also when another day must be chosen first. Other litres have their own price, and one that came back is no news.
@@ -187,11 +190,14 @@ export function useChat({ locale, preview }: ChatSetup) {
       shownSubtotalCents: size.priceCents, shownVolumeMl: size.packageMl * size.quantity,
       ...draft.method === "DELIVERY" ? { streetAddress, postalCode, city } : {},
     }) });
+    const otherSize = !reply.ok && isChangedSize(reply.code);
+    const now = otherSize ? (await loadProductsNow(open.locale))?.find(({ id }) => id === draft.productId)?.packages.find(({ id }) => id === size.packageId) : undefined;
     set({ sending: false });
     if (reply.ok) return set({ ...say(reservationWords[open.locale].send, { kind: "sent", locale: open.locale, sent: { receipt: reply.data, quantity: size.quantity, mobile, paymentMethods } }), order: undefined });
-    const why = LOST[reply.code ?? ""], otherSize = isChangedSize(reply.code);
+    const why = LOST[reply.code ?? ""];
+    const changedSize = otherSize ? { was: { volumeMl: size.packageMl, priceCents: size.priceCents / size.quantity, quantity: size.quantity }, now: now && { ...now, quantity: canTakeSeveral(now) ? size.quantity : 1 } } : undefined;
     // The shop says what it has now, with everything typed kept.
-    if ((why || otherSize) && await ask({ draft, label: "" }, { focus: true, silent: true, lost: why && { why, date: draft.date! }, wasCents: otherSize ? size.priceCents : undefined })) return;
+    if ((why || otherSize) && await ask({ draft, label: "" }, { focus: true, silent: true, lost: why && { why, date: draft.date! }, wasCents: otherSize ? size.priceCents : undefined, changedSize })) return;
     const errors = Object.fromEntries(Object.entries(localizeServerFieldErrors(reply.fieldErrors, open.locale, country)).filter(([field]) => field in { ...NOBODY, city: "" }));
     if (Object.keys(errors).length) return setOrder({ named: false, errors, focus: "wrong" });
     // A failure inside the shop can come after the reservation was saved.

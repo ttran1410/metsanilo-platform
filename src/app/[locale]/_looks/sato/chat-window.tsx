@@ -197,7 +197,7 @@ function Entry({ entry, first, latest, rate, chat, writeAbout, ...props }: Entry
     {entry.refused && <Note bad text={reservationWords[entry.locale].notSent} />}
     {entry.received && <ReceivedNote locale={entry.locale} contact={contact} />}
     {answer.blocks.map((block, index) => <Block key={index} block={block} t={t} locale={entry.locale} contact={contact} />)}
-    {answer.order && <OrderWords turn={answer.order} locale={entry.locale} lost={entry.lost} canWrite={!!props.write} open={!!open} />}
+    {answer.order && <OrderWords turn={answer.order} locale={entry.locale} lost={entry.lost} changedSize={entry.changedSize} canWrite={!!props.write} open={!!open} />}
     {open && <OrderStep chat={chat} order={open} contact={contact} write={writeAbout} />}
     {answer.orderStopped && !entry.received && <p>{chatOrderWords[entry.locale].stopped}</p>}
     <Next buttons={answer.next} {...props} />

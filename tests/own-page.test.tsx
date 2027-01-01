@@ -72,7 +72,7 @@ it("says so when the link cannot be copied", async () => {
 const shop = { contactPhone: "+358405550123", contactEmail: "", logoUrl: null, storefrontLook: "sato", storefrontTheme: "forest-harvest", reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true, pickersVisible: false, chatEnabled: false };
 type Open = Extract<OrderLinkPage, { state: "OPEN" }>;
 const coming: NonNullable<Open["coming"]> = { pickup: { name: { fi: "Tori", en: "Market" }, address: "", instructions: { fi: "", en: "" }, time: "20:00" }, itemsCents: 4700, deliveryFeeCents: 0, totalCents: 4700, payment: { state: "PART", leftCents: 2700 }, cancel: "CAN_ASK", steps: [{ stage: "RECEIVED", done: true, at: null }] };
-const showOrder = (values: Partial<Open>, linkToken?: string) => act(async () => root.render(<OrderPage locale="fi" shop={shop} today="2027-08-10" country="FI" linkToken={linkToken} paymentMethods={["CASH"]} canReserve parts={sato.order.parts} order={{
+const showOrder = (values: Partial<Open>, linkToken?: string, { canReserve = true, seasonOver = false } = {}) => act(async () => root.render(<OrderPage locale="fi" shop={shop} today="2027-08-10" country="FI" linkToken={linkToken} paymentMethods={["CASH"]} canReserve={canReserve} seasonOver={seasonOver} parts={sato.order.parts} order={{
   state: "OPEN", stage: "CONFIRMED", review: "NOT_YET", firstName: "Päivi", shortName: "Päivi M.", publicReference: "R-EE57FDC16A", productName: { fi: "Mustikka", en: "Blueberry" }, quantity: 1, volumeMl: 10000, fulfillmentDate: "2027-08-12", fulfillmentMethod: "PICKUP", handedOverOn: null,
   coming, ...values,
 }} />));
@@ -92,6 +92,22 @@ it("loads the order again when somebody comes back to the page, until the berrie
   await showOrder({ stage: "HANDED_OVER", review: "HIDDEN", coming: null });
   comeBack();
   expect(router.refresh).toHaveBeenCalledTimes(1);
+});
+
+it("leads to reserving again only while that is possible (#1402)", async () => {
+  const shown = async (stage: "CANCELLED" | "NOT_PICKED_UP", when?: { canReserve: boolean; seasonOver?: boolean }) => {
+    await showOrder({ stage, coming: null }, undefined, when);
+    return [document.querySelector("h1")!.textContent, document.querySelector("h1 + p")?.textContent, !!document.querySelector('a[href="/fi/reserve"]')];
+  };
+  const over = { canReserve: false, seasonOver: true };
+  expect([await shown("CANCELLED"), await shown("CANCELLED", { canReserve: false }), await shown("CANCELLED", over)]).toEqual([
+    ["Varauksesi on peruttu", "Voit varata uudelleen milloin vain.", true], ["Varauksesi on peruttu", undefined, false], ["Varauksesi on peruttu", undefined, false],
+  ]);
+  // During a pause staff can still help by phone.
+  const call = "Soita tai lähetä viesti, jos haluat vielä marjoja.";
+  expect([await shown("NOT_PICKED_UP"), await shown("NOT_PICKED_UP", { canReserve: false }), await shown("NOT_PICKED_UP", over)]).toEqual([
+    ["Varausta ei noudettu", call, true], ["Varausta ei noudettu", call, false], ["Varausta ei noudettu", undefined, false],
+  ]);
 });
 
 describe("asking to cancel (#1221)", () => {
