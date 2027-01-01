@@ -225,7 +225,7 @@ Each role is one session with its own cookie, never a shared browser profile.
 | Customers | Orders create or match a profile by phone and email, so give every order its own phone number: with a saved number and another name, a staff order is refused with `409 CUSTOMER_QUESTION_OPEN`, and a website order waits without a customer and cannot be confirmed. For identity cases, create the two profiles first with `POST /api/admin/customers` |
 | Payments and refunds | Use a separate order per case. Delete rules are in [orders](../product/orders.md#delete-archive-batches) |
 | Reviews | Approved reviews appear on the storefront for every later case |
-| Order sources | A custom channel works in Settings, but new orders accept only the six default ones ([Q17](../roadmap/open-questions.md)) |
+| Order sources | A custom channel also works in new and past orders (#1430) |
 
 ## Running roles in parallel
 

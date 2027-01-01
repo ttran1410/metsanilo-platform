@@ -206,6 +206,7 @@ export async function saveOrderForm<Saved>(path: string, method: "POST" | "PATCH
       if (fieldErrors.mobile in phoneProblemText.en) fields.mobile = phoneProblemText.en[fieldErrors.mobile as PhoneProblem];
       if ("postalCode" in fieldErrors) fields.postalCode = postcodeError();
       if ("deliveryFeeCents" in fieldErrors) fields.deliveryFee = "Enter the fee, or 0 if it was free.";
+      if ("source" in fieldErrors) fields.orderSource = "This one is not in use any more. Choose another one.";
       return { failure: { title: "Not saved.", text: message, code, unknown: false, fields, question } };
     }
   }

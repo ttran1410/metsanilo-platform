@@ -2,7 +2,7 @@
 
 import { MessageSquare, Phone } from "lucide-react";
 import { formatPhone } from "@/domain/phone-number";
-import { cameInBy, DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
+import { cameInBy } from "@/lib/order-sources";
 import { AdminButton, AdminButtonLink } from "../../ui/admin-controls";
 import { AdminListPreview } from "../../ui/admin-list";
 import { AdminNote } from "../../ui/admin-messages";
@@ -11,9 +11,11 @@ import { CancelRequestMark } from "./cancel-request-mark";
 import { CUSTOMER_MESSAGE, customerMessage } from "./customer-message";
 import { nextStep, orderAddress, OrderBerries, orderDay, orderMethod, orderMoney, OrderPayment, OrderStatusBadge, orderTotal, STEPS, type ProductLabel, type Step } from "./order-presentation";
 
-export function OrderPreview({ order, products, canTransition, saving, error, onStep, onClose }: {
+export function OrderPreview({ order, products, sources, canTransition, saving, error, onStep, onClose }: {
   order: AdminOrder;
   products: ProductLabel[];
+  /** The shop's own list, so that a source it added shows its name (#1430). */
+  sources: Parameters<typeof cameInBy>[1];
   canTransition: boolean;
   saving: boolean;
   /** Why the last step was refused. */
@@ -44,7 +46,7 @@ export function OrderPreview({ order, products, canTransition, saving, error, on
         <div><dt>Berries</dt><dd><OrderBerries order={order} products={products} /></dd></div>
         <div><dt>Handover</dt><dd>{orderMethod(order)}, {orderDay(order.fulfillmentDate)}</dd></div>
         {order.fulfillmentMethod === "DELIVERY" && <div><dt>Address</dt><dd>{address || <strong className="ui-order-due">Missing</strong>}</dd></div>}
-        <div><dt>Came through</dt><dd>{cameInBy(order, DEFAULT_ORDER_SOURCES)}</dd></div>
+        <div><dt>Came through</dt><dd>{cameInBy(order, sources)}</dd></div>
         {order.archived && <div><dt>Archived</dt><dd>Yes</dd></div>}
       </dl>
       <dl className="ui-order-money">

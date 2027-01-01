@@ -19,6 +19,7 @@ vi.mock("@/app/admin/ui/admin-row-action-menu", async (importOriginal) => ({
   AdminRowActionMenu: ({ items }: { items: { label: string; onClick: () => void }[] }) => createElement("div", null, items.map((item) => createElement("button", { key: item.label, type: "button", onClick: item.onClick }, item.label))),
 }));
 
+import * as referenceData from "@/app/admin/shared/reference-data-cache";
 import { OrdersListing } from "@/app/admin/orders/list/orders-listing";
 import { presetDates } from "@/app/admin/orders/list/orders-url-state";
 import { shopToday } from "@/app/admin/shared/shop-location";
@@ -374,6 +375,13 @@ describe("several statuses (#1167)", () => {
     expect(ticked()).toEqual(["Picked up", "Delivered", "Refunded"]);
     await tick("Refunded");
     expect(address()).toEqual({ status: "PICKED_UP,DELIVERED", archive: "ALL" });
+  });
+
+  it("names the shop's own order source in the preview (#1430)", async () => {
+    vi.spyOn(referenceData, "getAdminOrderSources").mockResolvedValue([{ key: "MARKET", labelEn: "Market stall", active: true }] as never);
+    orders = [order("market", "NEW", { orderSource: "MARKET" })];
+    await open("open=market");
+    expect(preview()!.textContent).toContain("Market stall");
   });
 
   it("closes with Escape and gives the focus back, without closing the open order", async () => {

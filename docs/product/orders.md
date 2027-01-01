@@ -18,6 +18,7 @@ code:
   - src/domain/order-transitions.ts
   - src/domain/order-message.ts
   - src/domain/order-links.ts
+  - src/domain/order-source.ts
   - src/domain/order-link-values.ts
   - src/lib/private-link.ts
   - src/domain/refund-window.ts
@@ -595,5 +596,4 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - Search everything (⌘K, #961) asks the lists of customers, orders, reviews and products with the same `q`, only those the person may open, and shows five of each with a link to the rest.
 - Order sources load from `GET /api/admin/order-sources` (`orders.read` or `settings.sources.read`); on failure screens fall back to `DEFAULT_ORDER_SOURCES` (`src/lib/order-sources.ts`).
 - CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default. Volume (L) is the order's whole volume in litres with a decimal point and every millilitre, so 250 ml is `0.25` and 10,000 ml is `10` (#773). Created At and the date in the file name are the shop's (#740). The last columns are Berry, the product's Finnish name, and Came In By, the name of the order source or "Website chat" (#1210).
-
-> Open question: Settings lets staff add custom order-source keys, but `/orders/external` and `/orders/historical` accept only the six default keys (`PHONE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `WEBSITE`, `OTHER`); only `PATCH /orders/{id}` accepts any string.
+- A new order and a past order take a built-in source, or an active one that the shop added in Settings; another one is `422` with `fieldErrors.source`, shown on **Came in by** (`src/domain/order-source.ts`, #1430). A built-in source works also when it is switched off, because the form starts with Phone. An order confirmed at once from the shop's own source says that the customer was contacted another way. `PATCH /orders/{id}` does not check the source.

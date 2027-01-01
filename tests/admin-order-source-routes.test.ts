@@ -5,11 +5,13 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { and, eq } from "drizzle-orm";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { orderSources, shops } from "@/db/schema";
+import { availability, orderSources, orders, packages, products, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { createAdminOrderSource } from "@/domain/admin-order-source-actions";
 import { GET as listOrderSources, POST as createOrderSource } from "@/app/api/admin/order-sources/route";
 import { DELETE as deleteOrderSource, PATCH as updateOrderSource } from "@/app/api/admin/order-sources/[id]/route";
+import { POST as createExternalOrder } from "@/app/api/admin/orders/external/route";
+import { POST as createPastOrder } from "@/app/api/admin/orders/historical/route";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-order-source-test-"));
@@ -116,5 +118,49 @@ describe("order source conflicts (#525)", () => {
       expect(response.status).toBe(200);
       expect(await database.query.orderSources.findFirst({ where: eq(orderSources.id, created.id) })).toBeUndefined();
     }
+  });
+});
+
+describe("an order that came in by the shop's own source (#1430)", () => {
+  const sale = { productId: "berries", packageId: "package", quantity: 1, fulfillmentMethod: "PICKUP", customerName: "Test Person", mobile: "0401234567" };
+  const newOrder = (source: string, idempotencyKey: string = crypto.randomUUID()) => createExternalOrder(jsonRequest("http://localhost/api/admin/orders/external", "POST", { ...sale, idempotencyKey, source, fulfillmentDate: "2099-08-13", status: "CONFIRMED" }));
+  const pastOrder = (source: string, idempotencyKey: string = crypto.randomUUID()) => createPastOrder(jsonRequest("http://localhost/api/admin/orders/historical", "POST", { ...sale, idempotencyKey, source, fulfillmentDate: "2026-08-01", completedStatus: "PICKED_UP", completedAt: "2026-08-01T12:00:00+03:00", reason: "Paper list" }));
+  const WAYS = [["a new order", newOrder, "OTHER"], ["a past order", pastOrder, null]] as const;
+  const values = (shopId: string, key: string, active = true) => ({ id: `${shopId}-${key}`, shopId, key, labelFi: key, labelEn: key, active, sortOrder: 9, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" });
+
+  beforeEach(async () => {
+    await database.insert(products).values({ id: "berries", shopId: "shop-main", code: "b", slug: "b", nameFi: "Mansikka", nameEn: "Strawberry", availableFrom: "2026-01-01", availableThrough: "2099-12-31" });
+    await database.insert(packages).values({ id: "package", shopId: "shop-main", productId: "berries", labelFi: "5 l", labelEn: "5 L", volumeMl: 5000, priceCents: 2500 });
+    await database.insert(availability).values({ id: "day", shopId: "shop-main", productId: "berries", businessDate: "2099-08-13", capacityMl: 50_000, updatedAt: "2026-01-01T00:00:00.000Z" });
+    await database.insert(orderSources).values([values("shop-main", "MARKET"), values("shop-main", "OLD_FAIR", false), values("shop-main", "PHONE", false), values("shop-other", "THEIR_SHOP")]);
+  });
+
+  it.each(WAYS)("saves %s", async (_name, save, contactChannel) => {
+    expect((await save("MARKET")).status).toBe(201);
+    // Staff read how the customer was contacted in plain words, so the shop's own code stays out of it.
+    expect(await database.select().from(orders)).toMatchObject([{ orderSource: "MARKET", contactChannel }]);
+  });
+
+  it.each(WAYS)("refuses %s from a source that is switched off, unknown or of another shop", async (_name, save) => {
+    for (const source of ["OLD_FAIR", "NOWHERE", "THEIR_SHOP", ""]) {
+      const response = await save(source);
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR", fieldErrors: { source: expect.any(String) } });
+    }
+    expect(await database.select().from(orders)).toEqual([]);
+  });
+
+  it.each(WAYS)("still saves %s from a built-in source that is switched off, because the form starts with Phone", async (_name, save) => {
+    expect((await save("PHONE")).status).toBe(201);
+  });
+
+  it.each(WAYS)("gives %s again after its source was switched off", async (_name, save) => {
+    const key = crypto.randomUUID();
+    const first = await (await save("MARKET", key)).json();
+    await database.update(orderSources).set({ active: false });
+    const again = await save("MARKET", key);
+    expect(again.status).toBe(201);
+    expect((await again.json()).data.id).toBe(first.data.id);
+    expect(await database.select().from(orders)).toHaveLength(1);
   });
 });

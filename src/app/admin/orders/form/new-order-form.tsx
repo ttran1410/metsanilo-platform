@@ -66,7 +66,7 @@ function leaveReply({ id, userId }: FromConversation, reply: string) {
   else saveInboxDraft(userId, id, reply);
 }
 
-const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;
+const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile || errors.orderSource ? 0 : errors.fulfillmentDate ? 1 : 2;
 
 function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromConversation, cancelHref, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; fromWaiting?: FromWaiting; fromConversation?: FromConversation; cancelHref?: string; onAgain: () => void } & NewOrderPermissions) {
   const router = useRouter();
