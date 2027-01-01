@@ -15,8 +15,8 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 
-# The jobs run side by side to stay under 3 minutes. Only `e2e` waits: it starts
-# the shop that `build` made. More test parts do not help: the build is the
+# The jobs run side by side to stay under 3 minutes. Only `e2e` and `iphone`
+# wait: they start the shop that `build` made. More test parts do not help: the build is the
 # slowest job. Together they run what `npm run verify:release -- origin/main`,
 # `npm --prefix e2e run check` and `npm --prefix e2e test` run on one machine.
 jobs:
@@ -94,7 +94,7 @@ jobs:
 
   # API and browser tests against the finished shop, on a new database on this machine.
   e2e:
-    name: e2e (${{ matrix.part }})
+    name: e2e (${{ matrix.project }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -102,43 +102,33 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: api and phone
+          - project: phone
             arguments: --project=api --project=phone
-          - part: laptop
+          - project: laptop
             arguments: --project=laptop
-          - part: iphone
-            iphone: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Set up Node.js and packages
-        uses: ./.github/actions/setup
-      - name: Get the build
-        uses: actions/download-artifact@v4
-        with:
-          name: shop-build
-          path: .next
-      - name: Install the test packages
-        working-directory: e2e
-        run: npm ci --no-audit --no-fund
-      - name: Install Safari's engine
-        if: matrix.iphone
-        working-directory: e2e
-        run: npx playwright install --with-deps webkit
       - name: Run the end-to-end tests
-        working-directory: e2e
-        env:
-          E2E_BUILT_CHECKOUT: "true"
-          E2E_IPHONE: ${{ matrix.iphone || false }}
-        run: npm test -- ${{ matrix.arguments }}
-      - name: Keep the report of a failed run
-        if: failure()
-        uses: actions/upload-artifact@v4
+        uses: ./.github/actions/e2e
         with:
-          name: e2e-report-${{ matrix.iphone && 'iphone' || strategy.job-index }}
-          path: e2e/playwright-report
-          retention-days: 7
-          if-no-files-found: ignore
+          name: ${{ matrix.project }}
+          arguments: ${{ matrix.arguments }}
+
+  # Shows its result but does not hold up `verify`: it is the slowest job, and with it a run takes over 3 minutes (#1410).
+  iphone:
+    name: iphone (does not block)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Run the browser tests in Safari's engine
+        uses: ./.github/actions/e2e
+        with:
+          name: iphone
+          iphone: "true"
 
   # The one result to look at, or to require before a merge.
   verify:

@@ -6,6 +6,7 @@ code:
   - scripts/verify-local.mjs
   - .github/workflows/verify.yml
   - .github/actions/setup/action.yml
+  - .github/actions/e2e/action.yml
   - scripts/migration-hashes.ts
   - drizzle/migration-hashes.json
   - tests
@@ -40,25 +41,26 @@ Vitest runs its tests in the Node environment, four test files at a time. Files 
 `e2e/` is its own project, because its tools must not become packages of the shop ([ADR-0029](../decisions/0029-behavior-tests-in-this-repository.md)). Vitest and the root TypeScript and ESLint settings leave it out. Commands, folders and rules for writing a test are in [e2e/README.md](../../e2e/README.md).
 
 - **It tests your checkout,** including changes that are not committed. It builds a copy in `e2e/.shop`, so a running `npm run dev` is not disturbed.
-- **Browser tests run on a phone and a laptop.** Every main page is also checked on a small phone, a tablet, a small laptop and a desktop: it opens and nothing lies outside the screen. GitHub also runs them in Safari's engine, as an iPhone.
+- **Browser tests run on a phone and a laptop.** Every main page is also checked on a small phone, a tablet, a small laptop and a desktop: it opens and nothing lies outside the screen. GitHub also runs them in Safari's engine, as an iPhone. That result does not block a merge, so look at it yourself.
 - **Your `.env.local` stays out.** The copy skips every `.env` file by name and never opens one. The shop refuses to start next to such a file.
 - **It never reaches real data.** Every run makes a new database in `e2e/.run`. The shop gets only the variables listed in `e2e/environment/settings.ts`. From your shell it gets only `PATH` and `HOME`.
 
 ## In CI
 
-`.github/workflows/verify.yml` runs on every PR and every push to `main`. Its jobs run side by side, except `e2e`, which needs the build. The whole run should stay under 3 minutes.
+`.github/workflows/verify.yml` runs on every PR and every push to `main`. Its jobs run side by side, except `e2e` and `iphone`, which need the build. `verify` should be ready in under 3 minutes.
 
 | Job | Runs |
 |---|---|
 | `checks` | `node scripts/verify-local.mjs checks origin/main`: typecheck, lint, policy, database-change rules, and the full migration chain when the database changed. Also types, lint and format of `e2e/` |
 | `tests (1/6)` to `tests (6/6)` | A sixth of the test files each, with their databases in memory: `npm run test -- --shard=1/6` |
 | `build` | `node scripts/verify-local.mjs build`: the production build, starting from the build cache of `main`. It also checks the types of pages and route handlers, which `checks` cannot |
-| `e2e (api and phone)`, `e2e (laptop)`, `e2e (iphone)` | The end-to-end tests, on the shop that `build` made. After a failure, the run keeps a report for 7 days |
-| `verify` | Passes only when every other job passed |
+| `e2e (phone)`, `e2e (laptop)` | The end-to-end tests, on the shop that `build` made. The API tests run with the phone. After a failure, the run keeps a report for 7 days |
+| `iphone (does not block)` | The browser tests in Safari's engine. `verify` does not wait for it, because it is the slowest job. When it fails, the run is red but `verify` can be green |
+| `verify` | Passes only when every job except `iphone` passed |
 
 Every job reuses the installed packages of an earlier run while `package-lock.json` and `.nvmrc` are the same (`.github/actions/setup`).
 
-The free GitHub plan runs 20 jobs at a time and one run needs 8, so with three or more runs at once some jobs wait. More test parts would not make a run faster, because `build` is the slowest job and `e2e` waits for it.
+The free GitHub plan runs 20 jobs at a time and one run needs up to 10, so with three or more runs at once some jobs wait. More test parts would not make a run faster, because `build` is the slowest job and `e2e` waits for it.
 
 ## Where tests live
 

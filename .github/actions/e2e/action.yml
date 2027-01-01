@@ -1,0 +1,48 @@
+name: Run the end-to-end tests
+description: Starts the shop from the build of this run, runs the tests in e2e/, and keeps the report of a failed run.
+
+inputs:
+  name:
+    description: Names the report. Different for every job of a run.
+    required: true
+  arguments:
+    description: Passed on to Playwright, for example --project=laptop.
+    default: ""
+  iphone:
+    description: "true runs the browser tests in Safari's engine, as an iPhone."
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js and packages
+      uses: ./.github/actions/setup
+    - name: Get the build
+      uses: actions/download-artifact@v4
+      with:
+        name: shop-build
+        path: .next
+    - name: Install the test packages
+      shell: bash
+      working-directory: e2e
+      run: npm ci --no-audit --no-fund
+    - name: Install Safari's engine
+      if: inputs.iphone == 'true'
+      shell: bash
+      working-directory: e2e
+      run: npx playwright install --with-deps webkit
+    - name: Run the tests
+      shell: bash
+      working-directory: e2e
+      env:
+        E2E_BUILT_CHECKOUT: "true"
+        E2E_IPHONE: ${{ inputs.iphone }}
+      run: npm test -- ${{ inputs.arguments }}
+    - name: Keep the report of a failed run
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: e2e-report-${{ inputs.name }}
+        path: e2e/playwright-report
+        retention-days: 7
+        if-no-files-found: ignore
