@@ -21,7 +21,7 @@ function detail(order: Partial<OrderDetailOrder>, more: Partial<OrderDetail> = {
   return {
     order: full, audit: [], customerLink: { link: { state: "NONE" }, review: null, reviewRejected: false, cannotAsk: "PAGE_OFF" }, payments: [], paymentMethods: ["MOBILEPAY", "CASH", "CARD"], customerHistory: { ordersBefore: 3, usually: "PICKUP" },
     notes: [{ id: "story-note", body: "Will come after 17.00. Call first.", actor: "story-user", actorName: "Shop admin", createdAt: minutesAgo(4) }],
-    paymentSummary: { paidCents: 0, refundedCents: 0, outstandingCents: total ?? 0, status: total === null ? "PENDING_FEE" : "UNPAID" }, ...more,
+    paymentSummary: { paidCents: 0, refundedCents: 0, outstandingCents: total ?? 0, toReturnCents: 0, status: total === null ? "PENDING_FEE" : "UNPAID" }, ...more,
   };
 }
 
@@ -51,9 +51,9 @@ export const WaitingForConfirmation: Story = { args: { initial: detail({ status:
 export const WhoIsOrdering: Story = { args: { initial: detail({ status: "NEW" }, { identityReview: { reason: "ANOTHER_NAME", candidateIdsJson: "[]" }, whoOrders: { kind: "OWNER", customer: { id: "story-customer", name: "Matti Virtanen", version: 1, orders: 14 }, fields: ["mobile"], emptied: ["mobile"] } }) } };
 export const ReadyToHandOver: Story = { args: { initial: detail({ status: "READY" }) } };
 export const FeeMissing: Story = { args: { initial: detail({ ...delivery, status: "READY", deliveryFeeCents: null, finalTotalCents: null }) } };
-export const Complete: Story = { args: { initial: detail({ status: "PICKED_UP", completedAt: minutesAgo(1) }, { paymentSummary: { paidCents: 4000, refundedCents: 0, outstandingCents: 0, status: "PAID" }, payments: [{ id: "story-payment", amountCents: 4000, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: minutesAgo(1) }] }) } };
+export const Complete: Story = { args: { initial: detail({ status: "PICKED_UP", completedAt: minutesAgo(1) }, { paymentSummary: { paidCents: 4000, refundedCents: 0, outstandingCents: 0, toReturnCents: 0, status: "PAID" }, payments: [{ id: "story-payment", amountCents: 4000, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: minutesAgo(1) }] }) } };
 export const Cancelled: Story = { args: { initial: detail({ status: "CANCELLED", statusReason: "Found berries elsewhere", completedAt: minutesAgo(1) }) } };
-export const MoneyToReturn: Story = { args: { initial: detail({ status: "CANCELLED", statusReason: "Found berries elsewhere", completedAt: minutesAgo(1) }, { paymentSummary: { paidCents: 4000, refundedCents: 0, outstandingCents: 0, status: "PAID" }, payments: [{ id: "story-payment", amountCents: 4000, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: minutesAgo(30) }] }) } };
+export const MoneyToReturn: Story = { args: { initial: detail({ status: "CANCELLED", statusReason: "Found berries elsewhere", completedAt: minutesAgo(1) }, { paymentSummary: { paidCents: 4000, refundedCents: 0, outstandingCents: 0, toReturnCents: 0, status: "PAID" }, payments: [{ id: "story-payment", amountCents: 4000, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: minutesAgo(30) }] }) } };
 export const OnItsWay: Story = { args: { initial: detail({ ...delivery, status: "OUT_FOR_DELIVERY" }) } };
 export const Loading: Story = { render: () => <OrderPageLoading /> };
 export const EditLoading: Story = { render: () => <OrderEditLoading /> };

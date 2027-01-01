@@ -20,6 +20,7 @@ import { AgreedPriceDialog, PriceQuestion, useAgreedPrice } from "../../form/agr
 import { contactErrors, deliveryErrors, findPackage, itemKey, packagesText, savedMobile, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderDraft, type OrderFieldErrors } from "../../form/order-form-model";
 import { CustomerAbout } from "../../form/customer-question";
 import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, type FormBanner, type SummaryRow } from "../../form/order-form-parts";
+import { firstName } from "../../form/question-box";
 import { useOrderCustomer } from "../../form/use-order-customer";
 import { useOrderStock } from "../../form/use-order-stock";
 import { orderMoney, OrderStatusBadge } from "../../list/order-presentation";
@@ -49,10 +50,12 @@ function draftOf(order: Order): OrderDraft {
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;
 
-export function OrderEditForm({ initial, products, hasRecordedPayment = false, canOverrideDeliveryFee = false, canChangeItemPrice = false, canReadCustomers = false, canSaveProfile = false, moveScope = null, shopToday: today, onLoadLatest }: {
+export function OrderEditForm({ initial, products, hasRecordedPayment = false, heldCents = 0, canOverrideDeliveryFee = false, canChangeItemPrice = false, canReadCustomers = false, canSaveProfile = false, moveScope = null, shopToday: today, onLoadLatest }: {
   initial: Order;
   products: FormProduct[];
   hasRecordedPayment?: boolean;
+  /** What the customer has paid and not got back. Unknown without payment access. */
+  heldCents?: number;
   canOverrideDeliveryFee?: boolean;
   /** Without `orders.pricing` the agreed price can only stay as it is or return to the catalog price (#603). */
   canChangeItemPrice?: boolean;
@@ -113,6 +116,8 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
   const delivery = draft.fulfillmentMethod === "DELIVERY";
   const feeCents = delivery ? parseEuros(draft.deliveryFee) : 0;
   const total = feeCents === null ? "Fee missing" : orderMoney(price.cents + feeCents);
+  /** What the customer then has paid too much (#600). */
+  const toReturnCents = closed || feeCents === null ? 0 : Math.max(0, heldCents - price.cents - feeCents);
   const feeEditable = !closed && canChangeDeliveryFee(initial, hasRecordedPayment, canOverrideDeliveryFee);
   const pickupLocked = closed ? null : pickupLockedReason(initial, hasRecordedPayment, canOverrideDeliveryFee);
 
@@ -234,6 +239,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, c
     {changes.length > 0 && <SummaryRows rows={changes} />}
     {!phone && stockNote}
     <MoneyRows rows={[{ label: "Berries", value: orderMoney(price.cents) }, ...(delivery ? [{ label: "Delivery", value: feeCents === null ? "Not set" : orderMoney(feeCents) }] : [])]} total={total} onChangePrice={canChangeItemPrice && !closed ? () => setPricing(true) : undefined} />
+    {toReturnCents > 0 && <AdminNote kind="blocking-warning" text={`${firstName(initial.customerName)} has paid ${orderMoney(heldCents)}. Return ${orderMoney(toReturnCents)}${changes.length > 0 ? " after you save" : ""}.`} />}
     {!phone && question}
     {canSaveProfile && customer && <label className="ui-entry-check"><input type="checkbox" checked={savesProfile} onChange={(event) => setProfileToSave(event.target.checked ? customer.id : null)} />Save to customer profile</label>}
   </>;

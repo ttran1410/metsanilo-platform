@@ -23,8 +23,12 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
   const owedCents = isOrderOwed({ status, paymentStatus: paymentSummary?.status }) ? paymentSummary!.outstandingCents : 0;
   /** Unknown without payment access; the server then keeps the rules. */
   const heldCents = payments?.reduce((sum, { kind, amountCents }) => sum + (kind === "PAYMENT" ? amountCents : -amountCents), 0);
+  /** The order got smaller or cheaper after the customer paid (#600). Unknown without payment access. */
+  const toReturnCents = paymentSummary?.toReturnCents ?? 0;
+  /** The most that can go back now: before the handover only what was paid too much. */
+  const returnableCents = closed ? heldCents : toReturnCents;
   const refundWindow = orderRefundWindow(order, detail.refundWindowDays ?? 0, capabilities.canOverrideRefundWindow, now);
-  const refundable = canOpenOrderDetailModal("refund", capabilities, status) && heldCents !== 0;
+  const refundable = canOpenOrderDetailModal("refund", capabilities, status, undefined, toReturnCents) && heldCents !== 0;
   /** The order ended and its money must go back. Unknown without payment access. */
   const returnIsNext = endedWithoutHandover && refundable && refundWindow.canRefund && heldCents !== undefined && heldCents > 0;
   const outcomes = getFulfillmentActions(row).filter(({ requiresReason }) => requiresReason);
@@ -38,7 +42,7 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
   const can: Record<OrderDialog, boolean> = {
     confirm: capabilities.canTransition && step === "CONFIRMED",
     payment: canOpenOrderDetailModal("payment", capabilities, status, paymentSummary?.status),
-    refund: refundable && refundWindow.canRefund,
+    refund: refundable && (!closed || refundWindow.canRefund),
     fee: capabilities.canUpdate && feeMissing,
     // Without one of the two amounts to change, the dialog would have nothing to save (#963).
     price: canOpenOrderDetailModal("pricing", capabilities, status) && (capabilities.canChangeItemPrice
@@ -53,7 +57,7 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
     handover: capabilities.canTransition && (early || unpaid),
     more: true,
   };
-  return { row, step, asksWho, closed, endedWithoutHandover, feeMissing, feeBlocks: closed ? feeMissing : Boolean(next && "feeMissing" in next), owedCents, heldCents, refundWindow, refundable, returnIsNext, outcomes, early, unpaid, waitingMinutes, asksCancel, can };
+  return { row, step, asksWho, closed, endedWithoutHandover, feeMissing, feeBlocks: closed ? feeMissing : Boolean(next && "feeMissing" in next), owedCents, heldCents, toReturnCents, returnableCents, refundWindow, refundable, returnIsNext, outcomes, early, unpaid, waitingMinutes, asksCancel, can };
 }
 export type OrderFacts = ReturnType<typeof orderFacts>;
 

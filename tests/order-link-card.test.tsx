@@ -35,7 +35,7 @@ function makeDetail(customerLink: CustomerLink, order: Partial<OrderDetail["orde
       itemSubtotalCents: 4700, deliveryFeeCents: 0, finalTotalCents: 4700, fulfillmentDate: "2026-12-20", fulfillmentMethod: "PICKUP", pickupName: "Porin tori", pickupAddress: "Testikatu 2", pickupTime: "18:00",
       streetAddress: null, postalCode: null, city: null, orderSource: "WEBSITE", statusReason: null, createdAt: "2026-12-20T08:00:00.000Z", updatedAt: "2026-12-20T08:00:00.000Z", ...order,
     } as OrderDetail["order"],
-    notes: [], audit, customerLink, payments: [], paymentSummary: { paidCents: 4700, refundedCents: 0, outstandingCents: 0, status: "PAID" },
+    notes: [], audit, customerLink, payments: [], paymentSummary: { paidCents: 4700, refundedCents: 0, outstandingCents: 0, toReturnCents: 0, status: "PAID" },
   };
 }
 

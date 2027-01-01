@@ -173,7 +173,8 @@ describe("Dashboard payments", () => {
       order("overpaid"),
       order("unpaid"),
       order("partly-paid"),
-      order("paid"),
+      // Only a handed-over order can have a refund without having been paid too much (#600).
+      order("paid", { status: "PICKED_UP" }),
       order("unpaid-large", { itemSubtotalCents: 2500, finalTotalCents: 2500 }),
       order("cancelled-unpaid", { status: "CANCELLED" }),
     ]);

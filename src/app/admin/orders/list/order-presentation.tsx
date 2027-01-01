@@ -59,6 +59,7 @@ export function OrderPayment({ order }: { order: AdminOrder }) {
   if ((paymentStatus === "UNPAID" || paymentStatus === "PENDING_FEE") && isCapacityReleasingStatus(order.status)) return NOTHING_OWED_LABEL;
   if (paymentStatus === "UNPAID") return <strong className="ui-order-due">{orderMoney(order.outstandingCents ?? order.finalTotalCents ?? order.itemSubtotalCents)} due</strong>;
   if (paymentStatus === "PENDING_FEE") return <strong className="ui-order-due">Fee missing</strong>;
+  if (order.toReturnCents) return <strong className="ui-order-due">{orderMoney(order.toReturnCents)} to return</strong>;
   return paymentStatus === "PAID" ? "Paid" : paymentStatus === "REFUNDED" ? "Refunded" : "Partly refunded";
 }
 

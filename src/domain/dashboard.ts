@@ -9,7 +9,7 @@ import { loadDailyStock } from "./daily-stock";
 import { hasConversations, listConversations, type ReadRights } from "./inbox/views";
 import { staffChat } from "./inbox/visitor";
 import { pendingOrderIdentityReview } from "./order-customer-identity-review";
-import { orderRefundedCentsSql, orderRevenueCentsSql } from "./order-payment-summary";
+import { orderKeptCentsSql, orderRevenueCentsSql, orderSettledCentsSql, orderToReturnCentsSql } from "./order-payment-summary";
 import { BEFORE_DISPATCH_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { needsActionRank, needsActionReason, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { shopToday } from "./shop-time";
@@ -99,14 +99,9 @@ async function loadInbox(database: Database, { context, ...rights }: NonNullable
   return { total, items: items.map(({ id, name, answerNotSeen }) => ({ id, name, answerNotSeen })), /** Only while customers can write (#1205): in the winter nobody needs to watch. */ nobodyWatches: canWrite && watcher === null };
 }
 
-const paidCentsSql = sql<number>`coalesce((select sum("order_payments"."amount_cents") from "order_payments"
-  where "order_payments"."shop_id" = "orders"."shop_id"
-    and "order_payments"."order_id" = "orders"."id"
-    and "order_payments"."kind" = 'PAYMENT'), 0)`;
-
 /** A refunded order is settled, also when it was never paid in full. */
-const outstandingCents = (order: typeof orders.$inferSelect, paidCents: number) =>
-  order.status === "REFUNDED" ? 0 : Math.max(0, (order.finalTotalCents ?? order.itemSubtotalCents) - paidCents);
+const outstandingCents = (order: typeof orders.$inferSelect, settledCents: number) =>
+  order.status === "REFUNDED" ? 0 : Math.max(0, (order.finalTotalCents ?? order.itemSubtotalCents) - settledCents);
 
 /** Open work on every day, one row per order. The SQL finds at least every order `needsActionReason` names. */
 async function loadNeedsAction(database: Database, { canReadOrders, canReadPayments }: DashboardAccess, businessDate: string) {
@@ -117,17 +112,17 @@ async function loadNeedsAction(database: Database, { canReadOrders, canReadPayme
     isNull(orders.city), eq(orders.city, ""),
     isNull(orders.deliveryFeeCents),
   ));
-  const rows = await database.select({ order: orders, paidCents: paidCentsSql, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
+  const rows = await database.select({ order: orders, settledCents: orderSettledCentsSql, toReturnCents: orderToReturnCentsSql, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
     .where(and(eq(orders.shopId, env().SHOP_ID), eq(orders.archived, false), or(
       eq(orders.status, "NEW"),
       and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(lt(orders.fulfillmentDate, businessDate), deliveryIncomplete, pendingOrderIdentityReview)),
       and(isNotNull(orders.cancelAskedAt), inArray(orders.status, BEFORE_DISPATCH_STATUSES)),
       inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
-      canReadPayments ? and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), sql`${orders.finalTotalCents} > ${paidCentsSql}`) : undefined,
+      canReadPayments ? or(and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), sql`${orders.finalTotalCents} > ${orderSettledCentsSql}`), sql`${orderToReturnCentsSql} > 0`) : undefined,
     ))).orderBy(asc(orders.createdAt), asc(orders.id));
-  const items = rows.flatMap(({ order, paidCents, pendingIdentityReview }) => {
-    const owedCents = canReadPayments && order.finalTotalCents !== null ? outstandingCents(order, paidCents) : 0;
-    const reason = needsActionReason({ ...order, pendingIdentityReview, paymentStatus: owedCents > 0 ? "UNPAID" : null }, businessDate, now);
+  const items = rows.flatMap(({ order, settledCents, toReturnCents, pendingIdentityReview }) => {
+    const owedCents = canReadPayments && order.finalTotalCents !== null ? outstandingCents(order, settledCents) : 0;
+    const reason = needsActionReason({ ...order, pendingIdentityReview, paymentStatus: owedCents > 0 ? "UNPAID" : null, ...(canReadPayments && { toReturnCents }) }, businessDate, now);
     if (!reason) return [];
     return [{
       orderId: order.id,
@@ -142,6 +137,7 @@ async function loadNeedsAction(database: Database, { canReadOrders, canReadPayme
       reason,
       ...(reason === "NEW" && { waitingMinutes: Math.max(0, Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000)), ...(cameFromChat(order) && { fromChat: true as const }) }),
       ...(reason === "READY_UNPAID" && { outstandingCents: owedCents }),
+      ...(reason === "MONEY_TO_RETURN" && { toReturnCents }),
     }];
   });
   // The rows come oldest first: new orders stay so, and the others go by their day.
@@ -154,7 +150,7 @@ async function loadNeedsAction(database: Database, { canReadOrders, canReadPayme
  * paid stays in the day's totals, as in Reports.
  */
 async function loadToday(database: Database, businessDate: string) {
-  const rows = await database.select({ order: orders, paidCents: paidCentsSql, refundedCents: orderRefundedCentsSql, revenueCents: orderRevenueCentsSql }).from(orders)
+  const rows = await database.select({ order: orders, settledCents: orderSettledCentsSql, keptCents: orderKeptCentsSql, revenueCents: orderRevenueCentsSql }).from(orders)
     .where(and(eq(orders.shopId, env().SHOP_ID), eq(orders.fulfillmentDate, businessDate)));
   const stage = (statuses: readonly string[], { archived = false } = {}) => {
     const inStage = rows.filter(({ order }) => statuses.includes(order.status) && (archived || !order.archived));
@@ -174,9 +170,9 @@ async function loadToday(database: Database, businessDate: string) {
     financials: {
       // Booked and collected leave out refunded money, so they agree with recognized sales (ADR-0022).
       grossBookedCents: sum(({ revenueCents }) => revenueCents),
-      collectedCents: sum(({ paidCents, refundedCents }) => paidCents - refundedCents),
+      collectedCents: sum(({ keptCents }) => keptCents),
       // Each order's balance is clamped on its own, so an overpayment on one order never settles another order's debt.
-      outstandingCents: sum(({ order, paidCents }) => outstandingCents(order, paidCents)),
+      outstandingCents: sum(({ order, settledCents }) => outstandingCents(order, settledCents)),
       pendingFeeCount: active.filter(({ order }) => order.finalTotalCents === null).length,
     },
   };

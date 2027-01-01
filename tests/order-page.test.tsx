@@ -14,6 +14,7 @@ import type { OrderDetail } from "@/app/admin/orders/detail/order-detail-query";
 import { CustomerMessageRegion } from "@/app/admin/orders/detail/contact-customer";
 import { shopToday } from "@/app/admin/shared/shop-location";
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { summarizeOrderPayments } from "@/domain/order-payment-summary";
 import { subtractCalendarDays } from "@/lib/format";
 import { shownText } from "./shown-text";
 
@@ -30,14 +31,15 @@ function makeDetail(order: Partial<OrderDetail["order"]> = {}, { paid = 0, retur
     itemSubtotalCents: 4000, deliveryFeeCents: 0, finalTotalCents: 4000, fulfillmentDate: shopToday(), fulfillmentMethod: "PICKUP", pickupName: "Pickup point", pickupAddress: "Test street 2", pickupTime: "20:00",
     streetAddress: null, postalCode: null, city: null, orderSource: "WEBSITE", statusReason: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), ...order,
   } as OrderDetail["order"];
-  const total = full.finalTotalCents;
+  const payments = [
+    ...(returned ? [{ id: "r1", amountCents: returned, method: "CASH", kind: "REFUND" as const, recordedAt: "2026-12-19T10:00:00.000Z" }] : []),
+    ...(paid ? [{ id: "p1", amountCents: paid, method: "MOBILEPAY", kind: "PAYMENT" as const, recordedAt: "2026-12-18T10:00:00.000Z" }] : []),
+  ];
+  const summary = summarizeOrderPayments(full, payments);
   return {
     order: full, notes: [], audit: [], customerLink: { link: { state: "NONE" }, review: null, reviewRejected: false, cannotAsk: "PAGE_OFF" }, paymentMethods: ["CASH", "MOBILEPAY"],
-    payments: [
-      ...(returned ? [{ id: "r1", amountCents: returned, method: "CASH", kind: "REFUND", recordedAt: "2026-12-19T10:00:00.000Z" }] : []),
-      ...(paid ? [{ id: "p1", amountCents: paid, method: "MOBILEPAY", kind: "PAYMENT", recordedAt: "2026-12-18T10:00:00.000Z" }] : []),
-    ],
-    paymentSummary: { paidCents: paid, refundedCents: returned, outstandingCents: total === null ? 0 : Math.max(0, total - paid), status: total === null ? "PENDING_FEE" : returned ? (returned === paid ? "REFUNDED" : "PARTIALLY_REFUNDED") : paid < total ? "UNPAID" : "PAID" },
+    payments,
+    paymentSummary: { ...summary, outstandingCents: summary.outstandingCents ?? 0 },
     ...rest,
   };
 }
@@ -405,6 +407,56 @@ describe("the payment card", () => {
     await type("Reason", " Crushed berries ");
     await submit();
     expect(writes).toEqual([{ path: "/refund", method: "POST", body: { amountCents: 1235, method: "MOBILEPAY", reason: "Crushed berries", idempotencyKey: expect.any(String) } }]);
+  });
+});
+
+describe("extra money after the order got smaller (#600)", () => {
+  // Paid 70 €, and the order now costs 40 €.
+  const smaller = (more: Partial<OrderDetail["order"]> = {}, returned = 0) => makeDetail(more, { paid: 7000, returned });
+
+  it("shows what to return, and returns no more than that before the handover", async () => {
+    await open(smaller());
+    expect(shown(section("Payment"))).toContain("30 € to return");
+    expect(await menu()).not.toContain("Return money");
+    await click("Return 30 €");
+    expect([field("Amount").value, field("Reason").value]).toEqual(["30", "Order changed after the payment"]);
+    expect(shown(dialog())).toContain("The order stays as it is.");
+    await type("Amount", "31");
+    await submit();
+    expect(shown(dialog())).toContain("Only 30 € was paid too much.");
+    expect(writes).toEqual([]);
+    await type("Amount", "30");
+    await submit();
+    expect(writes).toEqual([{ path: "/refund", method: "POST", body: { amountCents: 3000, method: "MOBILEPAY", reason: "Order changed after the payment", idempotencyKey: expect.any(String) } }]);
+  });
+
+  it("then shows an ordinary paid order", async () => {
+    await open(smaller({}, 3000));
+    expect(shown(section("Payment"))).toMatch(/Paid.*Returned.*30 €.*Paid.*40 €/);
+    expect(shown(section("Payment"))).not.toMatch(/to return|Partly/);
+    expect(control("Hand over")).toBeDefined();
+  });
+
+  it("only tells somebody who may not return money, and nothing to somebody without payment access", async () => {
+    await open(smaller(), { ...all, canRecordRefund: false });
+    expect(shown(section("Payment"))).toContain("30 € to return");
+    expect(control("Return 30 €")).toBeUndefined();
+    await open(withoutPayments(smaller()));
+    expect(shown()).not.toContain("to return");
+  });
+
+  it("offers the extra money first after the handover", async () => {
+    await open(smaller({ status: "PICKED_UP", completedAt: new Date().toISOString() }));
+    await click("Return 30 €");
+    expect(field("Amount").value).toBe("30");
+  });
+
+  it("says what must go back when the price changes", async () => {
+    await open(makeDetail({ status: "CONFIRMED" }, { paid: 4000 }));
+    await choose("Change price");
+    expect(shown(dialog())).not.toContain("after this");
+    await type("Berries", "25");
+    expect(shown(dialog())).toContain("already paid 40 €. Return 15 € after this.");
   });
 });
 

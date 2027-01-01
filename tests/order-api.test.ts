@@ -16,7 +16,9 @@ import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
 import { listNotifications } from "@/domain/notifications";
 import { receiveCustomerMessage } from "@/domain/inbox/conversations";
-import { addAdminDeliveryException, addAdminOrderNote, archiveAdminOrder, deleteAdminOrder, getAdminOrderEditData, recordAdminOrderPayment, recordAdminOrderRefund, transitionAdminOrder, unarchiveAdminOrder, updateAdminOrderPricing } from "@/domain/admin-order-actions";
+import { getDashboard } from "@/domain/dashboard";
+import { orderPaymentStatusSql, orderToReturnCentsSql, summarizeOrderPayments } from "@/domain/order-payment-summary";
+import { addAdminDeliveryException, addAdminOrderNote, archiveAdminOrder, countAdminTriageOrders, getAdminOrders, deleteAdminOrder, getAdminOrderEditData, recordAdminOrderPayment, recordAdminOrderRefund, transitionAdminOrder, unarchiveAdminOrder, updateAdminOrderPricing } from "@/domain/admin-order-actions";
 import { runAdminAutomation } from "@/domain/admin-automation-actions";
 import { CLOSED_ORDER_STATUSES, isOrderOwed, type OrderStatus } from "@/domain/order-transitions";
 import { getAdminProductDetail } from "@/domain/admin-products-actions";
@@ -2940,5 +2942,130 @@ describe("the phone order (#1429)", () => {
     expect(await database.select().from(orders)).toMatchObject([{ itemSubtotalCents: 2000 }]);
     const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.action, "order.created"));
     expect(JSON.parse(entry.detailsJson!)).toMatchObject({ catalogItemSubtotalCents: 2500, itemSubtotalCents: 2000, adjustmentReason: "Regular customer" });
+  });
+});
+
+describe("extra money of a paid order that gets smaller (#600)", () => {
+  const actor = { actor: "test-actor" };
+  const read = async (id: string) => (await database.query.orders.findFirst({ where: eq(orders.id, id) }))!;
+  const money = async (id: string) => (await getManagerOrder(database, id)).paymentSummary;
+  const edit = async (id: string, packageId: string) => updateManagerOrder(database, { ...actor, orderId: id, expectedVersion: (await read(id)).version, packageId });
+  const pay = (id: string, amountCents: number) => recordPayment(database, { ...actor, idempotencyKey: crypto.randomUUID(), orderId: id, amountCents, method: "CASH" });
+  const giveBack = (id: string, amountCents: number) => recordRefund(database, { ...actor, idempotencyKey: crypto.randomUUID(), orderId: id, amountCents, method: "CASH", reason: "Fewer litres" });
+  const walk = async (id: string, ...steps: Array<"CONFIRMED" | "PICKING" | "READY" | "PICKED_UP">) => { for (const status of steps) await transitionOrder(database, { ...actor, orderId: id, status, contactChannel: "PHONE", expectedVersion: (await read(id)).version }); };
+  const salesCents = async () => (await getReport(database, { from: "2099-08-13", to: "2099-08-13" })).sales.fulfilledSalesCents;
+  /** 10 L for 45 €, paid before the pickup. 5 L cost 25 €. */
+  const paidTenLitres = async () => {
+    await database.update(availability).set({ capacityMl: 50_000 }).where(eq(availability.id, "availability-main"));
+    const { publicReference } = await submitOrder(database, { ...pickupInput(crypto.randomUUID()), packageId: "package-10l" });
+    const { id } = (await database.query.orders.findFirst({ where: eq(orders.publicReference, publicReference) }))!;
+    await pay(id, 4500);
+    return id;
+  };
+
+  it("[PAY-12] A paid order gets smaller before the handover: staff see the extra money and can return it, and no more", async () => {
+    const id = await paidTenLitres();
+    await expect(giveBack(id, 100)).rejects.toMatchObject({ code: "INVALID_ORDER", status: 409 });
+    await edit(id, "package-5l");
+    expect(await money(id)).toMatchObject({ paidCents: 4500, outstandingCents: 0, toReturnCents: 2000, status: "PAID" });
+    await expect(giveBack(id, 2001)).rejects.toMatchObject({ code: "REFUND_EXCEEDS_PAID", status: 409, message: expect.stringContaining("Only 20.00 €") });
+    await giveBack(id, 1500);
+    expect(await money(id)).toMatchObject({ toReturnCents: 500, status: "PAID" });
+    await giveBack(id, 500);
+    expect(await money(id)).toMatchObject({ refundedCents: 2000, outstandingCents: 0, toReturnCents: 0, status: "PAID" });
+    expect(await read(id)).toMatchObject({ status: "NEW", finalTotalCents: 2500 });
+    await expect(giveBack(id, 1)).rejects.toMatchObject({ code: "INVALID_ORDER" });
+    // After the handover it is an ordinary paid order of 25 €, and a later refund lowers the sales.
+    await walk(id, "CONFIRMED", "PICKING", "READY", "PICKED_UP");
+    expect(await money(id)).toMatchObject({ outstandingCents: 0, toReturnCents: 0, status: "PAID" });
+    expect(await salesCents()).toBe(2500);
+    await giveBack(id, 400);
+    expect(await money(id)).toMatchObject({ outstandingCents: 0, status: "PARTIALLY_REFUNDED" });
+    expect(await salesCents()).toBe(2100);
+    await giveBack(id, 2100);
+    expect(await read(id)).toMatchObject({ status: "REFUNDED" });
+    expect(await salesCents()).toBe(0);
+  });
+
+  it("does not stop the handover, and the extra money stays visible until it goes back", async () => {
+    const id = await paidTenLitres();
+    await edit(id, "package-5l");
+    await walk(id, "CONFIRMED", "PICKING", "READY", "PICKED_UP");
+    expect(await money(id)).toMatchObject({ toReturnCents: 2000, status: "PAID" });
+    expect(await salesCents()).toBe(2500);
+    await giveBack(id, 2000);
+    expect(await money(id)).toMatchObject({ toReturnCents: 0, status: "PAID" });
+    expect(await read(id)).toMatchObject({ status: "PICKED_UP" });
+    expect(await salesCents()).toBe(2500);
+  });
+
+  it("asks for the money again when the order grows after a return, also after an unpaid handover", async () => {
+    const id = await paidTenLitres();
+    await edit(id, "package-5l");
+    await giveBack(id, 2000);
+    await edit(id, "package-10l");
+    expect(await money(id)).toMatchObject({ outstandingCents: 2000, toReturnCents: 0, status: "UNPAID" });
+    await walk(id, "CONFIRMED", "PICKING", "READY", "PICKED_UP");
+    expect(await money(id)).toMatchObject({ outstandingCents: 2000, status: "UNPAID" });
+    await expect(pay(id, 2001)).rejects.toMatchObject({ code: "PAYMENT_EXCEEDS_TOTAL" });
+    await pay(id, 2000);
+    expect(await money(id)).toMatchObject({ outstandingCents: 0, status: "PAID" });
+    expect(await salesCents()).toBe(4500);
+  });
+
+  it("returns everything of an order that is cancelled after a part went back", async () => {
+    const id = await paidTenLitres();
+    await edit(id, "package-5l");
+    await giveBack(id, 2000);
+    await transitionOrder(database, { ...actor, orderId: id, status: "CANCELLED", reason: "Changed plans", expectedVersion: (await read(id)).version });
+    expect(await money(id)).toMatchObject({ toReturnCents: 0 });
+    await expect(giveBack(id, 2501)).rejects.toMatchObject({ code: "REFUND_EXCEEDS_PAID" });
+    await giveBack(id, 2500);
+    expect(await money(id)).toMatchObject({ status: "REFUNDED", toReturnCents: 0 });
+    expect(await read(id)).toMatchObject({ status: "CANCELLED" });
+  });
+
+  it("is on Needs attention and the dashboard until it goes back, only for somebody who sees payments", async () => {
+    const id = await paidTenLitres();
+    await walk(id, "CONFIRMED");
+    const look = async (role: "manager" | "blind") => {
+      const context = { actor: { id: `extra-${role}`, role: "STAFF" as const, shopId: "shop-main" }, shop: { id: "shop-main" } };
+      const list = await getAdminOrders(database, context, { list: { q: "", page: 1, pageSize: 20, offset: 0 }, filters: { triage: true } }) as { items: Array<Record<string, unknown>> };
+      const { needsAction } = await getDashboard(database, { canReadOrders: true, canReadPayments: role === "manager" });
+      return { listed: list.items.map(({ toReturnCents }) => toReturnCents), count: await countAdminTriageOrders(database, context), dashboard: needsAction?.items.map(({ reason, toReturnCents }) => [reason, toReturnCents]) };
+    };
+    for (const role of ["manager", "blind"]) await provisionAuthenticatedTestUser(database, { id: `extra-${role}`, shopId: "shop-main", email: `extra-${role}@example.com`, password: "Valid!pass123", role: "STAFF" });
+    for (const permission of ["orders.payment.read", "orders.payment.write"] as const) await setTestPermission(database, { userId: "extra-blind", permission, granted: false });
+    const nothing = { listed: [], count: 0, dashboard: [] };
+    expect(await look("manager")).toEqual(nothing);
+    await edit(id, "package-5l");
+    expect(await look("manager")).toEqual({ listed: [2000], count: 1, dashboard: [["MONEY_TO_RETURN", 2000]] });
+    expect(await look("blind")).toEqual(nothing);
+    await giveBack(id, 2000);
+    expect(await look("manager")).toEqual(nothing);
+  });
+
+  it("counts the same in SQL as for one order", async () => {
+    const template = await read(await paidTenLitres());
+    await database.delete(orderPayments);
+    await database.delete(orders);
+    const [before, handover, after] = ["2026-08-01T08:00:00.000Z", "2026-08-01T10:00:00.000Z", "2026-08-01T12:00:00.000Z"];
+    const moves: Array<Array<["PAYMENT" | "REFUND", number, string]>> = [
+      [], [["PAYMENT", 1000, before]], [["PAYMENT", 2500, before]], [["PAYMENT", 4500, before]], [["PAYMENT", 4500, before], ["REFUND", 2000, before]], [["PAYMENT", 4500, before], ["REFUND", 3000, before]],
+      [["PAYMENT", 4500, before], ["REFUND", 2000, after]], [["PAYMENT", 4500, before], ["REFUND", 1000, before], ["REFUND", 1500, after]], [["PAYMENT", 2500, before], ["REFUND", 500, after]], [["PAYMENT", 2500, before], ["REFUND", 2500, after]],
+    ];
+    const states = [["READY", null], ["PICKED_UP", handover], ["PICKED_UP", "2026-08-01T13:00:00+03:00"], ["PICKED_UP", null], ["CANCELLED", null], ["NO_SHOW", null]] as const;
+    for (const [s, [status, completedAt]] of states.entries()) for (const [m, move] of moves.entries()) for (const finalTotalCents of [2500, 0, null]) {
+      const id = `${s}-${m}-${finalTotalCents}`;
+      await database.insert(orders).values({ ...template, id, publicReference: id, idempotencyKey: id, status, completedAt, finalTotalCents });
+      if (move.length) await database.insert(orderPayments).values(move.map(([kind, amountCents, recordedAt], n) => ({ id: `${id}-${n}`, shopId: "shop-main", orderId: id, kind, amountCents, method: "CASH" as const, recordedAt, actor: "test-actor" })));
+    }
+    const rows = await database.select({ id: orders.id, status: orderPaymentStatusSql, toReturnCents: orderToReturnCentsSql }).from(orders);
+    expect(rows).toHaveLength(180);
+    const payments = await database.select().from(orderPayments);
+    for (const { id, ...inSql } of rows) {
+      const { status, toReturnCents } = summarizeOrderPayments(await read(id), payments.filter(({ orderId }) => orderId === id));
+      expect(inSql, id).toEqual({ status, toReturnCents });
+    }
   });
 });

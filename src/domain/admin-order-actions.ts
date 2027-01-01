@@ -6,7 +6,7 @@ import { auditEntries, customers, orders, orderSources } from "@/db/schema";
 import { cameInBy, DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { nameFits } from "./customer-search";
-import { orderOwedSql } from "./order-payment-summary";
+import { orderOwedSql, orderToReturnCentsSql } from "./order-payment-summary";
 import { BEFORE_DISPATCH_STATUSES, CAPACITY_RELEASING_STATUSES, isOrderOwed } from "./order-transitions";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
@@ -75,7 +75,7 @@ function visibleOrderDetail(detail: ManagerOrderDetail, canReadPayments: boolean
   return { order, notes: detail.notes, identityReview: detail.identityReview, refundWindowDays: detail.refundWindowDays, audit: detail.audit.map(withoutPaymentAmounts) };
 }
 
-const PAYMENT_ROW_FIELDS = ["paidCents", "refundedCents", "outstandingCents", "paymentStatus"] as const;
+const PAYMENT_ROW_FIELDS = ["paidCents", "refundedCents", "outstandingCents", "toReturnCents", "paymentStatus"] as const;
 type PaymentRowField = (typeof PAYMENT_ROW_FIELDS)[number];
 
 /** An unpaid order that can leave the shop now, or is on its way: what somebody without payment access is warned about (#924). */
@@ -106,7 +106,7 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
       )),
       and(isNotNull(orders.cancelAskedAt), inArray(orders.status, BEFORE_DISPATCH_STATUSES)),
       inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
-      canReadPayments ? and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), orderOwedSql) : undefined,
+      canReadPayments ? or(and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), orderOwedSql), sql`${orderToReturnCentsSql} > 0`) : undefined,
     ),
   ));
   return result?.value ?? 0;

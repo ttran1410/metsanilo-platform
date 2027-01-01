@@ -27,6 +27,7 @@ Count the litres but not the refunded money, on every screen.
 
 - A refund does not undo the handover, so a `REFUNDED` order is fulfilled: its litres and the order itself count.
 - An order adds its total less its refunds to sales, customer spend, revenue, and the dashboard's Booked and Collected. This includes partial refunds.
+- Returned extra money is not taken off (#600): the order already costs less, so the shop never earned it.
 - A `REFUNDED` order adds no money, also when the customer had paid only part of it.
 
 The alternatives were to count neither, which makes a season's harvest look smaller than it was, or to count both and show refunds only in the payment report, which shows money the shop did not keep.

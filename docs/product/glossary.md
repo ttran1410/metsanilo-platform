@@ -40,7 +40,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | **Cancel** an order, **archive** it, **delete** it | "remove" | Cancel ends it and gives litres back. Archive only hides a closed order. Delete erases it |
 | **Pause** a harvest or season, **freeze** a day, **pause the web shop** | "close" or "stop" | Three different actions with different rights |
 | **Payment status** and **order status** | "status" | An order can be Delivered and unpaid |
-| **Refund** for money given back | "negative payment" | Refunds are their own records and never reopen a balance |
+| **Refund** for money given back | "negative payment" | Refunds are their own records; after the handover they never reopen a balance |
 | **Take this order anyway** for one order on a closed day, **cutoff override** for one day | "override" | Different permissions and effects |
 | **The switch** for `SHARED_SEASONS_ENFORCED` | "the feature" | Off: product sale dates control sales. On: active seasons and harvests do |
 
@@ -78,11 +78,12 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Final total | Item subtotal + delivery fee (`finalTotalCents`); `null` while the fee is pending. |
 | Payment / refund | Rows in `order_payments` with `kind` `PAYMENT` or `REFUND`, positive cents. |
 | Refund window | Shop setting `refundWindowDays` (Off, 1, 3 or 7 days): refunds of completed orders need no override until the end of day N in the shop's time zone after `completedAt`; later a late refund needs `orders.refund.override`. Orders that ended without a handover have no window ([orders](orders.md#payments-and-refunds)). |
-| Outstanding | Final total (or subtotal while fee pending) minus payments, floored at zero. Refunds do not recreate debt. |
+| Outstanding | Final total (or subtotal while fee pending) minus payments, floored at zero. Extra money returned before the handover lowers the payments; later refunds do not recreate debt. |
+| Extra money, "to return" | What a customer paid above the final total, after the order got smaller or cheaper (`toReturnCents`, #600). |
 | Owed | Payment status `UNPAID` on an order that did not end without a handover (`isOrderOwed`). Cancelled, declined, rejected and no-show orders are never owed; admin shows **Nothing owed**. |
 | Closed order | Status in `CLOSED_ORDER_STATUSES`: `PICKED_UP`, `DELIVERED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`, `CUSTOMER_DECLINED`, `REFUNDED`. |
 | Fulfilled | Handed over: status `PICKED_UP`, `DELIVERED` or `REFUNDED` (`FULFILLED_STATUSES`). |
-| Sales, spend, revenue | Order totals less refunds; a `REFUNDED` order adds 0 (`orderRevenueCentsSql`, [ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). |
+| Sales, spend, revenue | Order totals less refunds, except returned [extra money](orders.md#payments-and-refunds); a `REFUNDED` order adds 0 (`orderRevenueCentsSql`, [ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). |
 | Archived | Closed order hidden from the open workflow (`archived`); still counted in totals. |
 | Historical order | Completed order entered after the fact (`historicalEntry = true`); reserves no capacity. |
 | External order | Staff-entered order through `/api/admin/orders/external` (phone, SMS, etc.). |
