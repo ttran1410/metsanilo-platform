@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { errorsOnly } from "./errors-only.ts";
 import { freePort, takeTurn } from "./full-check-turn.ts";
 import { migrationChangeSetProblem, migrationHashProblems, readJournalTags, readMigrationFileHashes, readPinnedHashes, readPinnedHashesAt } from "./migration-hashes.ts";
 
@@ -36,19 +37,18 @@ function run(command, args, options = {}) {
   return options.capture ? (result.stdout ?? "").trim() : "";
 }
 
+/** Removed when this process ends in any way: `run` stops it at the first error. */
+function temporaryDirectory(name) {
+  const directory = mkdtempSync(join(tmpdir(), name));
+  process.once("exit", () => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
 function npm(script, options) {
   run("npm", ["run", script], options);
 }
 
-const MAX_LINES = 120;
 const running = new Set();
-
-/** What an AI tool must read to fix it: without the tests that passed, and not too long. */
-function errorsOnly(output) {
-  const lines = output.split("\n").filter((line) => !/^\s*(?:✓|ok\b|>)/.test(line));
-  if (lines.length <= MAX_LINES) return lines.join("\n").trim();
-  return [...lines.slice(0, MAX_LINES / 2), `… ${lines.length - MAX_LINES} more lines`, ...lines.slice(-MAX_LINES / 2)].join("\n").trim();
-}
 
 /** Runs commands at the same time. Prints each one when it ends, so the lines do not mix: all of it, or one line when `short`. */
 async function together(steps, { short = false } = {}) {
@@ -72,11 +72,21 @@ async function together(steps, { short = false } = {}) {
   return codes.every((code) => code === 0);
 }
 
+function stopRunning(signal) {
+  for (const child of running) {
+    try { process.kill(-child.pid, signal); } catch { /* It has already ended. */ }
+  }
+}
+
+let stopping = false;
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-  process.on(signal, () => {
-    for (const child of running) {
-      try { process.kill(-child.pid, "SIGTERM"); } catch { /* It has already ended. */ }
-    }
+  process.on(signal, async () => {
+    if (stopping) return;
+    stopping = true;
+    // Playwright stops its shop only after SIGINT, and needs a moment for it.
+    stopRunning("SIGINT");
+    for (let waited = 0; running.size && waited < 10_000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+    stopRunning("SIGKILL");
     process.exit(1);
   });
 }
@@ -162,7 +172,7 @@ function validateMigrationPins(mergeBase) {
 }
 
 function validateMigrationChain() {
-  const directory = mkdtempSync(join(tmpdir(), "metsanilo-migration-check-"));
+  const directory = temporaryDirectory("metsanilo-migration-check-");
   const databasePath = join(directory, "migration-test.db");
   const environment = {
     ...process.env,
@@ -172,16 +182,12 @@ function validateMigrationChain() {
   delete environment.TURSO_AUTH_TOKEN;
   delete environment.RELEASE_PREFLIGHT;
 
-  try {
-    console.info(`\nApplying the full migration chain to disposable database: ${databasePath}`);
-    run("npm", ["run", "db:migrate"], { env: environment });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  console.info(`\nApplying the full migration chain to disposable database: ${databasePath}`);
+  run("npm", ["run", "db:migrate"], { env: environment });
 }
 
 function buildWithLocalEnvironment() {
-  const directory = mkdtempSync(join(tmpdir(), "metsanilo-build-check-"));
+  const directory = temporaryDirectory("metsanilo-build-check-");
   const environment = {
     ...process.env,
     TURSO_DATABASE_URL: `file:${join(directory, "build.db")}`,
@@ -193,11 +199,7 @@ function buildWithLocalEnvironment() {
   delete environment.TURSO_AUTH_TOKEN;
   delete environment.RELEASE_PREFLIGHT;
 
-  try {
-    npm("build", { env: environment });
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  npm("build", { env: environment });
 }
 
 if (mode === "build") buildWithLocalEnvironment();

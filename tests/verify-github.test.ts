@@ -12,9 +12,9 @@ function tools({ branch = "chore/1-work", dirty = "", pull = { number: 7, state:
   const git = vi.fn((...args: string[]) => args[0] === "branch" ? branch : args[0] === "status" ? dirty : args[0] === "rev-parse" ? "new" : "");
   const gh = vi.fn((...args: string[]): unknown => {
     if (args[0] === "pr") return pull;
+    if (args.includes("--log-failed")) return "checks\tStep\t2027-01-01T10:00:00.0000000Z the last line\nchecks\tStep\t2027-01-01T10:00:01.0000000Z ##[error]Process completed with exit code 1.\nchecks\tStep\t2027-01-01T10:00:02.0000000Z Post job cleanup.";
     if (args[0] === "run") return runs[Math.min(asked++, runs.length - 1)];
     if (args[1].includes("/annotations")) return annotations;
-    if (args[1].includes("/logs")) return "2027-01-01T10:00:00.0000000Z one\n2027-01-01T10:00:01.0000000Z the last line";
     return { jobs: [{ id: 5, name: "tests (1/6)", conclusion: "failure" }, { id: 6, name: "verify", conclusion: "failure" }, { id: 8, name: "build", conclusion: "success" }] };
   });
   const cleanUp = vi.fn();
@@ -43,7 +43,7 @@ describe("verify:github", () => {
   it("shows the end of the log when GitHub names no place", async () => {
     const { text } = await verifyOnGitHub(tools({ runs: [[run(2, "failure", "new")]], annotations: [generic] }));
     expect(text).toContain("the last line");
-    expect(text).not.toContain("2027-01-01T10");
+    expect(text).not.toMatch(/2027-01-01T10|Post job cleanup/);
   });
 
   it("asks to stop after three red runs in a row; a cancelled one does not count", async () => {

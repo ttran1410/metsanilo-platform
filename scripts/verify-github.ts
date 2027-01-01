@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { realpathSync, rmSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { endOfLog, errorsOnly } from "./errors-only";
 
 /** AI tools stop a command after about 10 minutes. */
 const WAIT_MS = 9 * 60_000;
@@ -39,8 +40,8 @@ function describeJob({ gh }: Tools, job: Job) {
   const lines = errors.slice(0, MAX_ERRORS).map((error) => `${error.path}:${error.start_line} ${error.title ?? ""}\n${error.message.trim().slice(0, 800)}`);
   if (errors.length > MAX_ERRORS) lines.push(`… and ${errors.length - MAX_ERRORS} more`);
   if (!lines.length) {
-    const log = String(gh("api", `${REPOSITORY}/actions/jobs/${job.id}/logs`) ?? "GitHub has no log for this job.");
-    lines.push(log.trim().split("\n").slice(-40).map((line) => line.replace(/^\S+Z /, "")).join("\n"));
+    const log = gh("run", "view", "--job", String(job.id), "--log-failed");
+    lines.push(log ? endOfLog(String(log)) : `GitHub gave no log. Try: gh run view --job ${job.id} --log-failed`);
   }
   return [`== ${job.name}`, ...lines].join("\n");
 }
@@ -53,7 +54,7 @@ export async function verifyOnGitHub(tools: Tools): Promise<{ code: 0 | 1 | 2; t
 
   git("push", "--set-upstream", "origin", `HEAD:refs/heads/${branch}`);
   const pullRequest = () => gh("pr", "view", branch, "--json", "number,state,mergeable") as PullRequest | null;
-  if (pullRequest()?.state !== "OPEN") return { code: 1, text: "The branch is pushed, but it has no open pull request, so GitHub checks nothing. Open one with gh pr create --draft, then run this again." };
+  if (pullRequest()?.state !== "OPEN") return { code: 1, text: "The branch is pushed, but it has no open pull request, so GitHub checks nothing. Open one with gh pr create --draft, then run this again. If there is one, gh may not be signed in: gh auth status." };
 
   const commit = git("rev-parse", "HEAD");
   const end = now() + WAIT_MS;
@@ -95,7 +96,8 @@ async function main() {
   const { code, text } = await verifyOnGitHub({
     git(...args) {
       const { ok, stdout, stderr } = command("git", args);
-      if (!ok) throw new Error(`git ${args[0]} failed:\n${stderr}`);
+      // The pre-push check prints its errors on stdout.
+      if (!ok) throw new Error(`git ${args[0]} failed:\n${errorsOnly(`${stdout}\n${stderr}`)}`);
       return stdout;
     },
     gh(...args) {
