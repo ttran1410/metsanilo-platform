@@ -207,6 +207,28 @@ describe("users and their rights", () => {
     expect(await database.query.users.findFirst({ where: eq(users.email, "new-worker@example.test") })).toBeUndefined();
   });
 
+  it("holds the same for a worker who may manage users", async () => {
+    const helper = await signInWith("sanna", "STAFF", true, ["shop_users.manage", "shop_permissions.assign", "orders.refund"]);
+    const refused = [
+      await save("pekka", access("STAFF", [...STAFF, "orders.delete"]), helper),
+      await change("pekka", { action: "role", role: "CONTENT_CREATOR" }, helper),
+      await answer(postUser(request("users", "POST", helper, { email: "new-worker@example.test", displayName: "New Worker", role: "CONTENT_CREATOR" }))),
+    ];
+    for (const result of refused) expect(result).toMatchObject({ status: 403, message: expect.stringContaining("You cannot give a permission that you do not have") });
+    expect((await save("pekka", access("STAFF", [...STAFF, "orders.refund"]), helper)).status).toBe(200);
+  });
+
+  it("does not let a manager who has every right make an admin", async () => {
+    const liisa = await signInWith("liisa", "MANAGER", true, ["orders.delete", "audit.export"]);
+    const refused = [
+      await answer(postUser(request("users", "POST", liisa, { email: "new-worker@example.test", displayName: "New Worker", role: "ADMIN" }))),
+      await change("pekka", { action: "role", role: "ADMIN" }, liisa),
+      await save("pekka", access("ADMIN", defaultPermissionsForRole("ADMIN")), liisa),
+    ];
+    for (const result of refused) expect(result).toMatchObject({ status: 403, code: "FORBIDDEN" });
+    expect(await person("pekka")).toMatchObject({ role: "STAFF" });
+  });
+
   it("lets a manager change a person who has a right that the manager lacks, and take that right away", async () => {
     const liisa = await managerWithout();
     const more: Permission[] = [...STAFF, "orders.delete"];

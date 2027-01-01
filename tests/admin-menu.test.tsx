@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(address.value.split("?")[1]),
 }));
 
-vi.mock("@/app/admin/portal-auth", () => ({ adminContext: async () => ({ actor: { id: "u1", role: "ADMIN" } }), hasAdminPermission: async () => true }));
+vi.mock("@/app/admin/portal-auth", () => ({ adminContext: async () => ({ actor: { id: "u1", role: "ADMIN" } }), adminPermissions: async () => [], hasAdminPermission: async () => true }));
 vi.mock("@/app/admin/route-frame", () => ({ AdminRouteFrame: () => null }));
 
 import SettingsPage from "@/app/admin/settings/page";
