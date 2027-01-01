@@ -56,7 +56,7 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 | `tests/setup`           | Creates the people and signs them in, once per run                                                             |
 | `api`                   | One client per area of the API, and the shape of its answers                                                   |
 | `pages`, `components`   | Page objects, and the parts a page is made of                                                                  |
-| `data`                  | People and orders for the tests                                                                                |
+| `data`                  | People and orders for the tests, and what a workflow needs first (`shopIsReady.ts`)                            |
 | `fixtures`              | What a test can ask for: `managerApi`, `staffApi`, `contentApi`, `guestApi`, `orderBuilder`, `orderDetailPage` |
 | `helpers`               | Checks that many tests share                                                                                   |
 | `environment`           | Builds and starts the shop                                                                                     |
@@ -64,8 +64,9 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 ## Rules
 
 - **Test a rule at the lowest level that can prove it.** A new rule gets a Vitest test. Here belong whole flows and what only a screen can show ([which test goes where](../docs/testing/README.md#the-three-levels)).
-- **Every test makes its own data.** `orderBuilder` gives each order its own product, so the tests can run in any order. All orders have the same date, so never count a whole day.
+- **Every test makes its own data.** `orderBuilder` gives each order its own product, so the tests can run in any order. Most orders have the same date, so never count a whole day.
 - **A refusal has two parts:** the right error (`expectApiError`) and nothing changed (`expectMoneyUnchanged`).
+- **A whole workflow is one test** in `tests/ui/workflows`, with a `test.step` for each thing a person does. The words are the ones the owner approved ([approved examples](../docs/testing/README.md#approved-examples)). `customer`, `staff`, `manager` and `content` each have their own browser.
 - **No second try.** A test that fails sometimes is a problem to fix.
 - **Prove a new test.** Break the rule in the shop, see the test fail, and undo it.
 - **Find elements by role and label,** as a person using a screen reader would.
@@ -78,5 +79,7 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 | Refunds      | Part and full, too much, sent twice, two at once, open order, reason, cancelled order, rights                                |
 | Delivery fee | New total, free delivery, old copy of the order, pickup, wrong input, rights after a payment or after the order left         |
 | Handover     | Paid or unpaid in one step, all or nothing, sent several times                                                               |
-| Order page   | Take a payment in the browser                                                                                                |
+| Workflows    | A pickup from the reservation to the review, and a delivery to a part refund                                                 |
+| Reservation  | The price changed while the page was open                                                                                    |
+| Order page   | Take a payment, and hand over berries that are paid later                                                                    |
 | Every page   | Opens and fits the screen on six sizes: the shop, the look Sato, the admin                                                   |

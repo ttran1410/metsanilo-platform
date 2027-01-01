@@ -7,6 +7,7 @@ code:
   - src/app/api/admin/module.ts
   - .agents/skills/playwright-cli
   - e2e
+  - scripts/examples.ts
 last_verified: 2027-01-01
 ---
 
@@ -19,6 +20,7 @@ Start here to test Metsänilo by hand or with automation, in the browser or thro
 | Test one module | [Functional tests](functional.md) |
 | Test that one module's change reaches another | [Integration tests](integration.md) |
 | Test a whole business flow | [End-to-end flows](e2e-flows.md) |
+| See what the owner approved, workflow by workflow | Run `npm run examples` |
 | Look up a case ID, record a run, see known issues | [Manual test plan](../engineering/e2e-manual-test-plan.md) |
 | Create users and data | [Test data](../engineering/e2e-test-data.md) |
 | Agree on a word, a status or an error code | [Glossary](../product/glossary.md) |
@@ -46,6 +48,22 @@ Decided by the owner on 2027-01-01 (#1404). It follows the cases that exist: abo
 Put a check at the lowest level that can prove it. A price limit is functional. "Cancelling gives the litres back" is integration. "A customer orders and collects berries" is end-to-end.
 
 Every module and what it changes elsewhere: [All features on one page](../product/features.md).
+
+## Approved examples
+
+An approved example is a rule the owner said yes to, in plain words, such as "the same order sent twice is saved once". It is a test, and its title starts with its ID:
+
+```ts
+it("[RES-02] The same order sent twice is saved once", …)
+```
+
+- **The tests are the only list.** `npm run examples` prints it. Never write a second one.
+- **The title says what the owner approved**, for a reader who knows the shop and not the code. Several tests for one example go in a `describe` with the ID.
+- **A workflow shows its steps** with `test.step`. What must be ready first is in `e2e/data/shopIsReady.ts`, once. A small example says only what differs.
+- **Each example is at the lowest level that can prove all of it.**
+- **Only the owner changes one.** `verify:policy` fails when an ID is used twice or its test is switched off. The pull request shows a warning with the old and the new words when an example changed, and when only its test changed. It blocks nothing.
+
+`E2E` is a whole workflow, `RES` a reservation, `ORD` an order, `PAY` money, and `LNK` what one feature does to another. Decided on 2027-01-01 (#1389). The pickup and the delivery are done; the other workflows follow.
 
 ## Test in the browser
 
@@ -162,7 +180,7 @@ For stable browser steps:
 
 ### End-to-end plan
 
-1. Pick the flows from [e2e-flows.md](e2e-flows.md) that pass through the change.
+1. Pick the flows from [e2e-flows.md](e2e-flows.md) and `npm run examples` that pass through the change.
 2. Change only the steps that differ. Do not copy a flow for one variation; add a row under **Variations**.
 3. A new flow needs a goal, roles, data, steps in the UI and API, and a result you can check.
 

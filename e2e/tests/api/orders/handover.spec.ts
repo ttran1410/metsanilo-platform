@@ -52,50 +52,52 @@ test.describe("Handover with its payment", { tag: ["@api", "@money"] }, () => {
     expect((await staffApi.orders.detail(order.id)).paymentSummary.status).toBe("PAID");
   });
 
-  test("a refused payment also stops the handover", async ({ orderBuilder, staffApi }) => {
-    const order = await orderBuilder.create({ status: "READY" });
-
-    await expectMoneyUnchanged(staffApi.orders, order.id, async () => {
-      const response = await staffApi.orders.handOver(order.id, {
-        expectedVersion: order.version,
-        payment: { amountCents: PRICE_CENTS + 1, method: "CASH" },
-      });
-      await expectApiError(response, 409, "PAYMENT_EXCEEDS_TOTAL");
-    });
-  });
-
-  for (const { name, wanted, versionStep, code } of [
-    {
-      name: "somebody changed the order",
-      wanted: { status: "READY" },
-      versionStep: -1,
-      code: "STALE_VERSION",
-    },
-    {
-      name: "the order is not ready",
-      wanted: { status: "CONFIRMED" },
-      versionStep: 0,
-      code: "INVALID_TRANSITION",
-    },
-    {
-      name: "the delivery has not left",
-      wanted: { status: "READY", delivery: { feeCents: FEE_CENTS } },
-      versionStep: 0,
-      code: "INVALID_TRANSITION",
-    },
-  ] as const) {
-    test(`a refused handover takes no payment: ${name}`, async ({ orderBuilder, staffApi }) => {
-      const order = await orderBuilder.create(wanted);
+  test.describe("[PAY-04] The payment and the handover happen together or not at all", () => {
+    test("a refused payment also stops the handover", async ({ orderBuilder, staffApi }) => {
+      const order = await orderBuilder.create({ status: "READY" });
 
       await expectMoneyUnchanged(staffApi.orders, order.id, async () => {
         const response = await staffApi.orders.handOver(order.id, {
-          expectedVersion: order.version + versionStep,
-          payment: { amountCents: PRICE_CENTS, method: "CASH" },
+          expectedVersion: order.version,
+          payment: { amountCents: PRICE_CENTS + 1, method: "CASH" },
         });
-        await expectApiError(response, 409, code);
+        await expectApiError(response, 409, "PAYMENT_EXCEEDS_TOTAL");
       });
     });
-  }
+
+    for (const { name, wanted, versionStep, code } of [
+      {
+        name: "somebody changed the order",
+        wanted: { status: "READY" },
+        versionStep: -1,
+        code: "STALE_VERSION",
+      },
+      {
+        name: "the order is not ready",
+        wanted: { status: "CONFIRMED" },
+        versionStep: 0,
+        code: "INVALID_TRANSITION",
+      },
+      {
+        name: "the delivery has not left",
+        wanted: { status: "READY", delivery: { feeCents: FEE_CENTS } },
+        versionStep: 0,
+        code: "INVALID_TRANSITION",
+      },
+    ] as const) {
+      test(`a refused handover takes no payment: ${name}`, async ({ orderBuilder, staffApi }) => {
+        const order = await orderBuilder.create(wanted);
+
+        await expectMoneyUnchanged(staffApi.orders, order.id, async () => {
+          const response = await staffApi.orders.handOver(order.id, {
+            expectedVersion: order.version + versionStep,
+            payment: { amountCents: PRICE_CENTS, method: "CASH" },
+          });
+          await expectApiError(response, 409, code);
+        });
+      });
+    }
+  });
 
   test("the same handover sent four times happens once", async ({ orderBuilder, staffApi }) => {
     const order = await orderBuilder.create({ status: "READY" });

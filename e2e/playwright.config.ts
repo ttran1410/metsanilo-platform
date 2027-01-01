@@ -33,7 +33,8 @@ export default defineConfig({
   reporter: onGitHub
     ? [["github"], ["list"], ["html", { open: "never" }]]
     : [["list"], ["html", { open: "never" }]],
-  use: { baseURL, timezoneId: timeZone, locale: "en-GB", trace: "retain-on-failure" },
+  // A button that cannot be pressed fails the test at once, not when its whole time is over.
+  use: { actionTimeout: 10_000, baseURL, timezoneId: timeZone, locale: "en-GB", trace: "retain-on-failure" },
   projects: [
     { name: "setup", testMatch: "setup/**/*.setup.ts" },
     ...(iPhone

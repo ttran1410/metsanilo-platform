@@ -58,7 +58,7 @@ test.describe("Payments", { tag: ["@api", "@money"] }, () => {
     });
   });
 
-  test("one cent more than what is left to pay is refused", async ({ orderBuilder, managerApi }) => {
+  test("[PAY-01] One cent more than what is left to pay is refused", async ({ orderBuilder, managerApi }) => {
     const order = await orderBuilder.create({ paidCents: 1000 });
 
     await expectMoneyUnchanged(managerApi.orders, order.id, async () => {
@@ -67,7 +67,7 @@ test.describe("Payments", { tag: ["@api", "@money"] }, () => {
     });
   });
 
-  test("the same payment sent four times is saved once", async ({ orderBuilder, managerApi }) => {
+  test("[PAY-02] The same payment sent again is saved once", async ({ orderBuilder, managerApi }) => {
     const order = await orderBuilder.create();
     const payment = { amountCents: 1000, idempotencyKey: newKey() };
 

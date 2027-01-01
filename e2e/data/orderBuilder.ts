@@ -1,11 +1,18 @@
 import type { APIResponse } from "@playwright/test";
 import type { ShopApi } from "@api/shopApi";
 import { readData } from "@api/readData";
-import { orderSchema, productSchema, type Order } from "@api/schemas";
+import { orderSchema, productSchema, seasonListSchema, type Order } from "@api/schemas";
 import { shopDay } from "@environment/settings";
 
 export const PRICE_CENTS = 3500;
 export const FEE_CENTS = 800;
+/** The sign-in step opens this season. Every berry of the tests has its harvest in it. */
+export const season = {
+  nameFi: "QA-kausi",
+  nameEn: "QA season",
+  startDate: shopDay(0),
+  endDate: shopDay(30),
+};
 
 /** The steps an order goes through before the wanted status. */
 const STEPS = {
@@ -21,32 +28,52 @@ interface Wanted {
   /** A delivery. `null`: its fee is not set yet. */
   delivery?: { feeCents: number | null };
   paidCents?: number;
+  /** 0: for today. */
+  inDays?: number;
 }
 
-/** Makes orders through the shop's own API, each with its own product, so tests can run side by side. All have the same date. */
+/** Makes orders through the shop's own API, each with its own berry, so tests can run side by side. All have the same date. */
 export class OrderBuilder {
   constructor(private readonly api: ShopApi) {}
 
-  async create({ status = "CONFIRMED", delivery, paidCents }: Wanted = {}): Promise<Order> {
+  /** A berry that customers can reserve: a 5 L package for 35 €, in an open harvest, with 20 L on one day. */
+  async berryForSale({ inDays = 7 } = {}) {
     const run = crypto.randomUUID().slice(0, 8);
-    const day = shopDay(7);
+    const day = shopDay(inDays);
+    const name = `QA berry ${run}`;
     const { product, packages } = await readData(
       await this.api.catalog.createProduct({
         nameFi: `QA-marja ${run}`,
-        nameEn: `QA berry ${run}`,
-        availableFrom: shopDay(0),
-        availableThrough: shopDay(30),
+        nameEn: name,
+        availableFrom: season.startDate,
+        availableThrough: season.endDate,
         packages: [{ labelFi: "5 litraa", labelEn: "5 litres", volumeMl: 5000, priceCents: PRICE_CENTS }],
       }),
       productSchema,
       201,
     );
-    accepted(await this.api.catalog.openDay(product.id, day, 50_000));
+    const seasons = await readData(await this.api.catalog.seasons(), seasonListSchema);
+    const { id: seasonId } = seasons.find(({ nameEn }) => nameEn === season.nameEn)!;
+    accepted(
+      await this.api.catalog.openHarvest(seasonId, {
+        productId: product.id,
+        startDate: season.startDate,
+        endDate: season.endDate,
+        day,
+        capacityMl: 20_000,
+      }),
+    );
+    // A number of its own, so the shop sees a new customer every time.
+    const mobile = `+35840${String(parseInt(run, 16) % 10_000_000).padStart(7, "0")}`;
+    return { run, name, mobile, day, productId: product.id, packageId: packages[0].id };
+  }
 
+  async create({ status = "CONFIRMED", delivery, paidCents, inDays }: Wanted = {}): Promise<Order> {
+    const { run, day, productId, packageId } = await this.berryForSale({ inDays });
     let order = await readData(
       await this.api.orders.createByPhone({
-        productId: product.id,
-        packageId: packages[0].id,
+        productId,
+        packageId,
         quantity: 1,
         fulfillmentDate: day,
         fulfillmentMethod: delivery ? "DELIVERY" : "PICKUP",

@@ -63,7 +63,7 @@ afterAll(() => {
 const LITRES = 31000;
 const KEPT = 1000 + 1500;
 
-describe("refunded orders keep their litres and lose their money", () => {
+describe("[LNK-09] When all the money was returned, reports show 0 € and still count the order and its litres", () => {
   it("in the sales and customer reports, by dates and by season", async () => {
     for (const filters of [{ from: today, to: today }, { from: "", to: "", sharedSeasonId: "season" }]) {
       const { sales, customers: health, payments } = await getReport(database, filters);

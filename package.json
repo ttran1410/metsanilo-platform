@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "examples": "tsx scripts/examples.ts",
     "verify:quick": "node scripts/verify-local.mjs quick",
     "verify:changed": "node scripts/check-changed.ts",
     "verify:policy": "tsx scripts/verify-repository-policy.ts",

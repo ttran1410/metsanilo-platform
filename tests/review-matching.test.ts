@@ -204,7 +204,7 @@ describe("from sending to publishing", () => {
   const shown = async (id: string) => (await getManagerReviewDetail(database, id, all)).match;
   beforeEach(async () => { await customer("aino"); });
 
-  it("saves no order, and verifies by itself when the order is handed over later", async () => {
+  it('[LNK-04] A review written before the pickup gets "Verified buyer" after it', async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date(SENT) });
     await order("one", { status: "READY", completedAt: null });
     const { id } = await createPublicReview(database, { displayName: "Aino", rating: 5, originalText: "Hyviä marjoja.", contact: "040 555 0101", publicationAcknowledgement: true, locale: "fi" });

@@ -5,7 +5,7 @@ import { expectApiError } from "@helpers/expectApiError";
 import { expectMoneyUnchanged } from "@helpers/expectMoneyUnchanged";
 
 test.describe("Refunds", { tag: ["@api", "@money"] }, () => {
-  test("a part refund keeps the order picked up, and the rest makes it refunded", async ({
+  test("[PAY-05] A part refund keeps the order picked up, and the rest makes it refunded", async ({
     orderBuilder,
     managerApi,
   }) => {
@@ -37,7 +37,7 @@ test.describe("Refunds", { tag: ["@api", "@money"] }, () => {
     expect(full.paymentSummary).toMatchObject({ status: "REFUNDED", refundedCents: PRICE_CENTS });
   });
 
-  test("a paid order that was cancelled is refunded and stays cancelled", async ({
+  test("[PAY-06] The money of a cancelled order can be returned, and the order stays cancelled", async ({
     orderBuilder,
     managerApi,
   }) => {
@@ -51,7 +51,7 @@ test.describe("Refunds", { tag: ["@api", "@money"] }, () => {
     expect(detail.paymentSummary).toMatchObject({ status: "REFUNDED", refundedCents: PRICE_CENTS });
   });
 
-  test("one cent more than the customer paid is refused", async ({ orderBuilder, managerApi }) => {
+  test("[PAY-11] Nobody can return more than the customer paid", async ({ orderBuilder, managerApi }) => {
     const order = await orderBuilder.create({ status: "PICKED_UP", paidCents: 2000 });
 
     await expectMoneyUnchanged(managerApi.orders, order.id, async () => {
@@ -131,7 +131,7 @@ test.describe("Refunds", { tag: ["@api", "@money"] }, () => {
     });
   });
 
-  test("staff who may take payments may not refund", async ({
+  test("[PAY-07] Staff without the refund right cannot return money", async ({
     orderBuilder,
     managerApi,
     staffApi,

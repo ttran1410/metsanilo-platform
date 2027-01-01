@@ -9,12 +9,13 @@ code:
   - src/app/admin/availability
   - src/app/api/public
   - src/app/api/admin
-last_verified: 2026-12-31
+  - e2e/tests/ui/workflows
+last_verified: 2027-01-01
 ---
 
 # End-to-end flows
 
-Nine flows cover how the shop earns money and stays safe. Each step has a UI action and the API call that does the same, so one flow serves manual and automated tests. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
+Nine flows cover how the shop earns money and stays safe. The first two are automated, and their steps are in the test. In the others each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
 
 | Flow | Business value | Roles | Run it |
 |---|---|---|---|
@@ -28,47 +29,25 @@ Nine flows cover how the shop earns money and stays safe. Each step has a UI act
 | E2E-08 Settings reach the shop | The owner controls the shop | Admin, Customer | Setting changes |
 | E2E-09 Daily run and records | Morning work and bookkeeping | Staff, Manager, Admin | Every release |
 
-**Smoke test:** E2E-01, then steps 1 to 7 of E2E-02.
+**Smoke test:** E2E-01 and E2E-02.
 
 ## E2E-01 Pickup order
 
-**Data:** open day with capacity; 5 L package at 35.00 €.
+The steps are in [pickup-order.spec.ts](../../e2e/tests/ui/workflows/pickup-order.spec.ts), which runs on every pull request. `npm run examples` prints them, with what must be ready first and the smaller examples around them.
 
-| # | Role | UI | API | Expected |
-|---|---|---|---|---|
-| 1 | Customer | `/en/reserve`: choose product, 5 L, day, Pickup; name and phone; **Send reservation request** | `POST /api/public/orders` | `201`; `R-` reference; Pending confirmation |
-| 2 | Staff | Harvest availability, that day | `GET /availability` | Reserved +5 L |
-| 3 | Staff | Bell | `GET /notifications` | "New order" |
-| 4 | Staff | Orders → To confirm → order → **Confirm** → Phone → **Confirm order** | `POST /orders/{id}/status` `CONFIRMED`, `contactChannel` | Confirmed |
-| 5 | Staff | **Start Picking**, **Mark Ready** | `PICKING`, `READY` | Ready |
-| 6 | Staff | **Take payment** → Cash → **Record …€** | `POST /orders/{id}/payment` | Paid, balance 0 |
-| 7 | Staff | **Hand over** | `PICKED_UP` | Picked up; litres stay reserved |
-| 8 | Customer | `/en/reviews`: write a review with the reference as contact | `POST /api/public/reviews` | `201`, waiting |
-| 9 | Content creator | Reviews → To decide → Publish | `PATCH /reviews` `APPROVED` | Public, "Verified buyer" |
-| 10 | Manager | Reports → Sales, the pickup day | `GET /reports/sales` | 35.00 €, 5 L |
+**By hand, because the test leaves it out:** the bell shows "New order"; Reports → Sales, the pickup day: 35.00 €, 5 L (Manager).
 
 **Audit:** `order.created`, `capacity.reserved`, `order.status_changed` × 4, `order.payment_recorded`.
 
-**Variations:** in Finnish; 3 × 10 L; pay after pickup; customer with only a Facebook profile.
+**Variations:** in Finnish; 3 × 10 L; customer with only a Facebook profile.
 
 ## E2E-02 Delivery order with refund
 
-**Data:** as above, plus the user Staff with `orders.refund`.
+The steps are in [delivery-order.spec.ts](../../e2e/tests/ui/workflows/delivery-order.spec.ts), in the same way.
 
-| # | Role | UI | API | Expected |
-|---|---|---|---|---|
-| 1 | Customer | Choose Delivery; street and 5-digit postal code | `POST /api/public/orders` | Fee "to be agreed" |
-| 2 | Staff | Open the order | `POST /orders/{id}/payment` | **Fee missing**, no **Take payment**; API `409 DELIVERY_FEE_PENDING` |
-| 3 | Staff | Confirm, pick, mark ready | `/status` × 3 | Ready |
-| 4 | Staff | Look for **Send out** | `OUT_FOR_DELIVERY` | **Set delivery fee** in its place; the API refuses with `409 DELIVERY_FEE_PENDING` |
-| 5 | Staff | **Set delivery fee**: 9, **Set 9 €** | `PUT /orders/{id}/delivery-fee`. More → **Change price** uses `/pricing` with both amounts and `reason` | Total 44.00 € |
-| 6 | Staff | **Send out**, then **Mark delivered** → **Mark delivered, pay later** | `OUT_FOR_DELIVERY`, `DELIVERED` | Delivered |
-| 7 | Staff | **Take payment** 44 € | `/payment` | Paid |
-| 8 | Staff | Look for More → Return money | `/refund` | Hidden; `403` |
-| 9 | Staff with `orders.refund` | More → **Return money** 4 € | `/refund` | Partially refunded |
-| 10 | Manager | Refund 40.01 €, then 40 € | `/refund` | `409 REFUND_EXCEEDS_PAID`; then Refunded |
+**By hand, because the test leaves it out:** before the fee is set, the order shows **Fee missing**, no **Take payment**, and **Set delivery fee** in place of **Send out**; Staff see no More → **Return money**.
 
-**Variations:** [refund window](../product/orders.md#payments-and-refunds) of 1 day and an order from last month; customer not at home (**Nobody home**); no-show while out for delivery.
+**Variations:** [refund window](../product/orders.md#payments-and-refunds) of 1 day and an order from last month; **Mark delivered, pay later**.
 
 ## E2E-03 Last litres
 
@@ -189,12 +168,12 @@ Restore every setting afterwards. Do not run this next to other flows.
 
 ## What was checked
 
+E2E-01 and E2E-02 run on every pull request.
+
 On 27 December 2026 at `796dde1`, on a throwaway database:
 
 | Flows | Checked through the API | Checked in the browser |
 |---|---|---|
-| E2E-01 | All steps | Steps 1 and 4 to 5 |
-| E2E-02 | All steps | Steps 2 to 7, except the refused dispatch in 4 |
 | E2E-03 | Steps 1, 3 to 5 | — |
 | E2E-04 | All steps, except that the day in step 4 stays closed to customers | — |
 | E2E-05 | Steps 1 to 9 | Activating the harvest in step 4 |
