@@ -36,16 +36,13 @@ interface Wanted {
 export class OrderBuilder {
   constructor(private readonly api: ShopApi) {}
 
-  /** A berry that customers can reserve: a 5 L package for 35 €, in an open harvest, with 20 L on one day, or also on the day after it. `tenLitresToo`: a second package of 10 L for 70 €. */
-  async berryForSale({ inDays = 7, nextDayToo = false, tenLitresToo = false } = {}) {
+  /** A berry with a 5 L package for 35 €, and no harvest yet. `tenLitresToo`: a second package of 10 L for 70 €. */
+  async berry({ tenLitresToo = false } = {}) {
     const run = crypto.randomUUID().slice(0, 8);
-    const day = shopDay(inDays);
-    const nextDay = shopDay(inDays + 1);
-    const name = `QA berry ${run}`;
+    const names = { nameFi: `QA-marja ${run}`, nameEn: `QA berry ${run}` };
     const { product, packages } = await readData(
       await this.api.catalog.createProduct({
-        nameFi: `QA-marja ${run}`,
-        nameEn: name,
+        ...names,
         availableFrom: season.startDate,
         availableThrough: season.endDate,
         packages: [
@@ -58,32 +55,41 @@ export class OrderBuilder {
       productSchema,
       201,
     );
+    return {
+      run,
+      name: names.nameEn,
+      nameFi: names.nameFi,
+      // A number of its own, so the shop sees a new customer every time.
+      mobile: `+35840${String(parseInt(run, 16) % 10_000_000).padStart(7, "0")}`,
+      productId: product.id,
+      // By size: the shop lists the default package first, and that is the 10 L one when there is one.
+      packageId: packages.find(({ volumeMl }) => volumeMl === 5000)!.id,
+      /** Only with `tenLitresToo`. */
+      tenLitresPackageId: packages.find(({ volumeMl }) => volumeMl === 10_000)?.id,
+    };
+  }
+
+  /** A berry that customers can reserve: in an open harvest, with 20 L on one day, or also on the day after it. */
+  async berryForSale({ inDays = 7, nextDayToo = false, tenLitresToo = false } = {}) {
+    const day = shopDay(inDays);
+    const nextDay = shopDay(inDays + 1);
+    const berry = await this.berry({ tenLitresToo });
     const seasons = await readData(await this.api.catalog.seasons(), seasonListSchema);
     const { id: seasonId } = seasons.find(({ nameEn }) => nameEn === season.nameEn)!;
     accepted(
       await this.api.catalog.openHarvest(seasonId, {
-        productId: product.id,
+        productId: berry.productId,
         startDate: season.startDate,
         endDate: season.endDate,
         days: nextDayToo ? [day, nextDay] : [day],
         capacityMl: 20_000,
       }),
     );
-    // A number of its own, so the shop sees a new customer every time.
-    const mobile = `+35840${String(parseInt(run, 16) % 10_000_000).padStart(7, "0")}`;
     return {
-      run,
-      name,
-      nameFi: `QA-marja ${run}`,
-      mobile,
+      ...berry,
       day,
       /** Only for sale with `nextDayToo`. */
       nextDay,
-      productId: product.id,
-      // By size: the shop lists the default package first, and that is the 10 L one when there is one.
-      packageId: packages.find(({ volumeMl }) => volumeMl === 5000)!.id,
-      /** Only with `tenLitresToo`. */
-      tenLitresPackageId: packages.find(({ volumeMl }) => volumeMl === 10_000)?.id,
     };
   }
 

@@ -36,6 +36,17 @@ export class ReservePage {
     await this.page.getByLabel(/^Phone number/).fill(customer.mobile);
   }
 
+  berry(name: string): Locator {
+    return this.page.getByRole("radio", { name: new RegExp(name) });
+  }
+
+  /** Every day that can be chosen for this berry, as YYYY-MM-DD. */
+  async daysFor(berry: string) {
+    await choose(this.page, new RegExp(berry));
+    const days = this.page.locator('input[name="fulfillmentDate"]');
+    return days.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+  }
+
   /** For a berry with more sizes and days. `day`: its number in the month. */
   async chooseSizeAndDay(size: string, day: number) {
     await choose(this.page, new RegExp(`^${size}`));
