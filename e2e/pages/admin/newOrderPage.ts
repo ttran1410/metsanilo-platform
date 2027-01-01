@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { onPhone } from "@data/screens";
 import { choose } from "@helpers/choose";
 
@@ -18,8 +18,15 @@ export class NewOrderPage {
 
   /** Staff type the number while the customer talks, and choose the saved customer that the shop suggests. */
   async chooseCustomerByNumber(number: string, customerName: string) {
-    await this.form.getByRole("combobox", { name: "Phone" }).pressSequentially(number);
-    await this.page.getByRole("option", { name: customerName }).click();
+    const phone = this.form.getByRole("combobox", { name: "Phone" });
+    const suggestion = this.page.getByRole("option", { name: customerName });
+    // What is typed before the page is ready gets lost, so then staff would type it again.
+    await expect(async () => {
+      await phone.clear();
+      await phone.pressSequentially(number);
+      await expect(suggestion).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
+    await suggestion.click();
   }
 
   async chooseBerries(berry: string, size: string, day: RegExp) {
