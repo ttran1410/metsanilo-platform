@@ -210,11 +210,11 @@ function QuestionDialog({ question: { kind, picker }, onClose, onDone, onNewLink
     }
   }
   const note = failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.changed ? `${failure.changed} Close this and look again.` : failure.text} />;
-  // A place on a coming trip stays held when somebody leaves the team, so the question says it (#1189).
+  // Leaving the team frees the places on coming trips, so the question says it (#1495).
   const trips = picker.comingTrips ?? 0;
   const tripWords = `${trips} ${trips === 1 ? "trip" : "trips"}`;
   if (kind === "new link") return <AdminConfirmDialog open title={`Make a new link for ${picker.name}?`} description="The old link stops working at once. Then send the new one." confirmLabel="Make a new link" cancelLabel="Back" onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>;
   return kind === "delete"
     ? <AdminConfirmDialog open title={`Delete ${picker.name} for good?`} description={`The name, phone and message are deleted. If the shop has bought berries from them, those records stay with the name, for bookkeeping.${trips ? ` ${picker.name} is coming to ${tripWords}: those answers are deleted too, and the places become free.` : ""} This cannot be undone.`} confirmLabel="Delete for good" cancelLabel="Back" destructive onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>
-    : <AdminConfirmDialog open title={`Take ${picker.name} out of the team?`} description={`They move to Not now. You can add them back later. Their private link stops working.${trips ? ` ${picker.name} is coming to ${tripWords}. The places stay taken, marked Not in the team, until you write No by phone on each trip.` : ""}`} confirmLabel="Take out" cancelLabel="Back" destructive onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>;
+    : <AdminConfirmDialog open title={`Take ${picker.name} out of the team?`} description={`They move to Not now. You can add them back later. Their private link stops working.${trips ? ` ${picker.name} is coming to ${tripWords}, and the ${trips === 1 ? "place becomes" : "places become"} free.` : ""}`} confirmLabel="Take out" cancelLabel="Back" destructive onCancel={onClose} onConfirm={confirm}>{note}</AdminConfirmDialog>;
 }

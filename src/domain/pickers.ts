@@ -14,7 +14,8 @@ import { settingsConflict } from "./settings-conflict";
 import { shopCountry } from "./shop-location";
 import { shopTimezone } from "./shop-time";
 import { APPLICATION_KEPT_MONTHS, FORMER_TEAM_KEPT_MONTHS, type PickerStatus, type PickerTime, type PickerView } from "./picker-values";
-import { countComingTrips, deleteTripAnswersOf, lastAnsweredTripDays } from "./picking-trips";
+import { withBusyRetry } from "./payment-retry";
+import { countComingTrips, deleteTripAnswersOf, freeComingPlaces, lastAnsweredTripDays } from "./picking-trips";
 import { matchesText } from "./text-search";
 import { withoutFields } from "./without-fields";
 
@@ -187,13 +188,15 @@ export async function savePickerNote(database: Database, context: AdminActionCon
 
 export async function changePickerStatus(database: Database, context: AdminActionContext, id: string, input: { status: PickerStatus } & Expected) {
   assertAdminActionContext(context);
-  return database.transaction(async (tx) => {
+  // The picker may answer a trip on their own page at the same moment: the later one runs again and sees the first (#1495).
+  return withBusyRetry(() => database.transaction(async (tx) => {
     const before = await current(tx, context, id, input);
     if (!NEXT_STATUSES[before.status].includes(input.status)) throw new DomainError("INVALID_TRANSITION", `A picker cannot go from ${before.status} to ${input.status}`, 409);
     // Keep `from` and `to`: `findOldPickers` reads them to know who was in the team and when they left it.
     // Leaving the team stops the private link for good: coming back needs a new one (#1190).
+    if (before.status === "TEAM") await freeComingPlaces(tx, context, id, new Date().toISOString());
     return write(tx, context, before, { status: input.status, ...(before.status === "TEAM" && { linkToken: null }) }, "picker.status_changed", { changedFields: ["status"], from: before.status, to: input.status });
-  });
+  }));
 }
 
 /** Staff use the answers of a later sign-up, or keep the old ones. Either way the new answers are gone after it (#1186). */

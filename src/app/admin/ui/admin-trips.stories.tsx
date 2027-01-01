@@ -63,8 +63,8 @@ export const Trip: Story = { render: () => page() };
 export const Full: Story = { render: () => page(), beforeEach: answer({ trips: [lastYear, { ...blueberry, places: 3 }, raspberry], open: detailOf({ ...blueberry, places: 3 }), refuses: { code: "TRIP_FULL", message: "This trip is full. Add a place first, then write the answer." } }) };
 /** The prices went down, so everybody who said yes is asked again. */
 export const PriceDown: Story = { render: () => page(), beforeEach: answer({ trips: [lastYear, { ...blueberry, coming: 0, askedAgain: 3 }, raspberry], open: detailOf(blueberry, team.map((one) => one.answer === "COMING" ? { ...one, answer: "ASKED_AGAIN" as const } : one), { cleanCents: 220, needsCleaningCents: 170 }) }) };
-/** Pekka left the team; his place stays until somebody writes No. */
-export const LeftTheTeam: Story = { render: () => page(), beforeEach: answer({ open: detailOf(blueberry, team.map((one) => one.pickerId === "p3" ? { ...one, inTeam: false } : one)) }) };
+/** Pekka left the team, so the place is free again. */
+export const LeftTheTeam: Story = { render: () => page(), beforeEach: answer({ open: detailOf(blueberry, team.map((one) => one.pickerId === "p3" ? { ...one, inTeam: false, answer: "NOT_COMING" as const } : one)) }) };
 export const Cancelled: Story = { render: () => page(), beforeEach: answer({ trips: [lastYear, { ...blueberry, status: "CANCELLED" }, raspberry], open: detailOf(blueberry, team, { status: "CANCELLED", cancelledAt: "2027-07-31T10:00:00.000Z" }) }) };
 /** May see the trips and write answers by phone, but not change them. */
 export const AnswersOnly: Story = { render: () => page({ canManage: false, canAnswer: true, canPay: false }) };
