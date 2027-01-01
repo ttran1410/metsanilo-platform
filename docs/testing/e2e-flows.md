@@ -15,7 +15,7 @@ last_verified: 2027-01-01
 
 # End-to-end flows
 
-Nine flows cover how the shop earns money and stays safe. E2E-01, E2E-02, E2E-04 and E2E-07 are automated, and their steps are in the tests. In the others each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
+Nine flows cover how the shop earns money and stays safe. E2E-01 to E2E-04 and E2E-07 are automated, and their steps are in the tests. In the others each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
 
 | Flow | Business value | Roles | Run it |
 |---|---|---|---|
@@ -51,17 +51,9 @@ The steps are in [delivery-order.spec.ts](../../e2e/tests/ui/workflows/delivery-
 
 ## E2E-03 Last litres
 
-**Data:** one day with exactly 5 L left.
+The steps are in [last-litres.spec.ts](../../e2e/tests/ui/workflows/last-litres.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: the same moment (RES-11), more than is left (RES-12), the litres of a day (RES-13), a closed day (RES-14), and the waiting list (LNK-15 to LNK-19).
 
-| # | Role | UI | API | Expected |
-|---|---|---|---|---|
-| 1 | Two customers | Both open the form, both send | Two `POST /api/public/orders` at once | One `201`, one `409` |
-| 2 | Customer | Open the form again | `GET /en/reserve` | The day is gone |
-| 3 | Manager | Set capacity to 4 L | `PUT /availability/{id}` `CAPACITY` | `409 BELOW_RESERVED` |
-| 4 | Staff | **Cancel** without, then with a reason | `/status` `CANCELLED` | `422`; then cancelled, reserved 0 |
-| 5 | Customer | Order the day | `POST /api/public/orders` | `201` |
-
-**Variations:** 10 L wanted, 5 L left → `CAPACITY_CHANGED`; the same request sent twice → one order.
+**By hand, because the test leaves it out:** the text message really opens in the phone of staff.
 
 ## E2E-04 Phone order
 

@@ -7,6 +7,8 @@ import { EditOrderPage } from "@pages/admin/editOrderPage";
 import { NewOrderPage } from "@pages/admin/newOrderPage";
 import { OrderDetailPage } from "@pages/admin/orderDetailPage";
 import { ReviewsPage } from "@pages/admin/reviewsPage";
+import { WaitingListPage } from "@pages/admin/waitingListPage";
+import { NewLookReservePage } from "@pages/shop/newLookReservePage";
 import { OwnOrderPage } from "@pages/shop/ownOrderPage";
 import { ReservePage } from "@pages/shop/reservePage";
 
@@ -21,7 +23,14 @@ interface ShopFixtures {
   orderDetailPage: OrderDetailPage;
   /** One browser per person, for a flow that goes from one person to the next. */
   customer: { page: Page; reservePage: ReservePage; ownOrderPage: OwnOrderPage };
-  staff: { newOrderPage: NewOrderPage; editOrderPage: EditOrderPage; orderDetailPage: OrderDetailPage };
+  /** Another customer, in the look that customers get next. Only people who may try a look see it, so this browser has such a sign-in. */
+  newLookCustomer: { page: Page; reservePage: NewLookReservePage };
+  staff: {
+    newOrderPage: NewOrderPage;
+    editOrderPage: EditOrderPage;
+    orderDetailPage: OrderDetailPage;
+    waitingListPage: WaitingListPage;
+  };
   manager: { orderDetailPage: OrderDetailPage };
   content: { reviewsPage: ReviewsPage };
 }
@@ -67,12 +76,17 @@ export const test = base.extend<
     const page = await openBrowser();
     await use({ page, reservePage: new ReservePage(page), ownOrderPage: new OwnOrderPage(page) });
   },
+  newLookCustomer: async ({ openBrowser }, use) => {
+    const page = await openBrowser("manager");
+    await use({ page, reservePage: new NewLookReservePage(page) });
+  },
   staff: async ({ openBrowser }, use) => {
     const page = await openBrowser("staff");
     await use({
       newOrderPage: new NewOrderPage(page),
       editOrderPage: new EditOrderPage(page),
       orderDetailPage: new OrderDetailPage(page),
+      waitingListPage: new WaitingListPage(page),
     });
   },
   manager: async ({ openBrowser }, use) =>

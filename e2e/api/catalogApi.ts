@@ -34,13 +34,25 @@ export class CatalogApi {
     });
   }
 
-  /** How much of the berry customers have reserved for that day. */
-  async reservedMl(productId: string, day: string) {
+  /** How much of the berry is for sale on that day, and how much of it customers have reserved. */
+  async litresOf(productId: string, day: string) {
     const { rows } = await readData(
       await this.request.get("/api/admin/availability", { params: { startDate: day, days: 1 } }),
       daysSchema,
     );
-    return rows.find(({ availability }) => availability.productId === productId)?.availability.reservedMl;
+    return rows.find(({ availability }) => availability.productId === productId)?.availability;
+  }
+
+  async reservedMl(productId: string, day: string) {
+    return (await this.litresOf(productId, day))?.reservedMl;
+  }
+
+  /** Changes how much of the berry is for sale on that day. */
+  async setCapacity(productId: string, day: string, capacityMl: number) {
+    const { id, version } = (await this.litresOf(productId, day))!;
+    return this.request.put(`/api/admin/availability/${id}`, {
+      data: { operation: "CAPACITY", capacityMl, expectedVersion: version },
+    });
   }
 
   setPrice(packageId: string, priceCents: number) {

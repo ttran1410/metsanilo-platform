@@ -48,6 +48,14 @@ export class NewOrderPage {
     await this.page.waitForURL(/\/admin\/orders\/[^?/]+$/);
   }
 
+  /** For a form that opened with the customer, the berries and the day, such as one from the waiting list. */
+  async createAndConfirmWhatIsFilledIn() {
+    await this.next();
+    // The shop first looks for a saved customer, so the next step comes a moment later.
+    await expect(this.form.getByRole("radiogroup", { name: "Day" })).toBeVisible();
+    await this.createAndConfirm();
+  }
+
   private async next() {
     if (onPhone(this.page)) await this.form.getByRole("button", { name: "Next" }).click();
   }
