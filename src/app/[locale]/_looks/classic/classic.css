@@ -160,6 +160,7 @@
 .package-action-icon::before { position: absolute; top: -.34rem; left: .16rem; width: .35rem; height: .3rem; border: 1.5px solid currentColor; border-bottom: 0; border-radius: .3rem .3rem 0 0; content: ""; }
 .package-status { color: var(--berry); font-size: .66rem; font-weight: 800; text-align: right; }
 .package-best-value { position: absolute; top: -.55rem; left: .8rem; border-radius: 999px; background: var(--store-primary-soft-strong); color: var(--forest); padding: .2rem .5rem; font-size: .62rem; font-weight: 800; letter-spacing: .02em; }
+.catalog-starts { margin: 1rem 0 0; color: var(--store-ink); font-size: 1rem; font-weight: 800; }
 .food-safe-note { margin: auto 0 0; border-radius: .85rem; background: var(--surface-muted); color: var(--muted); padding: .9rem 1rem; font-size: .875rem; line-height: 1.5; text-align: center; }
 .storefront .food-safe-note { background: var(--store-surface-muted); color: var(--store-ink); }
 .catalog-media .product-gallery { min-height: 0; height: 100%; }

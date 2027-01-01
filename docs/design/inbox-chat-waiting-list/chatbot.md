@@ -281,7 +281,7 @@ type ChatAnswer = {
 type ChatBlock =
   | { kind: "text"; text: string }
   | { kind: "berries"; items: { productId: string; name: string; imageUrl: string | null; priceCents: number; volumeMl: number;
-      state: "available" | "full" | "upcoming" | "ask" | "over"; from?: string }[] }
+      state: "available" | "full" | "upcoming" | "ask" | "over"; from?: string }[] }   // from: only while the harvest has not started, also when sold in advance (#1449)
   | { kind: "prices"; items: { productId: string; name: string; sizes: { volumeMl: number; priceCents: number }[] }[] }
   | { kind: "days"; productId: string; name: string; items: { date: string; remainingMl: number; reason?: "full" | "few" | "closed" }[] }
   | { kind: "place"; name: string; address: string; time: string; note: string | null }
