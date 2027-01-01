@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { formatLitres } from "@/lib/format";
 import { canTakeSeveral } from "../../_shop/catalog";
-import { price, reservationWords } from "../../_shop/reservation-words";
+import { byTime } from "../../_shop/order-words";
+import { capital, price, reservationWords } from "../../_shop/reservation-words";
 import { Note } from "./contact";
 import { Days } from "./days";
 import { ChosenBerry, LostNote, type StepProps } from "./reservation";
@@ -29,7 +30,7 @@ export function DayStep({ setup, steps }: StepProps) {
         <button type="button" className="sato-choice" aria-pressed={method === "PICKUP"} onClick={() => steps.setMethod("PICKUP")}><strong>{t.pickup}</strong><small>{pickup.name}</small></button>
         <button type="button" className="sato-choice" aria-pressed={method === "DELIVERY"} onClick={() => steps.setMethod("DELIVERY")}><strong>{t.delivery}</strong><small>{t.deliveryPrice}</small></button>
       </div>
-      <div className="sato-place">{method === "PICKUP" ? <><strong>{t.pickupPoint}: {pickup.name}</strong><p>{[pickup.address, pickup.time, pickup.instructions].filter(Boolean).join("\n")}</p></> : <><strong>{t.delivery}</strong><p>{t.deliveryHelp}</p></>}</div>
+      <div className="sato-place">{method === "PICKUP" ? <><strong>{t.pickupPoint}: {pickup.name}</strong><p>{[pickup.address, capital(byTime(pickup.time, locale) ?? ""), pickup.instructions].filter(Boolean).join("\n")}</p></> : <><strong>{t.delivery}</strong><p>{t.deliveryHelp}</p></>}</div>
     </fieldset>
     <button type="button" className="sato-button sato-next-step" disabled={!date} onClick={steps.openDetails}>{date ? t.continue : t.chooseDayFirst}</button>
   </>;

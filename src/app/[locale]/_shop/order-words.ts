@@ -93,8 +93,9 @@ export function orderHeading(order: OrderLinkPage, locale: Locale, today: string
 /** With one full stop, also after "12.8.". */
 const sentence = (text: string) => text.replace(/\.?$/, ".");
 
-/** "klo 20.00 mennessä": the shop has only the latest time (owner, 31 December 2026). */
-export const latest = ({ coming }: OpenOrder, locale: Locale) => coming?.pickup?.time ? words[locale].by(coming.pickup.time) : null;
+/** "klo 20.00 mennessä": the shop has only the latest time (owner, 31 December 2026). Every pickup time that customers read is said this way (#1421). */
+export const byTime = (time: string | null | undefined, locale: Locale) => time ? words[locale].by(time) : null;
+export const latest = ({ coming }: OpenOrder, locale: Locale) => byTime(coming?.pickup?.time, locale);
 
 export function stepName(stage: Stage, { fulfillmentMethod }: OpenOrder, locale: Locale) {
   const t = words[locale];

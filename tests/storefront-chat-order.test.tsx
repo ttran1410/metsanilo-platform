@@ -134,7 +134,7 @@ describe("a reservation in the chat window (#1210)", () => {
     await press("Continue");
     expect(questionField()).not.toBeNull();
     expect(JSON.stringify(sent)).not.toMatch(/Aino|555/);
-    expect(document.querySelector("dl")!.textContent).toMatch(/Bilberry, 20 l.*Thursday 5 August.*Market, Square 1, 16:00.*Aino Laine/);
+    expect(document.querySelector("dl")!.textContent).toMatch(/Bilberry, 20 l.*Thursday 5 August.*Market, Square 1, by 16:00.*Aino Laine/);
     // The price stays in view with the button, before it, and is said once.
     expect(lastPart()).toBe(`Price €94${SEND}`);
     expect(document.querySelector(".sato-chat-order")!.textContent!.split("€94")).toHaveLength(2);

@@ -9,6 +9,7 @@ import { formatPhone } from "@/domain/phone-number";
 import { formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 import { chatWords, type ChatWords } from "../../_shop/chat-words";
 import { closeChat, leaveChatForPage, restoreChatFocus, tookFocus, type ChatSetup } from "../../_shop/chat-place";
+import { byTime } from "../../_shop/order-words";
 import { price, pricePerLitre, reservationWords, shortDay } from "../../_shop/reservation-words";
 import { chatOrderWords } from "../../_shop/chat-order-words";
 import { asksWho, useChat, type Chat, type ChatAsk, type ChatEntry } from "../../_shop/use-chat";
@@ -272,7 +273,7 @@ function Block({ block, t, locale, contact }: { block: ChatBlock; t: ChatWords; 
         <span>{item.reason === "full" ? t.full : item.reason === "closed" ? t.closed : item.reason === "few" ? t.few(formatLitres(item.remainingMl, locale)) : t.left(formatLitres(item.remainingMl, locale))}</span>
       </li>)}</ul>
     </div>;
-    case "place": return <div className="sato-chat-group"><p><strong>{block.name}</strong></p><p>{[block.address, block.time].filter(Boolean).join(", ")}</p>{block.note && <p>{block.note}</p>}</div>;
+    case "place": return <div className="sato-chat-group"><p><strong>{block.name}</strong></p><p>{[block.address, byTime(block.time, locale)].filter(Boolean).join(", ")}</p>{block.note && <p>{block.note}</p>}</div>;
     case "contact": return <div className="sato-chat-group">{block.hours && <p>{block.hours}</p>}<ContactButtons locale={locale} phone={block.phone ?? contact.phone} email={block.email ?? contact.email} main /></div>;
   }
 }

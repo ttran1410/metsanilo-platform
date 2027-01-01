@@ -15,6 +15,8 @@ import { ADMIN_REQUESTED_PATH_HEADER } from "@/lib/safe-redirect";
 
 const request = vi.hoisted(() => ({ headers: new Headers() }));
 vi.mock("next/headers", () => ({ headers: async () => request.headers }));
+// The header of Sato reads the address for its link to the other language.
+vi.mock("next/navigation", async (original) => ({ ...await original<typeof import("next/navigation")>(), usePathname: () => "/en/abc", useSearchParams: () => new URLSearchParams() }));
 
 describe("which look and theme a shop page gets", () => {
   it.each([
@@ -162,6 +164,21 @@ describe("the page not found pages", () => {
 
   it("speaks Finnish for an address in another language, as before", async () => {
     expect(renderToStaticMarkup(await StorefrontNotFound())).toContain("Etsimääsi sivua ei löytynyt");
+  });
+
+  // Next.js draws the root page for an address without a route, such as /en/abc.
+  it.each([
+    ["fi", "sato", "Sivua ei löytynyt", "We could not find that page"],
+    ["en", "sato", "We could not find that page", "Sivua ei löytynyt"],
+    ["en", "classic", "We couldn&#x27;t find that page", "Etsimääsi sivua ei löytynyt"],
+  ])("speaks %s for an address of the shop that no page has, in the look %s (#1422)", async (locale, look, title, other) => {
+    request.headers.set("x-storefront-locale", locale);
+    await database.update(shops).set({ storefrontLook: look, storefrontTheme: look === "sato" ? "forest-harvest" : "arctic-mist" }).where(eq(shops.id, "shop-main"));
+    const html = renderToStaticMarkup(await RootNotFound());
+    await database.update(shops).set({ storefrontLook: "classic", storefrontTheme: "arctic-mist" }).where(eq(shops.id, "shop-main"));
+    expect(html).toContain(title);
+    expect(html).toContain(`href="/${locale}"`);
+    expect(html).not.toContain(other);
   });
 
   it("follows the shop's theme outside the shop too, but does not read the shop for the admin", async () => {

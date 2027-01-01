@@ -5,6 +5,7 @@ import { PhoneField } from "@/app/phone-field";
 import { hasFiveDigitPostcodes, POSTCODE_MAX_LENGTH } from "@/domain/postcode";
 import type { ReservationField } from "../../_shop/order-form-validation";
 import { paymentText } from "@/domain/payment-method-names";
+import { byTime } from "../../_shop/order-words";
 import { capital, longDay, price, reservationWords } from "../../_shop/reservation-words";
 import { HelpLine, LegalLinks, Note, PausedNote, ReceivedNote } from "./contact";
 import { ChosenBerry, type StepProps } from "./reservation";
@@ -38,7 +39,7 @@ export function DetailsStep({ setup, steps }: StepProps) {
     <aside className="sato-summary">
       <ChosenBerry setup={setup} steps={steps} quiet>
         <div>
-          <p>{capital(longDay(date, locale))}{"\n"}{delivery ? t.delivery : [`${t.pickup}: ${pickup.name}`, pickup.address, pickup.time].filter(Boolean).join("\n")}</p>
+          <p>{capital(longDay(date, locale))}{"\n"}{delivery ? t.delivery : [`${t.pickup}: ${pickup.name}`, pickup.address, capital(byTime(pickup.time, locale) ?? "")].filter(Boolean).join("\n")}</p>
           <button type="button" className="sato-link" onClick={steps.goBack}>{t.changeDay}</button>
         </div>
         <p className="sato-total"><strong>{t.total}</strong>{delivery && <span>{t.withoutDelivery}</span>}<strong>{price(totalCents, locale)}</strong></p>

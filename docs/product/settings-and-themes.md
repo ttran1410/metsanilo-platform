@@ -84,7 +84,7 @@ The page needs `settings.read`. It has sections, one at a time, and one save but
 - `businessId` is empty or a Finnish business ID: seven digits, a dash and the right check digit. Refused input is `422 VALIDATION_ERROR` with the field in `fieldErrors`.
 - The change and its `shop.settings_updated` audit (actor, before/after of changed fields, valid correlation ID) commit together; a no-op writes no audit; an audit failure rolls back.
 - Info pages (How it works, About, Reviews) are fixed localized pages; settings only toggle visibility. There is no general CMS.
-- The pickup time (`pickupTime`, default `20:00`), the fallback pickup name, address and instructions, and slug are set at seed time; there is no UI for them.
+- The pickup time (`pickupTime`, default `20:00`), the fallback pickup name, address and instructions, and slug are set at seed time; there is no UI for them. It is the latest time, so customers always read "klo 20.00 mennessä" or "by 20:00" (`byTime` in `_shop/order-words.ts`, #1421).
 
 ### Location (#1157)
 
