@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -19,6 +19,7 @@ function validRepository(): string {
   writeFileSync(join(directory, "CLAUDE.md"), "@AGENTS.md\n");
   writeFileSync(join(directory, "docs/README.md"), "---\nstatus: current\narea: docs\ncode:\nlast_verified: 2026-12-19\n---\n\n[orders](product/orders.md#rules)\n");
   writeFileSync(join(directory, "docs/product/orders.md"), "---\nstatus: current\narea: orders\ncode:\n  - src/domain/orders.ts\nlast_verified: 2026-12-19\n---\n\n# Orders\n");
+  writeFileSync(join(directory, "docs/product/features.md"), "---\nstatus: current\narea: product\ncode:\nlast_verified: 2027-01-01\n---\n\n| Feature | Where |\n|---|---|\n| Orders | `/`, `/reviews`, `/privacy`, `/admin/orders` |\n");
   return directory;
 }
 
@@ -154,6 +155,34 @@ describe("repository instruction policy", () => {
       writeFileSync(join(directory, "src/app/admin/clock.ts"), 'export const zone = "Europe/Helsinki";\n');
       writeFileSync(join(directory, "src/app/admin/clock.stories.tsx"), 'export const zone = "Europe/Helsinki";\n');
       expect(errors(directory)).toEqual(["src/app/admin/clock.ts names a time zone; use src/domain/shop-time.ts, or src/app/admin/shared/shop-location.ts on an admin screen"]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("requires every admin folder and shop page to belong to a feature on the map (#1386)", () => {
+    const directory = validRepository();
+    const addPage = (path: string) => {
+      mkdirSync(join(directory, path), { recursive: true });
+      writeFileSync(join(directory, path, "page.tsx"), "export {};\n");
+    };
+    try {
+      for (const path of ["src/app", "src/app/[locale]", "src/app/[locale]/reviews/write", "src/app/en/privacy", "src/app/admin", "src/app/admin/orders/[id]", "src/app/admin/[...missing]"]) addPage(path);
+      for (const path of ["src/app/admin/shared", "src/app/admin/ui", "src/app/[locale]/_shop"]) mkdirSync(join(directory, path), { recursive: true });
+      expect(errors(directory)).toEqual([]);
+
+      for (const path of ["src/app/admin/vouchers", "src/app/[locale]/gifts/[token]", "src/app/fi/lahjat"]) addPage(path);
+      // A path outside a table names no feature.
+      appendFileSync(join(directory, "docs/product/features.md"), "\nNot yet: `/admin/vouchers`\n");
+      const message = (path: string, where: string) => `${path} belongs to no feature: add \`${where}\` to a feature in docs/product/features.md`;
+      expect(errors(directory).sort()).toEqual([
+        message("src/app/[locale]/gifts/[token]/page.tsx", "/gifts"),
+        message("src/app/admin/vouchers", "/admin/vouchers"),
+        message("src/app/fi/lahjat/page.tsx", "/lahjat"),
+      ]);
+
+      rmSync(join(directory, "docs/product/features.md"));
+      expect(errors(directory)).toContain(message("src/app/admin/orders", "/admin/orders"));
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

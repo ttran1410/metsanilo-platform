@@ -10,6 +10,7 @@ Code and tests are the truth. When a doc disagrees with code, follow the code an
 
 | Need | Read |
 |---|---|
+| Every feature, and what a change in one does to another | [docs/product/features.md](docs/product/features.md) |
 | What the product does, per area | [docs/product/](docs/product/overview.md) |
 | How the code is structured | [docs/architecture/system.md](docs/architecture/system.md) |
 | How to work: git flow, task classes, agent roles, completion report | [docs/engineering/workflow.md](docs/engineering/workflow.md) |

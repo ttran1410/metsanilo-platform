@@ -7,6 +7,9 @@ export type PolicyIssue = { level: "error" | "warning"; message: string };
 const canonical = "AGENTS.md";
 const nestedDirectories = ["scripts", "src/domain", "src/app/api", "src/db"];
 const rootDocuments = ["AGENTS.md", "CLAUDE.md", "README.md", "CONTRIBUTING.md", "SECURITY.md"];
+const featureMap = "docs/product/features.md";
+/** Folders in src/app/admin that are no screen of a feature: shared code, and the page for a wrong address. */
+const adminFoldersWithoutFeature = new Set(["shared", "ui", "[...missing]"]);
 const statuses = new Set(["current", "future", "historical"]);
 
 function read(rootDir: string, path: string): string {
@@ -80,6 +83,26 @@ function checkLinks(rootDir: string, path: string, content: string, issues: Poli
     const file = target.replace(/#.*$/, "").replace(/:\d+$/, "");
     if (!file) continue;
     if (!existsSync(join(rootDir, dirname(path), file))) issues.push({ level: "error", message: `${path} links to missing ${target}` });
+  }
+}
+
+/** Every admin folder and shop page stands in a table of the feature map, so the map cannot fall behind the code (#1386). */
+function checkFeatureMap(rootDir: string, issues: PolicyIssue[]) {
+  const map = existsSync(join(rootDir, featureMap)) ? read(rootDir, featureMap) : "";
+  const named = new Set(map.split("\n").filter((line) => line.startsWith("|")).flatMap((line) => [...line.matchAll(/`(\/[^`]*)`/g)].map((match) => match[1])));
+  const requireFeature = (path: string, where: string) => {
+    if (!named.has(where)) issues.push({ level: "error", message: `${path} belongs to no feature: add \`${where}\` to a feature in ${featureMap}` });
+  };
+
+  const admin = join(rootDir, "src/app/admin");
+  for (const name of existsSync(admin) ? readdirSync(admin) : []) {
+    if (statSync(join(admin, name)).isDirectory() && !adminFoldersWithoutFeature.has(name)) requireFeature(`src/app/admin/${name}`, `/admin/${name}`);
+  }
+  // The language is no part of the address on the map, and a page belongs to the feature of its first folder.
+  for (const path of sourceFiles(rootDir, "src/app")) {
+    const [, folders] = /^src\/app\/(?:(?:\[locale\]|fi|en)\/)?(.*)page\.tsx$/.exec(path) ?? [];
+    if (folders === undefined || (folders && !folders.endsWith("/")) || folders.startsWith("admin/")) continue;
+    requireFeature(path, `/${folders.split("/")[0]}`);
   }
 }
 
@@ -181,6 +204,8 @@ export function collectPolicyIssues(rootDir = dirname(dirname(fileURLToPath(impo
       issues.push({ level: "error", message: `${path} names a time zone; use src/domain/shop-time.ts, or src/app/admin/shared/shop-location.ts on an admin screen` });
     }
   }
+
+  checkFeatureMap(rootDir, issues);
 
   const documents = [
     ...rootDocuments.filter((path) => existsSync(join(rootDir, path))),
