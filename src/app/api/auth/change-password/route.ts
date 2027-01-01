@@ -2,6 +2,7 @@ import { z } from "zod";
 import { db } from "@/db/client";
 import { changeOwnPassword, currentAuthContext } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
+import { parseJson } from "../../request";
 import { failure, success } from "../../response";
 
 const command = z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(8) });
@@ -11,7 +12,7 @@ export async function POST(request: Request) {
   try {
     const database = db();
     const authContext = await currentAuthContext(database, request);
-    const parsed = command.safeParse(await request.json());
+    const parsed = command.safeParse(await parseJson(request));
     if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Invalid password format", 422);
 
     const result = await changeOwnPassword(

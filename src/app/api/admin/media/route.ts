@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   return executeAdminRoute(request, {
     permission: "media.write",
     parse: async (incoming) => {
-      const form = await incoming.formData();
+      const form = await incoming.formData().catch(() => { throw new DomainError("VALIDATION_ERROR", "Invalid form request body", 422); });
       const productId = String(form.get("productId") ?? "").trim() || null;
       const pageKey = String(form.get("pageKey") ?? "").trim() || null;
       const file = form.get("file");

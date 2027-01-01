@@ -220,6 +220,9 @@ export async function createPublicReview(
     return { id, status: written.status };
   }
 
+  if (input.productId && !(await database.query.products.findFirst({ where: and(eq(products.id, input.productId), eq(products.shopId, SHOP_ID)), columns: { id: true } }))) {
+    throw new DomainError("NOT_FOUND", "Product not found", 404);
+  }
   const contact = savedReviewContact(input.contact, await shopCountry(database, SHOP_ID));
   // Only the customer is saved, so that erasing them clears this review too. The order waits until staff publish (#1216).
   const { customerId } = (await matchReviews(database, SHOP_ID, [{ id, contact, createdAt: timestamp }])).get(id)!;

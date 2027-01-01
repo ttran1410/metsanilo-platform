@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import Link from "next/link";
 import { ArrowRight, CheckCheck, CircleAlert, CircleCheck, CircleDot, PackageCheck, PackageOpen, RotateCw } from "lucide-react";
 import type { Dashboard } from "@/domain/dashboard";
+import type { NotMovedOrder } from "@/domain/operations";
 import type { ContactChannel } from "@/domain/order-transitions";
 import { formatStorefrontDate, localTimeInTimezone } from "@/lib/format";
 import { codeOf, inboxFailure, isUnknown, watchToday } from "../inbox/inbox-requests";
-import { moveOrders } from "../orders/actions/move-orders";
+import { moveOrders, refusalReason } from "../orders/actions/move-orders";
 import { ConfirmOrdersDialog } from "../orders/detail/contact-customer";
 import type { OrderDetail } from "../orders/detail/order-detail-query";
 import { clock, orderLitres, orderMoney, STEPS, type ProductLabel } from "../orders/list/order-presentation";
@@ -40,7 +41,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
   const [data, setData] = useState<Dashboard | null>(initialData ?? null);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [refused, setRefused] = useState<{ title: string; text: string } | null>(null);
+  const [refused, setRefused] = useState<{ title: string; text: string; orderId?: string } | null>(null);
   const [confirming, setConfirming] = useState<Record<string, number>>({});
   const [asking, setAsking] = useState<{ item: NeedsActionItem; order: AdminOrder } | null>(null);
   const [running, setRunning] = useState(false);
@@ -135,8 +136,13 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
     setRunning(true);
     setRefused(null);
     try {
-      const { picking = 0, overdueReminders = 0 } = await adminRequest<{ picking?: number; overdueReminders?: number }>("/api/admin/automation/run", { method: "POST" });
-      showAdminToast(`Automation ran. Moved to picking: ${picking}. Reminders: ${overdueReminders}.`);
+      const { picking = 0, overdueReminders = 0, notMoved = [] } = await adminRequest<{ picking?: number; overdueReminders?: number; notMoved?: NotMovedOrder[] }>("/api/admin/automation/run", { method: "POST" });
+      if (notMoved.length) setRefused({
+        title: `${picking} ${STEPS.PICKING.past}, ${notMoved.length} not.`,
+        text: `${notMoved.map(({ publicReference, code, reason }) => `${publicReference}: ${refusalReason({ code, message: reason })}`).join("; ")}. Reminders: ${overdueReminders}.`,
+        orderId: notMoved.length === 1 ? notMoved[0].id : undefined,
+      });
+      else showAdminToast(`Automation ran. Moved to picking: ${picking}. Reminders: ${overdueReminders}.`);
     } catch (error) {
       setRefused({ title: "Automation did not finish.", text: error instanceof AdminRequestError && error.status < 500 ? error.message : "Check the orders, then run it again." });
     } finally {
@@ -165,7 +171,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
   return (
     <main className="ui-dash" data-phone={phone || undefined}>
       {heading}
-      {refused && <AdminNote kind="partial-failure" title={refused.title} text={refused.text} onClose={() => setRefused(null)} />}
+      {refused && <AdminNote kind="partial-failure" title={refused.title} text={refused.text} action={refused.orderId && canReadOrders && <AdminButtonLink size="small" href={`/admin/orders/${refused.orderId}`}>Open the order</AdminButtonLink>} onClose={() => setRefused(null)} />}
       {failed && <AdminNote kind="blocking-error" title="This may be out of date." text="The newest numbers did not load." action={<AdminButton size="small" onClick={refresh}>Try again</AdminButton>} />}
 
       {funnel ? <ul className="ui-dash-stages" aria-label="Today's orders by stage">

@@ -58,7 +58,7 @@ code:
   - src/app/admin/orders/form
   - src/app/admin/manual-orders
   - src/app/admin/orders/list
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Orders
@@ -567,6 +567,6 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - Creating or changing an order (edit, status, handover, price, delivery fee, new and past order) answers the order only with `orders.read`. Without it the answer is `id`, `publicReference`, `status` and `version`; a handover adds the payment it recorded (#1052).
 - Search everything (⌘K, #961) asks the lists of customers, orders, reviews and products with the same `q`, only those the person may open, and shows five of each with a link to the rest.
 - Order sources load from `GET /api/admin/order-sources` (`orders.read` or `settings.sources.read`); on failure screens fall back to `DEFAULT_ORDER_SOURCES` (`src/lib/order-sources.ts`).
-- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default. Created At and the date in the file name are the shop's (#740). The last columns are Berry, the product's Finnish name, and Came In By, the name of the order source or "Website chat" (#1210).
+- CSV export needs `orders.export`; cells go through `csvTextCell` (`src/lib/csv-text-cell.ts`). The City column is empty when the order has no recorded city (every pickup order); the export never fills in a default. Volume (L) is the order's whole volume in litres with a decimal point and every millilitre, so 250 ml is `0.25` and 10,000 ml is `10` (#773). Created At and the date in the file name are the shop's (#740). The last columns are Berry, the product's Finnish name, and Came In By, the name of the order source or "Website chat" (#1210).
 
 > Open question: Settings lets staff add custom order-source keys, but `/orders/external` and `/orders/historical` accept only the six default keys (`PHONE`, `SMS`, `WHATSAPP`, `FACEBOOK`, `WEBSITE`, `OTHER`); only `PATCH /orders/{id}` accepts any string.

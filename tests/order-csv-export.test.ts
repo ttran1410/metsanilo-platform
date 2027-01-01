@@ -63,6 +63,14 @@ describe("orders CSV export", () => {
     expect(delivery[cityIndex]).toBe('"Ulvila"');
   });
 
+  it.each(["", "?ids=a,b"])("writes every millilitre of the volume, in litres with a decimal point%s (#773)", async (query) => {
+    const volumes = [1, 250, 999, 1250, 10000, 20000];
+    getAdminOrdersForExport.mockResolvedValue(volumes.map((volumeMl) => exportedOrder({ volumeMl })));
+    const [header, ...rows] = (await (await exportOrders(new Request(`http://localhost/api/admin/orders/export${query}`))).text()).split("\n").map((line) => line.split(","));
+    expect(rows.map((row) => row[header.indexOf("Volume (L)")])).toEqual(["0.001", "0.25", "0.999", "1.25", "10", "20"]);
+    expect(rows.map((row) => row[header.indexOf("Total Amount (€)")])).toEqual(volumes.map(() => "50.00"));
+  });
+
   it("names the berry and how the order came in last, as text (#919, #1210)", async () => {
     getAdminOrdersForExport.mockResolvedValue([exportedOrder({ productNameFi: "=Mustikka", cameIn: "=Fair" })]);
     const [header, row] = (await (await exportOrders(new Request("http://localhost/api/admin/orders/export"))).text()).split("\n").map((line) => line.split(","));

@@ -6,7 +6,7 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { GET, POST } from "@/app/api/public/reviews/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { customers, reviews, shops } from "@/db/schema";
+import { customers, products, reviews, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-reviews-api-"));
@@ -59,6 +59,28 @@ it("never tells if the phone number belongs to a customer (#1143)", async () => 
   const [known, unknown] = [await send({ ...complete, contact: "0401111111" }), await send({ ...complete, contact: "0402222222" })];
   expect((await saved(known.body.data.id))!.customerId).toBe("known");
   for (const { body } of [known, unknown]) expect(body.data).toEqual({ id: expect.any(String), status: "PENDING" });
+});
+
+it("refuses a berry that this shop does not have, and saves nothing (#751)", async () => {
+  await database.insert(shops).values({ id: "shop-other", slug: "other", nameFi: "Muu", nameEn: "Other", timezone: "Europe/Helsinki", pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Address", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Instruction", pickupTime: "20:00" });
+  const berry = { code: "BERRY", nameFi: "Marja", nameEn: "Berry", availableFrom: "2027-01-01", availableThrough: "2027-12-31" };
+  await database.insert(products).values([{ ...berry, id: "ours", slug: "ours", shopId: "shop-reviews" }, { ...berry, id: "theirs", slug: "theirs", shopId: "shop-other" }]);
+  const everything = async () => [await database.select().from(reviews), await database.select().from(customers)];
+  const before = await everything();
+  for (const productId of ["unknown", "theirs"]) {
+    const { status, body } = await send({ ...complete, contact: "040 777 6655", crmConsent: true, productId });
+    expect({ status, code: body.code }, productId).toEqual({ status: 404, code: "NOT_FOUND" });
+  }
+  expect(await everything()).toEqual(before);
+  const { status, body } = await send({ ...complete, productId: "ours" });
+  expect(status).toBe(201);
+  expect(await saved(body.data.id)).toMatchObject({ productId: "ours" });
+});
+
+it("refuses a body that is not JSON (#751)", async () => {
+  const response = await POST(new Request("http://localhost/api/public/reviews", { method: "POST", body: "{not json" }));
+  expect(response.status).toBe(422);
+  expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR" });
 });
 
 it.each([

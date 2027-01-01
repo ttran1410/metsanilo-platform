@@ -17,7 +17,7 @@ code:
   - src/app/api/admin/media
   - src/app/admin/products
   - src/app/admin/media
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Catalog and media
@@ -141,7 +141,7 @@ With `SHARED_SEASONS_ENFORCED` off, it also shows from the first to the last day
 | Rule | Detail |
 | --- | --- |
 | Permissions | `media.read` to list (`/admin/media` page has its own nav item); `media.write` to upload, reorder, edit, remove |
-| Upload | Product or page key required; ≤ 2 MB; Finnish and English alt text of 1 to 240 characters; at most 4 images per product (`MEDIA_LIMIT`). The limits are in `src/lib/media-limits.ts`; the screens use the same ones (#803) |
+| Upload | Product or page key required; ≤ 2 MB; Finnish and English alt text of 1 to 240 characters; at most 4 images per product (`MEDIA_LIMIT`). The limits are in `src/lib/media-limits.ts`; the screens use the same ones (#803). A body that is not a form is `422 VALIDATION_ERROR` (#751) |
 | Primary | First image on a product becomes primary; removing it needs `replacementAttachmentId`, the photo that takes its place, and both happen or neither. Without one the answer is `409 PRIMARY_MEDIA_REQUIRED`; when somebody chose another primary meanwhile, `409 STALE_VERSION`. The only photo needs no replacement; the product then needs work (#953) |
 | Page media | A page has one picture: an upload with a `pageKey` replaces the one before. `logo` / `favicon` also update `shops.logoUrl` / `faviconUrl`. Removing the live one, by attachment or by asset, clears the address and takes older ones along; removing an older one, left from before #953, does not (#753) |
 | Removal | Gallery removal targets one shop-scoped attachment, not the asset. The asset and its stored file are deleted only after its last attachment is gone |
