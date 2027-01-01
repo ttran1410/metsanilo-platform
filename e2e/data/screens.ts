@@ -5,6 +5,7 @@ export const screens = {
   smallPhone: { width: 360, height: 740 },
   phone: { width: 412, height: 839 },
   tablet: { width: 820, height: 1180 },
+  smallLaptop: { width: 1024, height: 768 },
   laptop: { width: 1280, height: 720 },
   desktop: { width: 1920, height: 1080 },
 } as const;

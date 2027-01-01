@@ -3,6 +3,7 @@ import { readData } from "@api/readData";
 import { newUserSchema } from "@api/schemas";
 import { ShopApi } from "@api/shopApi";
 import { people, type Person } from "@data/people";
+import { OrderBuilder } from "@data/orderBuilder";
 import { baseURL, newPassword, sessionFile } from "@environment/settings";
 
 /** Every first password must be changed, so each person signs in twice. The second sign-in is saved for the tests. */
@@ -13,13 +14,14 @@ setup("create the people, sign them in and open every page", async ({ playwright
       baseURL,
       extraHTTPHeaders: { origin: baseURL, "x-forwarded-for": address },
     });
-    const { users, settings } = new ShopApi(context);
+    const shop = new ShopApi(context);
+    const { users } = shop;
     const password = newPassword();
     await expect(await users.signIn(email, firstPassword)).toBeOK();
     await expect(await users.changePassword(firstPassword, password)).toBeOK();
     await expect(await users.signIn(email, password)).toBeOK();
     await context.storageState({ path: sessionFile(person) });
-    return { users, settings, close: () => context.dispose() };
+    return { shop, users: shop.users, close: () => context.dispose() };
   };
 
   const admin = await signIn("admin", process.env.QA_ADMIN_PASSWORD!);
@@ -35,10 +37,12 @@ setup("create the people, sign them in and open every page", async ({ playwright
   // Every page of the shop is on, so each can be tested. The new look is only for staff who try it.
   const pages = { howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true };
   await expect(
-    await admin.settings.update({ ...pages, pickersVisible: true, orderPageVisible: true }),
+    await admin.shop.settings.update({ ...pages, pickersVisible: true, orderPageVisible: true }),
   ).toBeOK();
   await expect(
-    await admin.settings.chooseLookToTry({ lookKey: "sato", themeKey: "forest-harvest" }),
+    await admin.shop.settings.chooseLookToTry({ lookKey: "sato", themeKey: "forest-harvest" }),
   ).toBeOK();
+  // So the lists of orders, customers and berries are never empty.
+  await new OrderBuilder(admin.shop).create({ delivery: { feeCents: null } });
   await admin.close();
 });

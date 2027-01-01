@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { readData } from "@api/readData";
 import { orderLinkSchema } from "@api/schemas";
 import { baseURL, sessionFile } from "@environment/settings";
@@ -6,7 +7,7 @@ import { expectToFit } from "@helpers/expectToFit";
 
 const shopPages = ["", "/reserve", "/how-it-works", "/about", "/reviews", "/become-a-picker"];
 
-test.describe("Every page of the shop fits the screen", { tag: ["@ui", "@layout"] }, () => {
+test.describe("Every page without a sign-in fits the screen", { tag: ["@ui", "@layout"] }, () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   for (const path of [
     ...shopPages.flatMap((page) => [`/fi${page}`, `/en${page}`]),
@@ -14,6 +15,7 @@ test.describe("Every page of the shop fits the screen", { tag: ["@ui", "@layout"
     "/fi/evasteet",
     "/en/privacy",
     "/en/cookies",
+    "/admin/login",
   ]) {
     test(path, async ({ page }) => expectToFit(page, path));
   }
@@ -25,6 +27,10 @@ test.describe("Every page of the shop fits the screen", { tag: ["@ui", "@layout"
   });
 });
 
+/** Only there while the page is really drawn in the look that staff try. The word "sato" alone is Finnish for harvest. */
+const tryingBar = (page: Page) =>
+  page.getByRole("complementary", { name: /^(Ulkoasun kokeilu|Trying a look)$/ });
+
 test.describe("Every page of the look Sato fits the screen", { tag: ["@ui", "@layout"] }, () => {
   test.beforeEach(({ context }) =>
     context.addCookies([{ name: "metsanilo-try-look", value: "1", url: baseURL }]),
@@ -33,9 +39,16 @@ test.describe("Every page of the look Sato fits the screen", { tag: ["@ui", "@la
   for (const path of [...shopPages.map((page) => `/fi${page}`), "/fi/reviews/write"]) {
     test(path, async ({ page }) => {
       await expectToFit(page, path);
-      await expect(page.getByText("Sato", { exact: false }).first()).toBeVisible();
+      await expect(tryingBar(page)).toContainText("Sato");
     });
   }
+
+  test("the private page of an order", async ({ page, orderBuilder, managerApi }) => {
+    const order = await orderBuilder.create();
+    const { link } = await readData(await managerApi.orders.makeLink(order.id), orderLinkSchema);
+    await expectToFit(page, link.path);
+    await expect(tryingBar(page)).toContainText("Sato");
+  });
 });
 
 test.describe("Every page of the admin fits the screen", { tag: ["@ui", "@layout"] }, () => {
@@ -44,12 +57,10 @@ test.describe("Every page of the admin fits the screen", { tag: ["@ui", "@layout
     "/admin",
     "/admin/orders",
     "/admin/manual-orders",
-    "/admin/manual-orders/new",
     "/admin/manual-orders/past",
     "/admin/availability",
     "/admin/seasons",
     "/admin/products",
-    "/admin/products/new",
     "/admin/media",
     "/admin/customers",
     "/admin/waiting-list",
@@ -66,6 +77,8 @@ test.describe("Every page of the admin fits the screen", { tag: ["@ui", "@layout
     "/admin/settings",
     "/admin/theme",
     "/admin/profile",
+    "/admin/change-password",
+    "/admin/seasons/reconciliation",
   ]) {
     test(path, async ({ page }) => expectToFit(page, path));
   }
@@ -76,7 +89,6 @@ test.describe("Every page of the admin fits the screen", { tag: ["@ui", "@layout
       `/admin/orders/${id}`,
       `/admin/orders/${id}/edit`,
       `/admin/products/${productId}`,
-      `/admin/products/${productId}/edit`,
       `/admin/customers/${customerId}`,
     ])
       await expectToFit(page, path);

@@ -40,7 +40,7 @@ Vitest runs its tests in the Node environment, four test files at a time. Files 
 `e2e/` is its own project, because its tools must not become packages of the shop ([ADR-0029](../decisions/0029-behavior-tests-in-this-repository.md)). Vitest and the root TypeScript and ESLint settings leave it out. Commands, folders and rules for writing a test are in [e2e/README.md](../../e2e/README.md).
 
 - **It tests your checkout,** including changes that are not committed. It builds a copy in `e2e/.shop`, so a running `npm run dev` is not disturbed.
-- **Browser tests run on a phone and a laptop.** Every main page is also checked on a small phone, a tablet and a desktop: it opens and nothing lies outside the screen. GitHub also runs them in Safari's engine, as an iPhone.
+- **Browser tests run on a phone and a laptop.** Every main page is also checked on a small phone, a tablet, a small laptop and a desktop: it opens and nothing lies outside the screen. GitHub also runs them in Safari's engine, as an iPhone.
 - **Your `.env.local` stays out.** The copy skips every `.env` file by name and never opens one. The shop refuses to start next to such a file.
 - **It never reaches real data.** Every run makes a new database in `e2e/.run`. The shop gets only the variables listed in `e2e/environment/settings.ts`. From your shell it gets only `PATH` and `HOME`.
 
