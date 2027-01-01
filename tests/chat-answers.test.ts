@@ -9,6 +9,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { availability, harvestSeasons, packages, products, seasons, shopPaymentMethods, shops } from "@/db/schema";
 import { answerQuestion, type ChatAnswer } from "@/domain/chat";
 import { buildAnswer } from "@/domain/chat/answer";
+import { berriesToOrder } from "@/domain/chat/order";
 import { cleanQuestion } from "@/domain/chat/clean";
 import { berryWords, knowsWord, matchQuestion, type Match } from "@/domain/chat/match";
 import { readNumbers } from "@/domain/chat/read-numbers";
@@ -265,6 +266,24 @@ describe("the answer comes from the shop's data", () => {
     expect([texts(raspberry), raspberry.staff, raspberry.blocks.some((block) => block.kind === "days")]).toEqual([["Vadelma: myymme vain sopimuksen mukaan, pieniä eriä. Kysy meiltä."], true, false]);
   });
 
+  it("sells a harvest in advance, and still says when it starts (#1449)", async () => {
+    await database.insert(availability).values(day("2027-07-21", 20_000, 0, { id: "lingon-2027-07-21", productId: "lingon", seasonId: "summer-lingon" }));
+
+    const [season] = (await ask("fi", "Milloin puolukka tulee")).blocks;
+    expect(season).toMatchObject({ kind: "berries", items: [{ productId: "lingon", state: "available", from: "2027-07-20" }] });
+    // A harvest that has started has no day of its own.
+    const now = (await ask("en", "Which berries are there now?")).blocks.find((block) => block.kind === "berries")!;
+    expect(now.items.map(({ productId, state, from }) => [productId, state, from])).toContainEqual(["blue", "available", undefined]);
+
+    const berry = await ask("en", "Is there lingonberry?");
+    expect(berry.blocks).toMatchObject([{ kind: "text", text: "Lingonberry: the harvest starts on 20 July." }, { kind: "prices" }, { kind: "days", items: [{ date: "2027-07-21", remainingMl: 20_000 }] }]);
+    const { facts } = await readShop(database, "en");
+    expect(berriesToOrder(facts).map(({ id }) => id)).toContain("lingon");
+
+    await database.update(shops).set({ active: false });
+    expect(texts(await ask("en", "When does the season start?"))).toContain("Lingonberry: the harvest starts on 20 July.");
+  });
+
   it("says first that the shop is paused, and shows no days", async () => {
     await database.update(shops).set({ active: false });
     for (const question of ["Onko mustikkaa maanantaina?", "Mitä marjoja on nyt?", "mustikka"]) {
@@ -433,8 +452,9 @@ describe("the answer comes from the shop's data", () => {
       }
     });
 
-    it("says when the first harvest starts before any has started", async () => {
+    it("says when the first harvest starts before any has started, while no day is on sale yet", async () => {
       vi.setSystemTime(new Date("2027-06-20T09:00:00.000Z"));
+      await database.delete(availability);
       for (const locale of ["fi", "en"] as const) {
         for (const question of QUESTIONS[locale]) {
           const answer = await ask(locale, question);

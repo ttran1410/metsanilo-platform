@@ -48,6 +48,18 @@ it("says why a berry cannot be reserved, without links", () => {
   expect(html).toContain("Ei noutopäivää saatavilla");
 });
 
+it("sells a harvest in advance: price, Reserve and the day it starts (#1449)", () => {
+  const advance = { availableFrom: "2027-08-05", dates: [day("2027-08-06", 40)] };
+  const { links, card, html } = draw([berry("soon", advance), berry("ask", { ...advance, reservable: false })]);
+  expect(links).toEqual(["/fi/reserve?product=soon&package=s10", "/fi/reserve?product=soon&package=s5"]);
+  expect(card("soon")).toContain("47 €");
+  expect(card("soon")).toContain("Varaa");
+  expect(card("soon")).toContain("Sato alkaa 5.8.");
+  expect(card("ask")).toContain("Sato alkaa 5.8.");
+  expect(card("ask")).toContain('href="sms:+358401234567"');
+  expect(html).not.toContain("Tulossa");
+});
+
 it("keeps berries and prices while the web shop is paused, with the phone first and no way to reserve", () => {
   const { links, html, card } = draw([berry("a")], { paused: true });
   expect(links).toEqual([]);

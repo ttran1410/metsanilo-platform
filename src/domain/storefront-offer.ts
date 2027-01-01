@@ -109,13 +109,14 @@ export const isSizeFull = (product: PublicProduct, volumeMl: number) => !canOrde
 
 export type AvailabilityStatus = "paused" | "upcoming" | "available" | "ask" | "batches_updating" | "season_ended";
 
-/** The state of a product, or of one of its packages when `volumeMl` is given. `from` is the first day of the harvest. */
+/** The state of a product, or of one of its packages when `volumeMl` is given. `from` is the first day of a harvest that has not started yet, also of one sold in advance (#1449). */
 export function availabilityStatus(product: HomeProduct, today: string, paused: boolean, volumeMl?: number): { status: AvailabilityStatus; from?: string } {
   if (paused) return { status: "paused" };
-  const { availableFrom: from, availableThrough: through } = product;
-  if (from && today < from) return { status: "upcoming", from };
+  const { availableFrom, availableThrough: through } = product;
+  const from = availableFrom && today < availableFrom ? availableFrom : undefined;
+  if (from && !canOrderProduct(product)) return { status: "upcoming", from };
   if (product.seasonEnded || (through && today > through)) return { status: "season_ended" };
-  if (volumeMl === undefined ? canOrderProduct(product) : canOrderVolume(product, volumeMl)) return { status: product.reservable ? "available" : "ask" };
+  if (volumeMl === undefined ? canOrderProduct(product) : canOrderVolume(product, volumeMl)) return { status: product.reservable ? "available" : "ask", ...from && { from } };
   return { status: "batches_updating" };
 }
 
