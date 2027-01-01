@@ -96,12 +96,13 @@ describe("a typed question finds its topic", () => {
 
   it.each([
     ["Voinko valita noutopäivän?", "days"], ["Saako päivän valita itse", "days"], ["Can I choose the pickup day?", "days"],
+    ["Can I choose the day for delivery?", "delivery"], ["Voinko valita päivän kotiinkuljetukselle?", "delivery"], ["Voinko perua ja valita päivän?", "change"], ["Can I change my order and choose a day?", "change"],
     ["Valitsen mustikan", "berry"], ["Valitettavasti en pääse torstaina", "change"], ["Mihin aikaan noutopäivänä voi tulla", "pickup"],
   ])("does not take %s for a complaint (#1424)", (question, topic) => {
     expect(reached(matchQuestion(question, BERRIES, TUESDAY))).toBe(topic);
   });
 
-  it.each(["Haluan valittaa", "Miten voin valittaa marjoista", "Minulla on valitus", "Mihin valitukset lähetetään", "Valitan marjojen laadusta", "Haluaisin tehdä valituksen noutopäivästä", "Tulin valittamaan"])("still sends the complaint %s to a person (#1424)", (question) => {
+  it.each(["Haluan valittaa", "Miten voin valittaa marjoista", "Minulla on valitus", "Mihin valitukset lähetetään", "Valitan marjojen laadusta", "Haluaisin tehdä valituksen noutopäivästä", "Tulin valittamaan", "Valitimme marjoista jo eilen", "Mieheni valitti marjoista", "Asiakkaat valittavat marjojen hinnasta", "Valitimme toimituksesta", "Voinko valita päivän, kun haluan valittaa"])("still sends the complaint %s to a person (#1424)", (question) => {
     expect(matchQuestion(question, BERRIES, TUESDAY).kind).toBe("careful");
   });
 
@@ -115,6 +116,9 @@ describe("a typed question finds its topic", () => {
     ["onko lahjakortteja? terkuin maija virtanen", "onko lahjakortteja terkuin"],
     ["hi it's john smith do you sell jam", "hi its do you sell jam"],
     ["my name's john do you sell jam", "my names do you sell jam"],
+    ["heippa tässä maija onko lahjakortteja", "tässä onko lahjakortteja"],
+    ["Hyvää päivää, tässä maija onko lahjakortteja", "päivää tässä onko lahjakortteja"],
+    ["good morning, it's john do you sell jam", "good morning its do you sell jam"],
     // No name: the useful word stays.
     ["onko täällä jäätelöä", "onko täällä jäätelöä"], ["what is its packaging", "what is its packaging"],
   ])("keeps %s without the name (#1423)", (question, kept) => {

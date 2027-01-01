@@ -7,7 +7,8 @@ const ADDRESSES = /\S+@\S+|@\S+|https?:\/\/\S+|www\.\S+|\b[\p{L}\d-]+\.(?:fi|com
 const NAME_AFTER = ["nimeni on", "minun nimeni on", "minä olen", "olen", "terveisin", "ystävällisin terveisin", "t", "yst", "kiitos", "nimi on", "nimeni", "oon", "terkuin", "terkut", "terv", "terveisiä", "my name is", "my names", "name is", "i am", "im", "this is", "regards", "best regards", "thanks", "thank you"];
 /** The same only at the start or after a greeting: "hei tässä maija", "hi it's John". Elsewhere they mean a place or a thing: "onko täällä jäätelöä" (#1423). */
 const NAME_AFTER_AT_START = ["tässä", "tässä on", "täällä", "täällä on", "its", "it is"];
-const GREETINGS = [...HELLO.fi, ...HELLO.en];
+/** More than `HELLO`, which also decides when the chat says hello. */
+const GREETINGS = [...HELLO.fi, ...HELLO.en, "heippa", "moro", "tervehdys", "hyvää", "huomenta", "iltaa", "iltapäivää", "taas", "good", "morning", "afternoon", "evening", "again", "there"];
 /** A name usually comes before these: "Maija täällä", "maija tässä", "John here". */
 const NAME_BEFORE = ["täällä", "tässä", "here"];
 /** At most this many words around a name phrase are taken as the name. */
