@@ -10,7 +10,7 @@ last_verified: 2027-01-01
 
 This page is the catalogue of case IDs and the run log. The [test guide](../testing/README.md) explains the test levels and how to change a plan; whole flows across roles are in [End-to-end flows](../testing/e2e-flows.md), and links between modules in [Integration tests](../testing/integration.md).
 
-This plan lists the end-to-end flows a maintainer verifies in a browser before a release. The automated tests in `e2e/` cover only the money rules of an order ([Testing](testing.md#end-to-end-tests)), so these flows are the release-level check of behaviour that unit and contract tests cannot prove: page wiring, permission-gated UI, multi-step workflows, and cross-module effects.
+This plan lists the end-to-end flows a maintainer verifies in a browser before a release. The automated tests in `e2e/` cover only the money rules of an order, and whether each main page fits the screen ([Testing](testing.md#end-to-end-tests)), so these flows are the release-level check of behaviour that unit and contract tests cannot prove: page wiring, permission-gated UI, multi-step workflows, and cross-module effects.
 
 Expected results come from current source and tracked docs. Where source and the expected product behaviour differ, the case points to an entry in [Known issues](#known-issues) instead of asserting one side.
 

@@ -26,12 +26,12 @@ Two checkouts can run at the same time when one has another port: `SHOP_PORT=317
 
 ## Screen sizes
 
-| Where                        | Size              | What runs                                                    |
-| ---------------------------- | ----------------- | ------------------------------------------------------------ |
-| Phone                        | 412 px            | Every browser test                                           |
-| Laptop                       | 1280 px           | Every browser test                                           |
-| Small phone, tablet, desktop | 360, 820, 1920 px | The layout check of every main page                          |
-| iPhone, in Safari's engine   | as the phone      | Every browser test: on GitHub, or with `npm run test:iphone` |
+| Where                                      | Size                    | What runs                                                    |
+| ------------------------------------------ | ----------------------- | ------------------------------------------------------------ |
+| Phone                                      | 412 px                  | Every browser test                                           |
+| Laptop                                     | 1280 px                 | Every browser test                                           |
+| Small phone, tablet, small laptop, desktop | 360, 820, 1024, 1920 px | The layout check of every main page                          |
+| iPhone, in Safari's engine                 | as the phone            | Every browser test: on GitHub, or with `npm run test:iphone` |
 
 The layout of the shop and the admin changes at 640, 900 and 1100 px. The sizes are in `data/screens.ts`. Before the first `npm run test:iphone`, download the engine with `npx playwright install webkit`. It is not a real iPhone: try an important change on one too.
 
@@ -77,4 +77,4 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 | Delivery fee | New total, free delivery, old copy of the order, pickup, wrong input, rights after a payment or after the order left         |
 | Handover     | Paid or unpaid in one step, all or nothing, sent several times                                                               |
 | Order page   | Take a payment in the browser                                                                                                |
-| Every page   | Opens and fits the screen on five sizes: the shop, the look Sato, the admin                                                  |
+| Every page   | Opens and fits the screen on six sizes: the shop, the look Sato, the admin                                                   |
