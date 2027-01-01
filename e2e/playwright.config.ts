@@ -25,7 +25,9 @@ export default defineConfig({
   testDir: "./tests",
   outputDir: "./test-results",
   fullyParallel: true,
-  workers: 4,
+  // Safari's engine draws without a graphics card there. With four browsers at once a page could take more than 10 s
+  // to close; WebKit then crashes it, and the crash stalled the test shop for seconds (#1476).
+  workers: slow ? 2 : 4,
   forbidOnly: onGitHub,
   // A test that passes only on the second try hides a problem, so there is no second try.
   retries: 0,
