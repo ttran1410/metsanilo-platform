@@ -12,5 +12,7 @@ export default defineConfig([
     // Local agent worktrees and scratch files; flat config does not read .gitignore.
     ".claude/worktrees/**",
     ".amp/**",
+    // Its own project with its own rules.
+    "e2e/**",
   ]),
 ]);
