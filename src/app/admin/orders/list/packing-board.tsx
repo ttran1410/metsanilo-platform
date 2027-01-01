@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleCheck, PackageCheck, PackageOpen } from "lucide-react";
 import { AdminButton, AdminButtonLink, AdminProductName } from "../../ui/admin-controls";
-import { showAdminToast } from "../../ui/admin-messages";
+import { shopToday } from "../../shared/shop-location";
+import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
 import type { AdminOrder } from "../types/admin-order";
 import { CancelRequestMark } from "./cancel-request-mark";
@@ -56,6 +57,14 @@ function useFocusAfterMove(orders: AdminOrder[]) {
   };
 }
 
+/** These are in no column, so packing could end without them (#931). */
+function NotConfirmed({ count }: { count: number }) {
+  if (count === 0) return null;
+  const today = shopToday();
+  return <AdminNote kind="blocking-warning" text={count === 1 ? "1 order for today is not confirmed yet." : `${count} orders for today are not confirmed yet.`}
+    action={<AdminButtonLink size="small" href={`/admin/orders?view=NEEDS_CONFIRMATION&from=${today}&to=${today}`}>{count === 1 ? "Show it" : "Show them"}</AdminButtonLink>} />;
+}
+
 export function PackingBoard({ orders, products, phone, canTransition, canUpdate, isMoving, onMove, onAsk, onPrint }: BoardProps & {
   isMoving: (order: AdminOrder) => boolean;
   onMove: (order: AdminOrder, step: Step) => void;
@@ -65,6 +74,7 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
   const [tab, setTab] = useState<Column>("CONFIRMED");
   const columns = COLUMNS.map((column) => ({ ...column, orders: orders.filter(({ status }) => status === column.status) }));
   const berries = toPick(orders, products);
+  const notConfirmed = <NotConfirmed count={orders.filter(({ status }) => status === "NEW").length} />;
   const focus = useFocusAfterMove(orders);
 
   function action(order: AdminOrder) {
@@ -81,6 +91,7 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
   if (phone) {
     const shown = columns.find(({ status }) => status === tab)!;
     return <>
+      {notConfirmed}
       <nav className="ui-board-tabs" aria-label="Packing steps">{columns.map(({ status, phoneTitle, orders: waiting }) => <button key={status} type="button" aria-pressed={status === tab} onClick={() => setTab(status)}>{phoneTitle} <span>{waiting.length}</span></button>)}</nav>
       <p className="ui-board-sum" {...focus.title(tab)}>{shown.orders.length === 0 ? shown.empty : `${orderCount(shown.orders)}, ${ordersLitres(shown.orders)}`}</p>
       <ul className="ui-board-cards" {...focus.list(tab)}>{shown.orders.map((order) => <li className="ui-board-card" key={order.id}>
@@ -92,6 +103,7 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
     </>;
   }
   return <>
+    {notConfirmed}
     <section className="ui-board-pick" aria-labelledby="ui-board-pick-title">
       <h2 id="ui-board-pick-title">To pick today</h2>
       {berries.length ? <ul>{berries.map(({ id, name, color, ml }) => <li key={id}><AdminProductName color={color}>{name} <strong>{orderLitres(ml)}</strong></AdminProductName></li>)}</ul> : <p>Everything is picked</p>}

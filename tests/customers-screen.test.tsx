@@ -932,6 +932,13 @@ describe("erasing personal data (#818, #819, #908)", () => {
     expect([...document.querySelectorAll("[role=alertdialog] li")].map((item) => item.textContent).find((item) => item?.includes("conversation")) ?? null).toBe(line);
   });
 
+  it.each([[undefined, null], [0, null], [1, "Private link of 1 order"], [3, "Private link of 3 orders"]])("names the private order links that go too, when there are some: %s (#1479)", async (erasableOrderLinkCount, line) => {
+    more.aino = { erasableOrderLinkCount };
+    await openProfile();
+    await press("Erase personal data");
+    expect([...document.querySelectorAll("[role=alertdialog] li")].map((item) => item.textContent).find((item) => item?.includes("link")) ?? null).toBe(line);
+  });
+
   it("keeps the dialog with the reason when the server refuses", async () => {
     await openProfile();
     await press("Erase personal data");

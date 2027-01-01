@@ -712,6 +712,11 @@ describe("the calls for staff", () => {
     const { data } = await call(customerRoute, "GET", noOrders.cookie, "aino");
     expect(data.orders.every((row: object) => !("customerLink" in row))).toBe(true);
     expect(JSON.stringify([redacted, data])).not.toContain(path.split("/").at(-1));
+    // Who may erase is told how many links go, also without the orders (#1479). Staff may not.
+    expect((await call(customerRoute, "GET", boss.cookie, "aino")).data.erasableOrderLinkCount).toBe(1);
+    const eraser = await signIn("STAFF", { "orders.read": false, "customers.anonymize": true });
+    expect((await call(customerRoute, "GET", eraser.cookie, "aino")).data.erasableOrderLinkCount).toBe(1);
+    expect(data).not.toHaveProperty("erasableOrderLinkCount");
   });
 
   it("add the answer of a customer as the review of the order, and the page then says thank you", async () => {

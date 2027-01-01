@@ -208,8 +208,11 @@ export async function turnOffOrderLink(database: Database, { orderId, actor, acc
 /** The database deletes the link with its order too, but it is not proven that Turso does (#738). */
 export const forgetOrderLink = (tx: Transaction, shopId: string, orderId: string) => tx.delete(orderLinks).where(and(eq(orderLinks.shopId, shopId), eq(orderLinks.orderId, orderId)));
 
-export const forgetOrderLinksOf = async (tx: Transaction, shopId: string, customerId: string) => (await tx.delete(orderLinks)
-  .where(and(eq(orderLinks.shopId, shopId), inArray(orderLinks.orderId, tx.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, shopId), eq(orders.customerId, customerId))))))).rowsAffected;
+const linksOf = (reader: Pick<Database, "select">, shopId: string, customerId: string) =>
+  and(eq(orderLinks.shopId, shopId), inArray(orderLinks.orderId, reader.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, shopId), eq(orders.customerId, customerId)))));
+export const forgetOrderLinksOf = async (tx: Transaction, shopId: string, customerId: string) => (await tx.delete(orderLinks).where(linksOf(tx, shopId, customerId))).rowsAffected;
+/** How many of them there are, for the erase dialog (#1479). */
+export const countOrderLinksOf = (database: Database, shopId: string, customerId: string) => database.$count(orderLinks, linksOf(database, shopId, customerId));
 
 /** What the shop's page shows. A wrong link, one that was turned off, one of another shop and a page that is off all give the same answer. */
 export async function readOrderLink(database: LinkDatabase, token: PrivateLinkToken | null, now = new Date()): Promise<OrderLinkPage> {
