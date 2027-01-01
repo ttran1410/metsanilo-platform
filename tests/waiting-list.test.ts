@@ -401,6 +401,16 @@ describe("[LNK-12] An order that staff make from the waiting list closes that pl
   });
 });
 
+/** Two harvests of the bilberry, one after the other, each in its own season: 10 to 14 and 15 to 20 August. */
+async function twoHarvests() {
+  const now = new Date().toISOString();
+  for (const [id, startDate, endDate] of [["early", NONE_LEFT, CLOSED], ["late", FULL_DAYS[0], FULL_DAYS[5]]]) {
+    await database.insert(seasons).values({ id: `${id}-season`, shopId: "shop-main", nameFi: id, nameEn: id, startDate, endDate, status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.insert(harvestSeasons).values({ id, shopId: "shop-main", productId: "blue", sharedSeasonId: `${id}-season`, nameFi: id, nameEn: id, startDate, endDate, status: "ACTIVE", createdAt: now, updatedAt: now });
+    await database.update(availability).set({ seasonId: id }).where(and(eq(availability.productId, "blue"), between(availability.businessDate, startDate, endDate)));
+  }
+}
+
 describe("[LNK-08] A customer's own order closes their place on the waiting list when it gives them what they wait for", () => {
   let sent = 0;
   /** Kaisa reserves in the shop, with her number typed in another way than on the list. */
@@ -435,7 +445,25 @@ describe("[LNK-08] A customer's own order closes their place on the waiting list
     expect(await place()).toMatchObject({ view: "archive", orderId: (await made()).id });
   });
 
-  it.each([["another day", {}, { fulfillmentDate: ROOM }, 5000], ["fewer litres", { packageId: "ten" }, {}, 5000]])("keeps the place for %s, and staff see the order on it", async (_, wish, order, volumeMl) => {
+  it.each([true, false])("closes a place that waits for any new day of a harvest, not with an order in the next one (shared seasons enforced: %s)", async (enforced) => {
+    await twoHarvests();
+    process.env.SHARED_SEASONS_ENFORCED = String(enforced);
+    resetEnvForTests();
+    try {
+      await waits({ fulfillmentDate: null, waitWindow: "harvest:early" });
+      await free(FULL_DAYS[0]);
+      await free(ROOM);
+      await reserve({ fulfillmentDate: FULL_DAYS[0] });
+      expect(await place()).toMatchObject({ orderId: null, version: 1 });
+      await reserve({ fulfillmentDate: ROOM });
+      expect(await place()).toMatchObject({ view: "archive", orderId: (await made()).id });
+    } finally {
+      delete process.env.SHARED_SEASONS_ENFORCED;
+      resetEnvForTests();
+    }
+  });
+
+  it.each([["another day", {}, { fulfillmentDate: ROOM }, 5000], ["fewer litres", { packageId: "ten" }, {}, 5000], ["fewer buckets", { packageId: "ten", quantity: 2 }, { packageId: "ten" }, 10_000]])("keeps the place for %s, and staff see the order on it", async (_, wish, order, volumeMl) => {
     await waits(wish);
     await free(ROOM);
     await free(NONE_LEFT);
@@ -679,15 +707,6 @@ describe("any new day of one harvest (#1209)", () => {
   /** Every day full. */
   beforeEach(async () => { await database.update(availability).set({ reservedMl: 20000 }).where(eq(availability.productId, "blue")); });
 
-  /** Two harvests of the bilberry, one after the other, each in its own season: 10 to 14 and 15 to 20 August. */
-  async function twoHarvests() {
-    const now = new Date().toISOString();
-    for (const [id, startDate, endDate] of [["early", NONE_LEFT, CLOSED], ["late", FULL_DAYS[0], FULL_DAYS[5]]]) {
-      await database.insert(seasons).values({ id: `${id}-season`, shopId: "shop-main", nameFi: id, nameEn: id, startDate, endDate, status: "ACTIVE", createdAt: now, updatedAt: now });
-      await database.insert(harvestSeasons).values({ id, shopId: "shop-main", productId: "blue", sharedSeasonId: `${id}-season`, nameFi: id, nameEn: id, startDate, endDate, status: "ACTIVE", createdAt: now, updatedAt: now });
-      await database.update(availability).set({ seasonId: id }).where(and(eq(availability.productId, "blue"), between(availability.businessDate, startDate, endDate)));
-    }
-  }
   const place = (id: string, values: Partial<typeof waitingListEntries.$inferInsert> = {}) => ({ id, shopId: "shop-main", productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: null, name: `${id} Esimerkki`, phone: `+3584055502${id.length}${id.charCodeAt(0) % 10}`, language: "fi" as const, source: "WEBSITE" as const, idempotencyKey: `${id}-place-key`, createdAt: "2026-12-01T08:00:00.000Z", updatedAt: "2026-12-01T08:00:00.000Z", ...values });
 
   it.each([true, false])("waits in the harvest the page showed and never moves to the next (shared seasons enforced: %s)", async (enforced) => {
