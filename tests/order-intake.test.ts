@@ -18,6 +18,7 @@ import { getOrderMoveScope, submitOrder, transitionOrder, updateManagerOrder } f
 import { getPublicCatalog } from "@/domain/availability";
 import { listPausedHarvests } from "@/domain/availability-resolver";
 import { intakeOrderCore } from "@/domain/order-intake";
+import { getOrMakeOrderLink } from "@/domain/order-links";
 import { archiveHarvestSeason } from "@/domain/seasons";
 import { resetEnvForTests } from "@/lib/env";
 import type { AdminActionActor } from "@/domain/admin-action-context";
@@ -191,11 +192,27 @@ describe("the customer's private link (#1220)", () => {
     expect((await database.query.availability.findFirst())!.reservedMl).toBe(0);
   });
 
-  it("is not made for an order that staff type in", async () => {
+  it("comes with an order that staff make, once, also when it is sent again (#1415)", async () => {
     await pageOn();
-    await createExternalOrder(database, { ...defaultPickupInput("staff-order-1"), source: "PHONE", status: "NEW", actor: defaultActor });
-    expect(await database.select().from(orders)).toHaveLength(1);
+    const make = () => createExternalOrder(database, { ...defaultPickupInput("staff-order-1"), source: "PHONE", status: "CONFIRMED", actor: defaultActor });
+    const order = await make();
+    expect((await make()).id).toBe(order.id);
+    const [link, ...others] = await database.select().from(orderLinks);
+    expect(others).toEqual([]);
+    expect(link).toMatchObject({ shopId: "shop-main", orderId: order.id, createdBy: defaultActor.id });
+    expect((await database.select().from(auditEntries)).filter(({ action }) => action === "order.link_created")).toMatchObject([{ actor: defaultActor.id, entityId: order.id }]);
+    // Staff get the one that is there.
+    const given = await getOrMakeOrderLink(database, { orderId: order.id, askForReview: false, actor: "boss", access: { canUpdate: true, canReadReviews: true } });
+    expect(given.link).toMatchObject({ state: "OPEN", path: `/fi/order/${link.token}` });
+    expect(await database.select().from(orderLinks)).toEqual([link]);
+  });
+
+  it("is not made for an order of staff while the page is off, but when they first write to the customer later", async () => {
+    const order = await createExternalOrder(database, { ...defaultPickupInput("staff-order-1"), source: "PHONE", status: "NEW", actor: defaultActor });
     expect(await database.select().from(orderLinks)).toEqual([]);
+    await pageOn();
+    const given = await getOrMakeOrderLink(database, { orderId: order.id, askForReview: false, actor: "boss", access: { canUpdate: true, canReadReviews: true } });
+    expect(given.link).toMatchObject({ state: "OPEN", path: expect.stringMatching(/^\/fi\/order\/[0-9a-f]{32}$/) });
   });
 });
 

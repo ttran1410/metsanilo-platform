@@ -19,7 +19,7 @@ Coding rules for review. The non-negotiable rules are in [AGENTS.md](../../AGENT
 
 ## Layers
 
-`npm run lint` refuses an import against the layers and says where the code belongs: no React, Next.js or `@/app` in `src/domain`, no `@/app` in `src/lib` and `src/db`, and no tables or query helpers in `src/app`. `import type` and passing `db()` to a domain function are allowed. Exceptions stand with their reason in `eslint.config.mjs`; do not switch the rule off in a file. It sees imports only, so `db().query.orders` in a page still needs a reviewer's eye.
+`npm run lint` also refuses a random secret made outside `src/lib/private-link.ts` ([private links](../architecture/system.md#private-links)). It refuses an import against the layers and says where the code belongs: no React, Next.js or `@/app` in `src/domain`, no `@/app` in `src/lib` and `src/db`, and no tables or query helpers in `src/app`. `import type` and passing `db()` to a domain function are allowed. Exceptions stand with their reason in `eslint.config.mjs`; do not switch the rule off in a file. It sees imports only, so `db().query.orders` in a page still needs a reviewer's eye.
 
 ## API and errors
 

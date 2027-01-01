@@ -741,8 +741,8 @@ async function intakeOrder(
       await linkNewOrder(tx, { shopId: normalizedInput.shopId, conversationId: normalizedInput.conversationId, orderId, customerId, actor: canonicalActor, now: createdAt });
     }
 
-    // The customer's own reservation gets its private link at once (#1220). Staff make one when they first write to the customer.
-    if (isPublic && row.shop.orderPageVisible) await createOrderLink(tx, { orderId, publicReference: reference, actor: canonicalActor, now: new Date(createdAt) });
+    // Every new order gets its private link at once, whoever makes it (#1220, #1415).
+    if (row.shop.orderPageVisible) await createOrderLink(tx, { orderId, publicReference: reference, actor: canonicalActor, now: new Date(createdAt) });
 
     return {
       receipt: toReceipt(createdOrder),

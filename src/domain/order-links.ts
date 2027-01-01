@@ -160,7 +160,7 @@ export async function customerLinks(database: LinkDatabase, orderIds: string[], 
   return new Map((await loadOrders(database, inArray(orders.id, orderIds))).map((row) => [row.order.id, customerLink(row, access, now)]));
 }
 
-/** For an order without a link. `actor` is a user, or "public" for the customer's own reservation. */
+/** For an order without a link: a new one (`intakeOrderCore`), or one from before. `actor` is a user, or "public" for the customer's own reservation. */
 export async function createOrderLink(tx: Transaction, { orderId, publicReference, actor, now }: { orderId: string; publicReference: string; actor: string; now: Date }) {
   const token = PrivateLinkToken.make();
   await token.inQuery((secret) => tx.insert(orderLinks).values({ id: randomUUID(), shopId: env().SHOP_ID, orderId, token: secret, createdAt: now.toISOString(), createdBy: actor }));

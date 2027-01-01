@@ -370,7 +370,7 @@ Any saved order can move to another customer, also a finished one. The order's r
 
 ## The customer's private link (`src/domain/order-links.ts`, #1217)
 
-One link for each order, for the reservation and later the review ([ADR-0028](../decisions/0028-private-links.md)). The customer opens it as [their page](#the-customers-page-1218). A reservation on the website makes it in the same transaction (`intakeOrderCore`, #1220), once, also when the request is repeated. For an order that staff typed in, or one from while the page was off, it is made when staff first write to the customer, from [the card on the order](#the-card-on-the-order-1219) or [a ready message](#contacting-the-customer-925). Links work only with `shops.orderPageVisible`: Settings, Storefront, **Customer's order page**, off by default.
+One link for each order, for the reservation and later the review ([ADR-0028](../decisions/0028-private-links.md)). The customer opens it as [their page](#the-customers-page-1218). Every new order makes it in the same transaction (`intakeOrderCore`), once, also when the request is repeated: a reservation in the shop or the chat (#1220), and an order that staff make (#1415). A past order that staff add, and an order from before this or from while the page was off, gets one when staff first write to the customer or ask for a review, from [the card on the order](#the-card-on-the-order-1219) or [a ready message](#contacting-the-customer-925). Links work only with `shops.orderPageVisible`: Settings, Storefront, **Customer's order page**, off by default.
 
 | Call | Does | Permission |
 |---|---|---|

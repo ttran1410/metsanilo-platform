@@ -5,7 +5,7 @@ code:
   - src/lib/private-link.ts
   - src/domain/order-links.ts
   - src/db/schema.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # ADR-0028: Private links instead of accounts
@@ -21,7 +21,7 @@ Customers and pickers have no account, and the shop cannot send email. A custome
 ## Decision
 
 - **A link has a secret of 128 random bits.** Whoever has the address may open the page. So the page shows as little as it can, and allows only what is harmless in the wrong hands: one review that staff read first.
-- **The part that every link shares is `src/lib/private-link.ts`:** making the secret, reading it, keeping it out of texts, and the last day. It knows no table and no feature.
+- **The part that every link shares is `src/lib/private-link.ts`:** making the secret, reading it, keeping it out of texts, and the last day. It knows no table and no feature. It is the only way to make a private link (owner, 2027-01-01, #1415): ESLint refuses random secrets made elsewhere.
 - **Each feature keeps the secret in its own table** and decides who may have a link, what the page shows and how it stops.
 - **The secret is stored readable,** because staff send the same link again.
 - **The secret has its own type, `PrivateLinkToken`.** It prints as `[private link]`. It comes out only in a query (`inQuery`) and in the address that is given away (`path`). A failed query names its values in its message, so `inQuery` replaces the error.
@@ -45,5 +45,5 @@ Customers and pickers have no account, and the shop cannot send email. A custome
 
 ## Code evidence
 
-- `PrivateLinkToken` and `privateLinkEnd` in `src/lib/private-link.ts`; `tests/private-link.test.ts`.
+- `PrivateLinkToken` and `privateLinkEnd` in `src/lib/private-link.ts`; `privateLinkRule` in `eslint.config.mjs`; `tests/private-link.test.ts`.
 - `getOrMakeOrderLink`, `readOrderLink` and `takeReviewRight` in `src/domain/order-links.ts`; `tests/order-links.test.ts`.

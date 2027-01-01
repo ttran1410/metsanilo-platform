@@ -1,6 +1,10 @@
+import { globSync } from "node:fs";
 import { inspect } from "node:util";
+import { ESLint } from "eslint";
+import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { describe, expect, it } from "vitest";
 import { PrivateLinkError, PrivateLinkToken, privateLinkEnd } from "@/lib/private-link";
+import nextConfig from "../next.config";
 
 // #1217: the part that every kind of private link shares. The pickers' page (#1190) uses it too.
 const SECRET = "0123456789abcdef0123456789abcdef";
@@ -62,5 +66,46 @@ describe("the last day", () => {
 
   it("counts from the last of the days", () => {
     expect(end("2026-08-20", "2026-09-02", "2026-06-01")).toBe(end("2026-09-02"));
+  });
+});
+
+describe("one way to make a private link (#1415)", () => {
+  const eslint = new ESLint();
+  const errors = async (filePath: string, code: string) => (await eslint.lintText(code, { filePath }))[0].messages.filter(({ ruleId, fatal }) => fatal || ruleId === "no-restricted-syntax").map(({ message }) => message);
+
+  it.each([
+    ["in the domain", "src/domain/example-links.ts", `import { randomBytes } from "node:crypto";`],
+    ["in the domain, under another name", "src/domain/example-links.ts", `import { randomBytes as secret } from "node:crypto";`],
+    ["in the domain, through the whole module", "src/domain/example-links.ts", `import crypto from "node:crypto";\nexport const secret = () => crypto.randomBytes(16);`],
+    ["in the domain, into a buffer", "src/domain/example-links.ts", `import { randomFillSync } from "node:crypto";`],
+    ["in the browser", "src/app/admin/example.ts", `export const secret = () => crypto.getRandomValues(new Uint8Array(16));`],
+  ])("refuses a secret made %s, and says what to use", async (_name, filePath, code) => {
+    expect(new Set(await errors(filePath, code))).toEqual(new Set([expect.stringContaining("use PrivateLinkToken from @/lib/private-link")]));
+  }, 30_000);
+
+  it.each([
+    ["the shared file", "src/lib/private-link.ts", `import { randomBytes } from "node:crypto";`],
+    ["the chat's key", "src/app/[locale]/_shop/use-conversation.ts", `export const key = () => crypto.getRandomValues(new Uint8Array(16));`],
+    ["an id", "src/domain/example-links.ts", `import { randomUUID } from "node:crypto";`],
+  ])("allows %s", async (_name, filePath, code) => {
+    expect(await errors(filePath, code)).toEqual([]);
+  }, 30_000);
+
+  /** Every address outside the admin that has a part of its own, such as `/fi/order/{secret}`. One that is no private link needs an exception here. */
+  const addresses = globSync("src/app/**/{page.tsx,route.ts}")
+    .map((file) => file.replace(/^src\/app/, "").replace(/\/(page\.tsx|route\.ts)$/, ""))
+    .flatMap((address) => address.includes("[locale]") ? ["fi", "en"].map((locale) => address.replace("[locale]", locale)) : [address])
+    .filter((address) => address.includes("[") && !/^\/(admin|api\/admin|api\/auth)\//.test(address));
+
+  it("knows the links there are", () => {
+    expect(addresses).toEqual(expect.arrayContaining(["/fi/order/[token]", "/en/order/[token]", "/fi/picker/[token]", "/en/picker/[token]", "/api/public/picker/[token]"]));
+  });
+
+  it.each(addresses)("keeps %s from search engines, other websites and the request log (next.config.ts)", async (address) => {
+    const url = address.replace(/\[[^\]]+\]/g, SECRET);
+    const headers = (await nextConfig.headers!()).filter(({ source }) => getPathMatch(source)(url)).flatMap(({ headers }) => headers);
+    expect(headers).toEqual(expect.arrayContaining([{ key: "Referrer-Policy", value: "no-referrer" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }]));
+    const { ignore } = (nextConfig.logging as { incomingRequests: { ignore: RegExp[] } }).incomingRequests;
+    expect(ignore.some((pattern) => pattern.test(url))).toBe(true);
   });
 });
