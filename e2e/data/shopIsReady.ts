@@ -8,7 +8,7 @@ import { OrderBuilder, season } from "./orderBuilder";
  * What every workflow needs before it starts. `npm run examples` prints these steps once, above the workflows.
  * Each step makes or checks what it says.
  */
-export async function shopIsReady(managerApi: ShopApi) {
+export async function shopIsReady(managerApi: ShopApi, { nextDayToo = false } = {}) {
   return test.step("The shop is ready", async () => {
     await test.step("The web shop takes orders, today too, and customers get their private link", async () => {
       expect(await readData(await managerApi.settings.read(), settingsSchema)).toMatchObject({
@@ -27,6 +27,6 @@ export async function shopIsReady(managerApi: ShopApi) {
       expect(seasons).toContainEqual(expect.objectContaining({ nameEn: season.nameEn, status: "ACTIVE" }));
     });
     return test.step("A berry is for sale: 5 L for 35 €, its harvest is open, and today has 20 L", () =>
-      new OrderBuilder(managerApi).berryForSale({ inDays: 0 }));
+      new OrderBuilder(managerApi).berryForSale({ inDays: 0, nextDayToo }));
   });
 }

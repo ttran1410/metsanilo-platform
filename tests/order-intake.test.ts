@@ -149,20 +149,37 @@ describe("the customer's private link (#1220)", () => {
   beforeEach(() => resetDatabaseForTests());
   afterEach(() => { vi.restoreAllMocks(); resetDatabaseForTests(); });
 
-  it("comes with the reservation, once, also when it is sent again or twice at the same moment", async () => {
-    await pageOn();
-    const written = (["log", "info", "warn", "error", "debug"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
-    const answers = [...await Promise.all([send(KEY), send(KEY)]), await send(KEY)];
-    expect(answers.map(({ status }) => status)).toEqual([201, 201, 201]);
-    const [link, ...others] = await database.select().from(orderLinks);
-    expect(others).toEqual([]);
-    expect(await database.select().from(orders)).toHaveLength(1);
-    expect(link).toMatchObject({ shopId: "shop-main", createdBy: "public" });
-    expect(new Set(answers.map(({ data }) => data.linkPath))).toEqual(new Set([`/fi/order/${link.token}`]));
-    // The secret stands in no log, and in the database only where the link is.
-    expect(JSON.stringify(written.flatMap(({ mock }) => mock.calls))).not.toContain(link.token);
-    expect(JSON.stringify([await database.select().from(auditEntries), await database.select().from(notifications), await database.select().from(orders)])).not.toContain(link.token);
-    expect((await database.select().from(auditEntries)).filter(({ action }) => action === "order.link_created")).toMatchObject([{ actor: "public", entityId: link.orderId }]);
+  describe("[LNK-02] Every new order gets its private link at once, from the web shop and from staff", () => {
+    it("comes with the reservation, once, also when it is sent again or twice at the same moment", async () => {
+      await pageOn();
+      const written = (["log", "info", "warn", "error", "debug"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+      const answers = [...await Promise.all([send(KEY), send(KEY)]), await send(KEY)];
+      expect(answers.map(({ status }) => status)).toEqual([201, 201, 201]);
+      const [link, ...others] = await database.select().from(orderLinks);
+      expect(others).toEqual([]);
+      expect(await database.select().from(orders)).toHaveLength(1);
+      expect(link).toMatchObject({ shopId: "shop-main", createdBy: "public" });
+      expect(new Set(answers.map(({ data }) => data.linkPath))).toEqual(new Set([`/fi/order/${link.token}`]));
+      // The secret stands in no log, and in the database only where the link is.
+      expect(JSON.stringify(written.flatMap(({ mock }) => mock.calls))).not.toContain(link.token);
+      expect(JSON.stringify([await database.select().from(auditEntries), await database.select().from(notifications), await database.select().from(orders)])).not.toContain(link.token);
+      expect((await database.select().from(auditEntries)).filter(({ action }) => action === "order.link_created")).toMatchObject([{ actor: "public", entityId: link.orderId }]);
+    });
+
+    it("comes with an order that staff make, once, also when it is sent again (#1415)", async () => {
+      await pageOn();
+      const make = () => createExternalOrder(database, { ...defaultPickupInput("staff-order-1"), source: "PHONE", status: "CONFIRMED", actor: defaultActor });
+      const order = await make();
+      expect((await make()).id).toBe(order.id);
+      const [link, ...others] = await database.select().from(orderLinks);
+      expect(others).toEqual([]);
+      expect(link).toMatchObject({ shopId: "shop-main", orderId: order.id, createdBy: defaultActor.id });
+      expect((await database.select().from(auditEntries)).filter(({ action }) => action === "order.link_created")).toMatchObject([{ actor: defaultActor.id, entityId: order.id }]);
+      // Staff get the one that is there.
+      const given = await getOrMakeOrderLink(database, { orderId: order.id, askForReview: false, actor: "boss", access: { canUpdate: true, canReadReviews: true } });
+      expect(given.link).toMatchObject({ state: "OPEN", path: `/fi/order/${link.token}` });
+      expect(await database.select().from(orderLinks)).toEqual([link]);
+    });
   });
 
   it("is not made while the page is off, and not given after staff turned it off", async () => {
@@ -190,21 +207,6 @@ describe("the customer's private link (#1220)", () => {
     expect((await send(KEY)).status).toBe(500);
     expect(await database.select().from(orders)).toEqual([]);
     expect((await database.query.availability.findFirst())!.reservedMl).toBe(0);
-  });
-
-  it("comes with an order that staff make, once, also when it is sent again (#1415)", async () => {
-    await pageOn();
-    const make = () => createExternalOrder(database, { ...defaultPickupInput("staff-order-1"), source: "PHONE", status: "CONFIRMED", actor: defaultActor });
-    const order = await make();
-    expect((await make()).id).toBe(order.id);
-    const [link, ...others] = await database.select().from(orderLinks);
-    expect(others).toEqual([]);
-    expect(link).toMatchObject({ shopId: "shop-main", orderId: order.id, createdBy: defaultActor.id });
-    expect((await database.select().from(auditEntries)).filter(({ action }) => action === "order.link_created")).toMatchObject([{ actor: defaultActor.id, entityId: order.id }]);
-    // Staff get the one that is there.
-    const given = await getOrMakeOrderLink(database, { orderId: order.id, askForReview: false, actor: "boss", access: { canUpdate: true, canReadReviews: true } });
-    expect(given.link).toMatchObject({ state: "OPEN", path: `/fi/order/${link.token}` });
-    expect(await database.select().from(orderLinks)).toEqual([link]);
   });
 
   it("is not made for an order of staff while the page is off, but when they first write to the customer later", async () => {

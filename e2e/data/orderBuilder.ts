@@ -36,8 +36,8 @@ interface Wanted {
 export class OrderBuilder {
   constructor(private readonly api: ShopApi) {}
 
-  /** A berry that customers can reserve: a 5 L package for 35 €, in an open harvest, with 20 L on one day. */
-  async berryForSale({ inDays = 7 } = {}) {
+  /** A berry that customers can reserve: a 5 L package for 35 €, in an open harvest, with 20 L on one day, or also on the day after it. */
+  async berryForSale({ inDays = 7, nextDayToo = false } = {}) {
     const run = crypto.randomUUID().slice(0, 8);
     const day = shopDay(inDays);
     const name = `QA berry ${run}`;
@@ -59,7 +59,7 @@ export class OrderBuilder {
         productId: product.id,
         startDate: season.startDate,
         endDate: season.endDate,
-        day,
+        days: nextDayToo ? [day, shopDay(inDays + 1)] : [day],
         capacityMl: 20_000,
       }),
     );

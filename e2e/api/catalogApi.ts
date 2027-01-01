@@ -23,14 +23,14 @@ export class CatalogApi {
     return this.request.get("/api/admin/seasons");
   }
 
-  /** Opens a harvest of the berry in the season, with litres for sale on one day. */
+  /** Opens a harvest of the berry in the season, with the same litres for sale on each of the days. */
   openHarvest(
     seasonId: string,
-    harvest: { productId: string; startDate: string; endDate: string; day: string; capacityMl: number },
+    harvest: { productId: string; startDate: string; endDate: string; days: string[]; capacityMl: number },
   ) {
-    const { day, capacityMl, ...item } = harvest;
+    const { days, capacityMl, ...item } = harvest;
     return this.request.post(`/api/admin/seasons/${seasonId}/products`, {
-      data: { items: [{ ...item, status: "ACTIVE", litres: { capacityMl, dates: [day] } }] },
+      data: { items: [{ ...item, status: "ACTIVE", litres: { capacityMl, dates: days } }] },
     });
   }
 
