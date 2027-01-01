@@ -6,7 +6,7 @@
  */
 
 /** The topics of chatbot.md. `custom:` topics come with the staff's own answers (#1206). */
-export type TopicKey = "now" | "price" | "days" | "berry" | "pickup" | "season" | "contact" | "delivery" | "reserve" | "pay" | "change" | "clean" | "origin" | "large" | `custom:${string}`;
+export type TopicKey = "now" | "price" | "days" | "berry" | "pickup" | "season" | "contact" | "delivery" | "reserve" | "pay" | "change" | "clean" | "origin" | "picker" | "large" | `custom:${string}`;
 
 /** The shop's own answer (#1206). */
 export type CustomKey = `custom:${string}`;
@@ -50,19 +50,27 @@ export const TOPICS: readonly TopicWords[] = [
   { key: "pay", question: { fi: "Miten maksan?", en: "How do I pay?" }, words: { fi: ["!käteis*", "!mobilepay*", "!kort*", "=maksan", "maksu*", "lasku*", "!tilisiir*", "!ennak*", "!etukät*"], en: ["pay", "paying", "payment*", "!cash", "!bank transfer", "!card*", "invoice", "advance", "mobilepay"] } },
   {
     key: "change", question: { fi: "Miten muutan tai perun varauksen?", en: "How do I change or cancel?" },
-    words: { fi: ["!peru*", "!muut*", "!siirt*", "vaihta*", "!en pääse", "!en ehdi", "myöhäs*"], en: ["!cancel*", "!change*", "move", "cannot come", "can t come", "late"] },
+    words: { fi: ["!peru*", "!muut*", "!siirt*", "vaihta*", "!en pääse*", "!en ehdi*", "myöhäs*"], en: ["!cancel*", "!change*", "move", "cannot come", "can t come", "!cannot make it", "!can not make it", "!can t make it", "!cant make it", "late"] },
     text: { fi: "Soita tai kirjoita henkilökunnalle. Kerro varausnumero, nimi ja puhelinnumero.", en: "Call or write to our staff. Tell them your reservation number, name and phone number." },
     staff: true,
   },
   {
     key: "clean", question: { fi: "Onko marjat puhdistettu?", en: "Are the berries cleaned?" },
-    words: { fi: ["!puhd*", "!peratt*", "peratu*", "rosk*", "lehti*", "!pakast*", "pakat*", "tuore*", "pestä", "pesty*"], en: ["!clean*", "leaves", "!freez*", "fresh*", "packed", "wash*"] },
+    words: { fi: ["!puhd*", "!puhta*", "!peratt*", "peratu*", "rosk*", "lehti*", "!pakast*", "pakat*", "tuore*", "pestä", "pesty*"], en: ["!clean*", "leaves", "!freez*", "fresh*", "packed", "wash*"] },
     text: { fi: "Kyllä. Marjat puhdistetaan ja tarkistetaan käsin. Voit syödä ne tuoreina tai laittaa pakastimeen.", en: "Yes. The berries are cleaned and checked by hand. Eat them fresh or put them in the freezer." },
   },
   {
     key: "origin", question: { fi: "Mistä marjat tulevat?", en: "Where do the berries come from?" },
-    words: { fi: ["!kotimai*", "!alkuper*", "suomal*", "poimi*", "tulevat", "~tulee", "~mistä", "metsä*"], en: ["!finnish", "!origin", "come from", "picked", "forest*", "wild"] },
+    words: { fi: ["!kotimai*", "!alkuper*", "suomal*", "poimi*", "tulevat", "~tulee", "~mistä", "metsä*"], en: ["!finnish", "!origin", "come from", "!berries come from", "!are the berries from", "picked", "forest*", "wild"] },
     text: { fi: "Oma poimijatiimimme poimii marjat Satakunnan metsistä.", en: "Our own team picks the berries in the forests of Satakunta." },
+  },
+  // Working as a picker (#1471). Phrases, so "poimijat" (our pickers) and "picked" stay with where the berries come from.
+  {
+    key: "picker", question: { fi: "Miten pääsen poimijaksi?", en: "How do I become a picker?" },
+    words: {
+      fi: ["!poimijaksi", "!poimijoiksi", "!tarvitsetteko poimij*", "!tarvitaanko poimij*", "!haetteko poimij*", "!etsittekö poimij*", "!otatteko poimij*", "!uusia poimij*", "!tulla poimimaan", "!pääsenkö poimimaan"],
+      en: ["!a picker*", "!as picker*", "!become picker*", "!need pickers", "!hiring pickers", "!new pickers", "!picking job*"],
+    },
   },
   { key: "season", question: { fi: "Milloin kausi alkaa?", en: "When does the season start?" }, words: { fi: ["!kausi*", "!kaude*", "sato*", "alkaa", "alkavat", "~milloin", "~tulee", "loppu*", "ensi vuo*"], en: ["!season*", "harvest", "start*", "~when", "next year", "end*"] } },
   {
@@ -100,6 +108,9 @@ export const CHOOSE_DAY: Words = { fi: ["valita noutopäiv*", "valita päiv*", "
 /** Clearly not about the shop. Staff add words under the key `off` (#1206). */
 export const OFF: Words = { fi: ["pizza*", "=sää", "säätila", "sääennus*", "vitsi*", "runo*", "presiden*", "pääminist*", "iphone*", "tietokon*", "jalkapal*", "pääkaupun*", "läksy*", "musiik*"], en: ["weather", "joke*", "poem*", "prime minister", "computer*", "football", "homework", "music", "capital of"] };
 
+/** The time of day (#1471): only as the whole question, so "what time is pickup" stays about pickup. */
+export const CLOCK = /^(what time is it|what is the time|what s the time|whats the time|paljonko kello( on)?|paljonko on kello|mitä kello on|mikä kello on)( now| nyt)?$/;
+
 /** Baking with berries: not something the chat knows, but close to the shop, so staff see it. */
 export const RECIPE: Words = { fi: ["resept*", "piirak*", "leivo*", "leipo*"], en: ["recipe*", "=pie", "=cake", "bake*"] };
 
@@ -108,7 +119,8 @@ export const OTHER_BERRIES: Words = { fi: ["lakka*", "hilla*", "karpalo*", "mans
 
 /** Other names of a berry, by the stem of its Finnish name. The rest of its words come from its names in the shop. */
 export const BERRY_SYNONYMS: Readonly<Record<string, string[]>> = {
-  mustik: ["blueberr*"],
+  // "bluberries" lacks a letter in the middle, which no typing mistake rule finds.
+  mustik: ["blueberr*", "bluberr*"],
   kantarel: ["keltavahver*", "sien*", "mushroom*"],
   vadelm: ["vatu*"],
 };

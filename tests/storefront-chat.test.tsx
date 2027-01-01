@@ -213,6 +213,14 @@ describe("the window (#1200)", () => {
     expect(sent.at(-1)).toEqual({ url: "/api/public/chat/feedback", body: { locale: "en", topic: "pay", helped: false } });
   });
 
+  it("links to the page Become a picker (#1471)", async () => {
+    reply = (url) => Response.json({ data: url.includes("/start") ? START : { ...PAY, next: [{ kind: "link", page: "picker", label: "Become a picker" }] } });
+    await draw();
+    await openChat();
+    await press("Ask pay");
+    expect(button("Become a picker")!.getAttribute("href")).toBe("/en/become-a-picker");
+  });
+
   it("closes for a link in an answer and leaves the focus to the new page", async () => {
     await draw();
     await openChat();

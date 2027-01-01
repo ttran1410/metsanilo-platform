@@ -81,5 +81,6 @@ last_verified: 2027-01-01
 | Pickers | Nothing in Sell or Reports | Litres bought never change litres for sale, on purpose |
 | Settings | Reservation, Payments | Cutoff, pickup places, ways to pay, refund window |
 | Settings | Inbox, Dashboard, Chatbot | The hours when staff answer decide when a waiting customer is late |
+| Settings | Pickers, Chatbot | The chat links to Become a picker only while that page is on |
 
 Users and permissions guard every admin action. The Audit log records every change by staff.

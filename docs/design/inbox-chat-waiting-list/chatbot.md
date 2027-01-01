@@ -64,17 +64,27 @@ There are two kinds of answer. A **live** answer is built from the shop’s data
 | How do I change or cancel? | Text, offers a person. While “Customers can follow their order” is on, it also names the page of the order (#1402). A text by staff stays as they wrote it | How it works page |
 | Are the berries cleaned? | Text | About page |
 | Where do they come from? | Text | About page |
+| How do I become a picker? (#1471) | Live: the sentence and a button to the page Become a picker while it is on. While it is off, no link, and it offers a person | Settings, Storefront, Pages |
 | Can I order a large amount? | Text, offers a person | New text for you to check |
 | Is my reservation confirmed? | Always a person | – |
 | Allergy, mould, bad quality, missing or wrong order, refund | Always a person | – |
+
+The picker answer, approved by the owner on 1 January 2027:
+
+| “Become a picker” | Finnish | English |
+| --- | --- | --- |
+| On, with the button “Tule poimijaksi” / “Become a picker” | Voit tulla mukaan poimijatiimiimme. Tarkistamme marjojen laadun ja ostamme ne, jotka kelpaavat. Ilmoittaudu, niin soitamme sinulle. | You can join our picking team. We check the quality and buy the berries that pass. Sign up and we will call you. |
+| Off | Emme ota nyt uusia poimijoita. Jos haluat kysyä lisää, kirjoita viesti tai soita meille. | We are not taking new pickers now. If you want to ask more, write a message or call us. |
+
+Only words about working as a picker lead there. “Poimijat”, “picked” and “Kuka poimii marjat?” ask where the berries come from.
 
 When online reservations are paused or the season is over, the bot says so first and never shows days that cannot be reserved. During a pause no answer or button says “Available”; “When does the season start?” then adds only when a coming harvest starts.
 
 ### How it understands a typed question
 
 1. It looks for a word that must go to a person, such as “home” (mould) or “allergia”. If it finds one, it stops there.
-2. It looks for a berry and a day. “Lauantaina”, “keskiviikoksi”, “tomorrow”, “5.8.”, “5. elokuuta” and “5 August” become dates. Times, prices, weights and several days together do not. A date only says when: “Can I pick up on 5 August?” is still about picking up.
-3. It gives each topic points for the words it finds. Finnish endings are covered: `puhd*` finds puhdas and puhdistettu. Small typing mistakes in long words are accepted.
+2. It looks for a berry and a day. “Lauantaina”, “keskiviikoksi”, “tomorrow”, “5.8.”, “5. elokuuta” and “5 August” become dates. Times, prices, weights and several days together do not. A question that is only about the time of day, such as “What time is it?” or “Paljonko kello on?”, is not about the shop; “What time is pickup?” is (#1471). A date only says when: “Can I pick up on 5 August?” is still about picking up.
+3. It gives each topic points for the words it finds. Finnish endings are covered: `puhd*` finds puhdas and puhdistettu. Small typing mistakes in long words are accepted, but a berry’s name or a word that starts with “poimi” is never read as a mistake for another word. A typing mistake that this does not find, such as “bluberries”, is in the word lists.
 4. One clear winner gives the answer. Two equal topics give “Do you mean one of these?” with buttons.
 5. No winner gives “I cannot answer that”, what the bot can answer, three common questions and the way to staff. It never asks the customer to try again and again.
 
@@ -91,7 +101,7 @@ The words of a berry come from its names in the shop: “Mustikka” finds musti
 
 The bot knows the first kind from a short list of words that staff can add to. It also stops when it finds only a general word, such as “how much”, beside a word it does not know. So “How much is a car?” does not get the price of berries.
 
-In a test with 30 such questions, 27 got no shop answer. The other three were a sum and “What time is it?” in two languages. AI would catch more of these, but it is not needed to start.
+In a test with 30 such questions, 27 got no shop answer. The other three were a sum and “What time is it?” in two languages; the time of day has had its own rule since #1471. AI would catch more of these, but it is not needed to start.
 
 ## The bot makes a simple order
 
@@ -188,7 +198,7 @@ A page called **Bot answers**, a view inside the Inbox, lets a manager:
 - see the questions it did not know, and choose which words should lead to which answer;
 - turn off the whole chat, or only the messages to staff or the orders, in Settings under Website chat.
 
-**What staff can never change (built in #1206).** A live answer always comes from the shop's data at that moment. Staff's sentence is one more line after the facts. It is left out while the shop is paused, after the season, and when the bot asks which berry.
+**What staff can never change (built in #1206).** A live answer always comes from the shop's data at that moment. Staff's sentence is one more line after the facts. It is left out while the shop is paused, after the season, when the bot asks which berry, and while the shop takes no new pickers.
 
 - A sum of money is refused in the sentence of a live answer, and in any text that names a berry of the shop. The program cannot understand a sentence, so “Friday is full” could still be written; the real days stand first.
 - A word is refused when it leads to another answer, names a berry, is an everyday word, or always goes to a person.
@@ -268,7 +278,7 @@ The server sends parts, not ready HTML, so the same answer fits every shop look.
 
 ```ts
 type TopicKey = "now" | "price" | "days" | "berry" | "pickup" | "season" | "contact"
-  | "delivery" | "reserve" | "pay" | "change" | "clean" | "origin" | "large" | `custom:${string}`;
+  | "delivery" | "reserve" | "pay" | "change" | "clean" | "origin" | "picker" | "large" | `custom:${string}`;
 
 type ChatAnswer = {
   topic: TopicKey | null;       // null: not understood, or only a person answers it
@@ -289,7 +299,7 @@ type ChatBlock =
 
 type ChatButton =
   | { kind: "topic"; topic: TopicKey | "mine" | "list"; productId?: string; label: string }
-  | { kind: "link"; page: "reserve" | "how" | "about"; productId?: string; label: string };
+  | { kind: "link"; page: "reserve" | "how" | "about" | "picker"; productId?: string; label: string };
 
 type StartConversation = {      // built in #1205
   visitorKey: string;           // 64 hex letters that the browser made; the server moves it to the cookie

@@ -21,7 +21,7 @@ export type ChatBlock =
 
 export type ChatButton =
   | { kind: "topic"; topic: MatchKey; productId?: string; label: string }
-  | { kind: "link"; page: "reserve" | "how" | "about"; productId?: string; label: string }
+  | { kind: "link"; page: "reserve" | "how" | "about" | "picker"; productId?: string; label: string }
   /** "Reserve here" (#1210): starts an order with the berry and the free day that the question named. */
   | { kind: "order"; draft: OrderDraft; label: string }
   /**
@@ -63,6 +63,8 @@ export type ChatFacts = {
   waitingList: boolean;
   /** Settings has the tick "Customers can follow their order". */
   orderPages?: boolean;
+  /** Settings has the tick "Become a picker": that page exists (#1471). */
+  pickers?: boolean;
   /** Answers offer "Reserve here" (#1210). */
   orders?: boolean;
   /** What staff changed or added, by topic (#1206). */
@@ -86,6 +88,9 @@ const SAY = {
   now: { fi: "Nyt voit varata:", en: "You can reserve now:" },
   inAdvance: { fi: "Et maksa mitään etukäteen.", en: "You pay nothing in advance." },
   noDays: { fi: "Vapaita päiviä ei ole juuri nyt. Soita tai laita viesti, niin autamme.", en: "There are no free days right now. Call or send a message and we will help." },
+  picker: { fi: "Voit tulla mukaan poimijatiimiimme. Tarkistamme marjojen laadun ja ostamme ne, jotka kelpaavat. Ilmoittaudu, niin soitamme sinulle.", en: "You can join our picking team. We check the quality and buy the berries that pass. Sign up and we will call you." },
+  noPickers: { fi: "Emme ota nyt uusia poimijoita. Jos haluat kysyä lisää, kirjoita viesti tai soita meille.", en: "We are not taking new pickers now. If you want to ask more, write a message or call us." },
+  becomePicker: { fi: "Tule poimijaksi", en: "Become a picker" },
   whichBerry: { fi: "Mitä marjaa haluat?", en: "Which berry would you like?" },
   reserve: { fi: "Varaa marjoja", en: "Reserve berries" },
   reserveHere: { fi: "Varaa tässä", en: "Reserve here" },
@@ -130,13 +135,14 @@ export const LIVE_TOPICS: ReadonlySet<string> = new Set<TopicKey>([...TOPICS.fil
 
 /**
  * The answer to a matched question, from the shop's data as it is now. Never starts an order (`reply.ts` does). Staff's sentence is one more
- * line after the facts. It is left out where no fact is told: the shop is paused, the season is over, or the chat asks which berry.
+ * line after the facts. It is left out where no fact is told: the shop is paused, the season is over, the chat asks which berry, or the
+ * shop takes no new pickers.
  */
 export function buildAnswer(match: Match, facts: ChatFacts): ChatAnswer {
   const answer = buildFacts(match, facts);
   const staff = answer.topic && LIVE_TOPICS.has(answer.topic) ? facts.staffAnswers?.get(answer.topic) : undefined;
   const sentence = staff?.enabled && staff.answer[facts.locale];
-  const noFact = [SAY.over, SAY.paused, SAY.whichBerry].map((text) => text[facts.locale] as string);
+  const noFact = [SAY.over, SAY.paused, SAY.whichBerry, SAY.noPickers].map((text) => text[facts.locale] as string);
   if (!sentence || answer.blocks.some((block) => block.kind === "text" && noFact.includes(block.text))) return answer;
   return { ...answer, blocks: [...answer.blocks, { kind: "text", text: sentence }] };
 }
@@ -235,6 +241,11 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
   // Turned off by staff, or an own answer that is gone: a person answers instead (#1206).
   const asked = match.kind === "berry" ? "berry" : match.key;
   if (staffAnswer(asked)?.enabled === false || (asked.startsWith("custom:") && !staffAnswer(asked))) return out(null, [say(SAY.none)], (["now", "price", "days"] as const).map((key) => topic(key)), { staff: true, askHelped: false });
+
+  // The page "Become a picker" does not exist while it is off, and no berry changes the answer (#1471).
+  if (asked === "picker") return facts.pickers
+    ? out("picker", [say(SAY.picker)], [{ kind: "link", page: "picker", label: SAY.becomePicker[locale] }])
+    : out("picker", [say(SAY.noPickers)], [], { staff: true });
 
   const berry = products.find((product) => product.id === match.productId);
   if (berry && !berry.reservable && !shut) return out("berry", [byAsk(berry)], [topic("now")], { staff: true, askHelped: false });

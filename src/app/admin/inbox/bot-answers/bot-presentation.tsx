@@ -11,7 +11,7 @@ import type { AnswerItem } from "./bot-requests";
 /** Where staff change the facts of a live answer. */
 const SOURCES: Record<string, string> = {
   now: "Products and Availability", price: "Products", days: "Availability", berry: "Products and Availability",
-  pickup: "Settings: pickup place", pay: "Settings: payment methods", season: "Seasons", contact: "Settings: shop details",
+  pickup: "Settings: pickup place", pay: "Settings: payment methods", picker: "Settings: page “Become a picker”", season: "Seasons", contact: "Settings: shop details",
 };
 export const LANGUAGE = { fi: "Finnish", en: "English" } as const;
 

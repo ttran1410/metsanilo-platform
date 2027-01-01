@@ -10,6 +10,7 @@ import { formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 import { chatWords, type ChatWords } from "../../_shop/chat-words";
 import { closeChat, leaveChatForPage, restoreChatFocus, tookFocus, type ChatSetup } from "../../_shop/chat-place";
 import { byTime } from "../../_shop/order-words";
+import { pickerPagePath } from "../../_shop/picker-words";
 import { price, pricePerLitre, reservationWords, shortDay } from "../../_shop/reservation-words";
 import { chatOrderWords } from "../../_shop/chat-order-words";
 import { asksWho, useChat, type Chat, type ChatAsk, type ChatEntry } from "../../_shop/use-chat";
@@ -219,7 +220,7 @@ function Person({ write, t, locale, contact }: EntryProps) {
 /** The next steps. A link leaves the chat for the page, also on a computer, where the panel would cover it. */
 function Next({ buttons, locale, ask }: EntryProps & { buttons: Button[] }) {
   if (buttons.length === 0) return null;
-  const href = (button: Extract<Button, { kind: "link" }>) => button.page === "reserve" ? reserveHref(locale, button) : `/${locale}/${button.page === "how" ? "how-it-works" : "about"}`;
+  const href = (button: Extract<Button, { kind: "link" }>) => button.page === "reserve" ? reserveHref(locale, button) : button.page === "picker" ? pickerPagePath(locale) : `/${locale}/${button.page === "how" ? "how-it-works" : "about"}`;
   return <ul className="sato-chat-next">
     {buttons.map((button) => <li key={button.kind === "wait" ? `wait-${button.date}` : `${button.kind}-${button.label}`}>
       {button.kind === "wait"
