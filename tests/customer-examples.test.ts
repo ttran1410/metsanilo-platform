@@ -128,6 +128,10 @@ describe("who is ordering (#1472)", () => {
     expect(order).toMatchObject({ customerId: saved.id, email: "new@example.com" });
     expect(await customerRow(saved.id)).toEqual(before);
     expect((await confirm(order.id)).status).toBe(200);
+    // Also for a customer without an email.
+    const aino = await createCustomer(database, { name: "Aino Salo", mobile: OTHER_NUMBER });
+    expect(await website({ customerName: "Aino Salo", mobile: OTHER_NUMBER, email: "aino@example.com" })).toMatchObject({ customerId: aino.id, email: "aino@example.com" });
+    expect((await customerRow(aino.id)).email).toBeNull();
   });
 
   it("[CUS-03] While staff don't know who is ordering, they can change, decline or cancel the order, but not confirm it", async () => {
@@ -266,11 +270,17 @@ describe("what a customer does to other features (#1472)", () => {
     const payments = await database.select().from(orderPayments);
     expect(payments).toMatchObject([{ amountCents: 3500 }]);
 
+    const expectMovedTo = async (customerId: string, version: number) => {
+      expect(await database.select().from(reviews)).toMatchObject([{ orderId: id, customerId }]);
+      expect(await orderRow(id)).toEqual({ ...before, customerId, version, updatedAt: expect.any(String) });
+      expect(await database.select().from(orderPayments)).toEqual(payments);
+      expect(await reservedMl()).toBe(5000);
+    };
+    // With "Change customer", and back again in "Edit order".
     expect((await answer(await ORDER_CUSTOMER(request(`admin/orders/${id}/customer`, "PUT", { expectedVersion: before.version, customerId: other.id, writeDetails: false }), params(id)))).status).toBe(200);
-    expect(await database.select().from(reviews)).toMatchObject([{ orderId: id, customerId: other.id }]);
-    expect(await orderRow(id)).toEqual({ ...before, customerId: other.id, version: before.version + 1, updatedAt: expect.any(String) });
-    expect(await database.select().from(orderPayments)).toEqual(payments);
-    expect(await reservedMl()).toBe(5000);
+    await expectMovedTo(other.id, before.version + 1);
+    expect((await edit(id, { customerId: saved.id })).status).toBe(200);
+    await expectMovedTo(saved.id, before.version + 2);
   });
 
   it("[LNK-26] Erasing a customer makes their reviews anonymous, and deletes their chats, waiting places and private order links. The orders stay", async () => {
