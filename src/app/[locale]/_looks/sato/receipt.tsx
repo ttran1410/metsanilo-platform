@@ -5,6 +5,7 @@ import type { PaymentMethod } from "@/domain/payment-methods";
 import type { SentOrder } from "@/domain/orders";
 import { formatPhone } from "@/domain/phone-number";
 import type { Locale } from "@/lib/format";
+import { byTime } from "../../_shop/order-words";
 import { OwnPage } from "../../_shop/own-page";
 import { capital, longDay, price, reservationWords, sizeText } from "../../_shop/reservation-words";
 
@@ -22,7 +23,7 @@ export function Receipt({ locale, receipt, name = receipt.productName, quantity,
   const t = reservationWords[locale];
   const Heading = chat ? "h4" : "h2";
   const { pickup, delivery } = receipt;
-  const place = pickup ? line([pickup.name, pickup.address, pickup.time]) : line([delivery?.streetAddress, [delivery?.postalCode, delivery?.city].filter(Boolean).join(" ")]);
+  const place = pickup ? line([pickup.name, pickup.address, byTime(pickup.time, locale)]) : line([delivery?.streetAddress, [delivery?.postalCode, delivery?.city].filter(Boolean).join(" ")]);
   return <>
     <section className="sato-receipt" aria-label={t.reference}>
       <p>{t.reference}</p>

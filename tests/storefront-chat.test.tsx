@@ -15,6 +15,7 @@ const START: ChatOpening = {
   questions: ["now", "price", "days", "pickup", "pay", "delivery"].map((topic) => ({ kind: "topic", topic, label: `Ask ${topic}` })) as ChatOpening["questions"],
 };
 const PAY: ChatAnswer = { topic: "pay", blocks: [{ kind: "text", text: "You don’t need to pay anything in advance." }], next: [{ kind: "link", page: "reserve", label: "Reserve berries" }], staff: false, askHelped: true };
+const PICKUP: ChatAnswer = { topic: "pickup", blocks: [{ kind: "place", name: "Market", address: "Square 1", time: "16:00", note: null }], next: [], staff: false, askHelped: true };
 const CAREFUL: ChatAnswer = { topic: null, blocks: [{ kind: "text", text: "A person always answers this." }], next: [], staff: true, askHelped: false };
 
 let root: Root;
@@ -139,6 +140,14 @@ describe("the window (#1200)", () => {
     await openChat();
     expect(log()).toContain("How do I pay?");
     expect(sent.filter(({ url }) => url.includes("/start"))).toHaveLength(1);
+  });
+
+  it.each([["en", "Square 1, by 16:00"], ["fi", "Square 1, klo 16.00 mennessä"]] as const)("says in %s that the pickup time is the latest one (#1421)", async (locale, place) => {
+    reply = (url) => Response.json({ data: url.includes("/start") ? START : PICKUP });
+    await draw({ locale });
+    await openChat();
+    await press("Ask pickup");
+    expect(dialog()!.textContent).toContain(place);
   });
 
   it("shows an answer that comes after the customer moved to another page, and sends nothing twice", async () => {

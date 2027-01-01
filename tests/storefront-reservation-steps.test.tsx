@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Reservation } from "@/app/[locale]/_looks/sato/reservation";
 import type { PublicProduct } from "@/app/[locale]/_shop/catalog";
+import { reservationWords } from "@/app/[locale]/_shop/reservation-words";
 import { forgetReservationForTests, keepStepForOtherLanguage } from "@/app/[locale]/_shop/use-reservation-steps";
 import type { ReservationSetup } from "@/app/[locale]/_shop/use-reservation";
 
@@ -100,6 +101,25 @@ describe("the steps", () => {
     await toDetails();
     expect(heading()).toBe(DETAILS);
     expect(entries).toHaveLength(3);
+  });
+
+  it.each([
+    ["fi", "Klo 17.00 mennessä", "Porin tori, Kauppatori 1, klo 17.00 mennessä."],
+    ["en", "By 17:00", "Porin tori, Kauppatori 1, by 17:00."],
+  ] as const)("says in %s that the pickup time is the latest one, on every step (#1421)", async (locale, alone, inLine) => {
+    const t = reservationWords[locale];
+    await open({ locale, initialProductId: "blue", initialPackageId: "blue-10" });
+    expect(document.querySelector(".sato-place p")!.textContent).toBe(`Kauppatori 1\n${alone}`);
+    await act(async () => document.querySelector<HTMLButtonElement>(".sato-days button[aria-pressed]:not(:disabled)")!.click());
+    await settle();
+    await press(t.continue);
+    expect(document.querySelector(".sato-summary")!.textContent).toContain(`Kauppatori 1\n${alone}`);
+    await type("customerName", "Maija Testi");
+    await type("mobile", "0401234567");
+    await act(async () => document.querySelector("form")!.requestSubmit());
+    await settle();
+    expect(text()).toContain("R-1234");
+    expect(text()).toContain(inLine);
   });
 
   it("says the same about every size: no days before a harvest, and full only when days exist (#1402)", async () => {

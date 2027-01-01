@@ -9,8 +9,9 @@ import { paymentText } from "@/domain/payment-method-names";
 import { copy } from "@/lib/i18n";
 import { canOrderProduct, canOrderVolume } from "../../_shop/catalog";
 import { customerValidationCopy } from "../../_shop/customer-form-validation";
+import { byTime } from "../../_shop/order-words";
 import { OwnPage } from "../../_shop/own-page";
-import { reservationWords } from "../../_shop/reservation-words";
+import { capital, reservationWords } from "../../_shop/reservation-words";
 import { useReservation, type ReservationSetup } from "../../_shop/use-reservation";
 import { CustomerAddressFields } from "./customer-address-fields";
 import { CustomerFieldError } from "./field-error";
@@ -82,7 +83,7 @@ export function OrderForm(setup: ReservationSetup) {
             <p className="font-medium text-[var(--store-ink)]">{receipt.pickup.name}</p>
             <p className="text-[var(--store-muted)] whitespace-pre-line">{receipt.pickup.address}</p>
             <p className="text-[var(--store-muted)]">{receipt.pickup.instructions}</p>
-            <p className="text-[var(--store-muted)] font-semibold">{receipt.pickup.time}</p>
+            <p className="text-[var(--store-muted)] font-semibold">{capital(byTime(receipt.pickup.time, locale) ?? "")}</p>
           </div>
         ) : (
           <div className="p-4 rounded-xl bg-[var(--store-surface)] border border-[var(--store-line)] space-y-1 text-sm">
@@ -151,7 +152,7 @@ export function OrderForm(setup: ReservationSetup) {
           <label className={`choice-card${method === "DELIVERY" ? " selected" : ""}`}><input type="radio" checked={method === "DELIVERY"} onChange={() => setMethod("DELIVERY")} /> <span><strong>{t.delivery}</strong><small>{locale === "fi" ? "Sovitaan toimituksesta" : "Delivery to be agreed"}</small></span></label>
         </div>
         {method === "PICKUP" ? (
-          <div className="pickup-card"><span>{locale === "fi" ? "Noutopaikka" : "Pickup point"}</span><strong>{pickup.name}</strong><p>{pickup.address}<br />{pickup.instructions}<br />{pickup.time}</p></div>
+          <div className="pickup-card"><span>{locale === "fi" ? "Noutopaikka" : "Pickup point"}</span><strong>{pickup.name}</strong><p>{pickup.address}<br />{pickup.instructions}<br />{capital(byTime(pickup.time, locale) ?? "")}</p></div>
         ) : (
           <div className="mt-3 w-full">
             <CustomerAddressFields

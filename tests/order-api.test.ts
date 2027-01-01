@@ -690,7 +690,8 @@ describe("public order transaction and API", () => {
       ]);
 
       const html = await reservePage(locale);
-      for (const text of Object.values(atMarket[locale])) expect(html).toContain(text);
+      const { time, ...place } = atMarket[locale];
+      for (const text of [...Object.values(place), locale === "fi" ? `Klo ${time.replace(":", ".")} mennessä` : `By ${time}`]) expect(html).toContain(text);
       expect(html).not.toContain("Configured address");
       const receipt = await submitOrder(database, { ...pickupInput(`moved-${locale}`), locale });
       expect(receipt.pickup).toEqual(atMarket[locale]);

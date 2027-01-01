@@ -11,6 +11,7 @@ import { formatLitres, type Locale } from "@/lib/format";
 import { askStaffText, chatOrderWords, dayText, sizesText } from "../../_shop/chat-order-words";
 import { leaveChatForPage } from "../../_shop/chat-place";
 import { chatWords } from "../../_shop/chat-words";
+import { byTime } from "../../_shop/order-words";
 import { capital, changedSizeText, longDay, price, reservationWords, shortDay } from "../../_shop/reservation-words";
 import { asksWho, type ChangedSize, type Chat, type OpenOrder, type OrderField, type OrderLost, type SentFromChat } from "../../_shop/use-chat";
 import { waitingWords, wishDay } from "../../_shop/waiting-words";
@@ -99,7 +100,7 @@ export function OrderStep({ chat, order, contact, write }: { chat: Chat; order: 
   return <div ref={root} className="sato-chat-order">
     {turn.step !== "details" ? <>
       <h3 data-step tabIndex={-1}>{question(turn, locale)}</h3>
-      {turn.step === "method" && <p>{[turn.pickup.name, turn.pickup.address, turn.pickup.time].filter(Boolean).join(", ")}</p>}
+      {turn.step === "method" && <p>{[turn.pickup.name, turn.pickup.address, byTime(turn.pickup.time, locale)].filter(Boolean).join(", ")}</p>}
       <ul className="sato-chat-next">{choices}</ul>
     </> : asksWho(order) ? <WhoForm chat={chat} order={order} turn={turn} /> : <Summary chat={chat} order={order} turn={turn} contact={contact} />}
     <button type="button" className="sato-chat-link" onClick={chat.stopOrder}>{o.stop}</button>
@@ -158,7 +159,7 @@ function Summary({ chat, order, turn, contact }: Details & { contact: Contact })
     <dl className="sato-chat-summary">
       {row(o.berries, `${berry?.name}, ${formatLitres(volumeMl, locale)} l`, again(o.berries, "productId", "volumeMl"))}
       {row(o.day, capital(longDay(draft.date!, locale)), again(o.day, "date"))}
-      {row(o.how, delivery ? t.delivery : [pickup.name, pickup.address, pickup.time].filter(Boolean).join(", "), again(o.how, "method"))}
+      {row(o.how, delivery ? t.delivery : [pickup.name, pickup.address, byTime(pickup.time, locale)].filter(Boolean).join(", "), again(o.how, "method"))}
       {row(o.who, <>{customerName.trim()}<br />{formatPhone(mobile)}</>, chat.changeWho)}
       {delivery && row(o.address, [streetAddress.trim(), [postalCode.trim(), city.trim()].filter(Boolean).join(" ")].filter(Boolean).join(", "), chat.changeWho)}
       {closed && row(o.price, total)}
