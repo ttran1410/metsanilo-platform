@@ -62,6 +62,7 @@ describe("the state of a berry and its packages", () => {
     ["available before the first day when sold in advance (#1449)", berry({ availableFrom: "2027-08-01", dates: [day("2027-08-02", 9000)] }), false, undefined, { status: "available", from: "2027-08-01" }],
     ["to ask about before the first day when only staff take orders", berry({ availableFrom: "2027-08-01", dates: [day("2027-08-02", 9000)], reservable: false }), false, undefined, { status: "ask", from: "2027-08-01" }],
     ["updating for a package that does not fit a day sold in advance", berry({ availableFrom: "2027-08-01", dates: [day("2027-08-02", 9000)] }), false, 10000, { status: "batches_updating" }],
+    ["full before the first day when every day sold in advance is taken (#1475)", berry({ availableFrom: "2027-08-01", dates: [day("2027-08-02", 0, { soldOut: true })] }), false, undefined, { status: "batches_updating", from: "2027-08-01" }],
     ["ended after its last day", berry({ availableThrough: "2027-07-19" }), false, undefined, { status: "season_ended" }],
     ["ended when staff ended it early", berry({ seasonEnded: true }), false, undefined, { status: "season_ended" }],
     ["available", berry(), false, undefined, { status: "available" }],
