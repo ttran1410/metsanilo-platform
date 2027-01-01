@@ -123,7 +123,7 @@ it("sends a type error, a lint error and a broken test back with exit code 2, an
   write("eslint.config.mjs", 'import ts from "typescript-eslint";\nexport default [{ files: ["**/*.ts"], languageOptions: { parser: ts.parser }, rules: { "no-debugger": "error" } }];\n');
   const test = (name: string, body: string) => `import { expect, it } from "vitest";\nimport { price } from "../src/price";\nit("${name}", () => { ${body} });\n`;
   write("tests/price.test.ts", test("doubles", "expect(price(2)).toBe(4);"));
-  write("tests/env.test.ts", test("reads no env file", "expect((import.meta as unknown as { env: Record<string, string> }).env.VITE_LEAK).toBeUndefined();"));
+  write("tests/env.test.ts", test("reads no env file", "price(1); expect((import.meta as unknown as { env: Record<string, string> }).env.VITE_LEAK).toBeUndefined();"));
   write("tests/unrelated.test.ts", 'import { it } from "vitest";\nit("is red but unrelated", () => { throw new Error("unrelated"); });\n');
   write(".env", "VITE_LEAK=leaked\n");
   git("add", ".");
