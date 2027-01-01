@@ -568,6 +568,13 @@
       "when": 1798750488512,
       "tag": "0080_chat_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "6",
+      "when": 1798801971020,
+      "tag": "0081_cancel_request",
+      "breakpoints": true
     }
   ]
 }

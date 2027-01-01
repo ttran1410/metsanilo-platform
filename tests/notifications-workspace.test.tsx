@@ -109,6 +109,15 @@ describe("Notifications (#961)", () => {
     expect([...document.querySelectorAll("td a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Open", "/admin/waiting-list"]]);
   });
 
+  it("says whether the customer can't come or can't take the delivery (#1221)", async () => {
+    items = ["Customer can’t come", "Customer can’t take the delivery"].map((title, index) => ({ ...fresh, id: `n${index}`, category: "CANCEL_ASKED", title }));
+    await show();
+    expect([...document.querySelectorAll("td strong")].map((name) => name.textContent).filter((name) => name?.startsWith("Customer"))).toEqual(["Customer can’t come", "Customer can’t take the delivery"]);
+    expect(notificationType("CANCEL_ASKED")).toBe("Customer asks to cancel");
+    // The order still waits to be confirmed, but this alert does not lead to that.
+    expect([...document.querySelectorAll("td a")].map((link) => link.textContent)).toEqual(["Open", "Open"]);
+  });
+
   it("opens the inbox from the alert of a new conversation (#1203)", async () => {
     items = [{ ...fresh, category: "NEW_CONVERSATION", title: "New conversation", body: "Somebody wrote in the website chat.", order: null, relatedOrderState: null, deepLink: "/admin/inbox" }];
     await show({ ...everything, canReadOrders: false });

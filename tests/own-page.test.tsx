@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OwnPage } from "@/app/[locale]/_shop/own-page";
 import { OrderPage } from "@/app/[locale]/_shop/order-page";
 import { sato } from "@/app/[locale]/_looks/sato";
@@ -71,9 +71,10 @@ it("says so when the link cannot be copied", async () => {
 
 const shop = { contactPhone: "+358405550123", contactEmail: "", logoUrl: null, storefrontLook: "sato", storefrontTheme: "forest-harvest", reviewsVisible: true, howItWorksVisible: true, aboutUsVisible: true, pickersVisible: false, chatEnabled: false };
 type Open = Extract<OrderLinkPage, { state: "OPEN" }>;
-const showOrder = (values: Partial<Open>) => act(async () => root.render(<OrderPage locale="fi" shop={shop} today="2027-08-10" country="FI" linkToken={undefined} paymentMethods={["CASH"]} canReserve parts={sato.order.parts} order={{
+const coming: NonNullable<Open["coming"]> = { pickup: { name: { fi: "Tori", en: "Market" }, address: "", instructions: { fi: "", en: "" }, time: "20:00" }, itemsCents: 4700, deliveryFeeCents: 0, totalCents: 4700, payment: { state: "PART", leftCents: 2700 }, cancel: "CAN_ASK", steps: [{ stage: "RECEIVED", done: true, at: null }] };
+const showOrder = (values: Partial<Open>, linkToken?: string) => act(async () => root.render(<OrderPage locale="fi" shop={shop} today="2027-08-10" country="FI" linkToken={linkToken} paymentMethods={["CASH"]} canReserve parts={sato.order.parts} order={{
   state: "OPEN", stage: "CONFIRMED", review: "NOT_YET", firstName: "Päivi", shortName: "Päivi M.", publicReference: "R-EE57FDC16A", productName: { fi: "Mustikka", en: "Blueberry" }, quantity: 1, volumeMl: 10000, fulfillmentDate: "2027-08-12", fulfillmentMethod: "PICKUP", handedOverOn: null,
-  coming: { pickup: { name: { fi: "Tori", en: "Market" }, address: "", instructions: { fi: "", en: "" }, time: "20:00" }, itemsCents: 4700, deliveryFeeCents: 0, totalCents: 4700, payment: { state: "PART", leftCents: 2700 }, steps: [{ stage: "RECEIVED", done: true, at: null }] }, ...values,
+  coming, ...values,
 }} />));
 const comeBack = (visibilityState = "visible") => { vi.spyOn(document, "visibilityState", "get").mockReturnValue(visibilityState as DocumentVisibilityState); document.dispatchEvent(new Event("visibilitychange")); };
 
@@ -91,4 +92,52 @@ it("loads the order again when somebody comes back to the page, until the berrie
   await showOrder({ stage: "HANDED_OVER", review: "HIDDEN", coming: null });
   comeBack();
   expect(router.refresh).toHaveBeenCalledTimes(1);
+});
+
+describe("asking to cancel (#1221)", () => {
+  const SECRET = "0123456789abcdef0123456789abcdef";
+  const button = (name: string) => [...document.querySelectorAll("button")].find(({ textContent }) => textContent === name);
+  const press = (name: string) => act(async () => button(name)!.click());
+  const answer = (response: () => Promise<Response>) => vi.spyOn(globalThis, "fetch").mockImplementation(response);
+
+  it("asks once more before it sends, and No sends nothing", async () => {
+    const sent = answer(async () => new Response("{}"));
+    await showOrder({}, SECRET);
+    await press("En pääse tulemaan");
+    expect(document.activeElement!.textContent).toBe("Haluatko perua varauksen?");
+    await press("En, pidän varauksen");
+    expect(document.activeElement).toBe(button("En pääse tulemaan"));
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("sends the request once, and then shows what the order says", async () => {
+    const sent = answer(async () => new Response("{}"));
+    await showOrder({}, SECRET);
+    await press("En pääse tulemaan");
+    await press("Kyllä, pyydä perumista");
+    expect(sent.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([["/api/public/orders/cancel-request", "POST", JSON.stringify({ linkToken: SECRET })]]);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    await showOrder({ coming: { ...coming, cancel: "ASKED" } });
+    expect(document.activeElement!.textContent).toContain("Pyysit varauksen perumista");
+    expect(button("En pääse tulemaan")).toBeUndefined();
+  });
+
+  it("reads the page again when it was too late", async () => {
+    answer(async () => new Response("{}", { status: 409 }));
+    await showOrder({}, SECRET);
+    await press("En pääse tulemaan");
+    await press("Kyllä, pyydä perumista");
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain("Pyyntöä ei lähetetty");
+  });
+
+  it.each([["the shop does not answer", async () => { throw new TypeError("offline"); }], ["there were too many requests", async () => new Response("{}", { status: 429 })]])("says so when %s, and can be sent again", async (_, response) => {
+    answer(response);
+    await showOrder({}, SECRET);
+    await press("En pääse tulemaan");
+    await press("Kyllä, pyydä perumista");
+    expect(document.querySelector("[role=alert]")!.textContent).toBe("Pyyntöä ei lähetetty. Yritä uudelleen.");
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect(button("Kyllä, pyydä perumista")!.getAttribute("aria-disabled")).toBeNull();
+  });
 });

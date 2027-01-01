@@ -18,7 +18,7 @@
 .ui-board-columns header span:last-child { margin-left: auto; }
 .ui-board-columns ul:not(#_) { display: grid; min-height: 0; align-content: start; gap: 6px; overflow-y: auto; padding: 0 8px 8px; }
 .ui-board-columns .ui-board-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 10px 12px; }
-.ui-board-columns .ui-board-card > :nth-child(even):not(.ui-message-lines) { justify-self: end; }
+.ui-board-columns .ui-board-card > :nth-child(even):not(.ui-message-lines, .ui-badge) { justify-self: end; }
 .ui-board-columns .ui-message-lines { grid-column: 1 / -1; margin-top: 4px; }
 .ui-board-columns .ui-board-card > p { overflow-wrap: anywhere; color: var(--ui-ink-quiet); font-size: 12.5px; line-height: 1.35; }
 .ui-board .ui-board-empty:not(#_) { padding: 4px 16px 16px; color: var(--ui-ink-quiet); }
@@ -29,6 +29,7 @@
 
 /* Cards of one column: packing on a phone, and deliveries. */
 .ui-board-card { border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-panel); }
+.ui-board-card > .ui-badge { grid-column: 1 / -1; justify-self: start; }
 .ui-board-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
 .ui-board-cards > .ui-board-card { display: grid; align-content: start; gap: 12px; padding: 16px; font-size: 15px; }
 .ui-board-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -66,6 +67,7 @@
 .ui-desk-list li > button:focus-visible { outline-offset: -2px; }
 .ui-desk-list li > button > svg, .ui-desk-deliveries svg { width: 18px; height: 18px; flex: none; stroke-width: 1.75; }
 .ui-desk-list .ui-message-lines { padding: 0 16px 10px; }
+.ui-desk-list li > .ui-badge { margin: 0 16px 10px; }
 .ui-desk-money { font-variant-numeric: tabular-nums; text-align: right; }
 .ui-desk-deliveries { display: flex; min-height: 48px; align-items: center; gap: 12px; padding: 0 16px; border-top: 1px solid var(--ui-line); color: var(--ui-ink); font-weight: 600; text-decoration: none; }
 .ui-desk-deliveries:hover { background: var(--ui-sunk); }

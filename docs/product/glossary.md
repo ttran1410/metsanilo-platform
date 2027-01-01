@@ -12,7 +12,7 @@ code:
   - src/domain/storefront-looks.ts
   - src/domain/season-setup.ts
   - src/domain/page-visits.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Glossary
@@ -200,7 +200,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 |---|---|
 | Any | `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS` (a [request limit](../architecture/system.md#request-limits)), `STALE_VERSION` (changed since you read it), `CONFLICT` (already exists or in use), `INTERNAL_ERROR` |
 | New order | `NOT_AVAILABLE` (product or package not for sale, or, for a customer's order, the product is not on the reservation page), `SHOP_PAUSED` (a customer's order while the web shop is paused), `DATE_CLOSED`, `SOLD_OUT` (no litres), `CAPACITY_CHANGED` (too few litres), `SAME_DAY_CUTOFF`, `INVALID_QUANTITY`, `PACKAGE_CHANGED` (a customer's order: the size has another price or other litres than the page showed), `IDEMPOTENCY_CONFLICT` (same key, other data) |
-| Order change | `INVALID_TRANSITION`, `CONTACT_REQUIRED` (confirm without how the customer was contacted), `ORDER_LOCKED` (closed order), `INVALID_ORDER`, `SEASON_MISMATCH` (day or product outside the order's harvest) |
+| Order change | `INVALID_TRANSITION`, `CONTACT_REQUIRED` (confirm, or keep an order the customer asked to cancel, without how the customer was contacted), `CANCEL_REQUEST_CLOSED` (the customer can no longer ask to cancel, or no request waits), `ORDER_LOCKED` (closed order), `INVALID_ORDER`, `SEASON_MISMATCH` (day or product outside the order's harvest) |
 | Money | `DELIVERY_FEE_PENDING`, `PAYMENT_EXCEEDS_TOTAL`, `PAYMENT_METHOD_DISABLED`, `PAYMENT_EXISTS` (cannot delete), `PAYMENT_DUE` (cannot archive), `REFUND_EXCEEDS_PAID`, `REFUND_WINDOW_CLOSED`, `IDEMPOTENCY_CONFLICT` (same retry key, other amount or method) |
 | Capacity | `BELOW_RESERVED`, `HISTORICAL_DATE` (past day), `OUTSIDE_PRODUCT_WINDOW`, `PLANNING_BLOCKED`, `AMBIGUOUS_AVAILABILITY`, `NO_AVAILABILITY` (the new day has no row) |
 | Season, harvest | `SEASON_WINDOW_CONFLICT` (dates overlap), `SEASON_OUTSIDE_PARENT`, `SEASON_ASSIGNMENT_EXISTS`, `SEASON_REQUIRED`, `SEASON_IN_USE`, `SEASON_HAS_UNFINISHED_ORDERS`, `SEASON_NOT_COMPLETED`, `SEASON_WINDOWS_OPEN`, `SEASON_ARCHIVED`, `IDEMPOTENCY_CONFLICT` (same form ID, other season details) |

@@ -8,7 +8,7 @@ code:
   - src/domain/order-intake.ts
   - src/app/api/public/catalog/route.ts
   - src/domain/page-visits.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Rules for every look
@@ -143,7 +143,7 @@ The private page (#1190) has no menu entry. Give `picker.OwnPage` the same frame
 
 ## The page of an order
 
-In every look and in `classic`, with no menu entry ([what it does](../../product/orders.md#the-customers-page-1218)). `_shop/order-page.tsx` owns the states and the review form. Give `order.Page` a private frame: `otherLanguage` is the same page in the other language, with the link in it. Pass `opening: null` even for an unusable link. Before the handover it shows the steps (`parts.steps`), day, place, price and how to pay; `parts.mainButton` is "Reserve berries" on a cancelled or missed order. The sent step draws `OwnPage` with the look's class names.
+In every look and in `classic`, with no menu entry ([what it does](../../product/orders.md#the-customers-page-1218)). `_shop/order-page.tsx` owns the states and the review form. Give `order.Page` a private frame: `otherLanguage` is the same page in the other language, with the link in it. Pass `opening: null` even for an unusable link. Before the handover it shows the steps (`parts.steps`), day, place, price and how to pay; `parts.mainButton` is "Reserve berries" on a cancelled or missed order. `_shop/cancel-request.tsx` asks to cancel (#1221) with `parts.ask` (the question), `parts.yes`, `parts.refusal` and, after asking, `parts.note`. The sent step draws `OwnPage` with the look's class names.
 
 ## The website chat
 

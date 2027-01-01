@@ -10,6 +10,7 @@ export type OrderRequest =
   | { kind: "refund"; payload: { amountCents: number; method: string; reason: string; idempotencyKey: string } }
   | { kind: "handover"; payload: { expectedVersion: number; idempotencyKey: string; payment?: { amountCents: number; method: string } } }
   | { kind: "status"; payload: { status: string; expectedVersion: number; reason?: string; contactChannel?: ContactChannel } }
+  | { kind: "keep"; payload: { expectedVersion: number; contactChannel: ContactChannel } }
   | { kind: "pricing"; payload: { expectedVersion: number; itemSubtotalCents: number; deliveryFeeCents: number | null; reason: string } }
   | { kind: "delivery-fee"; payload: { expectedVersion: number; deliveryFeeCents: number } }
   | { kind: "delivery-exception"; payload: { type: string; nextAction: string; note?: string; rescheduledDate?: string } }
@@ -34,6 +35,7 @@ export function describeFailure(error: unknown, { kind }: OrderRequest): OrderFa
     return { title: "We could not reach the shop.", text: safe ? `Try again: ${kind === "handover" ? "it" : `the ${kind}`} will not be recorded twice.` : "Check the order before you try again.", unknown: true, stale: true };
   }
   if (error.code === "STALE_VERSION") return { title: "Someone else changed this order.", text: "The newest version is shown now. Check it, then try again.", unknown: false, stale: true };
+  if (error.code === "CANCEL_REQUEST_CLOSED") return { title: "Somebody already decided about this request.", text: "The newest version is shown now.", unknown: false, stale: true };
   if (error.code === "IDENTITY_REVIEW_NOT_PENDING") return { title: "Somebody already answered who is ordering.", text: "The newest version is shown now.", unknown: false, stale: true };
   if (error.code === "CUSTOMER_QUESTION_OPEN") return { title: "Something changed since the question was asked.", text: "Read it again, then answer.", unknown: false, stale: true };
   return { title: "Not saved.", text: error.message, unknown: false, stale: false };

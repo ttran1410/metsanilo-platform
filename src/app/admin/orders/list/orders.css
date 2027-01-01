@@ -6,6 +6,8 @@
 .ui-order-money { font-variant-numeric: tabular-nums; }
 .ui-order-check { display: inline-flex; flex: none; color: var(--ui-needs); vertical-align: middle; }
 .ui-order-check svg { width: 15px; height: 15px; }
+.ui-order-check:focus-visible { border-radius: 4px; outline: 2px solid var(--ui-focus); }
+.ui-list-preview-body > .ui-badge { align-self: flex-start; }
 .ui-list-phone-row > .ui-order-phone-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ui-order-phone-line > :last-child { flex: none; }
 .ui-order-phone-line strong { font-size: 15px; }

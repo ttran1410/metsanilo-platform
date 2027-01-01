@@ -7,5 +7,5 @@ const Page: Look["order"]["Page"] = ({ children, ...frame }) => <SatoPage {...fr
 
 export const order: Look["order"] = {
   Page,
-  parts: { main: "sato-order", lead: "sato-lead", steps: "sato-order-steps", facts: "sato-receipt", number: "sato-order-number", contact: "sato-contact", contactButtons: "sato-contact-buttons", button: "sato-button sato-quiet", mainButton: "sato-button sato-order-again", form: reviewFormStyles },
+  parts: { main: "sato-order", lead: "sato-lead", steps: "sato-order-steps", facts: "sato-receipt", number: "sato-order-number", contact: "sato-contact", contactButtons: "sato-contact-buttons", button: "sato-button sato-quiet", mainButton: "sato-button sato-order-again", note: "sato-note sato-order-asked", ask: "sato-note sato-order-ask", yes: "sato-button", refusal: "sato-order-not-sent", form: reviewFormStyles },
 };

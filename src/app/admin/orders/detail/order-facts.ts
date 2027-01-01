@@ -1,4 +1,4 @@
-import { getFulfillmentActions, isCapacityReleasingStatus, isClosedOrderStatus, isMissingFeeOpen, isOrderOwed } from "@/domain/order-transitions";
+import { asksToCancel, getFulfillmentActions, isCapacityReleasingStatus, isClosedOrderStatus, isMissingFeeOpen, isOrderOwed } from "@/domain/order-transitions";
 import { TRIAGE_NEW_MINUTES } from "@/domain/order-triage";
 import type { AdminOrder } from "../types/admin-order";
 import { nextStep, type Step } from "../list/order-presentation";
@@ -6,7 +6,7 @@ import { shopToday } from "../../shared/shop-location";
 import { canChangeDeliveryFee, canOpenOrderDetailModal, orderRefundWindow, type OrderDetailCapabilities } from "./order-detail-capabilities";
 import type { OrderDetail } from "./order-detail-query";
 
-export type OrderDialog = "confirm" | "payment" | "refund" | "fee" | "price" | "problem" | "cancel" | "delete" | "newOwner" | "customer" | "handover" | "more";
+export type OrderDialog = "confirm" | "payment" | "refund" | "fee" | "price" | "problem" | "cancel" | "keep" | "delete" | "newOwner" | "customer" | "handover" | "more";
 
 /** Everything the order page decides from the order and from what this person may do. */
 export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabilities, { canChangeCustomers, canReadCustomers }: { canChangeCustomers: boolean; canReadCustomers: boolean }, now = new Date()) {
@@ -33,6 +33,8 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
   const age = Math.floor((now.getTime() - new Date(order.createdAt).getTime()) / 60_000);
   /** How long a new order has waited, once that is too long. */
   const waitingMinutes = status === "NEW" && age >= TRIAGE_NEW_MINUTES ? age : null;
+  /** The customer asked to cancel, and waits for staff to decide (#1221). */
+  const asksCancel = asksToCancel(order);
   const can: Record<OrderDialog, boolean> = {
     confirm: capabilities.canTransition && step === "CONFIRMED",
     payment: canOpenOrderDetailModal("payment", capabilities, status, paymentSummary?.status),
@@ -43,6 +45,7 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
       || (order.fulfillmentMethod === "DELIVERY" && canChangeDeliveryFee(order, (paymentSummary?.paidCents ?? 0) > 0, capabilities.canOverrideDeliveryFee))),
     problem: canOpenOrderDetailModal("exception", capabilities, status) && order.fulfillmentMethod === "DELIVERY",
     cancel: capabilities.canTransition && outcomes.length > 0,
+    keep: capabilities.canTransition && asksCancel,
     delete: capabilities.canDelete,
     newOwner: capabilities.canTransition && canChangeCustomers && detail.whoOrders?.kind === "OWNER",
     // Also after the order ended: it only says whose order it was (#1178).
@@ -50,7 +53,7 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
     handover: capabilities.canTransition && (early || unpaid),
     more: true,
   };
-  return { row, step, asksWho, closed, endedWithoutHandover, feeMissing, feeBlocks: closed ? feeMissing : Boolean(next && "feeMissing" in next), owedCents, heldCents, refundWindow, refundable, returnIsNext, outcomes, early, unpaid, waitingMinutes, can };
+  return { row, step, asksWho, closed, endedWithoutHandover, feeMissing, feeBlocks: closed ? feeMissing : Boolean(next && "feeMissing" in next), owedCents, heldCents, refundWindow, refundable, returnIsNext, outcomes, early, unpaid, waitingMinutes, asksCancel, can };
 }
 export type OrderFacts = ReturnType<typeof orderFacts>;
 

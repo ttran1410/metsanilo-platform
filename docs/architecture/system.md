@@ -22,7 +22,7 @@ code:
   - src/db/client.ts
   - src/db/schema.ts
   - src/lib/admin-list-query.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # System architecture
@@ -131,7 +131,7 @@ See [season operations](../product/availability.md#shared-season-api) and [order
 
 ## Request limits
 
-`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The routes that use it are `POST /api/public/waiting-list` (#1195), `POST /api/public/picker-applications` (#1186, 5 per 15 minutes), the website chat's `POST /api/public/chat/questions` and `/feedback` (#1199, 30 a minute each), `/conversations` (3 an hour) and `/conversation/messages` (20 in 10 minutes, #1205), and `/orders` (3 an hour, #1210), `POST /api/public/reviews` (#1217, 10 per hour), and the [picker's own page](#private-links) and its two routes (#1190); orders are in the [backlog](../roadmap/backlog.md). All that write, but the reviews, also refuse another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
+`limitRequests` (`src/domain/request-limits.ts`, #1194) counts the requests of one visitor for one kind of request in fixed windows, and answers `429 TOO_MANY_REQUESTS` over the limit. The routes that use it are `POST /api/public/waiting-list` (#1195), `POST /api/public/picker-applications` (#1186, 5 per 15 minutes), the website chat's `POST /api/public/chat/questions` and `/feedback` (#1199, 30 a minute each), `/conversations` (3 an hour) and `/conversation/messages` (20 in 10 minutes, #1205), and `/orders` (3 an hour, #1210), `POST /api/public/reviews` (#1217, 10 per hour), `POST /api/public/orders/cancel-request` (#1221, 10 per hour), and the [picker's own page](#private-links) and its two routes (#1190); sending a reservation is in the [backlog](../roadmap/backlog.md). All that write, but the reviews, also refuse another website or a request without `Origin` with `assertSameOrigin`, shared with the session route.
 
 ```ts
 await limitRequests(db(), { kind: "waiting_list", max: 5, windowMinutes: 60 }, visitorAddress(request));

@@ -13,7 +13,7 @@ code:
   - scripts/harvest-link-check.ts
   - scripts/verify-local.mjs
   - tests/migration-hashes.test.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Database migrations
@@ -117,6 +117,7 @@ Notes that a release operator must know about specific migrations:
 - **0077 chat staff (#1205).** Adds `shops.chat_staff_enabled`, off by default; no table rebuild and no data change. Additive and safe with the earlier release, which never reads it. After a rollback customers cannot write from the website, and staff still have their conversations.
 - **0079 refused links (#1207).** Adds the table `waiting_list_refused_links` with one index; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. Its keys to the place and the conversation are `ON DELETE CASCADE`, so after a rollback that release can still delete either one.
 - **0080 chat orders (#1210).** Adds `orders.entry_point`, empty for every order so far, and `shops.chat_orders_enabled`, off by default; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes them. After a rollback the marked orders stay ordinary website orders; the earlier release counts them in the Visits report.
+- **0081 cancel request (#1221).** Adds `orders.cancel_asked_at`, empty for every order; no table rebuild and no data change. Additive and safe with the earlier release, which never reads or writes it. After a rollback a waiting request is not shown, only its notification; it shows again with the newer release, unless the order was closed.
 
 ## If a migration fails in production
 

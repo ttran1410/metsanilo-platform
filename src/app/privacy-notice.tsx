@@ -31,10 +31,10 @@ type Part = {
  */
 const parts: Part[] = [
   {
-    updated: "2026-12-31",
+    updated: "2027-01-01",
     whileOrderPages: {
-      fi: `Verkossa tehdyllä varauksella on oma sivu, joka avataan yksityisellä linkillä. Myös muulla varauksella voi olla sellainen. Sivulla näkyvät etunimesi, sukunimesi ensimmäinen kirjain, marjat, päivä, noutopaikka, hinta, mitä on maksettu, varauksen vaiheet ja varausnumero. Osoitettasi sivulla ei näy. Jokainen, jolla on linkki, voi avata sivun. Linkki lakkaa toimimasta ${ORDER_LINK_MONTHS} kuukautta sen jälkeen, kun varaus on päättynyt, kun teimme linkin tai kun viimeksi pyysimme arvostelua.`,
-      en: `A reservation made online has its own page, which opens with a private link. Other reservations can have one too. The page shows your first name, the first letter of your last name, the berries, the day, the pickup place, the price, what is paid, the steps of the reservation and the reservation number. It does not show your address. Anybody who has the link can open the page. The link stops working ${ORDER_LINK_MONTHS} months after the reservation has ended, after we made the link or after we last asked for a review.`,
+      fi: `Verkossa tehdyllä varauksella on oma sivu, joka avataan yksityisellä linkillä. Myös muulla varauksella voi olla sellainen. Sivulla näkyvät etunimesi, sukunimesi ensimmäinen kirjain, marjat, päivä, noutopaikka, hinta, mitä on maksettu, varauksen vaiheet ja varausnumero. Osoitettasi sivulla ei näy. Voit myös pyytää sivulla varauksen perumista. Tallennamme, milloin pyysit sitä. Jokainen, jolla on linkki, voi avata sivun. Linkki lakkaa toimimasta ${ORDER_LINK_MONTHS} kuukautta sen jälkeen, kun varaus on päättynyt, kun teimme linkin tai kun viimeksi pyysimme arvostelua.`,
+      en: `A reservation made online has its own page, which opens with a private link. Other reservations can have one too. The page shows your first name, the first letter of your last name, the berries, the day, the pickup place, the price, what is paid, the steps of the reservation and the reservation number. It does not show your address. You can also ask on the page to cancel the reservation. We store when you asked. Anybody who has the link can open the page. The link stops working ${ORDER_LINK_MONTHS} months after the reservation has ended, after we made the link or after we last asked for a review.`,
     },
     text: {
       fi: {
@@ -177,11 +177,11 @@ const parts: Part[] = [
     },
   },
   {
-    updated: "2026-12-31",
-    // The request limits of the public pages (#1194, `src/domain/request-limits.ts`): the waiting list, the picker form, reviews, the chat (#1199, #1205) and the picker's own page (#1190). The owner accepted the first sentence on 31 December 2026.
+    updated: "2027-01-01",
+    // The request limits of the public pages (#1194, `src/domain/request-limits.ts`): the waiting list, the picker form, reviews, asking to cancel (#1221), the chat (#1199, #1205) and the picker's own page (#1190). The owner accepted the first sentence on 31 December 2026.
     more: {
-      fi: "Kun lähetät lomakkeen odotuslistalle tai poimijaksi, kirjoitat arvostelun, käytät verkkosivun keskustelua tai käytät poimijan omaa sivua, laskemme, montako pyyntöä yhteydestäsi tulee, jotta voimme estää väärinkäytön. Emme tallenna IP-osoitetta, vaan siitä päivän avaimella tehdyn tunnisteen. Poistamme laskurit ja avaimen seuraavana päivänä tai pian sen jälkeen. Varmuuskopiossa ne voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.",
-      en: "When you send the waiting list or the picker form, write a review, use the chat on the website or use a picker's own page, we count how many requests come from your connection, so we can stop misuse. We do not store the IP address, only a code made from it with a key of that day. We delete the counts and the key the next day or soon after. A backup may keep them for some time, until we destroy the backup.",
+      fi: "Kun lähetät lomakkeen odotuslistalle tai poimijaksi, kirjoitat arvostelun, pyydät varauksen perumista, käytät verkkosivun keskustelua tai käytät poimijan omaa sivua, laskemme, montako pyyntöä yhteydestäsi tulee, jotta voimme estää väärinkäytön. Emme tallenna IP-osoitetta, vaan siitä päivän avaimella tehdyn tunnisteen. Poistamme laskurit ja avaimen seuraavana päivänä tai pian sen jälkeen. Varmuuskopiossa ne voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.",
+      en: "When you send the waiting list or the picker form, write a review, ask to cancel a reservation, use the chat on the website or use a picker's own page, we count how many requests come from your connection, so we can stop misuse. We do not store the IP address, only a code made from it with a key of that day. We delete the counts and the key the next day or soon after. A backup may keep them for some time, until we destroy the backup.",
     },
     whileCounting: {
       fi: "Laskemme myös, montako kertaa sivumme avataan, mistä niille tullaan ja mitä marjaa varauslinkki koskee. Tallennamme vain päivän summat. Niistä ei näe, kuka sivun avasi, eikä niitä yhdistetä varauksiin.",

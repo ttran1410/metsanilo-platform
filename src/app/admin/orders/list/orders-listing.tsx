@@ -26,6 +26,7 @@ import type { OrderDetail } from "../detail/order-detail-query";
 import { orderEditLabel } from "../detail/order-detail-capabilities";
 import type { AdminOrder } from "../types/admin-order";
 import { BatchPackingSlip } from "./batch-packing-slip";
+import { CancelRequestMark } from "./cancel-request-mark";
 import { CustomerMessageMark } from "./customer-message";
 import { canTakePaymentAtHandover, HandoverPanel } from "./handover-panel";
 import { loadDayOrders, OrderDayBoard } from "./order-day-board";
@@ -305,7 +306,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
         rowId={({ id }) => id}
         columns={[
           { id: "order", label: "Order", width: "132px", sort: "ref", cell: (order) => <strong>{order.publicReference}</strong> },
-          { id: "customer", label: "Customer", width: "20%", sort: "customer", cell: (order) => <span className="ui-order-customer"><span className="ui-list-line">{order.customerName}</span>{order.status === "NEW" && order.pendingIdentityReview && <span className="ui-order-check" title="Choose who the customer is"><UserSearch aria-hidden="true" /><span className="sr-only">, choose who the customer is</span></span>}<CustomerMessageMark order={order} />{order.archived && <ArchivedMark />}</span> },
+          { id: "customer", label: "Customer", width: "20%", sort: "customer", cell: (order) => <span className="ui-order-customer"><span className="ui-list-line">{order.customerName}</span>{order.status === "NEW" && order.pendingIdentityReview && <span className="ui-order-check" title="Choose who the customer is"><UserSearch aria-hidden="true" /><span className="sr-only">, choose who the customer is</span></span>}<CustomerMessageMark order={order} /><CancelRequestMark order={order} small />{order.archived && <ArchivedMark />}</span> },
           { id: "berries", label: "Berries", width: "19%", cell: (order) => <span className="ui-list-line"><OrderBerries order={order} products={products} /></span> },
           { id: "handover", label: "Handover", width: dayInRows ? "150px" : "12%", wide: true, sort: "fulfillment", cell: (order) => <span className="ui-list-line">{orderMethod(order)}{dayInRows && `, ${orderDay(order.fulfillmentDate)}`}</span> },
           { id: "status", label: "Status", width: "122px", sort: "stage", cell: (order) => <OrderStatusBadge status={order.status} /> },
@@ -314,7 +315,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
         ]}
         phoneHref={({ id }) => `/admin/orders/${id}`}
         phoneRow={(order) => <>
-          <span className="ui-order-phone-line"><span className="ui-order-customer"><strong>{order.customerName}</strong><CustomerMessageMark order={order} phone />{order.archived && <ArchivedMark />}</span><OrderStatusBadge status={order.status} /></span>
+          <span className="ui-order-phone-line"><span className="ui-order-customer"><strong>{order.customerName}</strong><CustomerMessageMark order={order} phone /><CancelRequestMark order={order} />{order.archived && <ArchivedMark />}</span><OrderStatusBadge status={order.status} /></span>
           <span className="ui-order-phone-line"><span><OrderBerries order={order} products={products} />, {orderMethod(order).toLowerCase()}{dayInRows && ` ${orderDay(order.fulfillmentDate)}`}</span><span><OrderPayment order={order} /></span></span>
         </>}
         empty={{ ...empty, action: shown.view !== "ALL" && <AdminButton onClick={() => setList({ view: "ALL" })}>See all orders</AdminButton> }}

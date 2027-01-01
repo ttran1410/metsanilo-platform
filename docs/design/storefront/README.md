@@ -5,7 +5,7 @@ code:
   - src/app/[locale]
   - src/domain/storefront-themes.ts
   - src/app/admin/theme
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Storefront looks (white label)
@@ -75,7 +75,7 @@ Going back does not restore texts. Every text has its own "Use the original text
 | "Questions? Call or send a message" is on the sent page, and Cookies stands beside Privacy at the bottom of every page | 2026-12-30 |
 | The chat, when it comes, opens from the top menu on a computer and from the bottom bar on a phone | 2026-12-30 |
 | Email and message are always visible in the reservation, and optional | 2026-12-30 |
-| "How do I cancel?" says to call or send a message with the reservation number, name and phone number | 2026-12-30 |
+| "How do I cancel?" says to call or send a message with the reservation number, name and phone number. While the order page is on, it also names that page (#1221) | 2026-12-30 |
 | In the new reservation no day is chosen beforehand | 2026-12-31 |
 | What was typed stays with Back and with a change of language, not after loading the page again | 2026-12-31 |
 | For a delivery only the street is required | 2026-12-31 |

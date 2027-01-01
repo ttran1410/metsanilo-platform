@@ -15,6 +15,8 @@ export const AUDIT_ACTION_TITLES: Readonly<Record<string, string>> = {
   "order.link_created": "Made the customer's private link",
   "order.link_turned_off": "Turned off the customer's private link",
   "order.review_asked": "Asked the customer for a review",
+  "order.cancel_asked": "Asked to cancel the order",
+  "order.cancel_request_kept": "Kept the order the customer asked to cancel",
   "order.pricing_updated": "Changed the price",
   "order.delivery_fee_set": "Set the delivery fee",
   "order.payment_recorded": "Took a payment",

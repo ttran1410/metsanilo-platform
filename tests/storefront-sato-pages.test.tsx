@@ -87,6 +87,14 @@ it("tells how to pay in the one sentence made from the methods in Settings, once
   expect(html).toContain("Kerro varausnumero, nimesi ja puhelinnumerosi.");
 });
 
+it("says that a reservation can be cancelled on its own page only while that page is on (#1221)", async () => {
+  const cancel = "Kerro varausnumero, nimesi ja puhelinnumerosi. Jos sinulla on linkki varauksesi sivulle, voit pyytää perumista myös siellä.";
+  await database.update(shops).set({ orderPageVisible: true });
+  expect(await draw(HowItWorksPage(params()))).toContain(cancel);
+  await database.update(shops).set({ orderPageVisible: false });
+  expect(await draw(HowItWorksPage(params()))).not.toContain("voit pyytää perumista");
+});
+
 describe("reviews", () => {
   it("shows the real average and how many gave each number of stars", async () => {
     await database.insert(reviews).values([review("5", 5, { verifiedBuyer: true, sellerReplyText: "Kiitos!" }), review("2", 2)]);

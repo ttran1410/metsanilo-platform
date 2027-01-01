@@ -115,12 +115,19 @@ export const EXCEPTION_BRANCHES: Array<{ status: OrderStatus; label: string; des
   { status: "NO_SHOW", label: "No-show", description: "Customer did not arrive" },
 ];
 
-/** Statuses before dispatch, during which a set delivery fee may still be corrected (#603). */
-const FEE_CORRECTION_STATUSES: ReadonlySet<string> = new Set(["NEW", "CONFIRMED", "PICKING", "READY"]);
+/** The berries are still in the shop. */
+const BEFORE_DISPATCH: ReadonlySet<string> = new Set(["NEW", "CONFIRMED", "PICKING", "READY"]);
+
+/** The customer can ask on the order's page to cancel, until the berries leave the shop (#1221). */
+export const canAskToCancel = ({ status }: { status: string }) => BEFORE_DISPATCH.has(status);
+/** The customer asked, and staff have neither cancelled the order nor kept it. */
+export const asksToCancel = (order: { status: string; cancelAskedAt?: string | null }) => Boolean(order.cancelAskedAt) && canAskToCancel(order);
+/** What staff read after the customer's name: "I can't come" fits only a pickup (owner, 1 January 2027). */
+export const WHY_CANCEL: Record<FulfillmentMethod, string> = { PICKUP: "can’t come", DELIVERY: "can’t take the delivery" };
 
 /** True while `orders.update` alone may change or clear a set delivery fee: before dispatch and before any payment. */
 export function isDeliveryFeeCorrectionOpen(order: { status: string }, hasRecordedPayment: boolean) {
-  return FEE_CORRECTION_STATUSES.has(order.status) && !hasRecordedPayment;
+  return BEFORE_DISPATCH.has(order.status) && !hasRecordedPayment;
 }
 
 /** A handed-over delivery whose fee was never set, which older historical entry allowed. It may get its fee once; the rest of its price stays locked (#717). */

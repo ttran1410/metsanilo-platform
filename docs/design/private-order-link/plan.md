@@ -9,7 +9,7 @@ code:
   - src/app/admin/customers
   - src/app/admin/reviews
   - src/app/[locale]
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Private order link: the plan
@@ -41,7 +41,7 @@ All three wait in Reviews, To decide. “Came through” tells staff which way i
 
 - **“Added by the shop” on staff reviews** _Later._ When the shop has more than 200 reviews or has done at least 3 seasons. Every review already keeps which way it came.
 
-- **“I can't come” is only a request** _Decided by the owner._ Staff approve it first; until then the order and its litres stay reserved. Changing the day or litres stays a phone call. The answer to “How do I cancel?” in the new shop design now says only call or message, so it needs a new sentence in step 6.
+- **“I can't come” is only a request** _Decided by the owner._ Staff approve it first; until then the order and its litres stay reserved. Changing the day or litres stays a phone call. The answer to “How do I cancel?” in the new shop design now says only call or message, so it got one more sentence in step 6.
 
 - **Staff approve every review** _Decided by the owner, 30 December._ In all three ways, before anything shows in the shop. This is how it works today.
 
@@ -64,7 +64,8 @@ All three wait in Reviews, To decide. “Came through” tells staff which way i
 - **After a rejection the card says so and offers Ask again** _Decided by the owner, 31 December 2026._
 
 - **The link in “Confirm the order” and after “Mark ready” comes with #1220** _Decided by the owner, 31 December 2026._
-- **The page before the handover** (#1220) _Decided by the owner, 31 December 2026._ One latest time ("klo 20.00 mennessä"), not a range, because the shop stores one. How to pay is the shop's one sentence. A part payment says what is left. The page loads again when somebody comes back to it. "I can't come" waits for #1221; until then the page asks people to tell the shop.
+- **The page before the handover** (#1220) _Decided by the owner, 31 December 2026._ One latest time ("klo 20.00 mennessä"), not a range, because the shop stores one. How to pay is the shop's one sentence. A part payment says what is left. The page loads again when somebody comes back to it. 
+- **A delivery has its own words** (#1221) _Decided by the owner, 1 January 2027._ "I can't come" / "En pääse tulemaan" fits only a pickup. A delivery says "I can't take the delivery" / "En voi ottaa toimitusta vastaan". Changing the day stays a call or a message, and the page says so beside the button. The owner accepted the two additions to the privacy notice the same day.
 
 - **One switch in Settings** _The owner's rule for new shop pages._ “Customers can follow their order” starts off. Off means: no link on the reservation's last page or in messages, and old links show the shop's phone number. Nothing is deleted, so turning it on brings every link back.
 
@@ -166,7 +167,7 @@ Judge.me also has a [general review link](https://judge.me/help/en/articles/1199
 - **3b. The admin part (#1219).** Built: the Customer's link card, the message window, “Add their answer” and the Review column (`orders/detail/customer-link.tsx`, `customers/[id]/customer-cards.tsx`). The review link is now live, also for past orders, before the season starts.
 - **4. The page, before the handover (#1220).** All stages of the reservation, the link made with every reservation, and the block on the “sent” page. Built.
 - **5. Contact before Confirm, and the ready message (#925)** The “Confirm the order” window, the rule in the server, and the text for ready berries. It does not need the link: it can be built at any time, and the link comes into the text when step 3a is live and turned on.
-- **6. “I can't come” (#1221).** A button on the page, a yellow note and a notification for staff, who cancel or keep the order with the actions that exist today. One new column: when the customer asked. The button shows until the berries are out for delivery or handed over. If staff keep the order, they call the customer first.
+- **6. “I can't come” (#1221).** A button on the page, a yellow note and a notification for staff, who cancel or keep the order with the actions that exist today. One new column: when the customer asked. The button shows until the berries are out for delivery or handed over. If staff keep the order, they contact the customer first and say how. Built.
 - **7. Compare (#1215).** After every step the result is put beside the prototype, case by case. The plan's issue stays open until that is done.
 - **Later, if useful** The “To ask” list, a QR code for the pickup point, how many links led to a review, and the line “Added by the shop” at 200 reviews or 3 seasons.
 

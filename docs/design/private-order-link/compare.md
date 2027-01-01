@@ -5,7 +5,7 @@ code:
   - src/app/admin/orders/detail
   - src/app/admin/reviews
   - src/app/[locale]
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Private order link: compare after building
@@ -55,12 +55,20 @@ Open the [prototype](README.md), choose the moment, and put the built page besid
 ### Built differently in #1220
 
 - The day has the latest time, not a time range. How to pay is the sentence that the shop uses everywhere.
-- "I can't come" is not there yet (#1221). The sentence above the contact buttons asks people to tell the shop, with other words for a delivery, and not when it is on its way.
 - A part payment says what is left to pay. The pickup's instructions stand under its address.
 - The heading leaves out the day when it has passed. A cancelled or missed order shows no price and no steps.
 - While the web shop is paused, a cancelled or missed order does not lead to reserving again.
 - "Send the link to myself" copies the link on a computer and says so.
 - When there is no link, the messages of Confirm and Mark ready come without it.
+
+### Built differently in #1221
+
+- A delivery has its own words: "I can't take the delivery" (owner, 1 January 2027).
+- The page says beside the button that changing the day is a call or a message.
+- **Keep the order** asks how the customer was contacted, and the server refuses it without that.
+- After staff keep the order, the customer can ask again.
+- The Orders list, Packing, the pickup desk and Deliveries mark the order with **Asks to cancel**.
+- Cancelling a new order is saved as "Customer declined", because that is the step the order has. The customer's page says that the reservation is cancelled.
 
 ## Customer
 

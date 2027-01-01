@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "dr
 import type { Database } from "@/db/client";
 import { auditEntries, availability, conversationOrders, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, reviews, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
-import { type ContactChannel, FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, isOrderOwed, releasesCapacity } from "./order-transitions";
+import { asksToCancel, type ContactChannel, FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, isOrderOwed, releasesCapacity } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
@@ -741,6 +741,24 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
     detailsJson: JSON.stringify({ from: current.status, to: input.status, reason, contactChannel, ...(input.automationRun ? { automationRun: input.automationRun } : {}), ...(handover ? { handoverKey: handover.key } : {}), ...(handedOverUnpaid ? { handedOverUnpaid } : {}) }), createdAt: now,
   });
   return { ...current, status: input.status, statusReason: reason || null, contactedAt: input.status === "CONFIRMED" ? now : current.contactedAt, contactedBy: input.status === "CONFIRMED" ? actor : current.contactedBy, contactChannel: contactChannel ?? current.contactChannel, fulfillmentStartedAt: input.status === "PICKING" ? now : current.fulfillmentStartedAt, readyAt: input.status === "READY" ? now : current.readyAt, dispatchedAt: input.status === "OUT_FOR_DELIVERY" ? now : current.dispatchedAt, completedAt, pickupConfirmedAt: input.status === "PICKED_UP" ? now : current.pickupConfirmedAt, pickupConfirmedBy: input.status === "PICKED_UP" ? actor : current.pickupConfirmedBy, version: current.version + 1, updatedAt: now };
+}
+
+/** Staff keep an order that the customer asked to cancel (#1221), after they contacted the customer. The customer can ask again. */
+export async function keepOrder(database: Database, { orderId, expectedVersion, contactChannel, actor }: { orderId: string; expectedVersion: number; contactChannel?: ContactChannel; actor: string }) {
+  const { SHOP_ID } = env();
+  return database.transaction(async (tx) => {
+    const current = await tx.query.orders.findFirst({ where: and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID)) });
+    if (!current) throw new DomainError("NOT_FOUND", "Order not found", 404);
+    if (current.version !== expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
+    if (!asksToCancel(current)) throw new DomainError("CANCEL_REQUEST_CLOSED", "No request to cancel waits on this order.", 409);
+    if (!contactChannel) throw new DomainError("CONTACT_REQUIRED", "Say how you contacted the customer before you keep the order.", 422);
+    const now = nowIso();
+    const kept = { cancelAskedAt: null, version: expectedVersion + 1, updatedAt: now };
+    const changed = await tx.update(orders).set(kept).where(and(eq(orders.id, orderId), eq(orders.shopId, SHOP_ID), eq(orders.version, expectedVersion))).run();
+    if (changed.rowsAffected !== 1) throw new DomainError("STALE_VERSION", "Order changed", 409);
+    await tx.insert(auditEntries).values({ id: randomUUID(), shopId: SHOP_ID, actor, action: "order.cancel_request_kept", entityType: "order", entityId: orderId, detailsJson: JSON.stringify({ contactChannel }), createdAt: now });
+    return { ...current, ...kept };
+  });
 }
 
 /**

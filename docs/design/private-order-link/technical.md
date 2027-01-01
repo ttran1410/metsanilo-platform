@@ -12,12 +12,12 @@ code:
   - src/lib/private-link.ts
   - src/app/api/admin/orders
   - src/app/api/public
-last_verified: 2026-12-31
+last_verified: 2027-01-01
 ---
 
 # Private order link: technical design
 
-The code examples show the shape. Names may change while building; the rules may not. Built in #1217: the table, the shared part (`src/lib/private-link.ts`, [ADR-0028](../../decisions/0028-private-links.md)), `order-links.ts`, both admin calls, the longer review call, `customerLink` and erasing. Built in #1218: the customer's page and the tick in Settings. Built in #1219: the staff card, the message window, Add their answer and the Review column, with no new table or call. Built in #1220: the link with a website reservation, the page before the handover, the block after sending, and the link in the messages of Confirm, Mark ready and Send out. What it does now: [orders](../../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217).
+The code examples show the shape. Names may change while building; the rules may not. Built in #1217: the table, the shared part (`src/lib/private-link.ts`, [ADR-0028](../../decisions/0028-private-links.md)), `order-links.ts`, both admin calls, the longer review call, `customerLink` and erasing. Built in #1218: the customer's page and the tick in Settings. Built in #1219: the staff card, the message window, Add their answer and the Review column, with no new table or call. Built in #1220: the link with a website reservation, the page before the handover, the block after sending, and the link in the messages of Confirm, Mark ready and Send out. Built in #1221: asking to cancel, with one column, `orders.cancel_asked_at` (migration 0081). What it does now: [orders](../../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217).
 
 ## One new table, one row per order
 **src/db/schema.ts**
@@ -101,6 +101,8 @@ export type OrderLinkPage =
         pickup: { name: Localized; address: string; instructions: Localized; time: string } | null;
         itemsCents: number; deliveryFeeCents: number | null; totalCents: number | null;
         payment: { state: "OPEN" | "PAID" | "NONE" } | { state: "PART"; leftCents: number };
+        /** Asking to cancel (#1221). Null when the berries are on their way. */
+        cancel: "CAN_ASK" | "ASKED" | null;
         steps: { stage: Stage; done: boolean; at: { day: string; time: string } | null }[];
       } };
 
@@ -124,6 +126,8 @@ export function takeReviewRight(tx, token: PrivateLinkToken | null, now): Promis
 | `GET /api/admin/customers/{id}` | Adds `customerLink` to each order | `customers.read`; the field also needs `orders.read` |
 | `POST /api/public/orders` | Makes the link with the order while the page is on, and adds `linkPath` to the answer (#1220) | None |
 | `POST /api/public/reviews` | Takes an optional `linkToken` | None; the token |
+| `POST /api/public/orders/cancel-request` | The customer asks to cancel (#1221). Safe to repeat | None; the token |
+| `POST /api/admin/orders/{id}/keep` | Staff keep the order (#1221) | `orders.transition` |
 | `POST /api/admin/orders/{id}/status` | To confirm, staff must send `contactChannel`: PHONE, SMS, WHATSAPP or FACEBOOK | orders.transition, as today |
 | `POST /api/admin/reviews` | Changed in #1216: `orderId` is the ID or number of a handed over order without a review, and `customerId` a saved customer. “Add their answer” sends `orderId` | `reviews.create`; with `orderId` or `customerId` also `orders.read` and `customers.read` |
 | `PUT /api/admin/shop-settings` | Takes `orderPageVisible` (#1218) | As today |
@@ -186,11 +190,12 @@ The name. The page's answer has `firstName` for the greeting and `shortName` for
 | `ORDER_LINK_REVIEW_SENT` | 409 | The customer sends a second review |
 | `ORDER_LINK_ENDED` | 410 | The last day has passed |
 | `ORDER_LINK_NOT_FOUND` | 404 | Wrong or turned-off link, another shop's, an erased customer's, or the page is off; the answer does not say which |
-| `CONTACT_REQUIRED` | 422 | Staff confirm without saying how they contacted the customer |
+| `CANCEL_REQUEST_CLOSED` | 409 | The customer asks to cancel after the berries left, or staff keep an order without a request |
+| `CONTACT_REQUIRED` | 422 | Staff confirm, or keep an order the customer asked to cancel, without saying how they contacted the customer |
 | `ORDER_PAGE_OFF` | 409 | Staff make a link while the page is off in Settings |
 | `VALIDATION_ERROR` | 422 | A field is missing or wrong, with the field's name |
 | `PAYLOAD_TOO_LARGE` | 413 | The review request is over 16 KB |
-| `TOO_MANY_REQUESTS` | 429 | More than 10 reviews in an hour from one connection |
+| `TOO_MANY_REQUESTS` | 429 | More than 10 reviews, or 10 requests to cancel, in an hour from one connection |
 
 **The one step that must be right**
 

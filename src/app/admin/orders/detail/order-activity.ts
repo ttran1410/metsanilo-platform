@@ -1,5 +1,5 @@
 import type { WaitingAnswer } from "@/domain/order-customer-identity-review";
-import { ORDER_STATUSES, type OrderStatus } from "@/domain/order-transitions";
+import { ORDER_STATUSES, WHY_CANCEL, type OrderStatus } from "@/domain/order-transitions";
 import { CHANNELS } from "../../customers/[id]/customer-activity";
 import { orderDay, orderLitres, orderMoney, orderStatusLabel } from "../list/order-presentation";
 import { methodName } from "./payment-method-names";
@@ -38,6 +38,8 @@ function changed(label: string, before: string | undefined, after: string | unde
 }
 const reasonLine = (details: Values) => text(details.reason) ? [`Reason: ${text(details.reason)}`] : [];
 
+const contactLine = (details: Values) => text(details.contactChannel) ? [`How the customer was contacted: ${CHANNELS[String(details.contactChannel)] ?? String(details.contactChannel)}`] : [];
+
 export function describeActivity({ action, actor, detailsJson }: OrderActivityEntry, customerNames: Record<string, string> = {}): OrderActivity {
   let details: Values = {};
   try { details = record(JSON.parse(detailsJson)); } catch { /* The title still says what happened. */ }
@@ -47,7 +49,7 @@ export function describeActivity({ action, actor, detailsJson }: OrderActivityEn
     case "order.status_changed": {
       const { from, to } = details;
       if (!isStatus(to)) return { title: "Changed the status", lines: reasonLine(details) };
-      return { title: `${ORDER_MOVED[to]}${details.handedOverUnpaid === true ? " without payment" : ""}`, lines: [...(isStatus(from) ? changed("Status", orderStatusLabel(from), orderStatusLabel(to)) : []), ...(text(details.contactChannel) ? [`How the customer was contacted: ${CHANNELS[String(details.contactChannel)] ?? String(details.contactChannel)}`] : []), ...reasonLine(details)] };
+      return { title: `${ORDER_MOVED[to]}${details.handedOverUnpaid === true ? " without payment" : ""}`, lines: [...(isStatus(from) ? changed("Status", orderStatusLabel(from), orderStatusLabel(to)) : []), ...contactLine(details), ...reasonLine(details)] };
     }
     case "order.updated": {
       const before = record(details.before); const after = record(details.after);
@@ -81,6 +83,8 @@ export function describeActivity({ action, actor, detailsJson }: OrderActivityEn
     case "order.link_created": return { title: actor === "public" ? "Got the private link with the reservation" : "Made the customer's private link", lines: [] };
     case "order.link_turned_off": return { title: "Turned off the customer's private link", lines: [] };
     case "order.review_asked": return { title: "Asked the customer for a review", lines: [] };
+    case "order.cancel_asked": return { title: `Asked to cancel: ${WHY_CANCEL[details.fulfillmentMethod === "DELIVERY" ? "DELIVERY" : "PICKUP"]}`, lines: [] };
+    case "order.cancel_request_kept": return { title: "Kept the order", lines: contactLine(details) };
     case "order.pickup_confirmed": return { title: "Confirmed the pickup", lines: [] };
     case "order.archived": return { title: "Archived the order", lines: [] };
     case "order.unarchived": return { title: "Took the order out of the archive", lines: [] };
