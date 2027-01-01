@@ -47,6 +47,13 @@ it.each([["pickup", { pickup: { name: "Tori", address: "Tori 1", instructions: "
   expect(plain("section").match(/([NT][a-z]+päivä): /)![1]).toBe(name);
 });
 
+it("says that the pickup time is the latest one, in the form and on the receipt (#1421)", async () => {
+  expect(plain(".pickup-card")).toContain("Klo 17.00 mennessä");
+  receipt = { publicReference: "R-1", productName: "Mustikka", packageLabel: "10 l", volumeMl: 10_000, itemSubtotalCents: 4000, fulfillmentDate: "2027-08-04", pickup: { name: "Tori", address: "Tori 1", instructions: "", time: "17:00" }, delivery: null };
+  await send();
+  expect(plain("section")).toContain("Klo 17.00 mennessä");
+});
+
 describe("the one-page form, after a size changed (#1365, #1366)", () => {
   it("shows the new price and sends again with the same key", async () => {
     now = berry(10, 45);
