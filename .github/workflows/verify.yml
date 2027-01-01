@@ -15,10 +15,11 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 
-# The jobs run side by side to stay under 3 minutes. Only `e2e` waits: it starts
-# the shop that `build` made. More test parts do not help: the build is the
-# slowest job. Together they run what `npm run verify:release -- origin/main`,
-# `npm --prefix e2e run check` and `npm --prefix e2e test` run on one machine.
+# The jobs run side by side to stay under 3 minutes. Only `e2e` and `phones`
+# wait: they start the shop that `build` made. More test parts do not help: the
+# build is the slowest job. Together they run what
+# `npm run verify:release -- origin/main`, `npm --prefix e2e run check` and
+# `npm --prefix e2e test` run on one machine.
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -92,53 +93,45 @@ jobs:
           path: .next/cache
           key: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
 
-  # API and browser tests against the finished shop, on a new database on this machine.
+  # The API tests, and the browser tests on a laptop, against the finished shop with a new database on this machine.
   e2e:
-    name: e2e (${{ matrix.part }})
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Run the end-to-end tests
+        uses: ./.github/actions/e2e
+        with:
+          name: laptop
+          arguments: --project=api --project=laptop
+
+  # Staff work mostly on a laptop, so these only show their result (owner, #1410): `verify` does not wait for them, and
+  # the run stays green when one fails, because a release needs a green run.
+  phones:
+    name: ${{ matrix.phone }} (does not block)
+    needs: build
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         include:
-          - part: api and phone
-            arguments: --project=api --project=phone
-          - part: laptop
-            arguments: --project=laptop
-          - part: iphone
-            iphone: true
+          - phone: Android phone
+            arguments: --project=phone
+          - phone: iPhone
+            iphone: "true"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Set up Node.js and packages
-        uses: ./.github/actions/setup
-      - name: Get the build
-        uses: actions/download-artifact@v4
+      - name: Run the browser tests
+        uses: ./.github/actions/e2e
         with:
-          name: shop-build
-          path: .next
-      - name: Install the test packages
-        working-directory: e2e
-        run: npm ci --no-audit --no-fund
-      - name: Install Safari's engine
-        if: matrix.iphone
-        working-directory: e2e
-        run: npx playwright install --with-deps webkit
-      - name: Run the end-to-end tests
-        working-directory: e2e
-        env:
-          E2E_BUILT_CHECKOUT: "true"
-          E2E_IPHONE: ${{ matrix.iphone || false }}
-        run: npm test -- ${{ matrix.arguments }}
-      - name: Keep the report of a failed run
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-report-${{ matrix.iphone && 'iphone' || strategy.job-index }}
-          path: e2e/playwright-report
-          retention-days: 7
-          if-no-files-found: ignore
+          name: ${{ matrix.phone }}
+          arguments: ${{ matrix.arguments }}
+          iphone: ${{ matrix.iphone || 'false' }}
 
   # The one result to look at, or to require before a merge.
   verify:

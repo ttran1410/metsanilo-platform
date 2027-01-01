@@ -31,7 +31,7 @@ Start here to test Metsänilo by hand or with automation, in the browser or thro
 |---|---|---|---|---|
 | Functional | Does this module follow its own rules? | One module, one action, one rule | `SF`, `OI`, `OL`, `SE`, … in the [manual plan](../engineering/e2e-manual-test-plan.md) | Vitest domain or route test |
 | Integration | Does a change in A have the right effect in B? | Two or more modules, one action | `INT-nn` | Vitest route test that reads both sides |
-| End-to-end | Can a person finish the job? | Several roles, many steps | `E2E-nn` | Playwright in [`e2e/`](../../e2e/README.md), on a phone and a laptop |
+| End-to-end | Can a person finish the job? | Several roles, many steps | `E2E-nn` | Playwright in [`e2e/`](../../e2e/README.md), on a laptop and, without blocking, on phones |
 
 ### How many at each level
 
