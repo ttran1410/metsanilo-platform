@@ -75,7 +75,7 @@ Being 18 or over and living in Finland is a rule, not a field: New picker and th
 | The team, and people who applied | Nothing changes |
 | Pickers in the admin | A note says the page is hidden, with a button to Settings for readers of Settings |
 
-**What a stranger can learn.** Nothing about who is a picker. A new number, a known number in any status, and a sign-up the trap field caught all get the same `201 { received: true }`. Only a number that is wrong in itself is told (`fieldErrors.mobile`: too short, too long, a service number). The same request key again changes nothing, whatever it carries. The route allows 5 sends in 15 minutes from one connection (`limitRequests`), and a hidden field named so that no browser fills it in (`PICKER_TRAP_FIELD`) catches robots.
+**What a stranger can learn.** Nothing about who is a picker. A new number, a known number in any status, and a sign-up the trap field caught all get the same `201 { received: true }`. Only a number that is wrong in itself is told (`fieldErrors.mobile`: too short, too long, a service number). The same request key again changes nothing, whatever it carries. The browser makes the key each time the form opens, and keeps it for another try after a lost answer, also in the other language; so a second person on the same device has a key of their own (#1420). The route allows 5 sends in 15 minutes from one connection (`limitRequests`), and a hidden field named so that no browser fills it in (`PICKER_TRAP_FIELD`) catches robots.
 
 ### Signing up again
 

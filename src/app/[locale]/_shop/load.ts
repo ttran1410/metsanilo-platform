@@ -53,8 +53,6 @@ export async function loadPickerPage(locale: Locale) {
     shop: shopInfo(shop),
     today: todayInTimezone(shop.timezone),
     country: countryOf(shop),
-    /** Sending again with the same key never signs up twice. */
-    idempotencyKey: randomUUID(),
     /** What the two quality levels mean, from Settings (#1188). */
     levels: { clean: fi ? shop.pickerCleanFi : shop.pickerCleanEn, needsCleaning: fi ? shop.pickerNeedsCleaningFi : shop.pickerNeedsCleaningEn },
   };
