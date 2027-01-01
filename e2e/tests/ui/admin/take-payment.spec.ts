@@ -11,7 +11,7 @@ test.describe("Take a payment on the order page", { tag: ["@ui", "@money"] }, ()
     const { takePaymentDialog } = orderDetailPage;
     await orderDetailPage.goto(order.id);
 
-    await orderDetailPage.takePaymentButton.click();
+    await orderDetailPage.openTakePayment();
     await expect(takePaymentDialog.amountInput).toHaveValue("35");
     await takePaymentDialog.record("12,50");
 
@@ -32,7 +32,7 @@ test.describe("Take a payment on the order page", { tag: ["@ui", "@money"] }, ()
     const { takePaymentDialog } = orderDetailPage;
     await orderDetailPage.goto(order.id);
 
-    await orderDetailPage.takePaymentButton.click();
+    await orderDetailPage.openTakePayment();
     await takePaymentDialog.record("35,01");
 
     await expect(takePaymentDialog.root).toContainText("is left to pay");

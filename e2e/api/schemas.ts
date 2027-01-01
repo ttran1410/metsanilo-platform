@@ -4,6 +4,8 @@ import { z } from "zod";
 export const orderSchema = z.object({
   id: z.string(),
   publicReference: z.string(),
+  productId: z.string(),
+  customerId: z.string().nullable(),
   status: z.string(),
   version: z.number().int(),
   fulfillmentMethod: z.enum(["PICKUP", "DELIVERY"]),
@@ -32,6 +34,7 @@ export const orderDetailSchema = z.object({
   audit: z.array(z.object({ action: z.string() })),
 });
 
+export const orderLinkSchema = z.object({ link: z.object({ path: z.string() }) });
 export const handoverSchema = z.object({ order: orderSchema, payment: paymentSchema.nullable() });
 export const productSchema = z.object({
   product: z.object({ id: z.string() }),

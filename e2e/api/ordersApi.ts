@@ -34,6 +34,11 @@ export class OrdersApi {
     return readData(await this.request.get(`${this.path}/${orderId}`), orderDetailSchema);
   }
 
+  /** The customer's private page of this order. */
+  makeLink(orderId: string) {
+    return this.request.post(`${this.path}/${orderId}/link`, { data: {} });
+  }
+
   setStatus(orderId: string, status: string, expectedVersion: number, reason?: string) {
     return this.request.post(`${this.path}/${orderId}/status`, { data: { status, expectedVersion, reason } });
   }

@@ -6,6 +6,7 @@ code:
   - tests
   - src/app/api/admin/module.ts
   - .agents/skills/playwright-cli
+  - e2e
 last_verified: 2027-01-01
 ---
 
@@ -30,7 +31,17 @@ Start here to test Metsänilo by hand or with automation, in the browser or thro
 |---|---|---|---|---|
 | Functional | Does this module follow its own rules? | One module, one action, one rule | `SF`, `OI`, `OL`, `SE`, … in the [manual plan](../engineering/e2e-manual-test-plan.md) | Vitest domain or route test |
 | Integration | Does a change in A have the right effect in B? | Two or more modules, one action | `INT-nn` | Vitest route test that reads both sides |
-| End-to-end | Can a person finish the job? | Several roles, many steps | `E2E-nn` | API script today; browser script with `playwright-cli` |
+| End-to-end | Can a person finish the job? | Several roles, many steps | `E2E-nn` | Playwright in [`e2e/`](../../e2e/README.md), on a phone and a laptop |
+
+### How many at each level
+
+Decided by the owner on 2027-01-01 (#1404). It follows the cases that exist: about 258, of which 30 are connections and 9 are whole flows. The shares are a guide, not a target.
+
+| Level | Share of all cases | For a new feature |
+|---|---|---|
+| Functional | about 85% | Every rule, its limits, its refusals and its permissions |
+| Integration | about 12% | At least one case for each of its [connections](../product/features.md#connections) |
+| End-to-end | about 3% | Only when a person does a new job from start to end |
 
 Put a check at the lowest level that can prove it. A price limit is functional. "Cancelling gives the litres back" is integration. "A customer orders and collects berries" is end-to-end.
 
@@ -88,7 +99,9 @@ Expected results for every admin route:
 
 Sign in with `authenticatedTestRequest` from `tests/auth-fixture.ts`. To prove a regression test, run it on the code from before the fix; it must fail there.
 
-**Browser: `playwright-cli`.** The repository has no committed browser suite. Script flows with `playwright-cli` ([skill](../../.agents/skills/playwright-cli/SKILL.md)). Adding a permanent browser suite needs the owner's decision, because it adds a dependency and a CI job.
+**Browser: Playwright.** Tests that stay are in `e2e/` and run on every pull request ([how to write one](../../e2e/README.md)). To try something once, drive the browser with `playwright-cli` ([skill](../../.agents/skills/playwright-cli/SKILL.md)).
+
+A new page of the shop or the admin gets one line in `e2e/tests/ui/layout/every-page.spec.ts`, which checks that it fits every screen size.
 
 For stable browser steps:
 
@@ -97,7 +110,7 @@ For stable browser steps:
 - Wait for a text that proves the result, for example "Order updated: CONFIRMED". Do not wait a fixed time.
 - Create the data through the API and use the browser only for the step under test.
 
-**What to automate first:** money, litres, permissions and version conflicts. Keep layout, wording and translations manual.
+**What to automate first:** money, litres, permissions and version conflicts. Keep wording, translations and how a page looks manual. Only whether it fits the screen is automatic.
 
 ## Create or update a plan
 
