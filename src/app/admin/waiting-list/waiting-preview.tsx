@@ -80,7 +80,7 @@ export function WaitingPreview({ place, products, permissions, menu, failure, bu
         <NoteIcon aria-hidden="true" /><p>{note.title && <><strong>{note.title}</strong>{" "}</>}{note.text}</p>
       </div>
       {view === "to_contact" && place.passedOver.map((before) => <p key={before.id}>{before.name} is before, but wants {orderLitres(before.wantedMl)}.</p>)}
-      {place.alsoOrdered?.map((order) => <p key={order.orderId}>{name} also ordered <Link href={`/admin/orders/${encodeURIComponent(order.orderId)}`}>{orderLitres(order.volumeMl)} for {orderDay(order.fulfillmentDate)}</Link>.</p>)}
+      {place.alsoOrdered?.map((order) => <p key={order.orderId} className="ui-waiting-ordered">{name} also ordered <Link href={`/admin/orders/${encodeURIComponent(order.orderId)}`}>{orderLitres(order.volumeMl)} for {orderDay(order.fulfillmentDate)}</Link>.</p>)}
       {place.orderId && permissions.canReadOrders && <AdminButtonLink kind="quiet" size="small" className="ui-customer-open" href={`/admin/orders/${encodeURIComponent(place.orderId)}`}>Open the order</AdminButtonLink>}
       <ConversationPart place={place} permissions={permissions} busy={busy} onLink={onLink} />
       <section className="ui-customer-note" aria-label="Request"><div><h3>Request</h3></div></section>
