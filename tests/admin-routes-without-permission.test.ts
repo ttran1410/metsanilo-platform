@@ -60,7 +60,8 @@ describe("every /api/admin/* handler refuses a signed-in person without permissi
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it("answers 403 FORBIDDEN with a correlation id from every method, except for the person's own account", () => {
+  // Every method of every admin route, except for the person's own account.
+  it("[LNK-31] A hidden button is not the only lock: without the right, the server refuses too", () => {
     const others = answers.filter((answer) => !(answer.route in OWN_ACCOUNT_ROUTES));
     expect(routeCount(others)).toBeGreaterThan(50); // discovery sanity check
     expect(notRefusedWith(others, 403, "FORBIDDEN"), `${REFUSAL_ADVICE} A route about the person's own account goes into OWN_ACCOUNT_ROUTES with a reason.`).toEqual([]);
