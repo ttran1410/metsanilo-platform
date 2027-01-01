@@ -47,9 +47,9 @@ describe("closing the review dialog", () => {
 });
 
 describe.each([
-  ["fi", "Lähetä arvostelu", "Valitse yksi vaihtoehto.", "Kun lähetät arvostelun, annat luvan julkaista sen tällä sivustolla yllä näkyvällä nimellä.", "4/5 (Hyvä!)"],
-  ["en", "Submit Review", "Choose one.", "When you send the review, you allow us to publish it on this site with the name shown above.", "4/5 (Good!)"],
-] as const)("the rating and the permission in %s (#930)", (locale, send, missing, permission, four) => {
+  ["fi", "Lähetä arvostelu", "Valitse yksi vaihtoehto.", "Kun lähetät arvostelun, annat luvan julkaista sen tällä sivustolla yllä näkyvällä nimellä.", "4/5 (Hyvä!)", "Nimesi ei näy muille.", "Anonyymi asiakas"],
+  ["en", "Submit Review", "Choose one.", "When you send the review, you allow us to publish it on this site with the name shown above.", "4/5 (Good!)", "Other people do not see your name.", "Anonymous customer"],
+] as const)("the rating and the permission in %s (#930)", (locale, send, missing, permission, four, hidden, anonymous) => {
   let root: Root;
   const sent: unknown[] = [];
   beforeEach(async () => {
@@ -106,5 +106,27 @@ describe.each([
     expect([pressed(), stars().querySelector("[role=alert]"), stars().textContent]).toEqual([[four], null, `★★★★★${four}`]);
     await press(submit());
     expect(sent).toEqual([{ displayName: "Testi A.", isAnonymous: false, rating: 4, reviewText: "Hyviä ja puhtaita marjoja.", publicationAcknowledgement: true, locale }]);
+  });
+
+  it.each([true, false])("shows and sends the right name when publishing anonymously ends as %s", async (ends) => {
+    const nameField = () => document.querySelector<HTMLInputElement>("#review-modal-name");
+    const box = document.querySelector<HTMLInputElement>("[type=checkbox]")!;
+    await press(stars().querySelectorAll("button")[3]);
+    await type("#review-modal-name", "Testi A.");
+    await type("#review-modal-text", "Hyviä ja puhtaita marjoja.");
+    const live = nameField()!.closest("[aria-live=polite]")!;
+    box.focus();
+    await press(box);
+    expect(nameField()).toBeNull();
+    expect([...live.querySelectorAll("p")].slice(1).map((line) => line.textContent)).toEqual([hidden, anonymous]);
+    expect(document.activeElement).toBe(box);
+    if (!ends) {
+      await press(box);
+      expect([nameField()!.value, live.textContent!.includes(anonymous)]).toEqual(["Testi A.", false]);
+      expect(document.activeElement).toBe(box);
+    }
+    await press(submit());
+    const review = { isAnonymous: ends, rating: 4, reviewText: "Hyviä ja puhtaita marjoja.", publicationAcknowledgement: true, locale };
+    expect(sent).toEqual([ends ? review : { ...review, displayName: "Testi A." }]);
   });
 });

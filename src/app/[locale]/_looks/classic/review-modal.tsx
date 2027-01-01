@@ -133,7 +133,7 @@ export function ReviewModal({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          displayName: displayName.trim(),
+          displayName: isAnonymous ? undefined : displayName.trim(),
           isAnonymous,
           rating,
           reviewText: reviewText.trim(),
@@ -231,20 +231,33 @@ export function ReviewModal({
 
               {/* Name */}
               <div className="space-y-1.5">
-                <label htmlFor="review-modal-name" className="block text-xs font-bold text-[var(--store-ink)]">
-                  {copy.step2}
-                </label>
-                <input
-                  id="review-modal-name"
-                  type="text"
-                  required={!isAnonymous}
-                  minLength={isAnonymous ? undefined : 2}
-                  maxLength={80}
-                  className="w-full text-sm border border-[var(--store-line)] bg-[var(--store-surface)] rounded-xl p-3 text-[var(--store-ink)] focus:outline-none focus:border-[var(--store-focus)] focus:ring-1 focus:ring-[var(--store-focus)] transition-all"
-                  placeholder={copy.placeholderName}
-                  value={displayName}
-                  onChange={(e) => updateForm({ displayName: e.target.value })}
-                />
+                {/* Read aloud when the name field and the fixed name change places, as in the shared form. */}
+                <div aria-live="polite" className="space-y-1.5">
+                  {isAnonymous ? (
+                    <>
+                      <p className="text-xs font-bold text-[var(--store-ink)]">{copy.step2}</p>
+                      <p className="text-xs muted">{reviewWords[locale].nameHidden}</p>
+                      <p className="text-sm font-bold border border-[var(--store-line)] bg-[var(--store-surface-muted)] rounded-xl p-3 text-[var(--store-ink)]">{reviewWords[locale].anonymous}</p>
+                    </>
+                  ) : (
+                    <>
+                      <label htmlFor="review-modal-name" className="block text-xs font-bold text-[var(--store-ink)]">
+                        {copy.step2}
+                      </label>
+                      <input
+                        id="review-modal-name"
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={80}
+                        className="w-full text-sm border border-[var(--store-line)] bg-[var(--store-surface)] rounded-xl p-3 text-[var(--store-ink)] focus:outline-none focus:border-[var(--store-focus)] focus:ring-1 focus:ring-[var(--store-focus)] transition-all"
+                        placeholder={copy.placeholderName}
+                        value={displayName}
+                        onChange={(e) => updateForm({ displayName: e.target.value })}
+                      />
+                    </>
+                  )}
+                </div>
                 <label className="flex items-center gap-2.5 text-xs text-[var(--store-ink)] cursor-pointer pt-1">
                   <input
                     type="checkbox"
