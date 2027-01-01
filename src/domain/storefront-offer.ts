@@ -22,7 +22,7 @@ export type PublicProduct = {
 };
 
 /** `seasonEnded`: staff completed or archived the last harvest, maybe before its last day (#784). */
-export type HomeProduct = PublicProduct & { seasonEnded?: boolean; /** Off: only staff take orders for it, so its card asks customers to get in touch (#745). */ reservable: boolean };
+export type HomeProduct = PublicProduct & { seasonEnded?: boolean; /** Staff paused its harvest. Their reason stays with them (#1463). */ harvestPaused?: boolean; /** Off: only staff take orders for it, so its card asks customers to get in touch (#745). */ reservable: boolean };
 
 type Catalog = NonNullable<Awaited<ReturnType<typeof getPublicCatalog>>>;
 type CatalogRow = Catalog["rows"][number];
@@ -76,6 +76,7 @@ const saleFacts = (data: Catalog) => (product: CatalogRow["product"]) => ({
   availableFrom: data.saleWindows ? data.saleWindows[product.id]?.startDate : product.availableFrom,
   availableThrough: data.saleWindows ? data.saleWindows[product.id]?.endDate : product.availableThrough,
   seasonEnded: data.saleWindows?.[product.id]?.ended,
+  harvestPaused: data.pausedProducts.has(product.id),
   reservable: product.showOnReserve,
 });
 
@@ -111,7 +112,7 @@ export type AvailabilityStatus = "paused" | "upcoming" | "available" | "ask" | "
 
 /** The state of a product, or of one of its packages when `volumeMl` is given. `from` is the first day of a harvest that has not started yet, also of one sold in advance (#1449). */
 export function availabilityStatus(product: HomeProduct, today: string, paused: boolean, volumeMl?: number): { status: AvailabilityStatus; from?: string } {
-  if (paused) return { status: "paused" };
+  if (paused || (product.harvestPaused && !canOrderProduct(product))) return { status: "paused" };
   const { availableFrom, availableThrough: through } = product;
   const from = availableFrom && today < availableFrom ? availableFrom : undefined;
   if (from && !canOrderProduct(product)) return { status: "upcoming", from };

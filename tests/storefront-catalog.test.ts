@@ -56,6 +56,8 @@ describe("the state of a berry and its packages", () => {
   const today = "2027-07-20";
   it.each([
     ["paused, whatever else is true", berry({ seasonEnded: true }), true, undefined, { status: "paused" }],
+    ["paused when its harvest is, and no day is on sale (#1463)", berry({ harvestPaused: true, availableFrom: "2027-08-01", dates: [] }), false, undefined, { status: "paused" }],
+    ["available while another harvest still sells days", berry({ harvestPaused: true }), false, undefined, { status: "available" }],
     ["upcoming, with the first day, while no day is on sale yet", berry({ availableFrom: "2027-08-01", dates: [] }), false, undefined, { status: "upcoming", from: "2027-08-01" }],
     ["available before the first day when sold in advance (#1449)", berry({ availableFrom: "2027-08-01", dates: [day("2027-08-02", 9000)] }), false, undefined, { status: "available", from: "2027-08-01" }],
     ["to ask about before the first day when only staff take orders", berry({ availableFrom: "2027-08-01", dates: [day("2027-08-02", 9000)], reservable: false }), false, undefined, { status: "ask", from: "2027-08-01" }],

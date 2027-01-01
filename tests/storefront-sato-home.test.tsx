@@ -48,6 +48,14 @@ it("says why a berry cannot be reserved, without links", () => {
   expect(html).toContain("Ei noutopäivää saatavilla");
 });
 
+it("says that reservations are paused for a berry whose harvest is, with its prices and no way to reserve or wait (#1463)", () => {
+  const { links, card, html } = draw([berry("a", { harvestPaused: true, dates: [] }), berry("b")], { waitingList: true });
+  expect(card("a")).toMatch(/47 €.*25 €/);
+  expect(html.split("<h3>Marja-a</h3>")[0].split('<span class="sato-badge">')[1]).toMatch(/^Varaukset tauolla</);
+  expect(card("a")).not.toMatch(/Uusia päiviä|href=/);
+  expect(links).toEqual(["/fi/reserve?product=b&package=s10", "/fi/reserve?product=b&package=s5"]);
+});
+
 it("sells a harvest in advance: price, Reserve and the day it starts (#1449)", () => {
   const advance = { availableFrom: "2027-08-05", dates: [day("2027-08-06", 40)] };
   const { links, card, html } = draw([berry("soon", advance), berry("ask", { ...advance, reservable: false })]);

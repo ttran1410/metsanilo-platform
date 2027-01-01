@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { storefrontSaleWindow } from "@/domain/availability-resolver";
+import { isNextHarvestPaused, storefrontSaleWindow } from "@/domain/availability-resolver";
 
 // #784: which harvest the homepage label follows once shared seasons are enforced.
 type Status = "UPCOMING" | "ACTIVE" | "PAUSED" | "COMPLETED";
@@ -53,5 +53,24 @@ describe("storefront sale window", () => {
   it("says nothing about a product without a harvest, or with only an archived plan", () => {
     expect(storefrontSaleWindow([], parents, TODAY)).toBeNull();
     expect(storefrontSaleWindow([harvest("2027-08-01", "2027-08-31", "UPCOMING", "ARCHIVED")], parents, TODAY)).toBeNull();
+  });
+});
+
+describe("the harvest that goes on, or else the next one, is paused (#1463)", () => {
+  const next = (status: Status, parent: string) => harvest("2027-08-01", "2027-08-31", status, parent);
+  it.each([
+    ["the berry is paused", [harvest(...summer, "PAUSED")], true],
+    ["the season is paused", [harvest(...summer, "ACTIVE", "PAUSED")], true],
+    ["a later harvest is on", [harvest(...summer, "PAUSED"), next("ACTIVE", "ACTIVE")], true],
+    ["the next one is paused before its first day", [lastYear, next("ACTIVE", "PAUSED")], true],
+    ["it goes on", [harvest(...summer)], false],
+    ["it goes on, and the next one is paused", [harvest(...summer), next("PAUSED", "ACTIVE")], false],
+    ["the harvest has not been started", [harvest(...summer, "UPCOMING")], false],
+    ["the season has not been started", [next("PAUSED", "UPCOMING")], false],
+    ["it ended", [harvest("2027-06-01", "2027-06-30", "PAUSED")], false],
+    ["it is archived", [harvest(...summer, "PAUSED", "ACTIVE", "2027-07-02")], false],
+    ["there is none", [], false],
+  ])("%s", (_, harvests, paused) => {
+    expect(isNextHarvestPaused(harvests, parents, TODAY)).toBe(paused);
   });
 });

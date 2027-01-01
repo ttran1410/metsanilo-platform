@@ -284,6 +284,17 @@ describe("the answer comes from the shop's data", () => {
     expect(texts(await ask("en", "When does the season start?"))).toContain("Lingonberry: the harvest starts on 20 July.");
   });
 
+  it("says that reservations are paused for a berry whose harvest is, and never that it is full or that days are coming (#1463)", async () => {
+    await database.update(harvestSeasons).set({ status: "PAUSED" }).where(eq(harvestSeasons.id, "summer-blue"));
+    for (const [locale, question, said] of [["fi", "Onko mustikkaa?", "Mustikka: varaukset ovat tauolla."], ["en", "Which days are free for bilberry?", "Bilberry: reservations are paused."]] as const) {
+      const answer = await ask(locale, question);
+      expect(texts(answer)[0]).toBe(said);
+      expect(answer.next.some((button) => button.kind === "link" || button.kind === "order" || button.kind === "wait")).toBe(false);
+    }
+    const now = (await ask("en", "Which berries are there now?")).blocks.find((block) => block.kind === "berries")!;
+    expect(now.items.find(({ productId }) => productId === "blue")).toMatchObject({ state: "paused" });
+  });
+
   it("says first that the shop is paused, and shows no days", async () => {
     await database.update(shops).set({ active: false });
     for (const question of ["Onko mustikkaa maanantaina?", "Mitä marjoja on nyt?", "mustikka"]) {
