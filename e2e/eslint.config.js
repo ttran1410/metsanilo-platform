@@ -14,7 +14,7 @@ export default defineConfig(
       // These helpers contain the expectations of a test.
       "playwright/expect-expect": [
         "error",
-        { assertFunctionNames: ["expectApiError", "expectMoneyUnchanged"] },
+        { assertFunctionNames: ["expectApiError", "expectMoneyUnchanged", "expectToFit"] },
       ],
       "@typescript-eslint/no-floating-promises": "error",
     },

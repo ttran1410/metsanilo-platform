@@ -40,6 +40,7 @@ Vitest runs its tests in the Node environment, four test files at a time. Files 
 `e2e/` is its own project, because its tools must not become packages of the shop ([ADR-0029](../decisions/0029-behavior-tests-in-this-repository.md)). Vitest and the root TypeScript and ESLint settings leave it out. Commands, folders and rules for writing a test are in [e2e/README.md](../../e2e/README.md).
 
 - **It tests your checkout,** including changes that are not committed. It builds a copy in `e2e/.shop`, so a running `npm run dev` is not disturbed.
+- **Browser tests run on a phone and a laptop.** Every main page is also checked on a small phone, a tablet and a desktop: it opens and nothing lies outside the screen. GitHub also runs them in Safari's engine, as an iPhone.
 - **Your `.env.local` stays out.** The copy skips every `.env` file by name and never opens one. The shop refuses to start next to such a file.
 - **It never reaches real data.** Every run makes a new database in `e2e/.run`. The shop gets only the variables listed in `e2e/environment/settings.ts`. From your shell it gets only `PATH` and `HOME`.
 
@@ -52,7 +53,7 @@ Vitest runs its tests in the Node environment, four test files at a time. Files 
 | `checks` | `node scripts/verify-local.mjs checks origin/main`: typecheck, lint, policy, database-change rules, and the full migration chain when the database changed. Also types, lint and format of `e2e/` |
 | `tests (1/6)` to `tests (6/6)` | A sixth of the test files each, with their databases in memory: `npm run test -- --shard=1/6` |
 | `build` | `node scripts/verify-local.mjs build`: the production build, starting from the build cache of `main`. It also checks the types of pages and route handlers, which `checks` cannot |
-| `e2e` | The end-to-end tests, on the shop that `build` made. After a failure, the run keeps the report `e2e-report` for 7 days |
+| `e2e (api and phone)`, `e2e (laptop)`, `e2e (iphone)` | The end-to-end tests, on the shop that `build` made. After a failure, the run keeps a report for 7 days |
 | `verify` | Passes only when every other job passed |
 
 Every job reuses the installed packages of an earlier run while `package-lock.json` and `.nvmrc` are the same (`.github/actions/setup`).
@@ -67,7 +68,7 @@ The free GitHub plan runs 20 jobs at a time and one run needs 8, so with three o
 | API contract | `tests/*-route-contract.test.ts`, `tests/order-api.test.ts` | Parsing, authorization, error shape, status codes |
 | URL state | `tests/*-url-state.test.ts` | Admin query-string contracts |
 | Structure | `tests/repository-policy.test.ts`, decomposition tests | Repository and module boundaries |
-| End-to-end | `e2e/tests/api/orders/payments.spec.ts`, `e2e/tests/ui/admin/take-payment.spec.ts` | What staff and customers can do in the finished shop: payments, refunds, delivery fee, handover, order page |
+| End-to-end | `e2e/tests/api/orders/payments.spec.ts`, `e2e/tests/ui/admin/take-payment.spec.ts` | What staff and customers can do in the finished shop: payments, refunds, delivery fee, handover, order page. `e2e/tests/ui/layout/every-page.spec.ts`: every main page fits the screen |
 | Migrations | `tests/contract-migration.test.ts`, `tests/migration-status.test.ts`, `tests/migration-hashes.test.ts` | Chain integrity, data preservation, and every migration matching its pinned hash |
 
 ## What a change needs
@@ -83,4 +84,4 @@ The free GitHub plan runs 20 jobs at a time and one run needs 8, so with three o
 
 ## Known gaps
 
-The end-to-end tests cover only the money rules of an order so far; #1389 adds more. No coverage threshold, accessibility automation, load test, or backup-restore drill exists. Other browser flows are checked manually with the [manual end-to-end test plan](e2e-manual-test-plan.md). [End-to-end test data](e2e-test-data.md) covers users, data, naming, cleanup, and reporting for those runs.
+Apart from fitting the screen, the end-to-end tests cover only the money rules of an order so far; #1389 adds more. The layout check does not cover the page of a picker, a single season, or a page with a dialog open. No coverage threshold, accessibility automation, load test, or backup-restore drill exists. Other browser flows are checked manually with the [manual end-to-end test plan](e2e-manual-test-plan.md). [End-to-end test data](e2e-test-data.md) covers users, data, naming, cleanup, and reporting for those runs.

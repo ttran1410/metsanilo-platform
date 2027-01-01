@@ -11,6 +11,7 @@
     "pretest": "node environment/prepare-shop.ts",
     "test": "playwright test",
     "test:again": "playwright test",
+    "test:iphone": "E2E_IPHONE=true npm test --",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

@@ -1,9 +1,22 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type Project } from "@playwright/test";
 import { baseURL, newPassword, newSecret, sessionFile, timeZone } from "./environment/settings.ts";
+import { screens } from "./data/screens.ts";
 
 // Made once per run and handed to the shop and to the workers.
 process.env.QA_ADMIN_PASSWORD ??= newPassword();
 process.env.QA_AUTH_SECRET ??= newSecret();
+
+/** A browser test runs on both: many screens put a button somewhere else on a phone. */
+const browser = (name: string, device: Project["use"]): Project => ({
+  name,
+  testMatch: "ui/**/*.spec.ts",
+  dependencies: ["setup"],
+  // The Chrome that is already installed, on GitHub's machines too: nothing to download.
+  use: { channel: "chrome", ...device, storageState: sessionFile("manager") },
+});
+/** Safari's own engine. It must be downloaded first, so it runs only when asked for: `npm run test:iphone`. */
+const iPhone = process.env.E2E_IPHONE === "true";
+const phone = { ...devices["Pixel 7"], viewport: screens.phone };
 
 const onGitHub = Boolean(process.env.CI);
 
@@ -23,14 +36,13 @@ export default defineConfig({
   use: { baseURL, timezoneId: timeZone, locale: "en-GB", trace: "retain-on-failure" },
   projects: [
     { name: "setup", testMatch: "setup/**/*.setup.ts" },
-    { name: "api", testMatch: "api/**/*.spec.ts", dependencies: ["setup"] },
-    {
-      name: "ui",
-      testMatch: "ui/**/*.spec.ts",
-      dependencies: ["setup"],
-      // The Chrome that is already installed, on GitHub's machines too: nothing to download.
-      use: { ...devices["Desktop Chrome"], channel: "chrome", storageState: sessionFile("manager") },
-    },
+    ...(iPhone
+      ? [browser("iphone", { ...devices["iPhone 15"], viewport: screens.phone, channel: undefined })]
+      : [
+          { name: "api", testMatch: "api/**/*.spec.ts", dependencies: ["setup"] },
+          browser("phone", phone),
+          browser("laptop", { viewport: screens.laptop }),
+        ]),
   ],
   webServer: {
     command: "node environment/start-shop.ts",

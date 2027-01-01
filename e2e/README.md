@@ -24,6 +24,19 @@ In this folder:
 
 Two checkouts can run at the same time when one has another port: `SHOP_PORT=3178 npm test`.
 
+## Screen sizes
+
+| Where                        | Size              | What runs                                                    |
+| ---------------------------- | ----------------- | ------------------------------------------------------------ |
+| Phone                        | 412 px            | Every browser test                                           |
+| Laptop                       | 1280 px           | Every browser test                                           |
+| Small phone, tablet, desktop | 360, 820, 1920 px | The layout check of every main page                          |
+| iPhone, in Safari's engine   | as the phone      | Every browser test: on GitHub, or with `npm run test:iphone` |
+
+The layout of the shop and the admin changes at 640, 900 and 1100 px. The sizes are in `data/screens.ts`. Before the first `npm run test:iphone`, download the engine with `npx playwright install webkit`. It is not a real iPhone: try an important change on one too.
+
+On a phone a button may be in another place. Put that in the page object, such as `openTakePayment`, so a test reads the same on every size.
+
 ## It never touches real data
 
 - Each run makes a new database in `.run`.
@@ -48,7 +61,7 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 
 ## Rules
 
-- **Test a rule at the lowest level that can prove it.** Money rules are API tests. A browser test proves only what the screen adds.
+- **Test a rule at the lowest level that can prove it.** A new rule gets a Vitest test. Here belong whole flows and what only a screen can show ([which test goes where](../docs/testing/README.md#the-three-levels)).
 - **Every test makes its own data.** `orderBuilder` gives each order its own product, so the tests can run in any order. All orders have the same date, so never count a whole day.
 - **A refusal has two parts:** the right error (`expectApiError`) and nothing changed (`expectMoneyUnchanged`).
 - **No second try.** A test that fails sometimes is a problem to fix.
@@ -64,3 +77,4 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 | Delivery fee | New total, free delivery, old copy of the order, pickup, wrong input, rights after a payment or after the order left         |
 | Handover     | Paid or unpaid in one step, all or nothing, sent several times                                                               |
 | Order page   | Take a payment in the browser                                                                                                |
+| Every page   | Opens and fits the screen on five sizes: the shop, the look Sato, the admin                                                  |

@@ -94,9 +94,20 @@ jobs:
 
   # API and browser tests against the finished shop, on a new database on this machine.
   e2e:
+    name: e2e (${{ matrix.part }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: api and phone
+            arguments: --project=api --project=phone
+          - part: laptop
+            arguments: --project=laptop
+          - part: iphone
+            iphone: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -110,16 +121,21 @@ jobs:
       - name: Install the test packages
         working-directory: e2e
         run: npm ci --no-audit --no-fund
+      - name: Install Safari's engine
+        if: matrix.iphone
+        working-directory: e2e
+        run: npx playwright install --with-deps webkit
       - name: Run the end-to-end tests
         working-directory: e2e
         env:
           E2E_BUILT_CHECKOUT: "true"
-        run: npm test
+          E2E_IPHONE: ${{ matrix.iphone || false }}
+        run: npm test -- ${{ matrix.arguments }}
       - name: Keep the report of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-report
+          name: e2e-report-${{ matrix.iphone && 'iphone' || strategy.job-index }}
           path: e2e/playwright-report
           retention-days: 7
           if-no-files-found: ignore

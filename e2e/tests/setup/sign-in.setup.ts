@@ -6,20 +6,20 @@ import { people, type Person } from "@data/people";
 import { baseURL, newPassword, sessionFile } from "@environment/settings";
 
 /** Every first password must be changed, so each person signs in twice. The second sign-in is saved for the tests. */
-setup("create the people and sign them in", async ({ playwright }) => {
+setup("create the people, sign them in and open every page", async ({ playwright }) => {
   const signIn = async (person: Person, firstPassword: string) => {
     const { email, address } = people[person];
     const context = await playwright.request.newContext({
       baseURL,
       extraHTTPHeaders: { origin: baseURL, "x-forwarded-for": address },
     });
-    const { users } = new ShopApi(context);
+    const { users, settings } = new ShopApi(context);
     const password = newPassword();
     await expect(await users.signIn(email, firstPassword)).toBeOK();
     await expect(await users.changePassword(firstPassword, password)).toBeOK();
     await expect(await users.signIn(email, password)).toBeOK();
     await context.storageState({ path: sessionFile(person) });
-    return { users, close: () => context.dispose() };
+    return { users, settings, close: () => context.dispose() };
   };
 
   const admin = await signIn("admin", process.env.QA_ADMIN_PASSWORD!);
@@ -32,5 +32,13 @@ setup("create the people and sign them in", async ({ playwright }) => {
     );
     await (await signIn(person, created.temporaryPassword)).close();
   }
+  // Every page of the shop is on, so each can be tested. The new look is only for staff who try it.
+  const pages = { howItWorksVisible: true, aboutUsVisible: true, reviewsVisible: true };
+  await expect(
+    await admin.settings.update({ ...pages, pickersVisible: true, orderPageVisible: true }),
+  ).toBeOK();
+  await expect(
+    await admin.settings.chooseLookToTry({ lookKey: "sato", themeKey: "forest-harvest" }),
+  ).toBeOK();
   await admin.close();
 });
