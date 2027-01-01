@@ -73,14 +73,14 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 
 ## What is covered
 
-| Area         | Rules                                                                                                                        |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Payments     | Full and part payments, too much, sent twice, two people at once, missing delivery fee, cancelled order, wrong input, rights |
-| Refunds      | Part and full, too much, sent twice, two at once, open order, reason, cancelled order, rights                                |
-| Delivery fee | New total, free delivery, old copy of the order, pickup, wrong input, rights after a payment or after the order left         |
-| Handover     | Paid or unpaid in one step, all or nothing, sent several times                                                               |
-| Workflows    | A pickup from the reservation to the review, and a delivery to a part refund                                                 |
-| Reservation  | The price changed while the page was open                                                                                    |
-| Look Sato    | A whole reservation in fi and en: pickup, delivery, several 10 l, under 10 l, berry changed, day filled up before sending    |
-| Order page   | Take a payment, and hand over berries that are paid later                                                                    |
-| Every page   | Opens and fits the screen on six sizes: the shop, the look Sato, the admin                                                   |
+| Area         | Rules                                                                                                                                                       |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Payments     | Full and part payments, too much, sent twice, two people at once, missing delivery fee, cancelled order, wrong input, rights                                |
+| Refunds      | Part and full, too much, sent twice, two at once, open order, reason, cancelled order, rights                                                               |
+| Delivery fee | New total, free delivery, old copy of the order, pickup, wrong input, rights after a payment or after the order left                                        |
+| Handover     | Paid or unpaid in one step, all or nothing, sent several times                                                                                              |
+| Workflows    | A pickup from the reservation to the review, and a delivery to a part refund                                                                                |
+| Reservation  | The price changed while the page was open                                                                                                                   |
+| Look Sato    | A whole reservation in fi and en: pickup, delivery, several 10 l, under 10 l, berry changed, day filled up before sending, the number to call on every step |
+| Order page   | Take a payment, and hand over berries that are paid later                                                                                                   |
+| Every page   | Opens and fits the screen on six sizes: the shop, the look Sato, the admin                                                                                  |
