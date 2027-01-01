@@ -31,6 +31,7 @@ function why({ reason, status, waitingMinutes = 0, fromChat, outstandingCents, f
       const chat = fromChat ? ", from the chat" : "";
       return waitingMinutes >= TRIAGE_NEW_MINUTES ? { text: `New for ${time}${chat}` } : { text: `${waitingMinutes ? `New, ${time} ago` : "New, just now"}${chat}`, fresh: true };
     }
+    case "CANCEL_REQUEST": return { text: "Asks to cancel" };
     case "OVERDUE": return { text: `Was due ${orderDay(fulfillmentDate, { names: false })}` };
     case "IDENTITY_REVIEW": return { text: "Customer not clear" };
     case "ADDRESS_MISSING": return { text: "Address missing" };

@@ -284,6 +284,20 @@ it("counts a newly pending identity review in both Dashboard and Orders", async 
   expect(counts).toMatchObject({ TRIAGE: dashboard.needsAction!.total, IDENTITY_REVIEW: 1 });
 });
 
+it("lists and counts an order that asks to cancel under Needs attention, as the dashboard does (#1401)", async () => {
+  const later = { fulfillmentDate: "2099-01-01", fulfillmentMethod: "PICKUP" as const, cancelAskedAt: new Date().toISOString() };
+  await database.insert(orders).values([
+    order("asks", { ...later, status: "CONFIRMED" }), order("asks-ready", { ...later, status: "READY" }),
+    order("quiet", { ...later, status: "CONFIRMED", cancelAskedAt: null }), order("ended", { ...later, status: "CANCELLED" }),
+  ]);
+  // Without payment access an unpaid order is no reason.
+  const context = { actor: { id: "creator", shopId: "shop-main", role: "CONTENT_CREATOR" as const }, shop: { id: "shop-main" } };
+  const queue = await getAdminOrders(database, context, { list: parseAdminListQuery(new Request("http://localhost?page=1&pageSize=50")), filters: { triage: true, archived: false } });
+  expect("items" in queue && queue.items.map((row) => row.id).sort()).toEqual(["asks", "asks-ready"]);
+  expect(await getAdminOrderQuickViewCounts(database, context)).toMatchObject({ TRIAGE: 2 });
+  expect((await getDashboard(database, { canReadOrders: true, canReadPayments: false })).needsAction!.total).toBe(2);
+});
+
 it("leaves customer names and contact details out of the dashboard without orders.read (#604 B9)", async () => {
   await database.insert(orders).values(order("waiting-new", { fulfillmentDate: todayInTimezone("Europe/Helsinki"), fulfillmentMethod: "PICKUP", customerName: "Aino Asiakas", mobile: "0401234567", email: "aino@example.com" }));
 

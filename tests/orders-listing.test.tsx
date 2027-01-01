@@ -757,6 +757,23 @@ describe("several orders", () => {
     expect(container.querySelector(".ui-list-selection")).toBeNull();
   });
 
+  it("names the orders whose customers asked to cancel before several are confirmed, and still confirms them (#1401)", async () => {
+    const cancelAskedAt = "2026-12-20T07:50:00.000Z";
+    orders = [order("a"), order("b", "NEW", { cancelAskedAt }), order("c", "NEW", { cancelAskedAt })];
+    await open();
+    for (const id of ["a", "b"]) await pick(id);
+    await press("Confirm 2 orders", container.querySelector(".ui-list-selection")!);
+    const warning = () => shownText(dialog()!.querySelector(".ui-note")!);
+    expect(warning()).toContain("1 of 2 customers asks to cancel. R\u2011b, Customer b.");
+    await press("Cancel", dialog()!);
+    await pick("c");
+    await press("Confirm 3 orders", container.querySelector(".ui-list-selection")!);
+    expect(warning()).toContain("2 of 3 customers ask to cancel. R\u2011b, Customer b; R\u2011c, Customer c.");
+    await contacted();
+    await press("Confirm 3 orders", dialog()!);
+    expect(steps.map(({ id }) => id)).toEqual(["a", "b", "c"]);
+  });
+
   it("forgets a selected order that was confirmed while its preview is open (#925)", async () => {
     orders = [order("a"), order("b")];
     await open("open=a");

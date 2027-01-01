@@ -618,6 +618,15 @@ describe("cancelling", () => {
       }
     });
 
+    it.each([[{}, "Aino can’t come."], [DELIVERY, "Aino can’t take the delivery."]] as const)("warns before the order is confirmed, and only then (#1401): %#", async (way, title) => {
+      await open(makeDetail({ ...way, ...asked, status: "NEW" }));
+      await click("Confirm");
+      expect(shown(dialog())).toContain(`${title} Asked on the order’s page to cancel.`);
+      await open(makeDetail({ ...way, status: "NEW" }));
+      await click("Confirm");
+      expect(shown(dialog())).not.toContain("to cancel");
+    });
+
     it.each([["NEW", "CUSTOMER_DECLINED", {}, "Can’t come."], ["CONFIRMED", "CANCELLED_BY_CUSTOMER", DELIVERY, "Can’t take the delivery."]] as const)("cancels as the customer's wish, with the reason filled in: %s", async (status, to, way, why) => {
       await open(makeDetail({ ...way, ...asked, status }));
       await click("Cancel order");

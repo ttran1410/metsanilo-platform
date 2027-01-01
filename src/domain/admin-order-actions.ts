@@ -1,13 +1,13 @@
 import { getWaitingQuestion, pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { randomUUID } from "node:crypto";
-import { and, count, eq, gte, inArray, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, customers, orders, orderSources } from "@/db/schema";
 import { cameInBy, DEFAULT_ORDER_SOURCES } from "@/lib/order-sources";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { nameFits } from "./customer-search";
 import { orderOwedSql } from "./order-payment-summary";
-import { CAPACITY_RELEASING_STATUSES, isOrderOwed } from "./order-transitions";
+import { BEFORE_DISPATCH_STATUSES, CAPACITY_RELEASING_STATUSES, isOrderOwed } from "./order-transitions";
 import { DomainError } from "./errors";
 import { assertAdminActionContext, type AdminActionContext } from "./admin-action-context";
 import { hasUserPermission, listUserPermissions } from "./access";
@@ -104,6 +104,7 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
         deliveryIncomplete,
         pendingOrderIdentityReview,
       )),
+      and(isNotNull(orders.cancelAskedAt), inArray(orders.status, BEFORE_DISPATCH_STATUSES)),
       inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
       canReadPayments ? and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), orderOwedSql) : undefined,
     ),

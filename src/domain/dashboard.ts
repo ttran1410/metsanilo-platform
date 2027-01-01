@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { orders } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -10,7 +10,7 @@ import { hasConversations, listConversations, type ReadRights } from "./inbox/vi
 import { staffChat } from "./inbox/visitor";
 import { pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { orderRefundedCentsSql, orderRevenueCentsSql } from "./order-payment-summary";
-import { FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
+import { BEFORE_DISPATCH_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus } from "./order-transitions";
 import { needsActionRank, needsActionReason, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { shopToday } from "./shop-time";
 import { waitingToContact } from "./waiting-list";
@@ -121,6 +121,7 @@ async function loadNeedsAction(database: Database, { canReadOrders, canReadPayme
     .where(and(eq(orders.shopId, env().SHOP_ID), eq(orders.archived, false), or(
       eq(orders.status, "NEW"),
       and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(lt(orders.fulfillmentDate, businessDate), deliveryIncomplete, pendingOrderIdentityReview)),
+      and(isNotNull(orders.cancelAskedAt), inArray(orders.status, BEFORE_DISPATCH_STATUSES)),
       inArray(orders.status, TRIAGE_EXCEPTION_STATUSES),
       canReadPayments ? and(inArray(orders.status, TRIAGE_PAYMENT_STATUSES), sql`${orders.finalTotalCents} > ${paidCentsSql}`) : undefined,
     ))).orderBy(asc(orders.createdAt), asc(orders.id));

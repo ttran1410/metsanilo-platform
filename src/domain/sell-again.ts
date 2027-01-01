@@ -8,6 +8,7 @@ import { loadHarvestSales } from "./harvest-sale-state";
 import { salePeriods, soldOut } from "./sale-periods";
 import { assertSeasonVersion, changeHarvestSeason, type SeasonTransaction } from "./seasons";
 import { shopToday } from "./shop-time";
+import { noteFreedLitres } from "./waiting-list";
 
 /** A berry sold, ran out, and comes back in the same harvest (#1248). */
 
@@ -75,6 +76,7 @@ export async function sellHarvestAgain(database: Database, seasonId: string, pro
     // Moves the version even when the last day stays, so the same request cannot save twice.
     const longer = await changeHarvestSeason(tx, harvest.id, productId, { expectedVersion, expectedUpdatedAt, sharedSeasonId: seasonId, ...(lastDay > harvest.endDate && { endDate: lastDay }) }, actor);
     await planHarvestLitres(tx, longer, { capacityMl, dates }, today, actor);
+    await noteFreedLitres(tx, SHOP_ID, [{ productId, dates }]);
     return longer;
   });
 }

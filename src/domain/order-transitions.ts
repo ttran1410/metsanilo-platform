@@ -116,7 +116,8 @@ export const EXCEPTION_BRANCHES: Array<{ status: OrderStatus; label: string; des
 ];
 
 /** The berries are still in the shop. */
-const BEFORE_DISPATCH: ReadonlySet<string> = new Set(["NEW", "CONFIRMED", "PICKING", "READY"]);
+export const BEFORE_DISPATCH_STATUSES = ["NEW", "CONFIRMED", "PICKING", "READY"] as const satisfies readonly OrderStatus[];
+const BEFORE_DISPATCH: ReadonlySet<string> = new Set(BEFORE_DISPATCH_STATUSES);
 
 /** The customer can ask on the order's page to cancel, until the berries leave the shop (#1221). */
 export const canAskToCancel = ({ status }: { status: string }) => BEFORE_DISPATCH.has(status);
