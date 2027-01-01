@@ -64,8 +64,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [as-today, after-sync, database-in-memory, two-workers]
-        copy: [1, 2, 3]
+        variant: [as-today, no-core-dumps]
+        copy: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
@@ -77,14 +77,14 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx playwright install --with-deps webkit
-      - if: matrix.variant == 'after-sync'
-        run: sync
+      - if: matrix.variant == 'no-core-dumps'
+        run: sudo sysctl -w kernel.core_pattern=core
+      - run: cat /proc/sys/kernel/core_pattern; ulimit -c
       - working-directory: e2e
         env:
           E2E_BUILT_CHECKOUT: "true"
           E2E_IPHONE: "true"
-          E2E_RUN_DIRECTORY: ${{ matrix.variant == 'database-in-memory' && '/dev/shm/e2e-run' || '' }}
-          E2E_WORKERS: ${{ matrix.variant == 'two-workers' && '2' || '' }}
+          DEBUG: pw:browser
         run: |
           nproc
           node diagnose/probe.mjs > probe.log &
@@ -93,6 +93,12 @@ jobs:
           npm test || status=$?
           kill $probe
           exit $status
+      - if: always()
+        name: What crashed
+        run: |
+          sudo coredumpctl list --no-pager || true
+          sudo coredumpctl info --no-pager | head -400 || true
+          sudo dmesg -T | grep -iE 'segfault|trap|oom|killed' | head -40 || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
