@@ -5,7 +5,7 @@ import { formatPhone } from "@/domain/phone-number";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { formatEuros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
 import { copy } from "@/lib/i18n";
-import { availabilityStatus, bestValuePackageId, type AvailabilityStatus, type HomeProduct } from "../../_shop/catalog";
+import { availabilityStatus, bestValuePackageId, isFull, isSizeFull, type AvailabilityStatus, type HomeProduct } from "../../_shop/catalog";
 import { LocaleDocument } from "../../_shop/locale-document";
 import type { Look } from "../look";
 import { HighlightReviews } from "./highlight-reviews";
@@ -33,15 +33,16 @@ const availabilityLabels: Record<Locale, Record<AvailabilityStatus, (fromDateFor
   },
 };
 
-/** A harvest sold in advance whose days are all taken (#1475). */
-const fullInAdvance: Record<Locale, string> = { fi: "Täynnä", en: "Full" };
+/** Days take orders, and none has room: for the berry, or for one size (#1475, #1484). */
+const fullLabel: Record<Locale, string> = { fi: "Täynnä", en: "Full" };
 
 /** The state of a product or a package, with the words for it. */
 function availabilityLabel(product: HomeProduct, locale: Locale, today: string, paused: boolean, volumeMl?: number) {
   const { status, from } = availabilityStatus(product, today, paused, volumeMl);
   const day = from && formatStorefrontDate(from, locale, { day: "numeric", month: "numeric" });
   // A harvest sold in advance says when it starts, beside the prices (#1449).
-  const text = status === "batches_updating" && from ? fullInAdvance[locale] : availabilityLabels[locale][status](day);
+  const full = status === "batches_updating" && (volumeMl === undefined ? isFull(product) : isSizeFull(product, volumeMl));
+  const text = full ? fullLabel[locale] : availabilityLabels[locale][status](day);
   return { status, text, starts: status !== "upcoming" && day ? availabilityLabels[locale].upcoming(day) : undefined };
 }
 

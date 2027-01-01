@@ -119,4 +119,31 @@ describe("homepage season status", () => {
     expect(html).toContain("Season starts 13/08");
     expect(html).not.toContain("New harvest batches updating");
   });
+
+  it("says full in season too, for the berry and for a size without room, and not for closed days (#1484)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-08-13T09:00:00Z"));
+    const connection = createDatabaseConnection(process.env.TURSO_DATABASE_URL!);
+    const draw = async (day: Partial<typeof availability.$inferInsert>) => {
+      await connection.database.update(availability).set(day);
+      return renderToStaticMarkup(await ShopPage({ params: Promise.resolve({ locale: "en" }), searchParams: Promise.resolve({}) }));
+    };
+    await connection.database.insert(packages).values({
+      id: "package-10l", shopId: "shop-main", productId: "product-berries", labelFi: "10 litraa", labelEn: "10 litres", volumeMl: 10000, priceCents: 4700, active: true,
+    });
+
+    const oneSizeFull = await draw({ reservedMl: 0 });
+    expect(oneSizeFull).toContain(">Available<");
+    expect(oneSizeFull.match(/<span class="package-status">Full<\/span>/g)).toHaveLength(1);
+
+    const full = await draw({ reservedMl: 5000 });
+    expect(full).toContain(">Full</span></div>");
+    expect(full.match(/<span class="package-status">Full<\/span>/g)).toHaveLength(2);
+    expect(full).not.toContain("New harvest batches updating");
+
+    const closed = await draw({ reservedMl: 0, acceptsOrders: false });
+    connection.close();
+    expect(closed).toContain("New harvest batches updating");
+    expect(closed).not.toContain(">Full<");
+  });
 });
