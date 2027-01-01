@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement, type ReactElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -1454,5 +1455,21 @@ describe("leaving a form", () => {
     onSave = refusal("VALIDATION_ERROR", "Invalid phone number", { mobile: "PHONE_TOO_LONG" });
     await submit();
     expect(errorOf("Phone")).toMatch(/too long/);
+  });
+});
+
+// The server draws these forms with empty fields. Typing into them before React took over was erased (#1489).
+describe("before the page has loaded", () => {
+  it.each([
+    ["a new order", createElement(NewOrder, { products, ...everything })],
+    ["a past order", createElement(PastOrder, { products, paymentMethods: ["CASH"], canReadOrders: true })],
+  ])("%s takes no typing until the page works", async (_, form) => {
+    const page = document.getElementById("page")!;
+    await act(async () => root.unmount());
+    page.innerHTML = renderToString(form);
+    expect(page.querySelector("form")!.hasAttribute("inert")).toBe(true);
+    await act(async () => { root = hydrateRoot(page, form); });
+    await settle();
+    expect(page.querySelector("form")!.hasAttribute("inert")).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FocusEvent, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FocusEvent, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { CalendarDays, ChevronLeft, CircleAlert, CircleCheck, Info, Minus, Pencil, Plus, Store, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { CustomerSearchField } from "@/domain/customer-search";
@@ -29,6 +29,10 @@ type FieldsProps = { draft: OrderDraft; set: SetDraft; errors: OrderFieldErrors;
 
 export type FormBanner = { title: string; text: string; action?: ReactNode; /** Changes with every attempt, so a repeated message shows itself again. */ attempt: number; /** Leaves when the question about the customer has its answer. */ forQuestion?: boolean };
 
+const noChange = () => () => {};
+/** False in the page as the server draws it, true once React has taken over and keeps what is typed. */
+const usePageWorks = () => useSyncExternalStore(noChange, () => true, () => false);
+
 /**
  * One form: on a computer all sections beside the summary, on a phone one step at a time with the total and the button
  * at the bottom. `step` counts from 0. With `unsaved` it asks before a link or Back drops what was entered; the form itself
@@ -40,6 +44,7 @@ export function OrderFormPage({ phone, label, banner, note, unsaved, sections, s
   children?: ReactNode;
 }) {
   const router = useRouter();
+  const works = usePageWorks();
   const last = step === sections.length - 1;
   /** The person decided to leave, so the browser must not ask once more when the page before is a new load. */
   const [left, setLeft] = useState(false);
@@ -88,7 +93,8 @@ export function OrderFormPage({ phone, label, banner, note, unsaved, sections, s
     <main className="ui-entry">
       {phone && step > 0 && <AdminHeaderBack><AdminIconButton kind="quiet" label="Previous step" icon={<ChevronLeft aria-hidden="true" />} onClick={() => onStep(step - 1)} /></AdminHeaderBack>}
       {phone && <AdminHeaderActions><AdminButtonLink kind="quiet" href={cancelHref}>Cancel</AdminButtonLink></AdminHeaderActions>}
-      <form noValidate aria-label={label} onSubmit={submit}>
+      {/* Until the page works it takes no typing: React would erase it (#1489). */}
+      <form noValidate aria-label={label} onSubmit={submit} inert={!works}>
         {note && <div className="ui-entry-banner">{note}</div>}
         {banner && <div key={banner.attempt} ref={bannerRef} tabIndex={-1} className="ui-entry-banner"><AdminNote kind="blocking-error" title={banner.title} text={banner.text} action={banner.action} /></div>}
         {phone ? <>
