@@ -55,6 +55,9 @@ for (const locale of ["fi", "en"] as const) {
   const t = texts[locale];
 
   test.describe(`A whole reservation in the look Sato, ${locale}`, { tag: ["@ui", "@sato"] }, () => {
+    // A whole flow with its own berries takes up to half a minute in Safari's engine on GitHub.
+    test.slow();
+
     test("a pickup of several 10 l buckets, from the front page to the sent page", async ({
       newLookCustomer: { page },
       orderBuilder,
