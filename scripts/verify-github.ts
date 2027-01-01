@@ -67,14 +67,14 @@ export async function verifyOnGitHub(tools: Tools): Promise<{ code: 0 | 1 | 2; t
       continue;
     }
     if (run.status !== "completed") continue;
-    if (run.conclusion === "success") {
-      cleanUp();
-      return { code: 0, text: "GitHub is green: every check passed." };
-    }
-
     const { jobs } = (gh("api", `${REPOSITORY}/actions/runs/${run.databaseId}/jobs?per_page=100`) ?? { jobs: [] }) as { jobs: Job[] };
     // The job `verify` only repeats that another one is red.
     const failed = jobs.filter((job) => job.name !== "verify" && !["success", "skipped"].includes(job.conclusion));
+    if (run.conclusion === "success") {
+      cleanUp();
+      if (!failed.length) return { code: 0, text: "GitHub is green: every check passed." };
+      return { code: 0, text: ["GitHub is green. These do not block, but tell the owner:", ...failed.map((job) => describeJob(tools, job))].join("\n\n") };
+    }
     const finished = runs.filter((item) => item.status === "completed" && item.conclusion !== "cancelled");
     const firstGreen = finished.findIndex((item) => item.conclusion === "success");
     const redRuns = firstGreen === -1 ? finished.length : firstGreen;

@@ -95,7 +95,7 @@ const script = (name) => ({ name, args: ["run", name] });
 const CHECKS = ["typecheck", "lint", "verify:policy"].map(script);
 const E2E = ["--prefix", "e2e"];
 
-/** Everything that GitHub runs except the iPhone, one after another: the first red step is the one to fix. */
+/** Everything that can block a merge on GitHub, so without the phones, one after another: the first red step is the one to fix. */
 async function localChecks({ endToEnd }) {
   const finish = await takeTurn({ onWait: () => console.info("Two full checks are already running on this computer. This one starts when one of them ends. In a hurry? npm run verify:github") });
   try {
@@ -104,7 +104,7 @@ async function localChecks({ endToEnd }) {
     if (!await together(checks, { short: true })) return false;
     if (!await together([{ name: "tests", args: ["run", "test", "--", "--reporter=agent"] }], { short: true })) return false;
     if (!endToEnd) return true;
-    const passed = await together([{ name: "build and end-to-end tests", args: [...E2E, "test"], env: { ...process.env, SHOP_PORT: String(await freePort()) } }], { short: true });
+    const passed = await together([{ name: "build and end-to-end tests", args: [...E2E, "test", "--", "--project=api", "--project=laptop"], env: { ...process.env, SHOP_PORT: String(await freePort()) } }], { short: true });
     // The report of a failure stays until the next run. `.shop` stays too: it makes the next build faster.
     for (const left of [".run", ...(passed ? ["test-results", "playwright-report"] : [])]) rmSync(join("e2e", left), { recursive: true, force: true });
     if (!passed) console.info("More about the failure: npm --prefix e2e run report");

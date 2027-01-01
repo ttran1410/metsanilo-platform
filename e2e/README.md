@@ -33,6 +33,8 @@ Two checkouts can run at the same time when one has another port: `SHOP_PORT=317
 | Small phone, tablet, small laptop, desktop | 360, 820, 1024, 1920 px | The layout check of every main page                          |
 | iPhone, in Safari's engine                 | as the phone            | Every browser test: on GitHub, or with `npm run test:iphone` |
 
+On GitHub only the laptop blocks a merge. The phone and the iPhone show their result.
+
 The layout of the shop and the admin changes at 640, 900 and 1100 px. The sizes are in `data/screens.ts`. Before the first `npm run test:iphone`, download the engine with `npx playwright install webkit`. It is not a real iPhone: try an important change on one too.
 
 On a phone a button may be in another place. Put that in the page object, such as `openTakePayment`, so a test reads the same on every size.
