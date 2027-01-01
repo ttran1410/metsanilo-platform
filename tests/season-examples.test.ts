@@ -196,14 +196,16 @@ describe("the season and its harvests (#1462)", () => {
   });
 
   it("[SEA-09] \"Sell again\" makes the same harvest longer, and the days between stay closed", async () => {
-    const summer = await onSale([{ ...bilberry, litres: { capacityMl: 5000, dates: [MONDAY] } }]);
+    const summer = await onSale([{ ...bilberry, litres: { capacityMl: 5000, dates: [MONDAY, TUESDAY] } }]);
     const order = await reserved("bilberry", MONDAY);
+    // Staff end the harvest early: its litres on Tuesday are outside it now.
+    expect((await changeBerry(summer.id, summer.of("bilberry"), { endDate: MONDAY })).status).toBe(200);
     expect(await daysInShop("bilberry")).toEqual([]);
     const again = { action: "sell_again", capacityMl: 20_000, dates: ["2027-08-09", "2027-08-10"] };
     expect((await changeBerry(summer.id, summer.of("bilberry"), again)).status).toBe(200);
     expect(await database.select().from(harvestSeasons)).toMatchObject([{ id: summer.of("bilberry").id, startDate: JULY.startDate, endDate: "2027-08-10" }]);
     expect(await daysInShop("bilberry")).toEqual(["2027-08-09", "2027-08-10"]);
-    expect((await reserve("bilberry", "2027-07-20")).status).toBe(409);
+    for (const between of [TUESDAY, "2027-07-20"]) expect((await reserve("bilberry", between)).status).toBe(409);
     expect((await orderRow(order)).seasonId).toBe((await orderRow(await reserved("bilberry", "2027-08-09"))).seasonId);
   });
 
@@ -214,6 +216,8 @@ describe("the season and its harvests (#1462)", () => {
     // Also after the order is finished.
     expect(await remove(summer.of("bilberry"))).toMatchObject({ status: 409, code: "SEASON_IN_USE" });
     expect((await move(order, "CUSTOMER_DECLINED", { reason: "Cannot come" })).status).toBe(200);
+    // Without litres only the order is in the way.
+    await database.update(availability).set({ capacityMl: 0 });
     expect(await remove(summer.of("bilberry"))).toMatchObject({ status: 409, code: "SEASON_IN_USE" });
     expect((await changeBerry(summer.id, summer.of("bilberry"), { action: "archive" })).status).toBe(200);
     expect(await harvestRow(summer.of("bilberry").id)).toMatchObject({ archivedAt: expect.any(String) });
@@ -241,8 +245,9 @@ describe("what a season does to orders, the waiting list and reports (#1462)", (
     expect(await orderRow(goesOn)).toMatchObject({ volumeMl: 10_000 });
     expect((await edit(goesOn, { packageId: "bilberry-5" })).status).toBe(200);
     expect(await dayRow("bilberry", MONDAY)).toMatchObject({ reservedMl: 10_000 });
+    expect((await edit(goesOn, { fulfillmentDate: TUESDAY })).status).toBe(200);
     expect((await move(cancelled, "CUSTOMER_DECLINED", { reason: "Cannot come" })).status).toBe(200);
-    expect(await dayRow("bilberry", MONDAY)).toMatchObject({ reservedMl: 5000 });
+    expect([await dayRow("bilberry", MONDAY), await dayRow("bilberry", TUESDAY)]).toMatchObject([{ reservedMl: 0 }, { reservedMl: 5000 }]);
     for (const [step, more] of [["CONFIRMED", { contactChannel: "PHONE" }], ["PICKING", {}], ["READY", {}]] as const) expect((await move(goesOn, step, more)).status).toBe(200);
   });
 
