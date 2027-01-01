@@ -17,7 +17,7 @@ import { getSafeAdminRedirect } from "@/lib/safe-redirect";
 import { assertOperationalAccess } from "@/domain/access";
 import { DomainError } from "@/domain/errors";
 import { POST as changePassword } from "@/app/api/auth/change-password/route";
-import { callEveryAdminRoute, notRefusedWith } from "./admin-route-calls";
+import { callEveryAdminRoute, notRefusedWith, REFUSAL_ADVICE, routeCount } from "./admin-route-calls";
 
 describe("Phase 3 Implementation Gates & Security Contracts", () => {
   describe("Gate 1: Timestamp Validator (Regex + Parse + Canonical Round-Trip)", () => {
@@ -315,8 +315,8 @@ describe("Phase 3 Implementation Gates & Security Contracts", () => {
 
     it("returns 401 UNAUTHORIZED with a correlation id from every exported method", { timeout: 60_000 }, async () => {
       const answers = await callEveryAdminRoute();
-      expect(answers.length).toBeGreaterThan(50); // discovery sanity check
-      expect(notRefusedWith(answers, 401, "UNAUTHORIZED")).toEqual([]);
+      expect(routeCount(answers)).toBeGreaterThan(50); // discovery sanity check
+      expect(notRefusedWith(answers, 401, "UNAUTHORIZED"), REFUSAL_ADVICE).toEqual([]);
     });
 
     it("assertOperationalAccess blocks actors requiring password change with 403 PASSWORD_CHANGE_REQUIRED", () => {

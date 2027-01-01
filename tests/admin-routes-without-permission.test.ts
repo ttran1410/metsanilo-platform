@@ -9,7 +9,7 @@ import { listUserPermissions } from "@/domain/access";
 import { resetBetterAuthForTests } from "@/lib/better-auth";
 import { resetEnvForTests } from "@/lib/env";
 import { defaultPermissionsForRole } from "@/lib/permissions";
-import { callEveryAdminRoute, notRefusedWith, type AdminRouteAnswer } from "./admin-route-calls";
+import { callEveryAdminRoute, notRefusedWith, REFUSAL_ADVICE, routeCount, type AdminRouteAnswer } from "./admin-route-calls";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
 
 /**
@@ -62,11 +62,8 @@ describe("every /api/admin/* handler refuses a signed-in person without permissi
 
   it("answers 403 FORBIDDEN with a correlation id from every method, except for the person's own account", () => {
     const others = answers.filter((answer) => !(answer.route in OWN_ACCOUNT_ROUTES));
-    expect(others.length).toBeGreaterThan(50); // discovery sanity check
-    expect(
-      notRefusedWith(others, 403, "FORBIDDEN"),
-      "These methods let in a person without permissions. Give each its `permission` in executeAdminRoute (src/app/api/admin/module.ts).",
-    ).toEqual([]);
+    expect(routeCount(others)).toBeGreaterThan(50); // discovery sanity check
+    expect(notRefusedWith(others, 403, "FORBIDDEN"), `${REFUSAL_ADVICE} A route about the person's own account goes into OWN_ACCOUNT_ROUTES with a reason.`).toEqual([]);
   });
 
   it("lets the same person use the routes of their own account, so the list stays true and the session is real", () => {

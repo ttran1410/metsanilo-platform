@@ -48,6 +48,15 @@ export async function callEveryAdminRoute(headers: Record<string, string> = {}):
   return answers;
 }
 
+/** How many route files answered, to see that the search still finds them. */
+export function routeCount(answers: AdminRouteAnswer[]): number {
+  return new Set(answers.map((answer) => answer.route.split(" ").at(-1))).size;
+}
+
+/** Shown when a method does not refuse. */
+export const REFUSAL_ADVICE = "These methods do not refuse. 200 or 422: nothing stops the person, so give the method its `permission` in executeAdminRoute (src/app/api/admin/module.ts). "
+  + "404 on a route with a [param]: it checks the value before the person; check the person first, or add a real value to paramValues in tests/admin-route-calls.ts.";
+
 /** The answers that are not this refusal, one readable line each. */
 export function notRefusedWith(answers: AdminRouteAnswer[], status: number, code: string): string[] {
   return answers
