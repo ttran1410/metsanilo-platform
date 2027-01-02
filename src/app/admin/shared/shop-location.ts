@@ -24,6 +24,8 @@ export const shopTimezone = () => shopLocation().timezone;
 export const shopToday = () => todayInTimezone(shopTimezone());
 /** The country of a phone number without a code. */
 export const shopCountry = () => shopLocation().country;
+/** The shop's own number; empty for none. */
+export const shopPhone = () => shopLocation().phone ?? "";
 /** Filled in on a new delivery; empty for none. */
 export const usualCity = () => shopLocation().usualCity;
 

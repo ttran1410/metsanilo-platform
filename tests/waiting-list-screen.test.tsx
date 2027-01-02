@@ -17,6 +17,7 @@ vi.mock("next/navigation", async () => {
 });
 
 import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
+import { orderDay } from "@/app/admin/orders/list/order-presentation";
 import { setShopLocation, shopToday } from "@/app/admin/shared/shop-location";
 import { addCalendarDays } from "@/lib/calendar-date";
 import type { Place } from "@/app/admin/waiting-list/waiting-list-requests";
@@ -83,9 +84,9 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
 
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5); });
 const shell = (screen: ReactNode) => createElement("div", null, createElement("h1", { id: "ui-header-heading" }), createElement("div", { id: "ui-header-actions" }), screen, createElement(AdminToastRegion));
-async function openList(query = "", permissions = everything) {
+async function openList(query = "", permissions = everything, offInShop = false) {
   window.history.replaceState(null, "", `/admin/waiting-list${query}`);
-  await act(async () => root.render(shell(createElement(WaitingListWorkspace, { products, formProducts, permissions }))));
+  await act(async () => root.render(shell(createElement(WaitingListWorkspace, { products, formProducts, permissions, offInShop }))));
   await settle();
 }
 const clean = (text: string | null) => (text ?? "").replace(/ /g, " ");
@@ -169,6 +170,54 @@ describe("the waiting list (#1197)", () => {
     expect(text(".ui-toast-region")).toContain("Saved: Olavi was asked");
     await press("Undo");
     expect(writes.at(-1)).toEqual({ request: "PATCH olavi", body: { action: "KEEP_WAITING", expectedVersion: 2 } });
+  });
+
+  it("never offers to mark a landline as asked by text message or WhatsApp (#1376)", async () => {
+    places = [place("olavi", "Olavi Heino", { phone: "+35825550170" })];
+    await openList("?open=olavi");
+    await press("More actions for Olavi Heino");
+    expect(control("Mark as asked by phone")).toBeDefined();
+    expect(control("Mark as asked by text message")).toBeUndefined();
+    expect(control("Mark as asked by whatsapp")).toBeUndefined();
+  });
+
+  it("says on the list that the shop offers no waiting list while it is off in Settings (#1376)", async () => {
+    const said = "The waiting list is off in the shop.";
+    await openList();
+    expect(text()).not.toContain(said);
+    await act(async () => root.render(null));
+    await openList("", { ...everything, canWrite: false }, true);
+    expect(text()).toContain(said);
+    expect(text()).toContain("You can look, but not change the waiting list.");
+    expect(text()).not.toContain("you can still add people");
+  });
+
+  it("takes the number with its country, and says what is wrong with a number that is refused (#1376)", async () => {
+    await openList();
+    await press("Add to the list");
+    expect(control("Country code: Finland, +358")).toBeDefined();
+    instead["POST "] = Response.json({ code: "VALIDATION_ERROR", message: "Invalid phone number", fieldErrors: { mobile: "PHONE_TOO_SHORT" } }, { status: 422 });
+    await type("Name", "Liisa Esimerkki");
+    await type("Mobile number", "040 12");
+    await press("Add to the list");
+    expect(writes).toEqual([expect.objectContaining({ body: expect.objectContaining({ phone: "040 12" }) })]);
+    expect(text(".ui-dialog")).toContain("The number is too short. Please check it.");
+  });
+
+  it("signs the ready message with the shop's phone number (#1376)", async () => {
+    setShopLocation({ ...PORI, phone: "+358409990000" });
+    await openList("?open=kaisa");
+    await press("Write");
+    expect(document.querySelector<HTMLTextAreaElement>(".ui-dialog textarea")!.value).toMatch(/\nBest regards, Metsänilo\n\+358 40 999 0000$/);
+  });
+
+  it("shows only the day of a question from an earlier day in the list (#1376)", async () => {
+    const day = addCalendarDays(shopToday(), -3);
+    places = [place("kaisa", "Kaisa Esimerkki", { view: "contacted", askedAt: `${day}T06:15:00.000Z`, askedVia: "TEXT" })];
+    await openList("?view=contacted&open=kaisa");
+    const said = `Asked ${orderDay(day, { names: false })}`;
+    expect(text("table .ui-badge")).toBe(said);
+    expect(text(".ui-list-preview")).toMatch(new RegExp(`Asked at ${orderDay(day, { names: false })}, \\d\\d\\.15, by text message\\.`));
   });
 
   it("shows the day found for any new day apart from the wish, and writes about it (#1209)", async () => {

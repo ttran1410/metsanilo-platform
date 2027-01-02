@@ -1,5 +1,6 @@
 import type { orders } from "@/db/schema";
 import { formatShortEuros as euros, formatLitres, formatStorefrontDate, type Locale } from "@/lib/format";
+import { formatPhone } from "./phone-number";
 
 /** What staff write to the customer about. */
 export type MessageMoment = "NEW" | "CONFIRMED" | "READY" | "OUT_FOR_DELIVERY" | "CANCELLED" | "NO_SHOW" | "REVIEW";
@@ -117,9 +118,10 @@ export type MessagePlace = { language: Locale; name: string; productName: Record
 /**
  * The message to somebody on the waiting list (#1197), in their language: the day they wanted, or the one found for any new
  * day, has litres, or, with `days`,
- * which other days have enough now. Nothing is held for them, so it asks for an answer soon.
+ * which other days have enough now. Nothing is held for them, so it asks for an answer soon. The Finnish names the
+ * berries after a colon, because the code cannot bend Finnish words (#1376).
  */
-export function waitingMessage(place: MessagePlace, { days }: { days?: string[] } = {}) {
+export function waitingMessage(place: MessagePlace, { days, phone }: { days?: string[]; /** The shop's own, under the greeting; none when empty. */ phone?: string } = {}) {
   const locale = place.language;
   const fi = locale === "fi";
   const berries = `${place.productName[locale]} ${formatLitres(place.wantedMl, locale)} l`;
@@ -136,13 +138,14 @@ export function waitingMessage(place: MessagePlace, { days }: { days?: string[] 
     const list = named.length > 1 ? `${named.slice(0, -1).join(", ")} ${fi ? "ja" : "and"} ${named.at(-1)}` : named[0] ?? "";
     // Only true when the day takes orders and has too few litres: not when it has room, is closed, or the berry is not sold.
     if (place.fulfillmentDate && place.dayOpen && place.freeMl < place.wantedMl) lines.push(fi ? `Toivomasi päivä ${formatStorefrontDate(place.fulfillmentDate, locale, { day: "numeric", month: "numeric" })} on yhä täynnä.` : `The day you wanted, ${formatStorefrontDate(place.fulfillmentDate, locale, { weekday: "long", day: "numeric", month: "long" })}, is still full.`);
-    lines.push(sentence(fi ? `Meillä on vapaana ${berries}` : `We have ${berries} free`, list));
+    lines.push(fi ? sentence("Nyt on vapaana:", berries, list) : sentence(`We have ${berries} free`, list));
     lines.push(named.length > 1
       ? fi ? "Sopisiko jokin näistä päivistä? Kerro päivä, niin teemme varauksen." : "Would one of these days suit you? Tell us the day, and we will make the reservation."
       : fi ? "Sopisiko se? Vastaa kyllä, niin teemme varauksen." : "Would that suit you? Answer yes, and we will make the reservation.");
   } else if (free) {
-    lines.push(sentence(fi ? `Meillä on nyt vapaana ${berries}` : `We now have ${berries} free`, onDay(free)));
+    lines.push(fi ? sentence("Nyt on vapaana:", berries, onDay(free)) : sentence(`We now have ${berries} free`, onDay(free)));
     lines.push(fi ? "Haluatko ne vielä? Vastaathan pian, koska marjoja voi varata myös verkkokaupasta." : "Do you still want them? Please answer soon, because the berries can also be reserved online.");
   }
-  return `${fi ? "Hei" : "Hello"} ${firstName(place.name)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`.replace(/[\u00a0\u202f]/g, " ");
+  const signed = [`${fi ? "Terveisin" : "Best regards,"} Metsänilo`, phone && formatPhone(phone)].filter(Boolean).join("\n");
+  return plainSpaces(`${fi ? "Hei" : "Hello"} ${firstName(place.name)}! ${lines.join(" ")}\n${signed}`);
 }

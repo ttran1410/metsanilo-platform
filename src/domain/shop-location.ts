@@ -5,12 +5,13 @@ import { DomainError } from "./errors";
 import { CALLING_CODES, isPhoneCountry, type PhoneCountry } from "./phone-number";
 
 /** Where the shop is, as set in Settings (#1157): what its phone numbers, addresses, dates and times start from. */
-export type ShopLocation = { country: PhoneCountry; /** Empty for none. */ usualCity: string; timezone: string };
+export type ShopLocation = { country: PhoneCountry; /** Empty for none. */ usualCity: string; timezone: string; /** The shop's own number, for the ready messages (#1376). */ phone?: string };
 
 export async function shopLocation(database: Pick<Database, "select">, shopId: string): Promise<ShopLocation> {
-  const [shop] = await database.select({ country: shops.country, usualCity: shops.usualCity, timezone: shops.timezone }).from(shops).where(eq(shops.id, shopId));
+  const [shop] = await database.select({ country: shops.country, usualCity: shops.usualCity, timezone: shops.timezone, contactPhone: shops.contactPhone }).from(shops).where(eq(shops.id, shopId));
   if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
-  return { ...shop, country: countryOf(shop) };
+  const { contactPhone, ...location } = shop;
+  return { ...location, country: countryOf(shop), phone: contactPhone ?? "" };
 }
 
 /** The country of a phone number without a code. The settings accept only countries that have one. */

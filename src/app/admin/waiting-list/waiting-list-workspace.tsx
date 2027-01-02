@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { FileQuestion, Plus } from "lucide-react";
 import type { WaitingListView } from "@/domain/waiting-list-values";
-import { formatPhone } from "@/domain/phone-number";
+import { formatPhone, isLandline } from "@/domain/phone-number";
 import { permissionLabel } from "@/lib/permissions";
 import { copyToClipboard } from "../orders/detail/order-cards";
 import type { FormProduct } from "../orders/form/order-form-model";
@@ -37,7 +37,7 @@ const DONE: Record<Step, (name: string) => string> = { NO_ANSWER: (name) => `${n
 /** What Undo does after a step. */
 const UNDO: Partial<Record<Step, Step>> = { ARCHIVE: "PUT_BACK" };
 
-export function WaitingListWorkspace({ products, formProducts, permissions }: { products: ProductLabel[]; formProducts: FormProduct[]; permissions: WaitingPermissions }) {
+export function WaitingListWorkspace({ products, formProducts, permissions, offInShop }: { products: ProductLabel[]; formProducts: FormProduct[]; permissions: WaitingPermissions; /** “Waiting list” is not ticked in Settings. */ offInShop: boolean }) {
   const { canWrite } = permissions;
   const [address, change] = useAdminListAddress(WAITING_LIST_ADDRESS);
   const list = useAdminListData<WaitingPage>(waitingListRequestPath(address), "waiting-list", "The waiting list");
@@ -97,7 +97,7 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
     const open = item.view !== "archive";
     return [
       ...(inPreview ? [] : [{ id: "open", label: "Open", onClick: () => openAnywhere(item) }]),
-      ...(canWrite && open ? (Object.keys(VIA) as AskedVia[]).map((via) => ({ id: `asked-${via}`, label: `Mark as asked by ${VIA[via].toLowerCase()}`, onClick: () => void run(item, "ASKED", { via, otherDay: item.askedAt ? item.askedOtherDay : item.view === "waiting" }) })) : []),
+      ...(canWrite && open ? (Object.keys(VIA) as AskedVia[]).filter((via) => via === "PHONE" || !isLandline(item.phone)).map((via) => ({ id: `asked-${via}`, label: `Mark as asked by ${VIA[via].toLowerCase()}`, onClick: () => void run(item, "ASKED", { via, otherDay: item.askedAt ? item.askedOtherDay : item.view === "waiting" }) })) : []),
       ...(canWrite && item.view === "contacted" && !item.noAnswerAt ? [{ id: "keep", label: "Keep waiting", onClick: () => void run(item, "KEEP_WAITING") }] : []),
       ...(canWrite && open && (item.view !== "waiting" || (!inPreview && item.fulfillmentDate)) ? [{ id: "other-day", label: "Offer another day", onClick: () => setWriting({ place: item, otherDay: true }) }] : []),
       { id: "copy", label: "Copy phone number", onClick: () => copyToClipboard(item.phone) },
@@ -148,9 +148,12 @@ export function WaitingListWorkspace({ products, formProducts, permissions }: { 
           <span><PlaceBadge place={item} /></span>
         </span>}
         empty={{ ...EMPTY[view], action: view === "to_contact" && summary?.waiting ? <AdminButton onClick={() => change({ view: "waiting" })}>See who is waiting</AdminButton> : view === "waiting" && canWrite ? <AdminButton onClick={() => setAdding(true)}>Add to the list</AdminButton> : undefined }}
-        notice={!canWrite
-          ? <AdminNote kind="information" id="waiting-list-view-only" title="You can look, but not change the waiting list." text={`Ask an admin for the permission “${permissionLabel("waiting_list.write")}”.`} />
-          : view === "archive" && <p className="ui-field-hint">Everybody here is deleted after 7 days, or when the harvest ends if they had no day. Orders stay.</p>}
+        notice={(offInShop || !canWrite || view === "archive") && <>
+          {offInShop && <AdminNote kind="information" id="waiting-list-off-in-shop" title="The waiting list is off in the shop." text={canWrite ? "Nobody can join it there. Everybody on this list stays, and you can still add people who call or write. It is turned on in Settings, under Storefront." : "Nobody can join it there. Everybody on this list stays."} />}
+          {!canWrite
+            ? <AdminNote kind="information" id="waiting-list-view-only" title="You can look, but not change the waiting list." text={`Ask an admin for the permission “${permissionLabel("waiting_list.write")}”.`} />
+            : view === "archive" && <p className="ui-field-hint">Everybody here is deleted after 7 days, or when the harvest ends if they had no day. Orders stay.</p>}
+        </>}
         openId={address.open}
         preview={address.open && (place
           ? <WaitingPreview place={place} products={products} permissions={permissions} failure={failure?.id === place.id ? failure : null} busy={busy?.id === place.id ? busy.step : null}

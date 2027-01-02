@@ -3,7 +3,8 @@ import type { WAITING_LIST_STAFF_SOURCES } from "@/domain/waiting-list-values";
 import { orderDay, orderLitres, orderMoment, type ProductLabel } from "../orders/list/order-presentation";
 import { AdminBadge, AdminProductName } from "../ui/admin-controls";
 import { sentence } from "../customers/customer-presentation";
-import { shopToday } from "../shared/shop-location";
+import { shopTimezone, shopToday } from "../shared/shop-location";
+import { dateKeyInTimezone } from "@/lib/format";
 import type { AskedVia, Place } from "./waiting-list-requests";
 
 /** How the waiting list and its preview say where somebody is (#1197). */
@@ -31,12 +32,15 @@ export function PlaceBerries({ place, products }: { place: Place; products: Prod
   return <AdminProductName color={products.find(({ id }) => id === place.productId)?.color ?? null} amount={orderLitres(place.wantedMl)}>{place.productName.en}</AdminProductName>;
 }
 
+/** In the list an earlier day is said without its time, so that the label fits. The preview says both. */
+const askedWhen = (at: string) => { const day = dateKeyInTimezone(shopTimezone(), at); return day === shopToday() ? orderMoment(at) : orderDay(day, { names: false }); };
+
 export function PlaceBadge({ place }: { place: Place }) {
   if (place.view === "to_contact") return <AdminBadge tone="needs" icon={<MessageSquare aria-hidden="true" />}>Write now</AdminBadge>;
   if (place.view === "contacted" && hasAnswered(place)) return <AdminBadge tone="needs" icon={<MessageSquare aria-hidden="true" />}>Has answered</AdminBadge>;
   if (place.view === "contacted") return place.noAnswerAt
     ? <AdminBadge tone="needs" icon={<PhoneMissed aria-hidden="true" />}>No answer</AdminBadge>
-    : <AdminBadge tone="new" icon={<Clock aria-hidden="true" />}>Asked {orderMoment(place.askedAt!)}</AdminBadge>;
+    : <AdminBadge tone="new" icon={<Clock aria-hidden="true" />}>Asked {askedWhen(place.askedAt!)}</AdminBadge>;
   if (place.view === "waiting") return place.dayClosedBecause
     ? <AdminBadge tone="blocked" icon={<Ban aria-hidden="true" />}>Cannot be asked now</AdminBadge>
     : <AdminBadge icon={<Clock aria-hidden="true" />}>Waiting</AdminBadge>;
