@@ -524,3 +524,17 @@ describe("sell a harvest again: its new days and their litres (#1248)", () => {
     expect(await offered()).toEqual(["2099-07-11"]);
   });
 });
+
+describe("litres from before, when a harvest's first day moves earlier (#1530)", () => {
+  it.each([["true", 0, 1], ["false", 20_000, 0]])("with the season switch %s, leaves %i ml", async (enforced, left, entries) => {
+    process.env.SHARED_SEASONS_ENFORCED = enforced;
+    resetEnvForTests();
+    await database.insert(availability).values({ id: "before", shopId: "shop-main", productId: "blue", seasonId: "blue-summer", businessDate: "2099-07-02", capacityMl: 20_000, reservedMl: 0, updatedAt: now });
+
+    const { version } = (await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, "blue-summer") }))!;
+    await updateHarvestSeason(database, "blue-summer", "blue", { startDate: "2099-07-01", expectedVersion: version }, "staff-1");
+
+    expect(await database.query.availability.findFirst({ where: eq(availability.id, "before") })).toMatchObject({ capacityMl: left });
+    expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "availability.planned"))).toHaveLength(entries);
+  });
+});
