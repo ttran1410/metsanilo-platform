@@ -171,7 +171,7 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(rollup.starDistribution["4"]).toBe(1);
   });
 
-  it("keeps the public rollup empty until a review is approved and clears it after hiding", async () => {
+  it("[REV-02] A new review waits. It shows in the shop, and its stars count, only after somebody publishes it", async () => {
     expect(await getReviewRollup(database)).toMatchObject({ ratingAvg: 0, reviewCount: 0 });
 
     const review = await createPublicReview(database, {
@@ -181,10 +181,22 @@ describe("Review Engine & Social Proof Trust System", () => {
       publicationAcknowledgement: true,
       locale: "en",
     });
+    const shown = async () => (await listPublishedReviews(database) as Array<{ id: string }>).map(({ id }) => id).sort();
+    expect((await storedReview(review.id))!.status).toBe("PENDING");
+    // One that staff add waits too. It still waits while the stars are counted for the first one.
+    const added = await createManualReview(database, { displayName: "Added by staff", rating: 5, originalText: "Said by phone: very good berries.", acknowledgementSource: "PHONE", actor: "admin@test.fi" });
+    expect(added.status).toBe("PENDING");
+    expect(await shown()).toEqual([]);
     expect(await getReviewRollup(database)).toMatchObject({ ratingAvg: 0, reviewCount: 0 });
 
     await moderateReview(database, { id: review.id, status: "APPROVED", actor: "admin@test.fi" });
+    expect(await shown()).toEqual([review.id]);
     expect(await getReviewRollup(database)).toMatchObject({ ratingAvg: 3, reviewCount: 1 });
+
+    await moderateReview(database, { id: added.id, status: "APPROVED", actor: "admin@test.fi" });
+    expect(await shown()).toEqual([review.id, added.id].sort());
+    expect(await getReviewRollup(database)).toMatchObject({ ratingAvg: 4, reviewCount: 2 });
+    await moderateReview(database, { id: added.id, status: "HIDDEN", actor: "admin@test.fi" });
 
     await moderateReview(database, { id: review.id, status: "HIDDEN", actor: "admin@test.fi" });
     expect(await getReviewRollup(database)).toMatchObject({ ratingAvg: 0, reviewCount: 0 });

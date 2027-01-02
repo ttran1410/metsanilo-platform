@@ -78,12 +78,30 @@ const saved = () => database.select().from(reviews);
 const audits = async () => (await database.select().from(auditEntries)).filter(({ action }) => action.startsWith("order.")).map(({ action, actor, entityId, detailsJson }) => ({ action, actor, entityId, details: JSON.parse(detailsJson) }));
 
 describe("sending the review", () => {
-  it("saves one review when it is sent twice at the same moment", async () => {
-    await order("one");
-    const { secret } = await make("one");
-    const answers = await Promise.all([send(secret), send(secret), send(secret)]);
-    expect(answers.map(({ status, code }) => [status, code]).toSorted()).toEqual([[201, undefined], [409, "ORDER_LINK_REVIEW_SENT"], [409, "ORDER_LINK_REVIEW_SENT"]]);
-    expect(await saved()).toHaveLength(1);
+  describe("[REV-03] A private link takes one review", () => {
+    it("saves one review when it is sent twice at the same moment", async () => {
+      await order("one");
+      const { secret } = await make("one");
+      const answers = await Promise.all([send(secret), send(secret), send(secret)]);
+      expect(answers.map(({ status, code }) => [status, code]).toSorted()).toEqual([[201, undefined], [409, "ORDER_LINK_REVIEW_SENT"], [409, "ORDER_LINK_REVIEW_SENT"]]);
+      expect(await saved()).toHaveLength(1);
+    });
+
+    it("takes no other one later, also after it was published", async () => {
+      await order("one");
+      const { secret } = await make("one");
+      const { id } = await send(secret);
+      const refused = async () => {
+        const before = await saved();
+        expect(await page(secret)).toMatchObject({ review: "SENT" });
+        expect(await send(secret, { rating: 1, reviewText: "Another opinion" })).toMatchObject({ status: 409, code: "ORDER_LINK_REVIEW_SENT" });
+        expect(await saved()).toEqual(before);
+      };
+      at("2026-09-10T09:00:00.000Z");
+      await refused();
+      await moderateReview(database, { id, status: "APPROVED", actor: "boss" });
+      await refused();
+    });
   });
 
   it("takes the customer, the berry, the day and the badge from the order, and nothing from the request", async () => {

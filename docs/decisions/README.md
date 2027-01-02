@@ -3,7 +3,7 @@ status: current
 area: decisions
 code:
   - AGENTS.md
-last_verified: 2026-12-28
+last_verified: 2027-01-02
 ---
 
 # Decisions
@@ -46,3 +46,4 @@ A decision records **why** the system works a certain way when there was a real 
 | [0027](0027-count-visits-as-daily-totals.md) | Visits are counted as daily totals, without cookies | accepted | reports |
 | [0028](0028-private-links.md) | Private links instead of accounts | accepted | orders |
 | [0029](0029-behavior-tests-in-this-repository.md) | Behavior tests live in this repository | accepted | operations |
+| [0030](0030-statistics-only-after-a-yes.md) | Visits of one person are saved only after a yes | accepted (not built) | reports |

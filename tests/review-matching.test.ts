@@ -89,25 +89,27 @@ describe("which order counts", () => {
     expect(await kindOf(PHONE)).toEqual(["FOUND", "one"]);
   });
 
-  it("counts three months from the handover to the day the review was sent, in the shop's time", async () => {
-    // 21:30 in Helsinki, still the same day in both places; the last day ends at midnight in Helsinki (22:00 in winter).
-    await order("one", { completedAt: "2026-08-20T18:30:00.000Z" });
-    expect(await kindOf(PHONE, "2026-11-20T21:59:00.000Z")).toEqual(["FOUND", "one"]);
-    expect(await kindOf(PHONE, "2026-11-20T22:01:00.000Z")).toEqual(["OLDER", "one"]);
-    expect(await kindOf("#r-one", "2027-11-20T22:01:00.000Z")).toEqual(["FOUND", "one"]);
-  });
+  describe("[REV-04] A phone number or email finds an order for 3 months after the customer got the berries. An order number always finds it", () => {
+    it("counts three months from the handover to the day the review was sent, in the shop's time", async () => {
+      // 21:30 in Helsinki, still the same day in both places; the last day ends at midnight in Helsinki (22:00 in winter).
+      await order("one", { completedAt: "2026-08-20T18:30:00.000Z" });
+      expect(await kindOf(PHONE, "2026-11-20T21:59:00.000Z")).toEqual(["FOUND", "one"]);
+      expect(await kindOf(PHONE, "2026-11-20T22:01:00.000Z")).toEqual(["OLDER", "one"]);
+      for (const later of ["2026-11-20T22:01:00.000Z", "2027-11-20T22:01:00.000Z", "2036-11-20T22:01:00.000Z"]) expect(await kindOf("#r-one", later), later).toEqual(["FOUND", "one"]);
+    });
 
-  it.each([PHONE, "aino@example.fi", "aino.esimerkki"])("has the same last day for %s", async (contact) => {
-    await database.update(customers).set({ email: "aino@example.fi", facebookProfile: "facebook.com/aino.esimerkki" });
-    await order("one");
-    expect(await kindOf(contact, "2026-11-20T21:59:00.000Z")).toEqual(["FOUND", "one"]);
-    expect(await kindOf(contact, "2026-11-20T22:01:00.000Z")).toEqual(["OLDER", "one"]);
-  });
+    it.each([PHONE, "aino@example.fi", "aino.esimerkki"])("has the same last day for %s", async (contact) => {
+      await database.update(customers).set({ email: "aino@example.fi", facebookProfile: "facebook.com/aino.esimerkki" });
+      await order("one");
+      expect(await kindOf(contact, "2026-11-20T21:59:00.000Z")).toEqual(["FOUND", "one"]);
+      expect(await kindOf(contact, "2026-11-20T22:01:00.000Z")).toEqual(["OLDER", "one"]);
+    });
 
-  it("takes the day of the handover from the shop's clock", async () => {
-    // 20 August in UTC, but half past one on 21 August in Helsinki.
-    await order("one", { completedAt: "2026-08-20T22:30:00.000Z" });
-    expect(await kindOf(PHONE, "2026-11-21T12:00:00.000Z")).toEqual(["FOUND", "one"]);
+    it("takes the day of the handover from the shop's clock", async () => {
+      // 20 August in UTC, but half past one on 21 August in Helsinki.
+      await order("one", { completedAt: "2026-08-20T22:30:00.000Z" });
+      expect(await kindOf(PHONE, "2026-11-21T12:00:00.000Z")).toEqual(["FOUND", "one"]);
+    });
   });
 
   it("counts a past order that staff typed in later from its own day", async () => {
