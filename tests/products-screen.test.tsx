@@ -35,6 +35,7 @@ let root: Root;
 let phone: boolean;
 let shop: ProductItem[];
 let impact: ProductDetail["impact"];
+let peopleWaiting: number | null;
 let reads: string[];
 let writes: Array<{ request: string; body: Values }>;
 /** Answers instead of the server, by "METHOD path after /api/admin/". Used once. `"lost"` saves and then drops the answer. */
@@ -101,7 +102,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const [, id] = path.split("/");
   if (!id) return Response.json({ data: { items: shop, total: shop.length, viewCounts: { all: shop.length, selling: 1, needsWork: 2, archived: 0 } } });
   if (!find(id)) return refusal("NOT_FOUND", {}, 404);
-  return Response.json({ data: { ...find(id), impact, week: { from: "2026-07-01", to: "2026-07-07", reservedMl: 105_000, leftMl: 735_000 } } satisfies ProductDetail });
+  return Response.json({ data: { ...find(id), impact, peopleWaiting, week: { from: "2026-07-01", to: "2026-07-07", reservedMl: 105_000, leftMl: 735_000 } } satisfies ProductDetail });
 }
 
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5); });
@@ -153,7 +154,7 @@ beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  phone = false; reads = []; writes = []; instead = {}; impact = { ...noUse };
+  phone = false; reads = []; writes = []; instead = {}; impact = { ...noUse }; peopleWaiting = 0;
   shop = [
     berry("blue", "Blueberry"),
     berry("rasp", "Raspberry", { gaps: ["DESCRIPTION_EN"] }, { color: "pink", descriptionEn: "" }),
@@ -684,6 +685,130 @@ describe("deleting", () => {
     expect(text('[role="dialog"], [role="alertdialog"]')).toContain("You can archive it with the permission");
     expect(text('[role="dialog"], [role="alertdialog"]')).not.toContain("Archive it instead");
     expect(control("Archive product")).toBeUndefined();
+  });
+});
+
+describe("archiving a berry that somebody waits for or ordered (#1504)", () => {
+  const question = () => text('[role="alertdialog"]');
+  const places: Array<[string, () => Promise<void>, string]> = [["the list", openList, "More actions for Blueberry"], ["the berry's page", openProduct, "More actions"]];
+  const archive = async (open: () => Promise<void>, menu: string) => {
+    await open();
+    await press(menu);
+    await press(menu === "More actions" ? "Archive product" : "Archive");
+  };
+
+  it.each(places)("asks first in %s, with the numbers, and archives only after a yes", async (_, open, menu) => {
+    impact = { ...noUse, openOrders: 3, orders: 9, waitingPlaces: 7 };
+    peopleWaiting = 2;
+    await archive(open, menu);
+    expect(question()).toContain("Archive Blueberry?3 open orders go on. 2 people are waiting, and nobody can be asked while it is archived.");
+    expect(writes).toEqual([]);
+    await press("Keep it");
+    expect([question(), writes]).toEqual(["", []]);
+    await press(menu);
+    await press(menu === "More actions" ? "Archive product" : "Archive");
+    await press("Archive product");
+    expect(writes).toEqual([{ request: "PATCH products/blue", body: { action: "active", active: false } }]);
+    expect(question()).toBe("");
+    expect(text(".ui-toast")).toContain("Blueberry archived");
+    await press("Bring it back");
+    expect(find("blue").product.active).toBe(true);
+  });
+
+  it("names only what there is, one or several", async () => {
+    impact = { ...noUse, openOrders: 1, orders: 1 };
+    await archive(openList, "More actions for Blueberry");
+    expect(question()).toContain("1 open order goes on.");
+    expect(question()).not.toContain("waiting");
+    await press("Keep it");
+    impact = { ...noUse, waitingPlaces: 1 };
+    peopleWaiting = 1;
+    await archive(openList, "More actions for Blueberry");
+    expect(question()).toContain("1 person is waiting, and nobody can be asked while it is archived.");
+    expect(question()).not.toContain("open order");
+  });
+
+  it.each(places)("asks nothing in %s when the orders are finished and the places are in the Archive", async (_, open, menu) => {
+    impact = { ...noUse, orders: 9, waitingPlaces: 7 };
+    await archive(open, menu);
+    expect(question()).toBe("");
+    expect(find("blue").product.active).toBe(false);
+  });
+
+  it.each(places)("says in %s that the numbers could not be read, and leaves the choice to staff", async (_, open, menu) => {
+    await open();
+    await press(menu);
+    instead["GET products/blue"] = "offline";
+    await press(menu === "More actions" ? "Archive product" : "Archive");
+    expect(question()).toContain("We could not check the open orders and the waiting list.");
+    expect(question()).not.toMatch(/\b0\b/);
+    expect(writes).toEqual([]);
+    await press("Archive product");
+    expect(find("blue").product.active).toBe(false);
+  });
+
+  it("says so when somebody may not see the waiting list, instead of taking it for zero", async () => {
+    peopleWaiting = null;
+    impact = { ...noUse, waitingPlaces: 1 };
+    await archive(openList, "More actions for Blueberry");
+    expect(question()).toContain("You need the permission “See the waiting list and its phone numbers” to see if people are waiting.");
+    expect(writes).toEqual([]);
+    await press("Keep it");
+    // Without any place in line nobody can be waiting.
+    impact = { ...noUse };
+    await archive(openList, "More actions for Blueberry");
+    expect([question(), find("blue").product.active]).toEqual(["", false]);
+  });
+
+  it("moves to the message when the shop refuses after a yes", async () => {
+    impact = { ...noUse, openOrders: 1, orders: 1 };
+    await archive(openProduct, "More actions");
+    instead["PATCH products/blue"] = refusal("FORBIDDEN", {}, 403);
+    await press("Archive product");
+    expect(question()).toBe("");
+    expect(text(".ui-settings-banner")).toContain("Blueberry was not archived.");
+    expect(document.activeElement?.className).toBe("ui-settings-banner");
+  });
+
+  it("gives the same numbers when a delete is refused and archiving is offered", async () => {
+    impact = { ...noUse, openOrders: 3, orders: 9, waitingPlaces: 7 };
+    peopleWaiting = 2;
+    await openProduct();
+    await press("More actions");
+    await press("Delete product");
+    expect(question()).toContain("3 open orders go on. 2 people are waiting, and nobody can be asked while it is archived.");
+    await press("Archive product");
+    expect([question(), find("blue").product.active]).toEqual(["", false]);
+  });
+});
+
+describe("a price of 0 € (#1504)", () => {
+  it("is refused at the field before sending, for a new berry, a new size and a changed price", async () => {
+    await openList();
+    await press("New product");
+    for (const [label, value] of [["Name in Finnish", "Mansikka"], ["Name in English", "Strawberry"], ["Package in Finnish", "5 litraa"], ["Package in English", "5 litres"], ["Litres", "5"], ["Price", "0"]]) await type(label, value);
+    await press("Create product");
+    expect(errorOf("Price")).toContain("The price must be more than 0 €.");
+    await openProduct();
+    await press("Edit 10 litres");
+    await type("Price", "0,00");
+    await press("Save package");
+    expect(errorOf("Price")).toContain("The price must be more than 0 €.");
+    await press("Cancel");
+    await press("Add package");
+    for (const [label, value] of [["Package in Finnish", "1 litra"], ["Package in English", "1 litre"], ["Litres", "1"], ["Price", "0"]]) await type(label, value);
+    await press("Add package");
+    expect(errorOf("Price")).toContain("The price must be more than 0 €.");
+    expect(writes).toEqual([]);
+  });
+
+  it("does not stop a new name for a size that already costs 0 €", async () => {
+    find("blue").packages[1].priceCents = 0;
+    await openProduct();
+    await press("Edit 10 litres");
+    await type("Package in English", "Taste");
+    await press("Save package");
+    expect(writes).toEqual([{ request: "PATCH packages/blue-10", body: { action: "update", package: { labelEn: "Taste" }, expected: { labelEn: "10 litres" } } }]);
   });
 });
 

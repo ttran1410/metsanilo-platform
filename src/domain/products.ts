@@ -127,9 +127,10 @@ function validateProduct(input: ProductInput, saleDates?: { availableFrom: strin
   };
 }
 
-function validatePackage(input: PackageInput) {
+/** `savedPriceCents`: what the size costs now. One saved at 0 € before the rule keeps its price, so it can still be renamed or hidden (#1504). */
+function validatePackage(input: PackageInput, savedPriceCents?: number) {
   if (!Number.isSafeInteger(input.volumeMl) || input.volumeMl <= 0) throw new DomainError("VALIDATION_ERROR", "Package litres must be positive", 422, { volumeMl: "Must be positive" });
-  if (!Number.isSafeInteger(input.priceCents) || input.priceCents < 0) throw new DomainError("VALIDATION_ERROR", "Package price must be non-negative cents", 422, { priceCents: "Must be non-negative" });
+  if (!Number.isSafeInteger(input.priceCents) || input.priceCents < 0 || (input.priceCents === 0 && savedPriceCents !== 0)) throw new DomainError("VALIDATION_ERROR", "Package price must be more than 0 €", 422, { priceCents: "The price must be more than 0 €." });
   return {
     labelFi: cleanText(input.labelFi, "labelFi", 120), labelEn: cleanText(input.labelEn, "labelEn", 120),
     volumeMl: input.volumeMl, priceCents: input.priceCents, active: input.active,
@@ -197,7 +198,7 @@ export async function createProduct(database: Database, input: Omit<ProductInput
   const dateless = env().SHARED_SEASONS_ENFORCED || (input.availableFrom === undefined && input.availableThrough === undefined);
   const past = dateless ? addCalendarDays(await shopToday(database, shopId), -1) : null;
   if (!input.packages.length) throw new DomainError("VALIDATION_ERROR", "At least one package is required", 422);
-  const packageValues = input.packages.map(validatePackage);
+  const packageValues = input.packages.map((item) => validatePackage(item));
   const defaultIndex = pickDefaultPackage(packageValues);
   const id = randomUUID();
   await database.transaction(async (tx) => {
@@ -411,7 +412,7 @@ export async function updatePackage(database: Database, id: string, input: Parti
   await database.transaction(async (tx) => {
     const current = await tx.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) });
     if (!current) throw new DomainError("NOT_FOUND", "Package not found", 404);
-    const item = { ...validatePackage({ ...current, ...definedFields(input) }), isDefault: current.isDefault };
+    const item = { ...validatePackage({ ...current, ...definedFields(input) }, current.priceCents), isDefault: current.isDefault };
     await assertUnchanged(tx, "package", current, expected);
     if (current.isDefault && !item.active) throw new DomainError("DEFAULT_PACKAGE_REQUIRED", "Choose another default package before deactivating this package", 409);
     await tx.update(packages).set(item).where(and(eq(packages.id, id), eq(packages.shopId, shopId)));
