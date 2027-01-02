@@ -29,7 +29,7 @@
   - Normalized customer directory by phone/email, marketing consent tracking, optional Facebook profile metadata, and historical order attribution. No Facebook connector or synchronization service is implemented.
 - **⭐ Review Engine & Moderation Inbox**:
   - 3-tier customer verification (`✓ Vahvistettu tilaus` [digital order match], `✓ Vahvistettu asiakas` [staff/historical customer link], `Julkinen arvostelu` [unverified]).
-  - Dual-text audit trail (`originalText` for legal/GDPR audit vs `displayText` for public display).
+  - The shop shows only the customer's own words and stars, and nobody can change them.
   - Moderation, featured review scheduling, staff replies, and manual import for reviews received through offline channels. No WhatsApp/SMS connector is implemented.
 - **⚙️ Categorized Administration Settings**:
   - **🏢 Shop Identity**: Brand names (FI/EN), Y-Tunnus, legal business details, customer care lines, Logo & icon uploaders.

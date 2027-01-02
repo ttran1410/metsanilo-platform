@@ -7,7 +7,7 @@ import type { OrderStatus } from "@/domain/order-transitions";
 import type { CustomerRow } from "./customer-row";
 
 export type OrderItem = { id: string; publicReference: string; /** The name on the order. Empty when the customer was erased. */ customerName: string; productId: string; productNameFi: string; productNameEn: string; packageLabelFi: string; packageLabelEn: string; status: OrderStatus; fulfillmentDate: string; fulfillmentMethod: "PICKUP" | "DELIVERY"; volumeMl: number; finalTotalCents: number | null; itemSubtotalCents: number; createdAt: string };
-export type ReviewItem = { id: string; rating: number; originalText: string; displayText: string | null; status: "PENDING" | "PENDING_CONFIRMATION" | "APPROVED" | "REJECTED" | "HIDDEN" | "ARCHIVED"; featured: boolean; verifiedBuyer: boolean; orderId: string | null; sellerReplyText: string | null; sellerRepliedAt: string | null; createdAt: string };
+export type ReviewItem = { id: string; rating: number; originalText: string; status: "PENDING" | "PENDING_CONFIRMATION" | "APPROVED" | "REJECTED" | "HIDDEN" | "ARCHIVED"; featured: boolean; verifiedBuyer: boolean; orderId: string | null; sellerReplyText: string | null; sellerRepliedAt: string | null; createdAt: string };
 /** `sharedSeasonId` and the season fields are null for orders that count towards no season. */
 export type SeasonTimelineGroup = { sharedSeasonId: string | null; nameFi: string | null; nameEn: string | null; startDate: string | null; endDate: string | null; archivedAt: string | null; orderCount: number; fulfilledMl: number; orders: OrderItem[] };
 export type CustomerMetrics = NonNullable<CustomerRow["metrics"]>;

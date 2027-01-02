@@ -8,7 +8,7 @@ code:
   - src/domain/order-intake.ts
   - src/app/api/public/catalog/route.ts
   - src/domain/page-visits.ts
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Rules for every look
@@ -30,7 +30,7 @@ A look may move, group or enlarge these, never leave one out.
 
 | Page | Always there |
 |---|---|
-| Home | Heading and introduction; the next pickup day, its place and the litres left; no prepayment; where the berries come from, how fresh they are and how they are packed; how reserving works; the review average, the number of reviews and some reviews; how to contact the shop |
+| Home | Heading and introduction; the next pickup day, its place and the litres left; no prepayment; where the berries come from, how fresh they are and how they are packed; how reserving works; the reviews that staff chose, with the average and number of all reviews and the words in `_shop/highlight-words.ts` (hidden when none is chosen); how to contact the shop |
 | Each berry | One large photo and a button to the others, name, description, its state, every size with its price and price per litre, and the best-price mark on the largest size when there is more than one |
 | Reservation | The step; the chosen berry, size and price, and a way to change them; the total; each day with the litres left or why it cannot be chosen; the pickup place, address, time and instructions, or that the delivery price is agreed separately; that nothing is paid now, and how to pay; the links Privacy notice and Cookies; the phone number |
 | Sent | Reservation number, what was reserved, the day and the place or the delivery address, the price, how to pay, what happens next, and "Kysyttävää? Soita tai laita viesti." / "Questions? Call or send a message." with call, text and WhatsApp. Right under what was reserved, the block with the reservation's own page (`_shop/own-page.tsx`: open it, or send the link to oneself), only when the answer has `linkPath` |
@@ -128,6 +128,22 @@ A day is offered only when at least the smallest package on sale fits. "Next pic
 - While visits are [counted](../../product/overview.md#visit-counts-1252), Cookies has a part about it and the privacy notice has a paragraph under "When you open a page". While the counting is off, neither mentions it.
 - Both pages exist in every look and cannot be turned off in Settings.
 
+## The cookie popup (planned)
+
+Not built before [#1458](https://github.com/ttran1410/metsanilo-platform/issues/1458) is merged; until then the rules above hold. [Plan and pictures](../cookie-popup/README.md). Words, logic and state are shared in `_shop/`; a look gives the frame and the class names. That part of a look is optional: `classic` has none. `show-look.tsx` decides on the server whether it shows, so it does not flash.
+
+| Where | Place |
+|---|---|
+| Phone and tablet, under 960 px | On top of the "Ask us" bar, which stays visible with its "1 new" |
+| Computer | Bottom right, so the reserve button is free. In Suora bottom left. An open chat is in front of it |
+| Every page with a form: reservation, Become a picker, write a review | A box in the page above the step. It covers no field, button or phone number |
+| Private order and picker pages, privacy notice, Cookies page | Never |
+
+- "Only necessary" and "Accept all" have the same size and weight. Text is 19 px, nothing under 17, and the two buttons are 60 px.
+- With 200% text at 320 px both answers are easy to find. When the popup does not fit, it becomes a box in the page.
+- It does not take the focus by itself, and the page behind it works. Answering never reloads the page: what was typed stays.
+- The Cookies page has the switch in every look and in `classic`.
+
 ## Tell me if a day frees up
 
 A full day on step 2 offers the waiting list while Settings has the tick "Waiting list" ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196), [what it does](../../product/waiting-list.md#in-the-shop-1196)). The hook has the steps `wait` (the form) and `waiting` (sent), and the words are in `_shop/waiting-words.ts`; the look draws them (Sato: `wait-step.tsx`). Not in `classic`.
@@ -172,7 +188,7 @@ The same in every look. No look and no page has its own year, area or slogan.
 ## Building a look
 
 - One private folder per look: `src/app/[locale]/_looks/<look>/`. It holds only markup and styles, and never imports from another look. `tests/storefront-looks.test.tsx` checks the imports, and that no page chooses a look or a theme.
-- Shared, in `src/app/[locale]/_shop/`: data loading (`load.ts`), what can be ordered and the next pickup day (`catalog.ts`), form checks and their texts, sending (`send-reservation.ts`), the review form (`review-form.tsx`, `review-words.ts`). The look gives the form its class names and says what comes after sending.
+- Shared, in `src/app/[locale]/_shop/`: data loading (`load.ts`), what can be ordered and the next pickup day (`catalog.ts`), form checks and their texts, sending (`send-reservation.ts`), the review form (`review-form.tsx`, `review-words.ts`), the words around the chosen reviews (`highlight-words.ts`). The look gives the form its class names and says what comes after sending.
 - The reservation of every new look is `_shop/use-reservation-steps.ts`, with the days (`days.ts`) and the words (`reservation-words.ts`). The look draws the steps. `use-reservation.ts` is the one-page form of `classic`.
 - What the hook needs from a look: one `ref` around all steps, `tabIndex={-1}` on each `h1`, `aria-invalid` on a wrong field and `data-refusal` on the refusal message, so the focus finds them. The reservation gets `key={reservation.idempotencyKey}`. The language link calls `keepStepForOtherLanguage`, keeps `product` and `package` in the address and replaces the history entry.
 - A look exports the pages of the `Look` type (`_looks/look.ts`). They get their data and never load it. `WriteReviewPage` is optional: without it `/reviews/write` redirects to the look's Reviews page. `NotFoundPage` gets no `shop` when the shop could not be read, and `InfoPage` and the legal `Page` none when it is not configured.

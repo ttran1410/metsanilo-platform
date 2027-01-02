@@ -10,11 +10,17 @@ import { botFailure, ignoreQuestion, teachBot, type AnswerItem, type BotFailure,
 /** "lahjakort*" finds "lahjakortteja". */
 const finds = (pattern: string, word: string) => pattern.endsWith("*") ? pattern.length > 1 && word.startsWith(pattern.slice(0, -1).toLowerCase()) : pattern.toLowerCase() === word;
 
+/** What staff chose and typed for a question. Empty when there is nothing to lose. */
+export type Teaching = { key: string; words: string };
+
 /** A question the bot did not know: choose its answer and the words that decide, write a new answer, or ignore it. */
-export function MissedPreview({ question, answers, canManage, onTaught, onIgnored, onNew, onFailed, onClose }: {
+export function MissedPreview({ question, answers, canManage, teaching: { key, words: text }, onTeaching, onTaught, onIgnored, onNew, onFailed, onClose }: {
   question: MissedQuestion;
   answers: AnswerItem[];
   canManage: boolean;
+  /** Held by the page, which asks before it leaves a choice behind (#1518). */
+  teaching: Teaching;
+  onTeaching: (teaching: Teaching) => void;
   onTaught: (answer: AnswerItem, outcome: { reached: string | null; taught: boolean }) => void;
   onIgnored: () => void;
   onNew: () => void;
@@ -22,8 +28,8 @@ export function MissedPreview({ question, answers, canManage, onTaught, onIgnore
   onFailed: (failure: BotFailure) => void;
   onClose: () => void;
 }) {
-  const [key, setKey] = useState("");
-  const [text, setText] = useState("");
+  const setKey = (next: string) => onTeaching({ key: next, words: text });
+  const setText = (next: string) => onTeaching({ key, words: next });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<BotFailure | null>(null);
   const [running, setRunning] = useState<"TEACH" | "IGNORE" | null>(null);

@@ -4,7 +4,7 @@
  * so both designs can share a page. #963 removes the old rules and then this lift.
  */
 /* Signing in, the toast region and the menus are outside the page frame. */
-.admin-app, .ui-auth, .ui-toast-region, .ui-menu-item {
+.admin-app, .ui-auth, .ui-toast-region, .ui-row-menu {
   --ui-canvas: #f5f6f4;
   --ui-panel: #ffffff;
   --ui-sunk: #f0f2ef;
@@ -88,8 +88,23 @@
 .ui-button[aria-busy="true"] svg { animation: ui-spin .8s linear infinite; }
 @keyframes ui-spin { to { transform: rotate(360deg); } }
 
-/* An action in a "More" or row menu. The class wins over `button { font: inherit }`. */
-.ui-menu-item { font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); font-weight: 500; line-height: 1.45; }
+/* The "More" menu of a page, a row or a selection. It is at the end of the page, outside its frame. */
+.row-action-menu { display: inline-block; }
+.ui-row-menu { position: fixed; z-index: 99999; width: 210px; padding: 6px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius-card); background: var(--ui-panel); box-shadow: var(--ui-shadow); color: var(--ui-ink); }
+.ui-row-menu [role="menu"] { display: flex; flex-direction: column; gap: 2px; }
+.ui-row-menu [role="separator"] { margin: 4px 0; border-top: 1px solid var(--ui-line); }
+/* The class wins over `button { font: inherit }`. */
+.ui-menu-item { display: flex; width: 100%; min-height: 36px; align-items: center; gap: 10px; padding: 6px 10px; border: 0; border-radius: 7px; background: none; color: var(--ui-ink); font-family: var(--ui-font), sans-serif; font-size: var(--ui-text-body); font-weight: 500; line-height: 1.45; text-align: left; cursor: pointer; }
+.ui-menu-item:hover { background: var(--ui-sunk); }
+.ui-menu-item[data-danger] { color: var(--ui-blocked); }
+.ui-menu-item[data-danger]:hover { background: var(--ui-blocked-soft); }
+.ui-menu-item[aria-disabled="true"] { background: none; color: var(--ui-ink-quiet); cursor: default; }
+.ui-menu-item:disabled { background: none; cursor: not-allowed; opacity: .4; }
+.ui-menu-item:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.ui-menu-item svg { width: 16px; height: 16px; flex: none; stroke-width: 1.75; }
+.ui-menu-item span { min-width: 0; overflow-wrap: anywhere; }
+.ui-menu-item small { display: block; font-size: var(--ui-text-label); font-weight: 400; }
+@media (pointer: coarse), (max-width: 639px) { .ui-menu-item { min-height: 44px; font-size: 15px; } }
 
 /* Fields */
 .ui-field { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: var(--ui-ink); }

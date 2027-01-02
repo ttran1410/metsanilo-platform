@@ -109,6 +109,7 @@
   .admin-app { --ui-header-icon: 44px; }
   .ui-menu-row, .ui-menu-shortcuts a { height: 44px; }
   .ui-menu-arrow { width: 44px; }
+  .ui-account-panel > :is(a, button) { height: 44px; }
 }
 @media (max-width: 639px) {
   .admin-app, .admin-app:has(.ui-menu[data-collapsed]) { --ui-menu-width: 0px; --ui-tabs-height: calc(62px + env(safe-area-inset-bottom)); }

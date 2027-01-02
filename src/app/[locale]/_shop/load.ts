@@ -117,6 +117,13 @@ export function pageLocale(value: string): Locale {
   return value;
 }
 
+/** The average of every published review. Nothing while the shop hides its reviews or has none. */
+async function loadReviewScore(shop: ShopInfo) {
+  if (!shop.reviewsVisible) return undefined;
+  const { ratingAvg, reviewCount } = await getReviewRollup(db());
+  return reviewCount > 0 ? { ratingAvg, reviewCount } : undefined;
+}
+
 /** The chosen reviews for the home and reservation pages. Nothing while the shop hides its reviews or has chosen none. */
 async function loadHighlights(shop: ShopInfo, locale: Locale) {
   const reviews = shop.reviewsVisible ? await listFeaturedReviews(db(), 3, locale) : [];
@@ -186,6 +193,8 @@ export async function loadReserve(locale: Locale, query: { product?: string; pac
     seasonOver: catalog.seasonOver,
     notice,
     noticeText: reserveNoticeText(notice, locale),
+    /** Of all the reviews, so it shows also when none is chosen. */
+    reviewScore: await loadReviewScore(shop),
     highlights: await loadHighlights(shop, locale),
   };
 }

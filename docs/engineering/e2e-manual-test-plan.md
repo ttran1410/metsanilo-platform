@@ -3,7 +3,7 @@ status: current
 area: engineering
 code:
   - src/app
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Manual end-to-end test plan
@@ -314,7 +314,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | ID | Flow | Role | Steps | Expected |
 |---|---|---|---|---|
 | RM-01 | Approve | Manager | Approve a pending public review | Appears on the storefront reviews page |
-| RM-02 | Feature | Manager | Feature an approved review | Shown first; featuring a non-approved review is refused |
+| RM-02 | Feature | Manager | Feature an approved review with 5 stars | On the home page; featuring a non-approved review, or one with fewer stars, is refused |
 | RM-03 | Reject and hide | Manager | Reject one; hide another | Neither shown publicly |
 | RM-04 | Bulk moderation | Manager | Bulk reject three | All rejected in one action |
 | RM-05 | Manual review | Manager | Create without publication acknowledgement; approve | `PENDING_CONFIRMATION`; approve refused until confirmed |
@@ -322,8 +322,9 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | RM-07 | Publication identity | Manager | Change anonymous to named | Back to `PENDING_CONFIRMATION`; unfeatured |
 | RM-08 | Visibility toggle | Admin | Hide reviews | Storefront page 404; admin indicator reads hidden |
 | RM-09 | Content creator | Content creator | Moderate a review; open orders | Moderation works; orders and dashboard not available; `/admin` opens the first permitted module |
-| RM-10 | Edit verified review | Manager | Edit the rating of a `HISTORICAL_MATCH` review and leave the buyer alone; then **Change** the buyer and save without choosing | First save keeps `HISTORICAL_MATCH`; the second takes the badge away |
+| RM-10 | Edit verified review | Manager | Edit the source of a `HISTORICAL_MATCH` review and leave the buyer alone; then **Change** the buyer and save without choosing | First save keeps `HISTORICAL_MATCH`; the second takes the badge away |
 | RM-11 | Two people | Manager | Open one pending review in two sessions; reject it in the first, publish it in the second | Not published; the second session names the first person and shows the rejection |
+| RM-12 | The customer's own words | Manager | Open Edit review; send `rating` or `displayText` through the API | Stars and words are shown, not as fields; `422`, and the shop shows the same as before |
 
 ## 14. Settings (ST)
 

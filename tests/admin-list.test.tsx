@@ -16,7 +16,7 @@ import { AdminNavigation } from "@/app/admin/navigation";
 import { ReviewsWorkspace } from "@/app/admin/reviews/reviews-workspace";
 import * as referenceData from "@/app/admin/shared/reference-data-cache";
 
-const review = (id: string, name: string, more = {}) => ({ id, displayName: name, contact: null, rating: 4, originalText: `Text of ${name}`, displayText: null, source: "PUBLIC_FORM", status: "PENDING", publicationAcknowledgement: true, acknowledgementSource: null, acknowledgedAt: null, verifiedBuyer: false, verificationType: "UNVERIFIED", featured: false, featuredUntil: null, moderationReason: null, rejectionReason: null, sellerReplyText: null, sellerRepliedAt: null, orderId: null, createdAt: "2026-08-20T10:00:00.000Z", ...more });
+const review = (id: string, name: string, more = {}) => ({ id, displayName: name, contact: null, rating: 4, originalText: `Text of ${name}`, source: "PUBLIC_FORM", status: "PENDING", publicationAcknowledgement: true, acknowledgementSource: null, acknowledgedAt: null, verifiedBuyer: false, verificationType: "UNVERIFIED", featured: false, featuredUntil: null, moderationReason: null, rejectionReason: null, sellerReplyText: null, sellerRepliedAt: null, orderId: null, createdAt: "2026-08-20T10:00:00.000Z", ...more });
 const summary = { pending: 60, approved: 7, featured: 2, rejected: 1, all: 68 };
 const answer = (data: unknown, status = 200) => new Response(JSON.stringify(status < 400 ? { data } : { code: status === 404 ? "NOT_FOUND" : "INTERNAL", message: "No", correlationId: "support-1" }), { status });
 
@@ -292,7 +292,7 @@ describe("admin list, shown with Reviews (#943)", () => {
   it("keeps the preview and its focus when a change takes the review out of the view (#1015)", async () => {
     window.history.replaceState(null, "", "/admin/reviews?view=featured&open=r2");
     let featured = true;
-    const mikko = () => review("r2", "Mikko", { status: "APPROVED", featured });
+    const mikko = () => review("r2", "Mikko", { rating: 5, status: "APPROVED", featured });
     server = async (url, init) => {
       await new Promise((resolve) => setTimeout(resolve, 10));
       if (init?.method === "PATCH") { featured = false; return answer(mikko()); }
@@ -330,6 +330,10 @@ describe("admin list, shown with Reviews (#943)", () => {
         field.dispatchEvent(new Event("input", { bubbles: true }));
       });
     };
+    const reply = async (name: string) => {
+      await click(button(`More actions for ${name}`));
+      await click([...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent === "Reply to the reviewer")!);
+    };
     const question = () => container.querySelector("[role=alertdialog]");
     const ways: Array<[string, () => Promise<void>, string]> = [
       ["another review", () => click(container.querySelector<HTMLElement>("[data-row=r2]")!), "?page=2&open=r2"],
@@ -342,9 +346,9 @@ describe("admin list, shown with Reviews (#943)", () => {
     ];
     beforeEach(async () => {
       window.history.replaceState(null, "", "/admin/reviews?page=2&open=r1");
-      server = () => answer({ items: [review("r1", "Aino", { status: "APPROVED" }), review("r2", "Mikko")], total: 60, summary });
+      server = () => answer({ items: [review("r1", "Aino", { rating: 5, status: "APPROVED" }), review("r2", "Mikko")], total: 60, summary });
       await show();
-      await click(button("Edit the published text"));
+      await reply("Aino");
     });
 
     it.each(ways)("asks before %s drops it, and keeps everything or leaves", async (_name, leave, address) => {
@@ -463,7 +467,7 @@ describe("admin list, shown with Reviews (#943)", () => {
         await act(async () => finish(answer(review("r1", "Aino"))));
         await settle();
         expect(question()).toBeNull();
-        await click(button("Edit the published text"));
+        await reply("Aino");
         await write("Other words");
         expect(question()).toBeNull();
       });
@@ -488,7 +492,7 @@ describe("admin list, shown with Reviews (#943)", () => {
       await click(button("Save"));
       await click(container.querySelector<HTMLElement>("[data-row=r2]")!);
       await click(button("Discard the text"));
-      await click(button("Edit the published text"));
+      await reply("Mikko");
       await write("Words for Mikko");
       await act(async () => finish(answer(review("r1", "Aino"))));
       await settle();
@@ -517,7 +521,7 @@ describe("admin list, shown with Reviews (#943)", () => {
       const decisions = () => [button("Publish").disabled, button("Reject").disabled];
       const reason = "Save or cancel your text first.";
       await click(container.querySelector<HTMLElement>("[data-row=r2]")!);
-      await click(button("Edit the published text"));
+      await reply("Mikko");
       expect(decisions()).toEqual([false, false]);
       await write("Better words");
       expect(decisions()).toEqual([true, true]);
@@ -525,13 +529,13 @@ describe("admin list, shown with Reviews (#943)", () => {
       await click(button("Cancel"));
       expect(decisions()).toEqual([false, false]);
       expect(preview()?.textContent).not.toContain(reason);
-      await click(button("Edit the published text"));
+      await reply("Mikko");
       await write("Better words");
       await click(button("Save"));
       expect(decisions()).toEqual([false, false]);
     });
 
-    it("does not offer the reply while the published text is being written, because it would take its place", async () => {
+    it("does not offer the reply while one is being written, because it would take its place", async () => {
       await click(button("More actions for Aino"));
       const actions = [...document.querySelectorAll("[role=menuitem]")].map((item) => item.textContent);
       expect(actions).toContain("Edit review");

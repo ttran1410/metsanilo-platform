@@ -35,7 +35,7 @@ function profileOf(customer: CustomerRow, values: Partial<CustomerProfile> = {})
   const orders = customer.metrics!.totalOrders ? [...summer, ...before] : [];
   return {
     customer, anonymized: customer.id === "erased", levelRule, erasableReviewCount: customer.id === "aino" ? 1 : 0, orders, dataEnd: customer.dataEnd ? customer.dataEnd : customer.id === "erased" ? null : orders.length ? { on: "2028-08-20", because: "ORDER", from: "2026-08-20" } : { on: "2027-08-10", because: "ADDED", from: "2025-08-10" }, metrics: customer.metrics!,
-    reviews: customer.id === "aino" ? [{ id: "review", rating: 5, originalText: "Fresh berries and a friendly pickup.", displayText: null, status: "APPROVED", featured: true, verifiedBuyer: true, orderId: "1042", sellerReplyText: "Thank you, Aino!", sellerRepliedAt: at, createdAt: at }] : [],
+    reviews: customer.id === "aino" ? [{ id: "review", rating: 5, originalText: "Fresh berries and a friendly pickup.", status: "APPROVED", featured: true, verifiedBuyer: true, orderId: "1042", sellerReplyText: "Thank you, Aino!", sellerRepliedAt: at, createdAt: at }] : [],
     timelineBySeason: orders.length ? [
       { sharedSeasonId: "2026", nameFi: "Kesä 2026", nameEn: "Summer 2026", startDate: "2026-06-15", endDate: "2026-09-30", archivedAt: null, orderCount: 3, fulfilledMl: 15_000, orders: summer },
       { sharedSeasonId: "2025", nameFi: "Kesä 2025", nameEn: "Summer 2025", startDate: "2025-06-15", endDate: "2025-09-30", archivedAt: at, orderCount: 1, fulfilledMl: 20_000, orders: before },

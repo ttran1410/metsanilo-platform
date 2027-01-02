@@ -27,7 +27,7 @@ function answerWith(unread: NotificationItem[]) {
       const page = (items: unknown[]) => Response.json({ data: { items, total: items.length } });
       if (url.startsWith("/api/admin/customers")) return page([{ id: "c1", name: "Aino Laine", mobile: "+358 40 999 2010", email: null, metrics: { totalOrders: 6 } }]);
       if (url.startsWith("/api/admin/orders")) return page([{ id: "a", publicReference: "R-3191D7C10", customerName: "Aino Laine", productId: "p1", productNameEn: "Blueberry", volumeMl: 5000, fulfillmentMethod: "PICKUP", status: "NEW", amountDueCents: 4000, itemSubtotalCents: 4000 }]);
-      if (url.startsWith("/api/admin/reviews")) return page([{ id: "r1", displayName: "Aino Laine", rating: 5, originalText: "Really fresh berries, easy pickup.", displayText: null }]);
+      if (url.startsWith("/api/admin/reviews")) return page([{ id: "r1", displayName: "Aino Laine", rating: 5, originalText: "Really fresh berries, easy pickup." }]);
       if (url.startsWith("/api/admin/products")) return page([{ product: { id: "p1", nameEn: "Blueberry", nameFi: "Mustikka", active: true, color: "blue" } }]);
       return original(input, init);
     };

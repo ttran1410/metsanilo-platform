@@ -4,14 +4,14 @@ area: reports
 code:
   - src/domain/page-visits.ts
   - src/app/[locale]/_shop/count-opening.ts
-last_verified: 2026-12-31
+last_verified: 2027-01-02
 ---
 
 # ADR-0027: Visits are counted as daily totals, without cookies
 
 ## Status
 
-Accepted on 2026-12-30 by the repository owner ([#1252](https://github.com/ttran1410/metsanilo-platform/issues/1252)).
+Accepted on 2026-12-30 by the repository owner ([#1252](https://github.com/ttran1410/metsanilo-platform/issues/1252)). Since 2027-01-01 [ADR-0030](0030-statistics-only-after-a-yes.md) adds statistics for visitors who say yes (not built). The daily totals stay as they are here, for everybody.
 
 ## Context
 
@@ -27,7 +27,7 @@ The owner wants to know how often the shop is opened, from where and for which b
 - Counting has a switch in Settings and is off until the owner turns it on. While it is on, the Cookies page and the privacy notice say so.
 - Counting happens after the page is sent. When it fails, only the count is missing.
 
-Refused: a statistics service of another company, and following one visitor over several pages. Both would need a consent.
+Refused: a statistics service of another company, and following one visitor over several pages. Both would need a consent. Following a visitor after a yes, in our own database, was accepted later ([ADR-0030](0030-statistics-only-after-a-yes.md)).
 
 ## Consequences
 
