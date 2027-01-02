@@ -14,7 +14,7 @@ code:
   - .claude/settings.json
   - .codex/hooks.json
   - .gemini/settings.json
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Development workflow
@@ -112,10 +112,10 @@ Built on the pattern of Anthropic's `feature-dev` plugin, adapted to this reposi
 - **One orchestrator per workflow.** A skill runs the phases and talks to the owner: `/develop` (issue to PR) and `/release` (production) are ours; `/retro` (improve the process) is installed. `/add-migration` is a procedure used inside `/develop`.
 - **Popular skills over our own.** Method comes from installed, pinned skills (Matt Pocock's engineering skills, Vercel's React rules, Microsoft's Playwright CLI); see Agent skills in `AGENTS.md`. We write a skill only for what no public skill knows: our release runbook and migration rules.
 - **Agents are read-only workers.** Only the main session edits files, so changes have one author and one place to review. Agents return findings and the 5-10 key files to read; the main session reads those files itself instead of trusting a summary.
-- **Same agent, several focuses, in parallel.** Two or three explorers look at different angles, two or three architects propose minimal, clean, and pragmatic designs, and reviewers each check one focus. Separate contexts catch more than one large agent.
+- **Same agent, several focuses, in parallel.** Two or three explorers look at different angles, two or three architects propose minimal, clean, and pragmatic designs, and a risky change gets a second reviewer. Separate contexts catch more than one large agent.
 - **Rules live in one place.** Agents read `AGENTS.md` (non-negotiable rules and review checklist); their own files hold only the role, the method, and the output format.
-- **Only high-confidence review findings.** Reviewers score each finding 0-100 and report only 80 or more.
-- **Fixed owner gates** (see Human gates): answer clarifying questions, choose the design, approve building, decide on review findings, merge, release.
+- **Few reviewers, and proof.** One fresh reviewer for behavior, and one for risk when a risk file changed (the list is in `.agents/agents/reviewer.md`). A finding says the exact steps and the line, so the main session can make it a failing test; anything else is a note and does not stop the work. Two instead of four or five since #1394: on five old changes they found as many known mistakes as the old main reviewer. Both missed about half, so tests and approved examples stay the main guard.
+- **Fixed owner gates** (see Human gates): answer clarifying questions, choose the design, approve building, decide when a review fix changes what was agreed, merge, release.
 - **Workers on a cheaper model.** Explorers, architects, reviewers, triage, docs keeper, and ops monitor run on Sonnet; the release manager and process coach use the session's model.
 
 | Phase | Agent (`.agents/agents/`) | Launched by | Focuses | Output |
@@ -124,7 +124,7 @@ Built on the pattern of Anthropic's `feature-dev` plugin, adapted to this reposi
 | Explore | `explorer` ×2-3 | `/develop` phase 2 | call path, similar feature, tests/UI/docs | Call path, patterns, constraints, key files |
 | Design | `architect` ×2-3 | `/develop` phase 4 | minimal, clean, pragmatic | Files, tests, migration impact, build sequence |
 | Build | main session | `/develop` phase 5 | — | Tests first, then code; verification |
-| Review | `reviewer` ×4-5 | `/develop` phase 6 | correctness, rules, tests, simplicity, security (when triggered) | Findings with confidence ≥ 80 |
+| Review | `reviewer` ×1-2 | `/develop` phase 6 | behavior; risk (when a risk file changed) | Proven findings, at most five notes |
 | Document | `docs-keeper` | `/develop` phase 7 | — | Exact doc edits for the main session |
 | Release | `release-manager` | `/release` | — | Release plan; the owner runs production commands |
 | Operate | `ops-monitor` | `/release` end, weekly, or on request | — | OK/WARN/FAIL table, incident drafts |
@@ -134,7 +134,7 @@ Findings outside the task's scope (pre-existing bugs, E2E failures, ops FAILs) g
 
 ## Human gates
 
-Inside `/develop`, the owner answers the clarifying questions (phase 3), chooses the design and approves building for behavior, data, and production tasks (phase 4), and decides which review findings to fix (phase 6).
+Inside `/develop`, the owner answers the clarifying questions (phase 3), chooses the design and approves building for behavior, data, and production tasks (phase 4), and decides in the review when a fix changes what was agreed or after two rounds (phase 6).
 
 Agents stop and ask the owner before:
 
