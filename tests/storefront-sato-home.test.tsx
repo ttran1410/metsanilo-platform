@@ -134,11 +134,11 @@ it("says that a page does not exist, with the menu and the phone number, and als
 
 it("offers the waiting list on a berry whose days are all full, only when one can be waited for and the tick is on (#1196)", () => {
   const full = berry("full", { dates: [day("2027-07-22", 0, true)] });
-  const marked = berry("marked", { dates: [{ ...day("2027-07-22", 30, true), acceptsOrders: false, markedSoldOut: true }] });
-  const on = draw([full, marked], { waitingList: true });
+  const closed = berry("closed", { dates: [{ ...day("2027-07-22", 30), acceptsOrders: false }] });
+  const on = draw([full, closed], { waitingList: true });
   expect(on.card("full")).toContain("Ilmoita minulle, kun päivä vapautuu");
   expect(on.links).toEqual(["/fi/reserve?product=full&package=s10"]);
-  expect(on.card("marked")).not.toContain("Ilmoita minulle");
+  expect(on.card("closed")).not.toContain("Ilmoita minulle");
   expect(draw([full]).card("full")).not.toContain("Ilmoita minulle");
 });
 

@@ -10,7 +10,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { availability, harvestSeasons, packages, products, seasons, shops } from "@/db/schema";
 import { getPublicCatalog } from "@/domain/availability";
 import { setSharedSeasonStatus } from "@/domain/shared-seasons";
-import { availabilityStatus, shopDays, type PublicProduct } from "@/domain/storefront-offer";
+import { availabilityStatus, isFull, shopDays, type PublicProduct } from "@/domain/storefront-offer";
 import { resetEnvForTests } from "@/lib/env";
 
 const SHOP = "shop-main";
@@ -67,16 +67,18 @@ describe("the berries and days as they are now", () => {
     expect((await get("?locale=en")).body.data.products[0].name).toBe("blue-en");
   });
 
-  it("tell a day marked sold out from one with nothing left, so only the second offers the waiting list (#1196)", async () => {
+  it("call a day that staff closed, or without litres, closed, and only a reserved one full, which can be waited for (#1196, #1521)", async () => {
     const day = (businessDate: string, values: Partial<typeof availability.$inferInsert> = {}) => ({ id: businessDate, shopId: SHOP, productId: "blue", seasonId: "summer-blue", businessDate, capacityMl: 40_000, reservedMl: 40_000, updatedAt: now, ...values });
     await database.insert(availability).values([
       day("2027-07-12"),
       day("2027-07-13", { reservedMl: 0, manualSoldOut: true, acceptsOrders: false, manualSoldOutReason: "Rain" }),
       day("2027-07-14", { reservedMl: 35_000 }),
+      day("2027-07-15", { capacityMl: 0, reservedMl: 0 }),
     ]);
     const [blue] = (await get()).body.data.products as PublicProduct[];
-    expect(blue.dates.map(({ date, soldOut, markedSoldOut }) => [date, soldOut, markedSoldOut])).toEqual([["2027-07-12", true, false], ["2027-07-13", true, true], ["2027-07-14", false, false]]);
-    expect(shopDays(blue, 10_000).map(({ date, reason, canWait }) => [date, reason, !!canWait])).toEqual([["2027-07-12", "full", true], ["2027-07-13", "full", false], ["2027-07-14", "few", true]]);
+    expect(shopDays(blue, 10_000).map(({ date, reason, canWait }) => [date, reason, !!canWait])).toEqual([["2027-07-12", "full", true], ["2027-07-13", "closed", false], ["2027-07-14", "few", true], ["2027-07-15", "closed", false]]);
+    // Closed days alone never make the berry full.
+    expect(isFull({ ...blue, dates: blue.dates.filter(({ date }) => date === "2027-07-13" || date === "2027-07-15") })).toBe(false);
     expect((await loadReserve("fi", {}))!.reservation!.waitingList).toBe(false);
     await database.update(shops).set({ waitingListVisible: true });
     expect((await loadReserve("fi", {}))!.reservation!.waitingList).toBe(true);

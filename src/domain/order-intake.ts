@@ -256,7 +256,8 @@ export async function resolveSaleDay(reader: SaleReader, input: SaleRequest) {
       throw new DomainError("SAME_DAY_CUTOFF", "Same-day reservations are closed. Please choose another date.", 409);
     }
 
-    if (!current || !current.acceptsOrders) {
+    // A day without litres is closed to customers, not sold out (#1521).
+    if (!current || !current.acceptsOrders || current.capacityMl === 0) {
       throw new DomainError("DATE_CLOSED", "Date is closed", 409);
     }
   } else if (current?.manualSoldOut) {

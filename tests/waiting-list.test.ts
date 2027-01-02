@@ -138,6 +138,13 @@ describe("who may wait: a full day, decided on the server", () => {
     await expect(webOrder(SOLD_OUT, "sold-out")).rejects.toMatchObject({ code: "SOLD_OUT" });
   });
 
+  it("calls a day without litres closed, for a customer's order and wish (#1521)", async () => {
+    await database.update(availability).set({ capacityMl: 0, reservedMl: 0 }).where(eq(availability.id, `blue-${NONE_LEFT}`));
+    await expect(webOrder(NONE_LEFT, "no-litres")).rejects.toMatchObject({ code: "DATE_CLOSED" });
+    expect(await joinList(kaisa)).toMatchObject({ status: 409, body: { code: "DATE_CLOSED" } });
+    expect(await places()).toEqual([]);
+  });
+
   it("lets customers wait only for what the shop sells them, and staff also while the shop is paused or for a berry only staff sell", async () => {
     const lingonberry = { ...kaisa, productId: "staff-only", packageId: "staff-ten" };
     expect(await joinList(lingonberry)).toMatchObject({ status: 404, body: { code: "NOT_AVAILABLE" } });

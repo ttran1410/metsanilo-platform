@@ -116,6 +116,7 @@ The same in every look. The limit of 7 is today's rule (`QUICK_SELECT_DATE_LIMIT
 | Sold in advance: the harvest has not started, but a day can be reserved | Prices and Reserve as in season, with the day the harvest starts. Never "coming" (#1449) |
 | Sold in advance, and every day is taken | "Full", with the day the harvest starts. The button without a day says "Tell me when there are new days" (#1475) |
 | Full, coming, ask us | A word on the product, and the day the harvest starts when it is known. In the reservation a size says "Full" only when days take orders and none has room for it, otherwise "No days right now" (`isSizeFull`, #1402) |
+| A day that staff closed, or with 0 litres | The day says "Suljettu" / "Closed" and offers no waiting list; it never makes the berry "Full" (#1521) |
 | Shop paused | A message at the top with call and text buttons; the other pages still work |
 | Season over | A message at the top; the products stay as information |
 | No reviews yet | An invitation to write the first one |
