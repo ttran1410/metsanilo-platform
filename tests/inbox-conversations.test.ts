@@ -462,3 +462,78 @@ describe("shop isolation", () => {
     await expect(sendReply(database, context("anna", "shop-other"), here.conversationId, { idempotencyKey: key(), body: "x", lastSeenMessageId: here.messageId })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
+
+describe("a quiet chat closes by itself", () => {
+  const later = (days: number) => new Date(Date.parse("2027-07-01T09:00:00.000Z") + days * 86_400_000);
+  /** Answered, and the customer has seen the answer, unless `seen` is false. */
+  async function answered(who = "kaisa", { seen = true } = {}) {
+    // The message comes before the answer: with the same time, which one came first would be decided by their random ids.
+    at("2027-07-01T08:59:00.000Z");
+    const { conversationId, messageId } = await first(who, "Kaisa Virta", "040 555 0101");
+    at("2027-07-01T09:00:00.000Z");
+    const { message } = await reply(anna, conversationId, messageId);
+    if (seen) await database.update(messages).set({ status: "READ" }).where(eq(messages.id, message.id));
+    return conversationId;
+  }
+  const ids = async (view: InboxView, now: Date) => (await list(anna, view, now)).items.map(({ id }) => id);
+
+  it("after 30 days without anything, with nobody as the one who closed it", async () => {
+    const id = await answered();
+    expect(await ids("answered", later(29))).toEqual([id]);
+    expect((await conversation(id)).status).toBe("OPEN");
+    const before = await conversation(id);
+    expect(await ids("closed", later(30))).toEqual([id]);
+    expect(await conversation(id)).toMatchObject({ status: "CLOSED", waitingSince: null, unansweredSince: null, closedAt: later(30).toISOString(), closedBy: null, version: before.version + 1 });
+  });
+
+  it("also after a phone call was written down", async () => {
+    const { conversationId } = await first("kaisa", "Kaisa Virta", "040 555 0101");
+    await writeNote(database, anna, conversationId, { kind: "CALL", idempotencyKey: key() });
+    expect(await ids("closed", later(30))).toEqual([conversationId]);
+  });
+
+  it("never while the customer waits, the answer is not seen, or it is set for later", async () => {
+    const waiting = (await first("timo", "Timo Testi", "040 555 0104")).conversationId;
+    const unseen = await answered("liisa", { seen: false });
+    const snoozed = await answered("mikko");
+    await snoozeConversation(database, anna, snoozed, { expectedVersion: (await conversation(snoozed)).version, until: later(60).toISOString() });
+    expect(await ids("closed", later(45))).toEqual([]);
+    expect((await ids("needs_reply", later(45))).toSorted()).toEqual([waiting, unseen].toSorted());
+    expect(await ids("later", later(45))).toEqual([snoozed]);
+  });
+
+  it("cannot be reached by the website key any more, which ended in the same 30 days", async () => {
+    const id = await answered();
+    await list(anna, "closed", later(30));
+    at(later(31).toISOString());
+    await expect(write("kaisa", "Hei taas", { conversation: "OPEN" })).rejects.toMatchObject({ code: "CONVERSATION_ENDED" });
+    expect((await conversation(id)).status).toBe("CLOSED");
+  });
+
+  it("opens again when a message comes to the same contact, as on a channel without an ending key", async () => {
+    const id = await answered();
+    await list(anna, "closed", later(30));
+    at(later(31).toISOString());
+    await write("kaisa", "Hei taas");
+    expect(await conversation(id)).toMatchObject({ status: "OPEN", closedAt: null, waitingSince: later(31).toISOString() });
+  });
+
+  it("gives 30 more days when staff open it again or write a note", async () => {
+    const id = await answered();
+    await list(anna, "closed", later(30));
+    at(later(40).toISOString());
+    await reopenConversation(database, anna, id, { expectedVersion: (await conversation(id)).version });
+    expect(await ids("answered", later(69))).toEqual([id]);
+    at(later(69).toISOString());
+    await writeNote(database, anna, id, { kind: "NOTE", body: "Kysy vielä", idempotencyKey: key() });
+    expect(await ids("answered", later(98))).toEqual([id]);
+    expect(await ids("closed", later(99))).toEqual([id]);
+  });
+
+  it("leaves another shop's chat alone", async () => {
+    const id = await answered();
+    useShop("shop-other");
+    await listConversations(database, context("otto", "shop-other"), page, "closed", { canReadCustomers: true }, later(45));
+    expect((await conversation(id)).status).toBe("OPEN");
+  });
+});

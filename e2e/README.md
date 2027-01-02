@@ -37,7 +37,7 @@ On GitHub only the laptop blocks a merge. The phone and the iPhone show their re
 
 The layout of the shop and the admin changes at 640, 900 and 1100 px. The sizes are in `data/screens.ts`. Before the first `npm run test:iphone`, download the engine with `npx playwright install webkit`. It is not a real iPhone: try an important change on one too.
 
-On a phone a button may be in another place. Put that in the page object, such as `openTakePayment`, so a test reads the same on every size.
+On a phone a button may be in another place. Put that in the page object, such as `openTakePayment`, so a test reads the same on every size. A test of something that a phone does not have gets the tag `@wide-screen`, and the phones leave it out; do not skip it inside the test.
 
 ## It never touches real data
 
@@ -83,4 +83,5 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 | Reservation  | The price changed while the page was open                                                                                                                   |
 | Look Sato    | A whole reservation in fi and en: pickup, delivery, several 10 l, under 10 l, berry changed, day filled up before sending, the number to call on every step |
 | Order page   | Take a payment, and hand over berries that are paid later                                                                                                   |
+| Order list   | Beside the preview, from 1,100 px up, the customer's name is still whole                                                                                    |
 | Every page   | Opens and fits the screen on six sizes: the shop, the look Sato, the admin                                                                                  |
