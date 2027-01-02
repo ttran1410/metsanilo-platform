@@ -467,7 +467,10 @@ describe("a quiet chat closes by itself", () => {
   const later = (days: number) => new Date(Date.parse("2027-07-01T09:00:00.000Z") + days * 86_400_000);
   /** Answered, and the customer has seen the answer, unless `seen` is false. */
   async function answered(who = "kaisa", { seen = true } = {}) {
+    // The message comes before the answer: with the same time, which one came first would be decided by their random ids.
+    at("2027-07-01T08:59:00.000Z");
     const { conversationId, messageId } = await first(who, "Kaisa Virta", "040 555 0101");
+    at("2027-07-01T09:00:00.000Z");
     const { message } = await reply(anna, conversationId, messageId);
     if (seen) await database.update(messages).set({ status: "READ" }).where(eq(messages.id, message.id));
     return conversationId;
