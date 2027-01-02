@@ -27,6 +27,10 @@ export const dayPassed = (place: Place) => !place.archivedAt && !place.orderId;
 /** Archived by staff, without an order, for a day that has not passed: what the server puts back. */
 export const canPutBack = (place: Place) => place.view === "archive" && !!place.archivedAt && !place.orderId && (!place.fulfillmentDate || place.fulfillmentDate >= shopToday());
 
+/** Said when staff changed the size after the person asked (#1369). */
+export const askedBefore = ({ requestedMl, wantedMl, quantity }: Pick<Place, "requestedMl" | "wantedMl" | "quantity">) =>
+  requestedMl === wantedMl ? null : `Asked for ${orderLitres(requestedMl)}. This size is now ${orderLitres(wantedMl / quantity)}.`;
+
 export function PlaceBerries({ place, products }: { place: Place; products: ProductLabel[] }) {
   return <AdminProductName color={products.find(({ id }) => id === place.productId)?.color ?? null} amount={orderLitres(place.wantedMl)}>{place.productName.en}</AdminProductName>;
 }

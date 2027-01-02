@@ -47,7 +47,7 @@ const talk = (id: string, name: string, values: Partial<ConversationDetail> = {}
 const anOrder = (id: string, publicReference: string): OrderToLink => ({ id, publicReference, status: "CONFIRMED", fulfillmentDate: "2027-08-12", fulfillmentMethod: "PICKUP", productName: "Bilberry", volumeMl: 5000, customerName: "Mikko Koski" });
 
 const aPlace = (id: string, name: string, values: Partial<Place> = {}): Place => ({
-  id, version: 7, view: "to_contact", productId: "blue", productName: { fi: "Mustikka", en: "Bilberry" }, packageId: "ten", packageLabel: { fi: "10 l", en: "10 L" }, quantity: 1, wantedMl: 10000, priceCents: 4700,
+  id, version: 7, view: "to_contact", productId: "blue", productName: { fi: "Mustikka", en: "Bilberry" }, packageId: "ten", packageLabel: { fi: "10 l", en: "10 L" }, quantity: 1, wantedMl: 10000, requestedMl: values.wantedMl ?? 10000, priceCents: 4700,
   fulfillmentDate: "2027-08-06", suggestedDate: null, name, phone: "+358405550131", language: "fi", source: "WEBSITE", place: 2, fits: true, dayOpen: true, dayClosedBecause: null, freeMl: 10000, passedOver: [],
   askedAt: null, askedVia: null, askedOtherDay: false, noAnswerAt: null, noAnswerDue: false, archivedAt: null, orderId: null, createdAt: at(120), deletesOn: null, ...values,
 });

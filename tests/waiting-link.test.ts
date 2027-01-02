@@ -170,6 +170,9 @@ describe("the same number", () => {
     expect(linked).toMatchObject({ status: 200, data: { id: place.id, version: 2 } });
     expect((await change("LINK", id)).data.version).toBe(2);
     expect(await beside(id)).toMatchObject({ suggested: null, places: [{ id: place.id }], lines: [{ kind: "JOINED", at: place.createdAt, wish: { productName: "Bilberry", wantedMl: 5000, fulfillmentDate: FRIDAY } }] });
+    // The line keeps the litres that were asked for when staff change the size afterwards (#1369).
+    await database.update(packages).set({ volumeMl: 4000 }).where(eq(packages.productId, place.productId));
+    expect(await beside(id)).toMatchObject({ places: [{ wantedMl: 4000 }], lines: [{ kind: "JOINED", wish: { wantedMl: 5000 } }] });
     expect(await inList(place.id)).toMatchObject({ linked: { id, state: "WAITS" }, suggested: null });
     expect(await linkAudit()).toEqual([{ action: "linked", actor: "admin", details: { conversationId: id } }]);
   });

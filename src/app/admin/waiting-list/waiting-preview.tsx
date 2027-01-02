@@ -12,7 +12,7 @@ import { AdminBadge, AdminButton, AdminButtonLink } from "../ui/admin-controls";
 import { AdminListPreview } from "../ui/admin-list";
 import { AdminNote } from "../ui/admin-messages";
 import type { Place, PlaceFailure } from "./waiting-list-requests";
-import { canPutBack, firstName, hasAnswered, ordinal, PlaceBadge, PlaceBerries, placeDay, placeNote, SOURCE, wantedDay, type WaitingPermissions } from "./waiting-presentation";
+import { askedBefore, canPutBack, firstName, hasAnswered, ordinal, PlaceBadge, PlaceBerries, placeDay, placeNote, SOURCE, wantedDay, type WaitingPermissions } from "./waiting-presentation";
 
 const NOTE_ICONS = { needs: MessageSquare, information: Clock, blocked: Ban };
 
@@ -85,7 +85,7 @@ export function WaitingPreview({ place, products, permissions, menu, failure, bu
       <ConversationPart place={place} permissions={permissions} busy={busy} onLink={onLink} />
       <section className="ui-customer-note" aria-label="Request"><div><h3>Request</h3></div></section>
       <dl>
-        <div><dt>Berries</dt><dd><PlaceBerries place={place} products={products} /></dd></div>
+        <div><dt>Berries</dt><dd><PlaceBerries place={place} products={products} />{askedBefore(place) && <p>{askedBefore(place)}</p>}</dd></div>
         <div><dt>Day</dt><dd>{sentence(wantedDay(place))}</dd></div>
         {place.suggestedDate && <div><dt>Suggested day</dt><dd>{placeDay(place)}</dd></div>}
         <div><dt>Price</dt><dd>{orderMoney(place.priceCents)}</dd></div>

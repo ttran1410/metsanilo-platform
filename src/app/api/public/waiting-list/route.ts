@@ -23,6 +23,8 @@ const wish = z.object({
   name: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(1).max(40),
   language: z.enum(["fi", "en"]),
+  /** The litres the form showed for the whole wish. A page from before #1369 sends none. */
+  shownVolumeMl: z.number().int().positive().optional(),
   idempotencyKey: z.string().trim().min(PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH),
 }).refine((value) => (value.fulfillmentDate === null) === (value.waitWindow !== undefined), { path: ["waitWindow"] });
 

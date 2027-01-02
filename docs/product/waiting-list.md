@@ -78,6 +78,13 @@ One place holds the berry, the size, the quantity, the day, a name, a number and
 - **Without a day** (#1209) the place keeps its harvest in `harvest_id`, or, for a berry without a harvest, the last sale date in `waits_through`. It never moves to a later harvest. One number has one such place per berry and harvest. SQLite cannot check that with a unique index, because it treats empty days as different, so `savePlace` and Put back check it inside their transaction. Only the shop makes these places: staff add people for a day.
 - The price is always today's.
 
+### When staff change the litres of a size (#1369)
+
+- The place keeps what the person asked for in `requested_ml` (migration 0084). A place from before that has none, and counts as asking for the size as it is now.
+- **Who fits** and the bell use the size as it is now, because that is what can be sold. A changed size rings [the bell](#when-litres-come-free) when somebody in line can get a day: after a smaller size they fit themselves, after a larger one the person ahead may no longer fit.
+- The preview says "Asked for 20 L. This size is now 8 L." New order from the place says it too. Only a 10 l size can be ordered in a number, so a place for several of a size that is not 10 l any more fills in one, and the note says to choose another size or agree on it with the person.
+- The shop's form sends the litres it showed (`shownVolumeMl`). When the size has others, nothing is saved (`PACKAGE_CHANGED`): the form says so with the reservation form's words, shows the new size, and the person sends again. This is answered before the place is looked for, so it tells nothing about who waits. A page opened before this change sends none and is saved as before.
+
 ## First in line
 
 Nothing about the line is saved. It is worked out each time the list is read, per berry and day, with the litres free at that moment:
@@ -175,7 +182,7 @@ New order opened from a linked place closes the place and links the order in one
 
 The people under To contact are the same everywhere: the menu number, the dashboard rows and the alert all use `waitingToContact`.
 
-- **The bell.** Inside the transaction that frees litres (an order cancelled, declined, rejected or a no-show; an order moved to another day or deleted; a day's litres raised, a day reopened or a plan applied; a harvest activated that has free days; litres planned with Sell again or with a berry added to an active season, #1401), `noteFreedLitres` adds the notification `WAITING_LIST_FREE` when somebody on that berry and day is to be contacted now: "2 people on the waiting list can get bilberry for Fri 6 Aug." It holds no name or number. Its event key is made from the people, so the same people ring once however often the litres change; somebody new to contact rings again. Only people with `waiting_list.read` see it ([notifications](notifications-and-automation.md)).
+- **The bell.** Inside the transaction that frees litres (an order cancelled, declined, rejected or a no-show; an order moved to another day or deleted; a day's litres raised, a day reopened or a plan applied; a harvest activated that has free days; litres planned with Sell again or with a berry added to an active season, #1401; the litres of a size changed, #1369), `noteFreedLitres` adds the notification `WAITING_LIST_FREE` when somebody on that berry and day is to be contacted now: "2 people on the waiting list can get bilberry for Fri 6 Aug." It holds no name or number. Its event key is made from the people, so the same people ring once however often the litres change; somebody new to contact rings again. Only people with `waiting_list.read` see it ([notifications](notifications-and-automation.md)).
 - **The dashboard.** Needs you now starts with one row per person to contact, "Free on 6 Aug" (or today, tomorrow), with Where "Waiting list", the name, the berries and **Write** (or **Open** without `waiting_list.write`), which opens the place. Somebody who also waits for an answer in the linked conversation has only the inbox's row, "Wrote, and berries are free" (#1207), or "Answer not seen" or "Waiting over 2 hours" with ", and berries are free". The rows need `waiting_list.read` only ([dashboard](reports-and-dashboard.md)).
 - **Availability.** A day with people waiting says "2 waiting" under its numbers, and on a phone "Waiting: 2 people, 30 L". The day panel has the line Waiting and **See who can get them** (to To contact, the main button) or **See who waits** (to Waiting) ([availability](availability.md)).
 - **The message after a change.** After litres are saved or a day reopened in Availability, and after an order is cancelled or deleted on its page, the message adds "1 person who waits can get them" with **See who**, when somebody can. It asks `GET .../days` for that berry and day; without an answer the message stays as it was.
@@ -185,7 +192,7 @@ The people under To contact are the same everywhere: the menu number, the dashbo
 
 | Method and path | Permission | Purpose |
 |---|---|---|
-| `POST /api/public/waiting-list` | Public | Join. Answers `201 {received: true}`. `fulfillmentDate: null` waits for any new day and needs `waitWindow`, the harvest or sale dates the page showed (`newDays.window` of the public catalog); with a day, `waitWindow` is refused |
+| `POST /api/public/waiting-list` | Public | Join. Answers `201 {received: true}`. `fulfillmentDate: null` waits for any new day and needs `waitWindow`, the harvest or sale dates the page showed (`newDays.window` of the public catalog); with a day, `waitWindow` is refused. `shownVolumeMl`, the litres of the whole wish as the page showed them, refuses a changed size with `409 PACKAGE_CHANGED` |
 | `GET /api/admin/waiting-list?view&productId&date&q&page&pageSize` | `waiting_list.read` | The list, with counts per view for the whole shop. Starts the cleanup |
 | `POST /api/admin/waiting-list` | `waiting_list.write`; with `conversationId` also `inbox.reply` | Add somebody who called or wrote, with `idempotencyKey` and `source`, or with `conversationId` in its place: then the source is Website |
 | `GET /api/admin/waiting-list/{id}` | `waiting_list.read` | One place |

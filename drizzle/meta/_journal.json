@@ -589,6 +589,13 @@
       "when": 1798899451928,
       "tag": "0083_luxuriant_spot",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "6",
+      "when": 1798903560134,
+      "tag": "0084_lonely_vapor",
+      "breakpoints": true
     }
   ]
 }

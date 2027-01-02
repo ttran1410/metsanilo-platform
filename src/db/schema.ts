@@ -240,6 +240,8 @@ export const waitingListEntries = sqliteTable(
     productId: text("product_id").notNull().references(() => products.id),
     packageId: text("package_id").notNull().references(() => packages.id),
     quantity: integer("quantity").notNull(),
+    /** The litres the person asked for, which stay when staff change the size (#1369). Empty for a place from before that. */
+    requestedMl: integer("requested_ml"),
     /** Empty only for "tell me when it starts" (#1209). */
     fulfillmentDate: text("fulfillment_date"),
     /** The one harvest a place without a day waits in. It never moves to another; `forgetPlacesIn` deletes it with the harvest (#1209). */

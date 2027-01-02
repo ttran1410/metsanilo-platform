@@ -722,12 +722,30 @@ describe("the waiting list of a full day (#1196)", () => {
     expect(document.querySelector("#mobile-error")!.textContent).toMatch(/lyhyt/i);
     await type("mobile", "040 555 0101");
     await sendWish();
-    expect(sent).toEqual([{ productId: "blue", packageId: "blue-10", quantity: 1, fulfillmentDate: "2027-08-06", name: "Kaisa Esimerkki", phone: "+358405550101", language: "fi", idempotencyKey: expect.any(String) }]);
+    expect(sent).toEqual([{ productId: "blue", packageId: "blue-10", quantity: 1, fulfillmentDate: "2027-08-06", name: "Kaisa Esimerkki", phone: "+358405550101", language: "fi", shownVolumeMl: 10_000, idempotencyKey: expect.any(String) }]);
     expect(heading()).toBe("Pyyntösi on lähetetty");
     expect(text()).toContain("Yhdellä numerolla voi olla enintään viisi jonopaikkaa kerrallaan.");
     expect(text()).toContain("Odotat. Mitään ei ole vielä varattu.");
     await press("Varaa toinen päivä");
     expect(heading()).toBe(DAY);
+  });
+
+  it("shows the size as it is now before it saves a wish for it (#1369)", async () => {
+    await toForm();
+    await fill();
+    answer = () => refused("PACKAGE_CHANGED", 409);
+    products = () => Response.json({ data: { products: [{ ...blue, packages: [size("blue-10", 8, 47), size("blue-5", 5, 25)] }, lingon] } });
+    await sendWish();
+    const note = document.querySelector("[data-refusal]")!;
+    expect(note.textContent!.replaceAll("\u00a0", " ")).toBe("Koko on nyt 8 lSe oli 10 l, kun avasit sivun. Hinta on sama, 47 €. Varausta ei ole vielä tehty, ja tietosi ovat tallessa. Jos uusi koko sopii, lähetä uudelleen.");
+    expect(document.activeElement).toBe(note);
+    expect(document.querySelector(".sato-wish")!.textContent!.replaceAll("\u00a0", " ")).toContain("8 l");
+    expect([value("customerName"), value("mobile")]).toEqual(["Kaisa Esimerkki", "040 555 0101"]);
+    answer = received;
+    await press("Lähetä uudelleen");
+    expect(sent.map(({ shownVolumeMl }) => shownVolumeMl)).toEqual([10_000, 8000]);
+    expect(sent[1].idempotencyKey).not.toBe(sent[0].idempotencyKey);
+    expect(heading()).toBe("Pyyntösi on lähetetty");
   });
 
   it("keeps what was typed when the connection is lost or the connection sent too many, and sends again with the same key", async () => {

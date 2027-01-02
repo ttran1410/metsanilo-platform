@@ -337,7 +337,7 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
   /** Opens the form of the waiting list for the full day whose offer is open. */
   function openWait() {
     if (!offer) return;
-    open("wait", { wait: { date: offer }, waitProblem: undefined, wrong: [], serverErrors: undefined });
+    open("wait", { wait: { date: offer }, was: undefined, waitProblem: undefined, wrong: [], serverErrors: undefined });
   }
 
   /** Opens the form of the waiting list for any new day, for the main size of a berry with no free day (#1209). */
@@ -345,7 +345,7 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     const { main } = packageSizes(berry);
     const wanted = newDaysOffer(berry);
     if (!main || !wanted) return;
-    open("wait", { productId: berry.id, packageId: main.id, buckets: 1, lowered: false, date: "", lost: undefined, offer: undefined, roomAgain: undefined, wait: { date: null, window: wanted.window }, waitProblem: undefined, refusal: undefined, wrong: [], serverErrors: undefined });
+    open("wait", { productId: berry.id, packageId: main.id, buckets: 1, lowered: false, date: "", lost: undefined, offer: undefined, roomAgain: undefined, wait: { date: null, window: wanted.window }, was: undefined, waitProblem: undefined, refusal: undefined, wrong: [], serverErrors: undefined });
   }
 
   /** The number of buckets on the form, when the day step could not ask it because no day takes even one. */
@@ -364,20 +364,27 @@ export function useReservationSteps(setup: ReservationSetup, pageRef: RefObject<
     busy.current = true;
     setSending(true);
     const mobile = readPhone(typed.mobile, country).saved ?? typed.mobile;
-    const wishNow = { productId: product.id, packageId: chosen.id, quantity, fulfillmentDate: wish.date, ...wish.date === null ? { waitWindow: wish.window } : {}, name: typed.customerName.trim(), phone: mobile, language: locale };
+    const wishNow = { productId: product.id, packageId: chosen.id, quantity, fulfillmentDate: wish.date, ...wish.date === null ? { waitWindow: wish.window } : {}, name: typed.customerName.trim(), phone: mobile, language: locale, shownVolumeMl: volumeMl };
     const sent = JSON.stringify(wishNow);
     // Only the same wish again keeps the key: a corrected number under an old key would be answered with the old place.
     const key = wish.sent === sent && wish.key ? wish.key : crypto.randomUUID();
     update({ wait: { ...wish, key, sent } });
     const answer = await sendWaitingWish({ ...wishNow, idempotencyKey: key });
     const why = answer.ok ? undefined : answer.code === "DATE_CLOSED" ? "closed" as const : answer.code === "SAME_DAY_CUTOFF" ? "today" as const : undefined;
-    const loaded = (why || answer.code === "DAY_HAS_ROOM") ? await loadProductsNow(locale) : undefined;
+    const otherSize = !answer.ok && isChangedSize(answer.code);
+    const loaded = (why || otherSize || answer.code === "DAY_HAS_ROOM") ? await loadProductsNow(locale) : undefined;
     busy.current = false;
     setSending(false);
     if (answer.ok) {
       goTo.current = "heading";
       // The next wish from this form is another one, even when it says the same.
-      return update({ step: "waiting", wait: { date: wish.date, window: wish.window }, wrong: [], waitProblem: undefined, offer: undefined, waited: { productId: product.id, quantity, packageMl: chosen.volumeMl, date: wish.date, mobile } });
+      return update({ step: "waiting", wait: { date: wish.date, window: wish.window }, was: undefined, wrong: [], waitProblem: undefined, offer: undefined, waited: { productId: product.id, quantity, packageMl: chosen.volumeMl, date: wish.date, mobile } });
+    }
+    // The size has other litres now: the form says so and shows them, and the customer sends again (#1369).
+    const size = otherSize ? packageOf(loaded?.find((item) => item.id === product.id), chosen.id) : undefined;
+    if (loaded && size) {
+      goTo.current = "refusal";
+      return update({ now: { load: setup.idempotencyKey, products: loaded }, buckets: canTakeSeveral(size) ? quantity : 1, was: { packageId: chosen.id, volumeMl: chosen.volumeMl, priceCents: chosen.priceCents, quantity }, wrong: [], waitProblem: undefined });
     }
     if (wish.date === null) {
       if (answer.code === "DAY_HAS_ROOM" && loaded && showFreeDays(loaded)) return;

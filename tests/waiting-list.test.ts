@@ -20,6 +20,7 @@ import { getDashboard } from "@/domain/dashboard";
 import { cleanUpOldData } from "@/domain/data-cleanup";
 import { listNotifications } from "@/domain/notifications";
 import { submitOrder, transitionOrder } from "@/domain/orders";
+import { updateAdminPackage } from "@/domain/admin-products-actions";
 import { deletePackage, deleteProduct } from "@/domain/products";
 import { createHarvestSeason, deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
 import { sellHarvestAgain } from "@/domain/sell-again";
@@ -250,6 +251,59 @@ describe("the shop's form tells nobody who waits", () => {
     for (let send = 0; send < 5; send++) expect((await joinList({ ...kaisa, fulfillmentDate: FULL_DAYS[send] }, { address: "203.0.113.9" })).status).toBe(201);
     expect(await joinList({ ...kaisa, fulfillmentDate: FULL_DAYS[5] }, { address: "203.0.113.9" })).toMatchObject({ status: 429, body: { code: "TOO_MANY_REQUESTS" } });
     expect(await places()).toHaveLength(5);
+  });
+});
+
+describe("a size that staff change while somebody waits for it (#1369)", () => {
+  const alerts = () => database.select().from(notifications).where(eq(notifications.category, "WAITING_LIST_FREE"));
+  const litresNow = (volumeMl: number) => updateAdminPackage(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } }, "ten", { volumeMl });
+  const two = { ...kaisa, packageId: "ten", quantity: 2 };
+
+  it("keeps the litres the person asked for, and counts who fits in the size as it is now", async () => {
+    expect((await joinList({ ...two, shownVolumeMl: 20000 })).status).toBe(201);
+    await litresNow(8000);
+    expect((await list()).body.data.items).toMatchObject([{ requestedMl: 20000, wantedMl: 16000, quantity: 2, view: "waiting" }]);
+    expect((await places()).map(({ requestedMl }) => requestedMl)).toEqual([20000]);
+  });
+
+  it("takes the new litres when the same number asks for the same day again", async () => {
+    await joinList(two);
+    await litresNow(8000);
+    await joinList({ ...kaisa, packageId: "five", shownVolumeMl: 5000 });
+    expect((await list()).body.data.items).toMatchObject([{ requestedMl: 5000, wantedMl: 5000 }]);
+  });
+
+  it("rings the bell when a smaller size lets somebody in line fit a day, and not for a larger one", async () => {
+    await freeLitres(NONE_LEFT, 9000);
+    await joinList({ ...kaisa, packageId: "ten" });
+    await litresNow(12000);
+    expect(await alerts()).toEqual([]);
+    await litresNow(8000);
+    expect((await alerts()).map(({ body }) => body)).toEqual([expect.stringContaining("1 person on the waiting list can get bilberry for")]);
+    expect((await list("?view=to_contact")).body.data.items).toMatchObject([{ requestedMl: 10000, wantedMl: 8000 }]);
+  });
+
+  it("rings the bell when a larger size passes the person ahead, and the one behind now fits", async () => {
+    await freeLitres(NONE_LEFT, 4000);
+    await joinList({ ...kaisa, packageId: "ten" });
+    await joinList({ ...kaisa, phone: "040 555 0102", name: "Olavi Esimerkki" });
+    await freeLitres(NONE_LEFT, 10000);
+    expect((await list("?view=to_contact")).body.data.items).toMatchObject([{ name: "Kaisa Esimerkki" }]);
+    await litresNow(12000);
+    expect((await list("?view=to_contact")).body.data.items).toMatchObject([{ name: "Olavi Esimerkki" }]);
+    expect(await alerts()).toHaveLength(1);
+  });
+
+  it("saves nothing when the shop's form showed other litres than the size has now", async () => {
+    await litresNow(8000);
+    expect(await joinList({ ...two, quantity: 1, shownVolumeMl: 10000 })).toMatchObject({ status: 409, body: { code: "PACKAGE_CHANGED" } });
+    // Only a 10 litre size is taken in a number, so a form from before says the same.
+    expect(await joinList({ ...two, shownVolumeMl: 20000 })).toMatchObject({ status: 422, body: { code: "INVALID_QUANTITY" } });
+    await freeLitres(FIVE_LEFT, 0);
+    await freeLitres(ROOM, 0);
+    const anyDay = { ...kaisa, packageId: "ten", fulfillmentDate: null, waitWindow: "dates:2000-01-01:2099-12-31", shownVolumeMl: 10000 };
+    expect(await joinList(anyDay)).toMatchObject({ status: 409, body: { code: "PACKAGE_CHANGED" } });
+    expect(await places()).toEqual([]);
   });
 });
 
