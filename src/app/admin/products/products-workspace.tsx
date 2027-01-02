@@ -9,7 +9,7 @@ import { seasonOptionLabel, type SeasonListItem } from "../seasons/season-model"
 import { formatAdminQueryError } from "../shared/admin-query-result";
 import { useAdminListAddress, useAdminListData, useOpenRecord } from "../shared/use-admin-list";
 import { AdminButton, AdminButtonLink } from "../ui/admin-controls";
-import { AdminHeaderActions } from "../ui/admin-header-actions";
+import { AdminHeaderActions, AdminHeading } from "../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState, type AdminListColumn } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu } from "../ui/admin-row-action-menu";
@@ -86,6 +86,7 @@ export function ProductsWorkspace({ capabilities }: { capabilities: ProductWorks
 
   return (
     <main className="contents">
+      <AdminHeading>{address.view === "needs_work" ? "Needs work" : "Products"}</AdminHeading>
       {canCreate && <AdminHeaderActions><AdminButton kind="main" className="ui-header-new" icon={<Plus aria-hidden="true" />} onClick={() => setDialog({ kind: "new" })}><span>New<span> product</span></span></AdminButton></AdminHeaderActions>}
       <AdminList
         one="product"

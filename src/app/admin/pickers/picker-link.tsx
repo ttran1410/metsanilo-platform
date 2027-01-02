@@ -9,7 +9,7 @@ import type { Locale } from "@/lib/format";
 import { AdminDialog } from "../presentation";
 import { messageLink, withPrivateLink, type MessageWay } from "../shared/message-link";
 import { AdminButton, AdminField } from "../ui/admin-controls";
-import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import { AdminNote, showAdminToast, useAdminCopy } from "../ui/admin-messages";
 import { loadPickerLink, pickerFailure, type PickerFailure } from "./picker-requests";
 import "../orders/detail/contact-customer.css";
 
@@ -32,6 +32,7 @@ export function PickerLinkDialog({ picker, link: given, onClose }: { picker: Pic
   const [failure, setFailure] = useState<PickerFailure | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const { copy, note: notCopied } = useAdminCopy();
 
   useEffect(() => {
     if (given) return;
@@ -43,7 +44,6 @@ export function PickerLinkDialog({ picker, link: given, onClose }: { picker: Pic
   const text = typed ?? (link ? greeting(name, link) : "");
   const ready = text.includes(LINK_PLACE);
   const message = link ? withPrivateLink(text, link.path) : "";
-  const copy = () => void navigator.clipboard.writeText(message).then(() => showAdminToast("Message copied"), () => showAdminToast("The message was not copied. Try again."));
 
   return <AdminDialog title={`Send ${name} the private link`} description={`${picker.name}, ${formatPhone(picker.mobile)}`} cancelLabel="Close" unsaved={false} onClose={onClose} onSubmit={() => undefined} actions={() => null}>
     {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.text} action={<AdminButton size="small" onClick={() => { setFailure(null); setAttempt((count) => count + 1); }}>Try again</AdminButton>} />}
@@ -59,8 +59,9 @@ export function PickerLinkDialog({ picker, link: given, onClose }: { picker: Pic
             ? <a key={way} className="ui-button ui-button-second ui-button-medium" href={href} {...(href.startsWith("http") && { target: "_blank", rel: "noreferrer" })}><MessageSquare aria-hidden="true" />{label}</a>
             : <AdminButton key={way} icon={<MessageSquare aria-hidden="true" />} disabled>{label}</AdminButton>;
         })}
-        <AdminButton icon={<Copy aria-hidden="true" />} disabled={!ready} onClick={copy}>Copy the message</AdminButton>
+        <AdminButton icon={<Copy aria-hidden="true" />} disabled={!ready} onClick={() => copy(message, "The message was not copied. Try again.", () => showAdminToast("Message copied"))}>Copy the message</AdminButton>
       </div>
+      {notCopied}
     </>}
   </AdminDialog>;
 }

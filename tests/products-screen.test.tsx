@@ -202,6 +202,13 @@ describe("the list", () => {
     expect(rows[2]).toContain("Package missingHarvest missing, Litres missing, Photo missing");
   });
 
+  it("is headed by the name of the Needs work view (#1518)", async () => {
+    await openList();
+    expect(text("#ui-header-heading")).toBe("Products");
+    await openList("?view=needs_work");
+    expect(text("#ui-header-heading")).toBe("Needs work");
+  });
+
   it("shows the packages, the week and the gaps beside the list", async () => {
     await openList("?open=rasp");
     expect(text(".ui-list-preview")).toContain("English visitors see no description.");

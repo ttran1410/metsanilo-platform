@@ -197,7 +197,8 @@ export function SettingsWorkspace({ permissions, timeZones, towns }: { permissio
     if (pending.some(({ part, field }) => part === "places" && (field === "isDefault" || field === "type"))) await load("places");
 
     if (problems.length === 0) {
-      if (pending.length > 0) showAdminToast(pending.length === 1 ? `${saved[0]} saved` : `${countChanges(saved.length)} saved`);
+      // A tick is named by its row: "Bank transfer saved", not "Bank transfer: in use saved".
+      if (pending.length > 0) showAdminToast(pending.length === 1 ? `${saved[0].replace(/: in use$/, "")} saved` : `${countChanges(saved.length)} saved`);
       return true;
     }
     const fieldErrors = Object.assign({}, ...problems.map(({ problem }) => problem.kind === "fields" ? problem.errors : {})) as Record<string, string>;

@@ -141,7 +141,7 @@ Import from `src/app/admin/presentation.tsx` (it re-exports `ui/primitives.tsx`)
 | `AdminConfirmDialog` | `ui/primitives.tsx` | The only confirmation dialog (see rules); `blocked` hides the confirm button while the children explain what must happen first |
 | `AdminDialog` | `ui/primitives.tsx` | A form or a choice about the page behind it (#946): title, body, main button at the bottom, close button. `busy` keeps it open during a request. `step` says which part of a longer form shows; another one opens at its title, which gets the focus (#1285). With a main button it asks before Escape, a click outside, the close button or Cancel drops changed values; the popup does nothing for that (#1110). A cancel button of the popup's own takes `close` from `actions`; `unsaved` is for values that are not in the fields shown now; `mustRead` is for what is shown once. A panel from the bottom on a phone |
 | `useAdminDialogFocus` | `ui/primitives.tsx` | Focus trap/Escape/restore for bespoke dialogs and drawers. The focus starts on the control with `data-first-focus`, or else on the first one that shows; Tab skips hidden controls (#1289). Only the dialog opened last takes Escape and Tab |
-| `AdminRowActionMenu` | `ui/admin-row-action-menu.tsx` | Per-row "more actions" menu. With `label` it is a **More** button next to at most two direct buttons, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button. An item with `unavailable` stays in reach and shows why the record's state does not allow it; an action the person has no permission for is left out. `compact` shows only the dots, and `onOpenInstead` opens something else, such as the panel of the order page on a phone |
+| `AdminRowActionMenu` | `ui/admin-row-action-menu.tsx` | The "more actions" menu of a page, a row or a selection. It is a **More** button named by `label`, which opens on a click, and destructive items come last, apart from the others (#827). Arrow keys, Home and End move; Escape returns to the button. An item with `unavailable` stays in reach and shows why the record's state does not allow it; an action the person has no permission for is left out. `compact` shows only the dots, and `onOpenInstead` opens something else, such as the panel of the order page on a phone |
 
 ### Shared parts (#941)
 
@@ -294,6 +294,7 @@ In `ui/admin-messages.tsx`, with stories under Admin / Messages. [rules.md](admi
 |---|---|
 | `showAdminToast(text, next?)` | Something worked. `next` is a link, or a step such as undoing it. Leaves after 10 seconds, waits while pointed at or focused, and stays when the page changes, because `src/app/admin/layout.tsx` renders it once for every admin page. A new toast replaces the old one |
 | `AdminNote` | A message next to what it is about. `kind`: `information` stays closed in this browser until its text changes; `warning` comes back the next day; `blocking-warning` and `blocking-error` have no close button; `partial-failure` can be closed. Closed notes are kept as an ID and a hash of the text, never the text. `supportId` adds "Details" with the ID of the failed request |
+| `useAdminCopy()` | Copies a text. A copy that failed is no success: it stays as the yellow `note` next to the button until a copy works (#1518) |
 | `AdminSupportDetails`, `AdminCopySupportId` | The same "Details", and only its button, for a failure outside a note |
 | `AdminConnectionBar` | In `AdminRouteFrame`, under the header, while the server cannot be reached. It appears when the browser goes offline or the menu's request, sent every 30 seconds, fails or is still unanswered when the next one is due. For a person who has none of the menu’s counts to read, the menu asks `/api/health` in place of that request. While the bar shows, it asks `/api/health` every 15 seconds. An error answer counts as connected |
 
@@ -402,6 +403,5 @@ In `src/app/admin/reports/`, styled by `reports.css`. [reports-and-dashboard.md]
 ## Known gaps (not yet fixed)
 
 - `--ops-*` and `--admin-*` duplicate each other with different values; move what still uses them to `--ui-*`.
-- `admin-row-action-menu.tsx` uses inline SVG icons instead of Lucide.
 - Home hero copy (`_looks/classic/home-page.tsx`) says "Tilaa … / Order …", which conflicts with reservation-request wording.
 - Storybook has no a11y addon and no storefront stories.
