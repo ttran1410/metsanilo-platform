@@ -108,7 +108,7 @@ One rule reads a number for saving, searching and WhatsApp links, in the shop, t
 - A form sends the number with its code, so it stays the same number when somebody changes the shop's country while the form is open (#1172).
 - A search with at least three digits finds a part of a number too: `040 12` and `40 12` find `+3584012…`.
 
-New order, Past order, Edit order, the customer form and Settings have the same phone field (`src/app/phone-field.tsx`): a button with the flag and the country code, then the number.
+New order, Past order, Edit order, the customer form, Settings and Add to the waiting list (#1376) have the same phone field (`src/app/phone-field.tsx`): a button with the flag and the country code, then the number.
 
 - The button opens a list of countries with a search by name, in Finnish and English, or by code. The shop's country, Finland and its neighbours come first. The list opens with the number's country marked, so Enter alone changes nothing. Arrow keys and Enter choose, and Escape closes only the list.
 - A number typed or pasted with a code, such as `+46…` or `0046…`, changes the country by itself. Leaving the field puts spaces in the number. A first zero that somebody typed stays visible, and is left out when saving.

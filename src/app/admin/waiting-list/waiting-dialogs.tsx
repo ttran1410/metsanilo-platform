@@ -5,13 +5,15 @@ import { Copy, Phone } from "lucide-react";
 import { MESSAGE_MAX_LENGTH } from "@/domain/inbox/inbox-values";
 import type { PlaceConversation } from "@/domain/inbox/views";
 import { waitingMessage } from "@/domain/order-message";
-import { formatPhone, isLandline } from "@/domain/phone-number";
+import { formatPhone, isLandline, type PhoneProblem } from "@/domain/phone-number";
+import { PhoneField } from "../../phone-field";
+import { phoneProblemText } from "../../phone-text";
 import { conversationHref } from "../inbox/url-state";
 import { orderDay, orderLitres } from "../orders/list/order-presentation";
 import type { FormProduct } from "../orders/form/order-form-model";
 import "../orders/detail/contact-customer.css";
 import { messageLink } from "../shared/message-link";
-import { shopToday } from "../shared/shop-location";
+import { shopCountry, shopToday } from "../shared/shop-location";
 import { AdminButton, AdminButtonLink, AdminField, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
@@ -124,6 +126,8 @@ export function AddDialog({ products, from, onAdded, onClose }: { products: Form
   const packages = products.find(({ product }) => product.id === draft.productId)?.packages ?? [];
   const pack = packages.find(({ id }) => id === draft.packageId);
   const fields = failure?.fields ?? {};
+  // The form asks for `phone`; a number that cannot be read is refused as `mobile`, with what is wrong with it.
+  const phoneError = phoneProblemText.en[fields.mobile as PhoneProblem] ?? (fields.phone && "Write a mobile number.");
   async function save() {
     setSaving(true);
     setFailure(null);
@@ -141,7 +145,7 @@ export function AddDialog({ products, from, onAdded, onClose }: { products: Form
       {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.code === "VALIDATION_ERROR" ? "Check the fields." : failure.text} />}
       <div className="ui-customer-form">
         <AdminField label="Name" error={fields.name && "Write a name."}>{(control) => <input {...control} autoComplete="off" value={draft.name} onChange={(event) => set({ name: event.target.value })} />}</AdminField>
-        <AdminField label="Mobile number" error={fields.phone && "Write a mobile number."}>{(control) => <input {...control} type="tel" autoComplete="off" value={draft.phone} onChange={(event) => set({ phone: event.target.value })} />}</AdminField>
+        <AdminField label="Mobile number" error={phoneError}>{(control) => <PhoneField {...control} home={shopCountry()} autoComplete="off" maxLength={40} value={draft.phone} onChange={(phone) => set({ phone })} />}</AdminField>
         <AdminField label="Berry">{(control) => <AdminSelect {...control} value={draft.productId} onChange={(event) => { const next = products.find(({ product }) => product.id === event.target.value); set({ productId: event.target.value, packageId: next?.packages[0]?.id ?? "", quantity: 1 }); }}>{products.map(({ product }) => <option key={product.id} value={product.id}>{product.nameEn}</option>)}</AdminSelect>}</AdminField>
         <AdminField label="Size">{(control) => <AdminSelect {...control} value={draft.packageId} onChange={(event) => set({ packageId: event.target.value, quantity: 1 })}>{packages.map((item) => <option key={item.id} value={item.id}>{item.labelEn}</option>)}</AdminSelect>}</AdminField>
         {pack?.volumeMl === 10_000 && <AdminField label="How many" error={fields.quantity}>{(control) => <input {...control} type="number" inputMode="numeric" min={1} max={100} value={draft.quantity} onChange={(event) => set({ quantity: Math.max(1, Number(event.target.value) || 1) })} />}</AdminField>}
