@@ -269,7 +269,8 @@ describe("report authorization", () => {
     await database.insert(availability).values({ id: "a1", shopId: "shop-main", productId: "product-1", businessDate: "2026-08-03", capacityMl: 10000, reservedMl: 1000, updatedAt: "2026-08-01T00:00:00.000Z" });
   });
 
-  it.each(Object.entries(reports))("serves only the %s section to a reader holding only %s", async (report, permission) => {
+  // And nothing of a report that they cannot see.
+  it.each(Object.entries(reports))("[REP-07] Whoever can see a report can download it: %s", async (report, permission) => {
     const cookie = await signInWith(permission);
 
     const response = await get(report, cookie);
@@ -279,6 +280,13 @@ describe("report authorization", () => {
     const expected = comparisonFields[report as keyof typeof comparisonFields];
     expect(Object.keys(data).sort()).toEqual(["meta", report, ...(expected ? ["comparison"] : [])].sort());
     if (expected) expect(Object.keys(data.comparison).sort()).toEqual([...expected].sort());
+
+    // The report of visits has the right of the sales report.
+    for (const own of report === "sales" ? ["sales", "visits"] : [report]) {
+      const file = await get(own, cookie, "from=2026-08-01&to=2026-08-07&format=csv");
+      expect(file.status).toBe(200);
+      expect(file.headers.get("content-disposition")).toContain(`metsanilo-${own}-`);
+    }
 
     for (const other of Object.keys(reports).filter((key) => key !== report)) {
       const denied = await get(other, cookie);
@@ -303,13 +311,16 @@ describe("customer health report", () => {
   }
   const fulfilled = { status: "PICKED_UP" as const };
 
-  it("keeps unlinked orders out of repeat count and rate", async () => {
+  // Orders without a customer are nobody's, so they make no returning customer.
+  it("[REP-05] A returning customer has 2 or more orders inside the chosen dates", async () => {
     await customer("customer-a");
     await customer("customer-b");
     await database.insert(orders).values([
       order("u1", fulfilled), order("u2", fulfilled), order("u3", fulfilled),
       order("a1", { ...fulfilled, customerId: "customer-a" }), order("a2", { ...fulfilled, customerId: "customer-a" }),
       order("b1", { ...fulfilled, customerId: "customer-b" }),
+      // B also bought before the chosen dates.
+      order("b0", { ...fulfilled, customerId: "customer-b", fulfillmentDate: "2026-07-31" }),
     ]);
 
     const { customers: health } = await getReport(database, period);
