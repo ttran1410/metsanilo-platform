@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, inArray, lte, or } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, or } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { availability, harvestSeasons, orders, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -59,9 +59,6 @@ export type SellAgainInput = { assignmentId: string; expectedVersion: number; ex
  * Sells one harvest of a season again: in one transaction its last day moves to the last new day when that is later,
  * and the new days get the same litres with every rule of Plan capacity. The first day never changes, so its orders
  * stay inside it, and a day staff closed stays closed. A repeated request is refused, because the version moved.
- *
- * Days planned before the harvest was made shorter keep their litres outside it. Those the harvest takes in again lose
- * them, or the shop would sell days that staff did not choose (#1419).
  */
 export async function sellHarvestAgain(database: Database, seasonId: string, productId: string, { assignmentId, expectedVersion, expectedUpdatedAt, capacityMl, dates }: SellAgainInput, actor: string) {
   const { SHOP_ID } = env();
@@ -79,12 +76,6 @@ export async function sellHarvestAgain(database: Database, seasonId: string, pro
     if (refusal) throw new DomainError("PLANNING_BLOCKED", refusal, 409, undefined, { assignmentId, productId });
     // Moves the version even when the last day stays, so the same request cannot save twice.
     const longer = await changeHarvestSeason(tx, harvest.id, productId, { expectedVersion, expectedUpdatedAt, sharedSeasonId: seasonId, ...(lastDay > harvest.endDate && { endDate: lastDay }) }, actor);
-    const takenIn = longer.endDate > harvest.endDate ? await tx.select({ date: availability.businessDate }).from(availability).where(and(
-      eq(availability.shopId, SHOP_ID), eq(availability.seasonId, harvest.id), gt(availability.capacityMl, 0),
-      gt(availability.businessDate, harvest.endDate), lte(availability.businessDate, longer.endDate), gte(availability.businessDate, today),
-    )) : [];
-    const emptied = takenIn.map(({ date }) => date).filter((date) => !dates.includes(date)).sort();
-    if (emptied.length) await planHarvestLitres(tx, longer, { capacityMl: 0, dates: emptied }, today, actor);
     await planHarvestLitres(tx, longer, { capacityMl, dates }, today, actor);
     await noteFreedLitres(tx, SHOP_ID, [{ productId, dates }]);
     return longer;

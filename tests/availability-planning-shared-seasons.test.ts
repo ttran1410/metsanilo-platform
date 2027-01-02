@@ -496,6 +496,19 @@ describe("sell a harvest again: its new days and their litres (#1248)", () => {
     expect(after.salePeriods).toEqual([{ startDate: "2099-07-09", endDate: "2099-07-10" }, { startDate: "2099-07-19", endDate: "2099-07-21" }]);
   });
 
+  it("gives no litres back to days a harvest takes in again when its days are edited (#1530)", async () => {
+    // Litres from before: a past day, two days after the harvest, one of them closed by staff, and one far after it.
+    await database.insert(availability).values([row("2099-06-28"), row("2099-07-12"), row("2099-07-16", { acceptsOrders: false, manualSoldOut: true }), row("2099-07-25")]);
+    const { version } = (await database.query.harvestSeasons.findFirst({ where: eq(harvestSeasons.id, "straw-summer") }))!;
+    await updateHarvestSeason(database, "straw-summer", "straw", { startDate: "2099-06-28", endDate: "2099-07-20", expectedVersion: version }, "staff-1");
+
+    expect(await offered()).toEqual([]);
+    const kept = await Promise.all(["2099-06-28", "2099-07-10", "2099-07-12", "2099-07-16", "2099-07-25"].map(async (date) => { const found = (await dayOf(date))!; return [date.slice(5), found.capacityMl, found.manualSoldOut]; }));
+    expect(kept).toEqual([["06-28", 20_000, false], ["07-10", 2000, false], ["07-12", 0, false], ["07-16", 0, true], ["07-25", 20_000, false]]);
+    const planned = (await database.select().from(auditEntries).where(eq(auditEntries.action, "availability.planned"))).map(({ actor, detailsJson }) => ({ actor, ...JSON.parse(detailsJson!) }));
+    expect(planned).toEqual([expect.objectContaining({ actor: "staff-1", capacityMl: 0, dates: ["2099-07-12", "2099-07-16"] })]);
+  });
+
   it("plans only the weekdays it is given", async () => {
     // Monday to Friday of the week after next; the weekend between stays without litres.
     await sell(["2099-07-19", "2099-07-20", "2099-07-21", "2099-07-22", "2099-07-23", "2099-07-26"]);

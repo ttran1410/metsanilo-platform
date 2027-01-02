@@ -170,6 +170,32 @@ async function assertNoDependenciesOutside(tx: SeasonTransaction, assignmentId: 
   if (row) throw new DomainError("PRODUCT_WINDOW_CONFLICT", "Harvest dates would exclude reserved harvest capacity", 409, { availabilityId: row.id });
 }
 
+/**
+ * Days planned before a harvest was made shorter keep their litres outside it. Those it takes in again, from today on,
+ * lose the ones nobody reserved, or the shop would sell days that staff did not choose (#1419, #1530). With the season
+ * switch off, reopening them is how the shop works (#485).
+ */
+async function emptyReturningDays(tx: SeasonTransaction, before: { id: string; productId: string; startDate: string; endDate: string }, after: { startDate: string; endDate: string }, actor: string | undefined, now: string) {
+  const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
+  if (!SHARED_SEASONS_ENFORCED || (after.startDate >= before.startDate && after.endDate <= before.endDate)) return;
+  const returning = await tx.select({ id: availability.id, date: availability.businessDate }).from(availability).where(and(
+    eq(availability.shopId, SHOP_ID),
+    eq(availability.seasonId, before.id),
+    gt(availability.capacityMl, availability.reservedMl),
+    gte(availability.businessDate, await shopToday(tx, SHOP_ID)),
+    gte(availability.businessDate, after.startDate),
+    lte(availability.businessDate, after.endDate),
+    or(lt(availability.businessDate, before.startDate), gt(availability.businessDate, before.endDate)),
+  )).orderBy(availability.businessDate);
+  if (!returning.length) return;
+  await tx.update(availability).set({ capacityMl: sql`${availability.reservedMl}`, version: sql`${availability.version} + 1`, updatedAt: now })
+    .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.id, returning.map(({ id }) => id))));
+  await tx.insert(auditEntries).values({
+    id: randomUUID(), shopId: SHOP_ID, actor: actor ?? "system", action: "availability.planned", entityType: "product", entityId: before.productId,
+    detailsJson: JSON.stringify({ seasonId: before.id, dates: returning.map(({ date }) => date), capacityMl: 0 }), createdAt: now,
+  });
+}
+
 async function syncLegacyWindowUnlessEnforced(tx: SeasonTransaction, productId: string) {
   if (!env().SHARED_SEASONS_ENFORCED) await syncProductLegacyWindow(tx, productId);
 }
@@ -356,6 +382,7 @@ export async function changeHarvestSeason(tx: SeasonTransaction, seasonId: strin
     .returning();
   if (!updated) throw new DomainError("STALE_VERSION", "Harvest season changed", 409);
 
+  await emptyReturningDays(tx, existing, updated, actor, now);
   await syncLegacyWindowUnlessEnforced(tx, existing.productId);
   if (status !== existing.status) await noteHarvestStatus(tx, SHOP_ID, [seasonId], status);
   const changes = changedFields<typeof values>(existing, values);
