@@ -122,7 +122,7 @@ Restore every setting afterwards. Do not run this next to other flows.
 
 The steps are in [one-day.spec.ts](../../e2e/tests/ui/workflows/one-day.spec.ts), which runs on every pull request in a shop of its own. `npm run examples` prints them, with the smaller examples around them: packing and the pickup desk (DAY-01 to DAY-04), the dashboard (DAY-05 to DAY-07), **Run automation** (DAY-08, DAY-09), who sees which report (DAY-10), and what one thing does to another (LNK-27 to LNK-29).
 
-**By hand, because the tests leave it out:** Dashboard → **Run automation** says how many orders it moved. Reports → each tab → **Export CSV** (Manager): headers, ml and cents. Audit → export (Admin): a file; a Manager gets `403`.
+**By hand, because the tests leave it out:** Dashboard → **Run automation** says how many orders it moved. Reports → each tab → **Export CSV** (Manager): headers, litres and euros. Audit → export (Admin): a file; a Manager gets `403`.
 
 ## E2E-10 A worker starts and leaves
 

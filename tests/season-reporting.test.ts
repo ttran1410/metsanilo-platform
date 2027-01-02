@@ -144,7 +144,7 @@ describe("reports for a season", () => {
   it("export the season, and refuse one this shop does not have", async () => {
     const csv = await report("sales", "sharedSeasonId=early&groupBy=month&format=csv");
     expect(csv.headers.get("content-disposition")).toContain("metsanilo-sales-season-2027-06-01-2027-08-15.csv");
-    expect((await csv.text()).split("\n")[1]).toBe('"2027-07","4","11000","3000","0"');
+    expect((await csv.text()).split("\n")[1]).toBe('"2027-07","4","11","30.00","0.00"');
     for (const id of ["foreign-season", "missing", "UNASSIGNED"]) expect((await report("sales", `sharedSeasonId=${id}`)).status).toBe(404);
   });
 

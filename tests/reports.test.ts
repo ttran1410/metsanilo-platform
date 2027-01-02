@@ -295,6 +295,24 @@ describe("report authorization", () => {
     }
   });
 
+  it("names the customers only to a person who may see customers (#1533)", async () => {
+    await database.insert(customers).values({ id: "customer-a", shopId: "shop-main", name: "Aino Testaaja", createdAt: "2026-08-01T00:00:00.000Z", updatedAt: "2026-08-01T00:00:00.000Z" });
+    await database.insert(orders).values(order("named", { status: "PICKED_UP", customerId: "customer-a" }));
+    const cookie = await signInWith("reports.customers.read");
+    const groups = async () => (await (await get("customers", cookie)).json()).data.customers.groups;
+
+    expect(JSON.stringify(await groups())).not.toContain("Aino");
+    expect((await get("customers", cookie)).headers.get("cache-control")).toContain("no-store");
+
+    await database.insert(userPermissions).values({ id: "see-customers", shopId: "shop-main", userId: "reader", permission: "customers.read", granted: true, updatedAt: new Date().toISOString() });
+    expect(await groups()).toContainEqual({ key: "customer-a", name: "Aino Testaaja", orders: 1, litres: 1000, salesCents: 1000 });
+    // Orders without a customer have nobody to name.
+    expect(await groups()).toContainEqual({ key: "unlinked", orders: 1, litres: 1000, salesCents: 1000 });
+    const file = await (await get("customers", cookie, "from=2026-08-01&to=2026-08-07&format=csv")).text();
+    expect(file).toContain('"customer-a"');
+    expect(file).not.toContain("Aino");
+  });
+
   it("keeps the sales comparison to the preceding period's sales", async () => {
     const cookie = await signInWith("reports.sales.read");
 
@@ -380,29 +398,29 @@ describe("sales report order outcomes", () => {
 
 describe("report CSV export", () => {
   it("includes headers for empty sales exports", () => {
-    expect(reportCsv({ sales: { timeline: [] } } as never, "sales")).toBe('"Date","Orders","Volume (ml)","Sales (cents)","Delivery (cents)"');
+    expect(reportCsv({ sales: { timeline: [] } } as never, "sales")).toBe('"Date","Orders","Volume (L)","Sales (EUR)","Delivery (EUR)"');
   });
   it("neutralizes formula text while preserving negative numeric amounts", () => {
     const report = { payments: { events: [{ recordedAt: "2026-08-01", orderReference: '=SUM(1,2)', kind: "REFUND", method: "CARD", amountCents: -1250 }] } } as never;
-    expect(reportCsv(report, "payments").split("\n")[1]).toBe('"2026-08-01","\'=SUM(1,2)","REFUND","CARD","-1250"');
+    expect(reportCsv(report, "payments").split("\n")[1]).toBe('"2026-08-01","\'=SUM(1,2)","REFUND","CARD","-12.50"');
   });
 
   it("exports empty report headers and escapes customer keys", () => {
-    expect(reportCsv({ capacity: { rows: [] } } as never, "capacity")).toBe('"Date","Product ID","Configured (ml)","Reserved (ml)","Remaining (ml)","Annotation"');
-    expect(reportCsv({ payments: { events: [] } } as never, "payments")).toBe('"Recorded at","Order reference","Kind","Method","Amount (cents)"');
-    expect(reportCsv({ customers: { groups: [] } } as never, "customers")).toBe('"Customer key","Orders","Volume (ml)","Sales (cents)"');
+    expect(reportCsv({ capacity: { rows: [] } } as never, "capacity")).toBe('"Date","Berry","Configured (L)","Reserved (L)","Remaining (L)","Annotation"');
+    expect(reportCsv({ payments: { events: [] } } as never, "payments")).toBe('"Recorded at","Order reference","Kind","Method","Amount (EUR)"');
+    expect(reportCsv({ customers: { groups: [] } } as never, "customers")).toBe('"Customer key","Orders","Volume (L)","Sales (EUR)"');
     const report = { customers: { groups: [{ key: '  @key,"quoted"\nnext', orders: 1, litres: 1000, salesCents: 500 }] } } as never;
-    expect(reportCsv(report, "customers")).toBe('"Customer key","Orders","Volume (ml)","Sales (cents)"\n"\'  @key,""quoted""\nnext","1","1000","500"');
+    expect(reportCsv(report, "customers")).toBe('"Customer key","Orders","Volume (L)","Sales (EUR)"\n"\'  @key,""quoted""\nnext","1","1","5.00"');
   });
-  it("quotes cells and keeps capacity annotations separate from litres", () => {
+  it("names the berry and gives litres, and keeps capacity annotations separate from litres", () => {
     const report = {
       meta: { from: "2026-08-01", to: "2026-08-07", groupBy: "day", currency: "EUR", timezone: "Europe/Helsinki" },
       sales: { fulfilledOrders: 0, fulfilledLitresMl: 0, fulfilledSalesCents: 0, averageOrderValueCents: 0, deliveryFeeCents: 0, timeline: [], productMix: [], methodMix: [], sourceMix: [] },
-      capacity: { rows: [{ date: "2026-08-01", productId: "berries", configuredMl: 10000, reservedMl: 5000, remainingMl: 5000, manualSoldOut: true, manualSoldOutReason: "Weather" }], configuredMl: 10000, reservedMl: 5000, remainingMl: 5000, utilizationPercent: 50 },
+      capacity: { rows: [{ date: "2026-08-01", productId: "berries", productName: "Bilberry", configuredMl: 10000, reservedMl: 2500, remainingMl: 7500, manualSoldOut: true, manualSoldOutReason: "Weather" }], configuredMl: 10000, reservedMl: 5000, remainingMl: 5000, utilizationPercent: 50 },
       payments: { recordedPaymentsCents: 0, refundsCents: 0, netCashCents: 0, refundCount: 0, events: [] },
       customers: { fulfilledCustomers: 0, repeatCustomers: 0, repeatRatePercent: 0, unlinkedOrders: 0, groups: [] },
     } as never;
-    expect(reportCsv(report, "capacity")).toBe('"Date","Product ID","Configured (ml)","Reserved (ml)","Remaining (ml)","Annotation"\n"2026-08-01","berries","10000","5000","5000","manual sold-out"');
+    expect(reportCsv(report, "capacity")).toBe('"Date","Berry","Configured (L)","Reserved (L)","Remaining (L)","Annotation"\n"2026-08-01","Bilberry","10","2.5","7.5","manual sold-out"');
   });
 
   it("exports the filtered payment-event drill-down instead of an aggregate-only row", () => {
@@ -412,6 +430,6 @@ describe("report CSV export", () => {
       },
     } as never;
 
-    expect(reportCsv(report, "payments")).toBe('"Recorded at","Order reference","Kind","Method","Amount (cents)"\n"2026-08-07T10:30:00.000Z","MN-1042","REFUND","CARD","1250"');
+    expect(reportCsv(report, "payments")).toBe('"Recorded at","Order reference","Kind","Method","Amount (EUR)"\n"2026-08-07T10:30:00.000Z","MN-1042","REFUND","CARD","12.50"');
   });
 });

@@ -342,6 +342,16 @@ describe("the other reports", () => {
     expect(rows("Payments and refunds, newest first")).toEqual(["30/06/2027 | R-1 | Payment | MobilePay | 50 €", "29/06/2027 | R-1 | Refund | Cash | −10 €"]);
   });
 
+  it("names a customer when the server sends the name (#1533)", async () => {
+    answers.push(async () => {
+      const { data } = await (await server("/api/admin/reports/customers?from=2027-06-25&to=2027-07-01")).json();
+      data.customers.groups[0].name = "Aino Testaaja";
+      return Response.json({ data });
+    });
+    await open("report=customers");
+    expect(rows("Orders, litres and sales by customer")).toEqual(["Aino Testaaja | 3 | 30 | 270 €", "Without a customer | 1 | 10 | 60,50 €"]);
+  });
+
   it("lists customers, and orders without one", async () => {
     await open("report=customers");
     expect(rows("Orders, litres and sales by customer")).toEqual(["Customer abcdef12 | 3 | 30 | 270 €", "Without a customer | 1 | 10 | 60,50 €"]);

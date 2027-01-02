@@ -292,7 +292,8 @@ function Report({ report, data, query, groupBy, options, phone, pages, moduleAcc
       { label: phone ? "Without customer" : "Orders without a customer", value: String(customers.unlinkedOrders) },
     ]} />
     <Card title="Each customer" note={count(customers.groups.length, "row")} className="ui-report-list ui-report-rest"><ReportTable caption="Orders, litres and sales by customer" rows={customers.groups} pages={pages} rowId={({ key }) => key} columns={[
-      { label: "Customer", cell: ({ key }) => key === "unlinked" ? "Without a customer" : link("/admin/customers") ? <Link href={`/admin/customers/${key}`}>Customer {key.slice(0, 8)}</Link> : `Customer ${key.slice(0, 8)}` },
+      // The server sends names only to a person who may see customers.
+      { label: "Customer", cell: ({ key, name = `Customer ${key.slice(0, 8)}` }) => key === "unlinked" ? "Without a customer" : link("/admin/customers") ? <Link href={`/admin/customers/${key}`}>{name}</Link> : name },
       { label: "Orders", align: "right", width: phone ? "18%" : "16%", cell: ({ orders }) => orders },
       { label: "Litres", align: "right", width: phone ? "20%" : "16%", cell: ({ litres }) => formatLitres(litres, "fi") },
       { label: "Sales", align: "right", width: phone ? "26%" : "18%", cell: ({ salesCents }) => orderMoney(salesCents) },

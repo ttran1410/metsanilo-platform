@@ -1,6 +1,6 @@
-import { and, asc, eq, getTableColumns, gte, lt, lte } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gte, inArray, lt, lte } from "drizzle-orm";
 import type { Database } from "@/db/client";
-import { orderPayments, orders, orderSources, products, seasons } from "@/db/schema";
+import { customers, orderPayments, orders, orderSources, products, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { addCalendarDays } from "@/lib/calendar-date";
 import { csvTextCell } from "@/lib/csv-text-cell";
@@ -114,7 +114,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   // Date then product, so the table pages and the chart window are stable across requests.
   const capacity = await loadDailyStock(database, { ...(season ? { sharedSeasonId: season.id } : { from, to }), productId: filters.productId });
 
-  const customerGroups = new Map<string, { key: string; orders: number; litres: number; salesCents: number }>();
+  const customerGroups = new Map<string, { key: string; name?: string; orders: number; litres: number; salesCents: number }>();
   for (const row of fulfilled) {
     const key = row.customerId ?? "unlinked";
     const entry = customerGroups.get(key) ?? { key, orders: 0, litres: 0, salesCents: 0 };
@@ -181,18 +181,27 @@ export function previousPeriod(from: string, to: string) {
   return { from: start.toISOString().slice(0, 10), to: end.toISOString().slice(0, 10) };
 }
 
+/** The customers of the report by name, for a person who may see customers. The files never have the names. */
+async function withNames<Row extends { key: string }>(database: Database, rows: Row[]) {
+  const ids = rows.map(({ key }) => key).filter((key) => key !== "unlinked");
+  if (!ids.length) return rows;
+  const found = await database.select({ id: customers.id, name: customers.name }).from(customers).where(and(eq(customers.shopId, env().SHOP_ID), inArray(customers.id, ids)));
+  const names = new Map(found.map(({ id, name }) => [id, name]));
+  return rows.map((row) => ({ ...row, name: names.get(row.key) }));
+}
+
 /**
  * One report's section and its own prior-period comparison. Each report has its own permission,
  * so a response must never carry another report's section or comparison figures. A season has no comparison,
  * because the period before it is not another season.
  */
-export async function getReportView(database: Database, key: ReportKey, filters: ReportFilters) {
+export async function getReportView(database: Database, key: ReportKey, filters: ReportFilters, { customerNames = false } = {}) {
   const current = await getReport(database, filters);
   const { meta } = current;
   // Only the CSV file has the delivery fees of each period.
   const sales = { ...current.sales, timeline: current.sales.timeline.map((entry) => withoutFields(entry, ["deliveryCents"])) };
   if (key === "payments") return { meta, payments: current.payments };
-  if (key === "customers") return { meta, customers: current.customers };
+  if (key === "customers") return { meta, customers: customerNames ? { ...current.customers, groups: await withNames(database, current.customers.groups) } : current.customers };
   if (filters.sharedSeasonId) return key === "capacity" ? { meta, capacity: current.capacity } : { meta, sales };
   const period = previousPeriod(filters.from, filters.to);
   const previous = await getReport(database, { ...filters, ...period });
@@ -200,30 +209,37 @@ export async function getReportView(database: Database, key: ReportKey, filters:
   return { meta, sales, comparison: { ...period, fulfilledSalesCents: previous.sales.fulfilledSalesCents, fulfilledLitresMl: previous.sales.fulfilledLitresMl, fulfilledOrders: previous.sales.fulfilledOrders } };
 }
 
+/** The files use the units that people read. The database keeps millilitres and cents. */
+const csvLitres = (ml: number) => ml / 1000;
+const csvEuros = (cents: number) => ({ decimals: (cents / 100).toFixed(2) });
+
 export function reportCsv(report: Awaited<ReturnType<typeof getReport>>, key: ReportKey) {
   let headers: string[];
-  let rows: (string | number)[][];
+  let rows: CsvCell[][];
   switch (key) {
     case "capacity":
-      headers = ["Date", "Product ID", "Configured (ml)", "Reserved (ml)", "Remaining (ml)", "Annotation"];
-      rows = report.capacity.rows.map((row) => [row.date, row.productId, row.configuredMl, row.reservedMl, row.remainingMl, row.manualSoldOut ? "manual sold-out" : ""]);
+      headers = ["Date", "Berry", "Configured (L)", "Reserved (L)", "Remaining (L)", "Annotation"];
+      rows = report.capacity.rows.map((row) => [row.date, row.productName, csvLitres(row.configuredMl), csvLitres(row.reservedMl), csvLitres(row.remainingMl), row.manualSoldOut ? "manual sold-out" : ""]);
       break;
     case "sales":
-      headers = ["Date", "Orders", "Volume (ml)", "Sales (cents)", "Delivery (cents)"];
-      rows = report.sales.timeline.map((row) => [row.date, row.orders, row.litres, row.salesCents, row.deliveryCents]);
+      headers = ["Date", "Orders", "Volume (L)", "Sales (EUR)", "Delivery (EUR)"];
+      rows = report.sales.timeline.map((row) => [row.date, row.orders, csvLitres(row.litres), csvEuros(row.salesCents), csvEuros(row.deliveryCents)]);
       break;
     case "payments":
-      headers = ["Recorded at", "Order reference", "Kind", "Method", "Amount (cents)"];
-      rows = report.payments.events.map((row) => [row.recordedAt, row.orderReference, row.kind, row.method, row.amountCents]);
+      headers = ["Recorded at", "Order reference", "Kind", "Method", "Amount (EUR)"];
+      rows = report.payments.events.map((row) => [row.recordedAt, row.orderReference, row.kind, row.method, csvEuros(row.amountCents)]);
       break;
     case "customers":
-      headers = ["Customer key", "Orders", "Volume (ml)", "Sales (cents)"];
-      rows = report.customers.groups.map((row) => [row.key, row.orders, row.litres, row.salesCents]);
+      headers = ["Customer key", "Orders", "Volume (L)", "Sales (EUR)"];
+      rows = report.customers.groups.map((row) => [row.key, row.orders, csvLitres(row.litres), csvEuros(row.salesCents)]);
       break;
   }
   return csvFile([headers, ...rows]);
 }
 
-export function csvFile(rows: (string | number)[][]) {
-  return rows.map((row) => row.map((cell) => typeof cell === "string" ? csvTextCell(cell) : `"${cell}"`).join(",")).join("\n");
+/** A string is text, and text cannot start a formula. `decimals` is a number that keeps its two decimals. */
+type CsvCell = string | number | { decimals: string };
+
+export function csvFile(rows: CsvCell[][]) {
+  return rows.map((row) => row.map((cell) => typeof cell === "string" ? csvTextCell(cell) : `"${typeof cell === "number" ? cell : cell.decimals}"`).join(",")).join("\n");
 }
