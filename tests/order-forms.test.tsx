@@ -216,7 +216,7 @@ describe("a new order (#947, #937)", () => {
 
   it("closes the place and links the conversation with one order, for the person in line (#1207)", async () => {
     window.sessionStorage.clear();
-    const fromWaiting = { id: "place", version: 3, productId: "blue", packageId: "five", quantity: 1, fulfillmentDate: "2026-08-11", name: "Pekka Laine", phone: "+358405550133", language: "en" as const, source: "WEBSITE" };
+    const fromWaiting = { id: "place", version: 3, productId: "blue", packageId: "five", quantity: 1, requestedMl: 5000, fulfillmentDate: "2026-08-11", name: "Pekka Laine", phone: "+358405550133", language: "en" as const, source: "WEBSITE" };
     const fromConversation = { id: "talk", userId: "laura", title: "Aino", customerId: null, name: "Aino Laine", phone: "+358401234567", greeting: "Aino", canAnswer: false };
     await openNew({ ...everything, fromWaiting, fromConversation, cancelHref: "/admin/waiting-list?open=place" });
     expect(shown()).toContain("From the waiting list and the conversation. Saving the order closes Pekka Laine's place in line, also on another day, and links the order to the conversation.");
@@ -226,6 +226,16 @@ describe("a new order (#947, #937)", () => {
     await submit();
     expect(sent[0].body).toMatchObject({ waitingEntry: { id: "place", expectedVersion: 3 }, conversationId: "talk", customerName: "Pekka Laine", mobile: "+358405550133", locale: "en" });
     expect(replace).toHaveBeenCalledWith("/admin/inbox?open=talk");
+  });
+
+  it("says what the person asked for when the size changed, and fills one of a size that no longer comes in a number (#1369)", async () => {
+    window.sessionStorage.clear();
+    const smaller = { ...products[0], packages: [{ ...products[0].packages[1], volumeMl: 8000, labelEn: "8 litres" }] };
+    const fromWaiting = { id: "place", version: 3, productId: "blue", packageId: "blue-10", quantity: 2, requestedMl: 20000, fulfillmentDate: "2026-08-11", name: "Pekka Laine", phone: "+358405550133", language: "en" as const, source: "WEBSITE" };
+    await openNew({ products: [smaller], fromWaiting });
+    expect(shown()).toContain("Pekka Laine asked for 20 L. This size is now 8 L, and an order takes only one of it. Choose another size, or agree on 8 L with Pekka Laine.");
+    await submit();
+    expect(sent[0].body).toMatchObject({ packageId: "blue-10", quantity: 1 });
   });
 
   it("starts with the customer it was opened for, who can still be changed (#951)", async () => {
@@ -876,7 +886,7 @@ describe("a new order (#947, #937)", () => {
     it("is offered only to an admin, and not for somebody who waits for berries", async () => {
       await openNew();
       expect(box(TICK)).toBeUndefined();
-      await openNew({ ...everything, canMakeTest: true, fromWaiting: { id: "place", version: 3, productId: "blue", packageId: "blue-5", quantity: 1, fulfillmentDate: "2026-08-11", name: "Pekka Laine", phone: "+358405550133", language: "en", source: "WEBSITE" } });
+      await openNew({ ...everything, canMakeTest: true, fromWaiting: { id: "place", version: 3, productId: "blue", packageId: "blue-5", quantity: 1, requestedMl: 5000, fulfillmentDate: "2026-08-11", name: "Pekka Laine", phone: "+358405550133", language: "en", source: "WEBSITE" } });
       expect(box(TICK)).toBeUndefined();
       await openNew({ ...everything, canMakeTest: true });
       expect(box(TICK)!.checked).toBe(false);

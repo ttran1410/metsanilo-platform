@@ -122,7 +122,7 @@ export type WaitingLine = {
 function linesOf(place: WaitingPlace, addedByStaff: boolean): WaitingLine[] {
   const line = (at: string | null, kind: WaitingLine["kind"], more: Pick<WaitingLine, "wish" | "via"> = {}) => at ? [{ id: `${place.id}-${kind}`, at, kind, ...more }] : [];
   return [
-    ...line(place.createdAt, addedByStaff ? "ADDED" : "JOINED", { wish: { productName: place.productName.en, wantedMl: place.wantedMl, fulfillmentDate: place.fulfillmentDate } }),
+    ...line(place.createdAt, addedByStaff ? "ADDED" : "JOINED", { wish: { productName: place.productName.en, wantedMl: place.requestedMl, fulfillmentDate: place.fulfillmentDate } }),
     ...line(place.askedAt, "ASKED", { via: place.askedVia }),
     ...line(place.noAnswerAt, "NO_ANSWER"),
     ...line(place.archivedAt, place.orderId ? "ORDERED" : "LEFT"),

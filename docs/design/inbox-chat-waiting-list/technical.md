@@ -160,7 +160,8 @@ The waiting list and the inbox each keep their own tables. The link is three col
 
 | Column | Note |
 | --- | --- |
-| `shop_id`, `product_id`, `package_id`, `quantity` | What they want. Litres are worked out from these, in millilitres |
+| `shop_id`, `product_id`, `package_id`, `quantity` | What they want. Who fits is worked out from these, in the size as it is now |
+| `requested_ml` | The litres they asked for (#1369, migration 0084). Empty for a place from before it |
 | `fulfillment_date` | Empty only for "any new day" |
 | `harvest_id`, `waits_through` | Only without a day (#1209, migration 0075): the harvest it waits in, or the last sale date of a berry without a harvest |
 | `name`, `phone`, `language` | The number is normalized with the shared function. There is no `customer_id`: "Saved customer" is worked out from the number |

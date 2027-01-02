@@ -31,7 +31,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
   const talk = typeof talkId === "string" ? await orderStart(db(), context, talkId, canSearchCustomers, place).catch(() => null) : null;
   const customerId = talk ? talk.customerId : askedCustomer;
   const profile = canSearchCustomers && typeof customerId === "string" ? await getCustomerProfile(db(), customerId) : null;
-  const fromWaiting = place ? { id: place.id, version: place.version, productId: place.productId, packageId: place.packageId, quantity: place.quantity, fulfillmentDate: place.fulfillmentDate ?? place.suggestedDate, name: place.name, phone: place.phone, language: place.language, source: place.source } : undefined;
+  const fromWaiting = place ? { id: place.id, version: place.version, productId: place.productId, packageId: place.packageId, quantity: place.quantity, requestedMl: place.requestedMl, fulfillmentDate: place.fulfillmentDate ?? place.suggestedDate, name: place.name, phone: place.phone, language: place.language, source: place.source } : undefined;
   const fromConversation = talk ? { ...talk, userId: actor.id } : undefined;
   const back = fromConversation && (!fromWaiting || conversationId === fromConversation.id) ? { href: conversationHref(fromConversation.id), label: "Back to the conversation" } : fromWaiting ? { href: `/admin/waiting-list?open=${encodeURIComponent(fromWaiting.id)}`, label: "Back to the waiting list" } : canReadOrders ? { href: "/admin/orders", label: "Back to orders" } : { href: "/admin", label: "Back" };
   return (

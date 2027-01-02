@@ -35,7 +35,7 @@ const products = [{ id: "blue", nameFi: "Mustikka", nameEn: "Bilberry", color: "
 const formProducts = [{ product: { id: "blue", nameEn: "Bilberry", color: "blue" as const, active: true }, packages: [{ id: "five", labelEn: "5 L", volumeMl: 5000, priceCents: 2000, active: true }] }];
 
 const place = (id: string, name: string, values: Partial<Place> = {}): Place => ({
-  id, version: 1, view: "to_contact", productId: "blue", productName: { fi: "Mustikka", en: "Bilberry" }, packageId: "ten", packageLabel: { fi: "10 l", en: "10 L" }, quantity: 1, wantedMl: 10000, priceCents: 4700,
+  id, version: 1, view: "to_contact", productId: "blue", productName: { fi: "Mustikka", en: "Bilberry" }, packageId: "ten", packageLabel: { fi: "10 l", en: "10 L" }, quantity: 1, wantedMl: 10000, requestedMl: values.wantedMl ?? 10000, priceCents: 4700,
   fulfillmentDate: `${YEAR}-08-06`, suggestedDate: null, name, phone: "+358405550132", language: "en", source: "WEBSITE", place: 2, fits: true, dayOpen: true, dayClosedBecause: null, freeMl: 10000,
   passedOver: [{ id: "timo", name: "Timo Esimerkki", wantedMl: 20000 }], askedAt: null, askedVia: null, askedOtherDay: false, noAnswerAt: null, noAnswerDue: false, archivedAt: null, orderId: null,
   createdAt: `${YEAR}-08-03T08:32:00.000Z`, deletesOn: null, savedCustomerId: null, ...values,
@@ -190,6 +190,14 @@ describe("the waiting list (#1197)", () => {
     expect(preview).not.toMatch(/closed|full/i);
     expect(control("Offer another day")).toBeUndefined();
     expect(control("Archive")).toBeDefined();
+  });
+
+  it("shows the litres the person asked for after the size changed, and nothing more while it is the same (#1369)", async () => {
+    places = [place("kaisa", "Kaisa Esimerkki", { quantity: 2, wantedMl: 16000, requestedMl: 20000 }), place("olavi", "Olavi Esimerkki")];
+    await openList("?open=kaisa");
+    expect(text(".ui-list-preview dl")).toContain("Asked for 20 L. This size is now 8 L.");
+    await openList("?open=olavi");
+    expect(text(".ui-list-preview dl")).not.toContain("Asked for");
   });
 
   it("says so in the preview when the question was not saved, though the message opened", async () => {

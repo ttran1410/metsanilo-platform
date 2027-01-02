@@ -19,7 +19,7 @@ export function WaitStep({ setup, steps }: StepProps) {
   const { locale, country, contact } = setup;
   const t = waitingWords[locale];
   const shared = reservationWords[locale];
-  const { product, chosen, wait, typed, type, fieldErrors, waitProblem: problem, quantity } = steps;
+  const { product, chosen, wait, typed, type, fieldErrors, waitProblem: problem, quantity, changedSize } = steps;
   if (!product || !chosen || !wait) return null;
   const described = (name: "customerName" | "mobile", help?: string) => ({
     id: name, name, "aria-invalid": fieldErrors[name] ? true : undefined,
@@ -33,7 +33,8 @@ export function WaitStep({ setup, steps }: StepProps) {
         : problem === "closed" ? <><Note bad title={t.closed} text={t.closedText} /><ContactButtons locale={locale} {...contact} main /></>
         : problem === "paused" ? <><Note bad title={shared.pausedTitle} text={t.pausedText} /><ContactButtons locale={locale} {...contact} main /></>
         : problem === "no answer" ? <Note bad title={t.noAnswer} text={t.noAnswerText} />
-        : problem && <Note bad title={t.other} text={t.otherText} />}</div>
+        : problem ? <Note bad title={t.other} text={t.otherText} />
+        : changedSize && <Note bad title={changedSize.title} text={[changedSize.before, changedSize.next].filter(Boolean).join(" ")} />}</div>
       <Note title={t.notYet} text={wait.date ? t.notYetText : t.anyText} />
       {steps.asksBuckets && <fieldset className="sato-buckets">
         <legend>{t.howMany}</legend>
@@ -49,7 +50,7 @@ export function WaitStep({ setup, steps }: StepProps) {
       <Field name="mobile" label={shared.mobile} help={t.phoneHelp} error={fieldErrors.mobile}>
         <PhoneField {...described("mobile", t.phoneHelp)} className="sato-phone-box" home={country} locale={locale} value={typed.mobile} onChange={(value) => type("mobile", value)} autoComplete="tel" maxLength={30} required />
       </Field>
-      {!stops && <button type="submit" className="sato-button sato-next-step" aria-disabled={steps.sending || undefined}>{steps.sending ? shared.sending : problem === "no answer" ? t.sendAgain : t.send}</button>}
+      {!stops && <button type="submit" className="sato-button sato-next-step" aria-disabled={steps.sending || undefined}>{steps.sending ? shared.sending : problem === "no answer" || changedSize ? t.sendAgain : t.send}</button>}
       <p className="sato-fine">{wait.date ? t.small : t.anySmall}</p>
       <p className="sato-fine">{t.limit}</p>
       <p className="sato-legal"><LegalLinks locale={locale} /></p>

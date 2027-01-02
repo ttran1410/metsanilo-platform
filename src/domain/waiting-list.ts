@@ -34,7 +34,8 @@ type Entry = typeof waitingListEntries.$inferSelect;
 type Kept = Entry & { seasonEnd: string | null };
 
 /** `fulfillmentDate` is null for any new day of one harvest, which `waitWindow` names as the shop's page showed it (#1209). */
-export type WaitingWish = { productId: string; packageId: string; quantity: number; fulfillmentDate: string | null; waitWindow?: string; name: string; phone: string; language: "fi" | "en" };
+/** `shownVolumeMl`: the litres of the whole wish as the shop's form showed them, which refuses a size changed meanwhile (#1369). */
+export type WaitingWish = { productId: string; packageId: string; quantity: number; fulfillmentDate: string | null; waitWindow?: string; name: string; phone: string; language: "fi" | "en"; shownVolumeMl?: number };
 
 export const placeChanged = () => new DomainError("STALE_VERSION", "Somebody else changed this place in line. Reload and try again.", 409);
 const notFound = () => new DomainError("NOT_FOUND", "Place in line not found", 404);
@@ -120,6 +121,11 @@ const openPlacesOf = (tx: Transaction, shopId: string, today: string, phone: str
   .leftJoin(harvestSeasons, and(eq(harvestSeasons.id, waitingListEntries.harvestId), eq(harvestSeasons.shopId, waitingListEntries.shopId)))
   .where(and(openPlaces(shopId, today), eq(waitingListEntries.phone, phone)));
 
+/** Before the place is looked for, so the answer says nothing about who waits. */
+function assertShown({ shownVolumeMl }: WaitingWish, wantedMl: number) {
+  if (shownVolumeMl !== undefined && shownVolumeMl !== wantedMl) throw new DomainError("PACKAGE_CHANGED", "The litres of this size have changed", 409);
+}
+
 /** The litres wanted and the harvest of a wish without a day. Refused when the harvest is another than the page showed, or any size fits a day now. */
 async function newDaysRoom(tx: Transaction, wish: WaitingWish) {
   const catalog = await getPublicCatalog(tx);
@@ -128,6 +134,7 @@ async function newDaysRoom(tx: Transaction, wish: WaitingWish) {
   const size = berry?.packages.find(({ id }) => id === wish.packageId);
   if (!catalog || !berry || !size) throw new DomainError("NOT_AVAILABLE", "Product is unavailable", 404);
   if (!canTakeSeveral(size) && wish.quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports a selectable quantity", 422);
+  assertShown(wish, size.volumeMl * wish.quantity);
   const window = catalog.newDayWindows[berry.id];
   if (!window || window.key !== wish.waitWindow) throw new DomainError("DATE_CLOSED", "This harvest is no longer the one that was shown", 409);
   if (canOrderProduct(berry)) throw new DomainError("DAY_HAS_ROOM", "There are free days now", 409);
@@ -161,6 +168,7 @@ async function savePlace(database: Database, wish: WaitingWish, saving: Saving):
     if (wanted.fulfillmentDate === null) ({ wantedMl, period } = await newDaysRoom(tx, wanted));
     else {
       const room = await dayRoom(tx, shopId, { ...wanted, fulfillmentDate: wanted.fulfillmentDate }, saving.forStaff);
+      assertShown(wanted, room.wantedMl);
       if (room.freeMl >= room.wantedMl) throw new DomainError("DAY_HAS_ROOM", "This day has enough litres. Reserve it now.", 409);
       wantedMl = room.wantedMl;
     }
@@ -176,7 +184,7 @@ async function savePlace(database: Database, wish: WaitingWish, saving: Saving):
       const link = saving.forStaff && conversationId !== null && same.conversationId !== conversationId;
       if (link && same.conversationId) throw placeLinked();
       const [updated] = await tx.update(waitingListEntries)
-        .set({ ...(link && { conversationId }), packageId: wanted.packageId, quantity: wanted.quantity, name: wanted.name, language: wanted.language, version: same.version + 1, updatedAt: now })
+        .set({ ...(link && { conversationId }), packageId: wanted.packageId, quantity: wanted.quantity, requestedMl: wantedMl, name: wanted.name, language: wanted.language, version: same.version + 1, updatedAt: now })
         .where(and(eq(waitingListEntries.id, same.id), eq(waitingListEntries.shopId, shopId), eq(waitingListEntries.version, same.version))).returning();
       if (!updated) throw placeChanged();
       await audit(tx, shopId, saving.actor, "updated", same.id, details, now);
@@ -186,7 +194,7 @@ async function savePlace(database: Database, wish: WaitingWish, saving: Saving):
     if (open.length >= MAX_OPEN_PLACES) return null;
     const id = randomUUID();
     const [created] = await tx.insert(waitingListEntries).values({
-      id, shopId, productId: wanted.productId, packageId: wanted.packageId, quantity: wanted.quantity, fulfillmentDate: wanted.fulfillmentDate,
+      id, shopId, productId: wanted.productId, packageId: wanted.packageId, quantity: wanted.quantity, requestedMl: wantedMl, fulfillmentDate: wanted.fulfillmentDate,
       harvestId: period.harvestId, waitsThrough: period.waitsThrough, name: wanted.name, phone: wanted.phone, language: wanted.language, source: saving.source, createdBy: saving.createdBy,
       idempotencyKey: saving.idempotencyKey, createdAt: now, updatedAt: now,
       // Empty when the conversation was deleted at the same moment: the column has no key of its own.
@@ -366,7 +374,10 @@ export async function readPlaces(database: Database, context: AdminActionContext
       packageId: entry.packageId,
       packageLabel: { fi: pack.labelFi, en: pack.labelEn },
       quantity: entry.quantity,
+      /** In the size as it is now, which is what can be ordered. */
       wantedMl: pack.volumeMl * entry.quantity,
+      /** What the person asked for, which differs after staff changed the size (#1369). */
+      requestedMl: entry.requestedMl ?? pack.volumeMl * entry.quantity,
       /** At today's price. */
       priceCents: pack.priceCents * entry.quantity,
       fulfillmentDate: entry.fulfillmentDate,
