@@ -4,8 +4,8 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace, refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/admin/manual-orders" }));
+const { replace, refresh } = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace, refresh }), useSearchParams: () => new URLSearchParams(), usePathname: () => "/admin/manual-orders" }));
 
 import { OrderEditForm } from "@/app/admin/orders/[id]/edit/order-edit-view";
 import { OrderEditQueryLoader } from "@/app/admin/orders/[id]/edit/query-loader";
@@ -68,6 +68,7 @@ beforeEach(() => {
   onCheck = () => free;
   onGet = () => undefined;
   replace.mockClear();
+  refresh.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(String(input), "http://localhost");
     const query = Object.fromEntries(url.searchParams);
@@ -967,7 +968,7 @@ describe("changing an order", () => {
     expect(summary()).toContain("Before: 1 × 5 L 1 × 10 L");
     expect(summary()).toContain("Before: 40 € 75 €");
     await submit();
-    expect(sent).toEqual([{ url: "/api/admin/orders/order-1", method: "PATCH", body: { expectedVersion: 3, customerName: "Aino Korhonen", packageId: "blue-10" } }]);
+    expect(sent).toEqual([{ url: "/api/admin/orders/order-1", method: "PATCH", body: { expectedVersion: 3, customerName: "Aino Korhonen", packageId: "blue-10", shownSubtotalCents: 7500, shownVolumeMl: 10_000 } }]);
     expect(replace).toHaveBeenCalledWith("/admin/orders/order-1?updated=1");
   });
 
@@ -986,7 +987,7 @@ describe("changing an order", () => {
       expect(sent).toEqual([]);
       await click("Use 75 €");
       await submit();
-      expect(sent[0].body).toEqual({ expectedVersion: 3, customerName: "Aino Korhonen", quantity: 1 });
+      expect(sent[0].body).toEqual({ expectedVersion: 3, customerName: "Aino Korhonen", quantity: 1, shownSubtotalCents: 7500, shownVolumeMl: 10_000 });
     });
 
     it("keeps the price only with a reason", async () => {
@@ -998,7 +999,7 @@ describe("changing an order", () => {
       await type("Reason", "Both buckets were paid");
       await submit();
       await submit();
-      expect(sent[0].body).toEqual({ expectedVersion: 3, quantity: 1, agreedItemSubtotalCents: 13_000, adjustmentReason: "Both buckets were paid" });
+      expect(sent[0].body).toEqual({ expectedVersion: 3, quantity: 1, agreedItemSubtotalCents: 13_000, adjustmentReason: "Both buckets were paid", shownVolumeMl: 10_000 });
     });
 
     it("lets somebody without orders.pricing only drop it (#603)", async () => {
@@ -1504,5 +1505,113 @@ describe("before the page has loaded", () => {
     await act(async () => { root = hydrateRoot(page, form); });
     await settle();
     expect(page.querySelector("form")!.hasAttribute("inert")).toBe(false);
+  });
+});
+
+describe("a price or litres that changed while the form was open (#1367)", () => {
+  /** Blueberry 5 l as a colleague has just changed it. */
+  const changed = (values: Partial<FormProduct["packages"][number]>) => [{ ...products[0], packages: [{ ...products[0].packages[0], ...values }, products[0].packages[1]] }, products[1]];
+  const refused = refusal("PACKAGE_CHANGED", "The price or the litres of this size have changed");
+  const banner = () => shown(document.querySelector(".ui-entry-banner"));
+  /** The server page as it is drawn again, in the same form. */
+  const draw = async (element: ReactElement) => { await act(async () => root.render(element)); await settle(); };
+
+  it("keeps what was written on a new order, says the old and the new, and saves them next time", async () => {
+    const element = (list: FormProduct[]) => createElement("div", null, createElement(NewOrder, { products: list, ...everything }));
+    await draw(element(products));
+    await writeCustomer();
+    onSave = refused;
+    await submit();
+    expect(sent[0].body).toMatchObject({ shownSubtotalCents: 4000, shownVolumeMl: 5000 });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await draw(element(changed({ priceCents: 4500, volumeMl: 4000 })));
+    expect(banner()).toContain("Order not created. The price was 40 € and is now 45 €. The litres were 5 L and are now 4 L. Everything you wrote is still here.");
+    expect([field("Name").value, field("Phone").value]).toEqual(["Aino Laine", "040 123 4567"]);
+    onSave = saved();
+    await submit();
+    expect(sent[1].body).toMatchObject({ customerName: "Aino Laine", shownSubtotalCents: 4500, shownVolumeMl: 4000 });
+    expect(sent[1].body.idempotencyKey).toBe(sent[0].body.idempotencyKey);
+  });
+
+  it("still answers the place and the conversation it was opened with, whatever the reloaded page says", async () => {
+    window.sessionStorage.clear();
+    const fromWaiting = { id: "place", version: 3, productId: "blue", packageId: "blue-5", quantity: 1, fulfillmentDate: "2026-08-11", name: "Pekka Laine", phone: "+358405550133", language: "fi" as const, source: "WEBSITE" };
+    const fromConversation = { id: "talk", userId: "laura", title: "Pekka", customerId: null, name: "Pekka Laine", phone: "+358405550133", greeting: "Pekka", canAnswer: false };
+    const element = (list: FormProduct[], from: object) => createElement("div", null, createElement(NewOrder, { products: list, ...everything, ...from }));
+    await draw(element(products, { fromWaiting, fromConversation }));
+    onSave = refused;
+    await submit();
+    // A colleague has closed the place meanwhile, and the conversation cannot be started from any more.
+    await draw(element(changed({ priceCents: 4500 }), {}));
+    onSave = saved();
+    await submit();
+    expect(sent[1].body).toMatchObject({ waitingEntry: { id: "place", expectedVersion: 3 }, conversationId: "talk", shownSubtotalCents: 4500 });
+  });
+
+  it("sends what the form shows now when Try again is pressed after a lost answer", async () => {
+    await openNew();
+    await writeCustomer();
+    onSave = lost;
+    await submit();
+    await choose("Package", "10 litres");
+    onSave = saved();
+    await click("Try again");
+    await settle();
+    expect(sent[1].body).toMatchObject({ packageId: "blue-10", shownSubtotalCents: 7500, shownVolumeMl: 10_000, status: "NEW" });
+    expect(sent[1].body.idempotencyKey).toBe(sent[0].body.idempotencyKey);
+  });
+
+  it("does the same on a changed order, whose own berries keep their price", async () => {
+    let list = products;
+    onGet = (path) => path.startsWith("/api/admin/orders/order-1?view=edit") ? Response.json({ data: { detail: { order }, products: list, shopToday: "2026-08-11" } }) : undefined;
+    await show(createElement(OrderEditQueryLoader, { orderId: "order-1", canChangeItemPrice: true }));
+    await choose("Package", "10 litres");
+    onSave = refused;
+    list = changed({ priceCents: 4500 });
+    list[0].packages[1] = { ...list[0].packages[1], priceCents: 8000 };
+    await submit();
+    expect(sent[0].body).toMatchObject({ shownSubtotalCents: 7500, shownVolumeMl: 10_000 });
+    expect(banner()).toContain("Not saved. The price was 75 € and is now 80 €.");
+    expect(choice("Package", "10 litres").checked).toBe(true);
+    // Back to the berries it was sold with: 40 € as agreed then, although the size now costs 45 €.
+    await choose("Package", "5 litres");
+    await type("Name", "Aino Virtanen");
+    onSave = saved();
+    await submit();
+    expect(sent[1].body).not.toHaveProperty("agreedItemSubtotalCents");
+    expect(sent[1].body).not.toHaveProperty("shownSubtotalCents");
+  });
+
+  it("does the same on a past order when the litres changed", async () => {
+    const element = (list: FormProduct[]) => createElement("div", null, createElement(PastOrder, { products: list, paymentMethods: ["CASH"] }));
+    await draw(element(products));
+    await writeCustomer();
+    await type("Day", "2026-08-10");
+    await type("Why is it recorded now?", "Written on paper");
+    onSave = refused;
+    await submit();
+    expect(sent[0].body).toMatchObject({ itemSubtotalCents: 4000, shownVolumeMl: 5000 });
+    await draw(element(changed({ volumeMl: 4000 })));
+    expect(banner()).toContain("Not recorded. The litres were 5 L and are now 4 L.");
+    onSave = saved();
+    await submit();
+    expect(sent[1].body).toMatchObject({ itemSubtotalCents: 4000, shownVolumeMl: 4000 });
+  });
+
+  it("asks for one package when the size is no longer the one that can be ordered twice", async () => {
+    const element = (list: FormProduct[]) => createElement("div", null, createElement(NewOrder, { products: list, ...everything }));
+    await draw(element(products));
+    await writeCustomer();
+    await choose("Package", "10 litres");
+    await type("How many", "2");
+    onSave = refusal("INVALID_QUANTITY", "Only the 10 litre package supports multiple quantity");
+    await submit();
+    const smaller = [{ ...products[0], packages: [products[0].packages[0], { ...products[0].packages[1], volumeMl: 8000 }] }, products[1]];
+    await draw(element(smaller));
+    expect(banner()).toContain("The litres were 20 L and are now 16 L. Only the 10 litre package can be ordered more than once, so choose one.");
+    await click("One fewer");
+    onSave = saved();
+    await submit();
+    expect(sent[1].body).toMatchObject({ quantity: 1, shownVolumeMl: 8000 });
   });
 });

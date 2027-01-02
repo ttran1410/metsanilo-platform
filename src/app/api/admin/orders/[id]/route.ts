@@ -38,6 +38,9 @@ const updateSchema = z.object({
   deliveryFeeCents: z.number().int().nonnegative().nullable().optional(),
   agreedItemSubtotalCents: z.number().int().nonnegative().optional(),
   adjustmentReason: z.string().optional(),
+  /** What the form showed for changed berries; another price or litres now refuses the change (#1367). */
+  shownSubtotalCents: z.number().int().nonnegative().optional(),
+  shownVolumeMl: z.number().int().positive().optional(),
   locale: z.enum(["fi", "en"]).optional(),
   profileSaveIntent: z.enum(["SAVE", "ORDER_ONLY"]).optional(),
   expectedCustomerVersion: z.number().int().positive().optional(),

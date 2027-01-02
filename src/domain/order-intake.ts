@@ -134,6 +134,9 @@ export type ExternalOrderChannelInput = {
   customerAnswers?: CustomerAnswer[];
   /** Whether a question may show a saved contact detail; fails closed. */
   canReadCustomers?: boolean;
+  /** The price and litres of the whole order as the form showed them (#1367). Another one now refuses the order. With an agreed price the price is not compared. */
+  shownSubtotalCents?: number;
+  shownVolumeMl?: number;
   /** The place in line this order answers; it closes in the same transaction (#1195). The caller has checked `waiting_list.write`. */
   waitingEntry?: { id: string; expectedVersion: number };
   /** The conversation this order was agreed in; it is linked in the same transaction (#1204). The caller has checked `inbox.reply`. */
@@ -278,6 +281,13 @@ export async function resolveSaleDay(reader: SaleReader, input: SaleRequest) {
   }
 
   return { row, season, current, totalVolumeMl };
+}
+
+type Shown = { shownSubtotalCents?: number; shownVolumeMl?: number };
+
+/** No order is saved at a price or with litres that the screen did not show (#1365, #1366, #1367). What was not sent is not compared. */
+export function assertAsShown({ shownSubtotalCents, shownVolumeMl }: Shown, { subtotalCents, volumeMl }: { subtotalCents: number; volumeMl: number }) {
+  if ((shownSubtotalCents ?? subtotalCents) !== subtotalCents || (shownVolumeMl ?? volumeMl) !== volumeMl) throw new DomainError("PACKAGE_CHANGED", "The price or the litres of this size have changed", 409);
 }
 
 export type IntakeTestHooks = {
@@ -465,13 +475,10 @@ async function intakeOrder(
     const { row, season, totalVolumeMl } = sale;
     let { current } = sale;
     const catalogSubtotalCents = row.package.priceCents * normalizedInput.quantity;
-    // After the replay, which answers a saved order whatever has changed since, and before any litres are held. Not in the
-    // fingerprint, so the customer can send again with the same key.
-    if (normalizedInput.channel === "PUBLIC") {
-      const { shownSubtotalCents = catalogSubtotalCents, shownVolumeMl = totalVolumeMl } = normalizedInput;
-      if (shownSubtotalCents !== catalogSubtotalCents || shownVolumeMl !== totalVolumeMl) throw new DomainError("PACKAGE_CHANGED", "The price or the litres of this size have changed", 409);
-    }
     const agreedCents = normalizedInput.channel === "EXTERNAL" ? normalizedInput.agreedItemSubtotalCents : undefined;
+    // After the replay, which answers a saved order whatever has changed since, and before any litres are held. Not in the
+    // fingerprint, so the same key can be sent again. An agreed price is saved as it is, whatever the normal one is now.
+    assertAsShown({ shownSubtotalCents: agreedCents === undefined ? normalizedInput.shownSubtotalCents : undefined, shownVolumeMl: normalizedInput.shownVolumeMl }, { subtotalCents: catalogSubtotalCents, volumeMl: totalVolumeMl });
     const itemSubtotalCents = agreedCents ?? catalogSubtotalCents;
     const adjustmentReason = normalizedInput.channel === "EXTERNAL" ? normalizedInput.adjustmentReason?.trim() ?? "" : "";
     const priceAgreed = itemSubtotalCents !== catalogSubtotalCents;

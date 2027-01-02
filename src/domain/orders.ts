@@ -85,7 +85,7 @@ function isClosedForCutover(row: typeof availability.$inferSelect | undefined) {
 }
 
 const nowIso = () => new Date().toISOString();
-import { closedByStaff, intakeOrderCore, type OrderReceipt, toReceipt } from "./order-intake";
+import { assertAsShown, closedByStaff, intakeOrderCore, type OrderReceipt, toReceipt } from "./order-intake";
 import { noteFreedLitres } from "./waiting-list";
 
 export { type OrderReceipt, toReceipt };
@@ -307,6 +307,9 @@ export type ManagerOrderUpdate = {
   deliveryFeeCents?: number | null;
   agreedItemSubtotalCents?: number;
   adjustmentReason?: string;
+  /** The price and litres of changed berries as the form showed them (#1367). */
+  shownSubtotalCents?: number;
+  shownVolumeMl?: number;
   locale?: "fi" | "en";
   /** `SAVE` also writes the address, handover method and language to the customer's profile. */
   profileSaveIntent?: "SAVE" | "ORDER_ONLY";
@@ -432,6 +435,8 @@ export async function updateManagerOrder(database: Database, input: ManagerOrder
     const { row, sold, pricingBasisChanged, sameReservation } = change;
     const itemSubtotalCents = row.package.priceCents * quantity;
     const agreed = input.agreedItemSubtotalCents;
+    // Unchanged berries keep the price and litres they were sold with (#713), so only changed ones are compared (#1367).
+    if (pricingBasisChanged) assertAsShown({ shownSubtotalCents: agreed === undefined ? input.shownSubtotalCents : undefined, shownVolumeMl: input.shownVolumeMl }, { subtotalCents: itemSubtotalCents, volumeMl: sold.volumeMl });
     if (agreed !== undefined && (!Number.isSafeInteger(agreed) || agreed < 0)) throw new DomainError("VALIDATION_ERROR", "Items price must be a non-negative amount", 422);
     const finalItemSubtotal = agreed ?? (pricingBasisChanged ? itemSubtotalCents : current.itemSubtotalCents);
     const preservesExistingAgreedPrice = !pricingBasisChanged && finalItemSubtotal === current.itemSubtotalCents;

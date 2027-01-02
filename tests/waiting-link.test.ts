@@ -460,6 +460,14 @@ describe("Make the order", () => {
     expect((await beside(id)).lines.map(({ kind }: { kind: string }) => kind)).toEqual(["JOINED", "ORDERED"]);
   });
 
+  it("keeps the place open and links nothing when the price or the litres changed since the form showed them (#1367)", async () => {
+    const { id, key } = await chat();
+    await joinList({}, key);
+    await free();
+    expect(await order({ conversationId: id, shownVolumeMl: 1 })).toMatchObject({ status: 409, code: "PACKAGE_CHANGED" });
+    expect([await database.$count(orders), (await onlyPlace()).archivedAt, await database.$count(conversationOrders)]).toEqual([0, null, 0]);
+  });
+
   it("closes the place without a link for somebody who may not answer in the inbox", async () => {
     const { id, key } = await chat();
     await joinList({}, key);

@@ -18,7 +18,7 @@ import { AdminHeaderActions, AdminHeaderBack } from "../../ui/admin-header-actio
 import { AdminNote } from "../../ui/admin-messages";
 import { AdminConfirmDialog } from "../../ui/primitives";
 import { orderLitres, orderMoney } from "../list/order-presentation";
-import { canOrderSeveral, findPackage, type FormProduct, type OrderDraft, type OrderFieldErrors, type SetDraft } from "./order-form-model";
+import { canOrderSeveral, changedPackageText, findPackage, type FormProduct, type OrderDraft, type OrderFieldErrors, type SetDraft, type Shown } from "./order-form-model";
 import { FoundCustomer, lastOrder, useSavedCustomerSearch } from "./saved-customer-search";
 import type { Answer, DayCheck, OrderDay } from "./use-order-stock";
 import "./order-form.css";
@@ -27,7 +27,10 @@ type FieldsProps = { draft: OrderDraft; set: SetDraft; errors: OrderFieldErrors;
 
 /* The page */
 
-export type FormBanner = { title: string; text: string; action?: ReactNode; /** Changes with every attempt, so a repeated message shows itself again. */ attempt: number; /** Leaves when the question about the customer has its answer. */ forQuestion?: boolean };
+export type FormBanner = { title: string; text: string; action?: ReactNode; /** Changes with every attempt, so a repeated message shows itself again. */ attempt: number; /** Leaves when the question about the customer has its answer. */ forQuestion?: boolean; /** What was refused because the shop's price or litres are others now (#1367). */ refused?: Shown };
+
+/** A refusal for a changed price or litres says what the form showed and what it shows now. */
+export const withChange = (banner: FormBanner | null, now: Shown, several: boolean) => banner?.refused ? { ...banner, text: changedPackageText(banner.refused, now, { several }) } : banner;
 
 const noChange = () => () => {};
 /** False in the page as the server draws it, true once React has taken over and keeps what is typed. */

@@ -11,7 +11,7 @@ import { FALLBACK_ORDER_SOURCES, getAdminOrderSources } from "../../shared/refer
 import { AdminRequestError, adminRequest } from "../../shared/admin-response";
 import { shopCountry, usualCity } from "../../shared/shop-location";
 import { parseEuros } from "../detail/order-facts";
-import { orderLitres } from "../list/order-presentation";
+import { orderLitres, orderMoney } from "../list/order-presentation";
 import type { OrderDay } from "./use-order-stock";
 
 /** What the forms for a new, a changed and a past order share (#947). The field names are those of the API. */
@@ -150,6 +150,23 @@ export const findPackage = (products: FormProduct[], { productId, packageId }: P
 /** Two orders with the same key hold the same berries. */
 export const itemKey = ({ productId, packageId, quantity }: Pick<OrderDraft, "productId" | "packageId" | "quantity">) => `${productId}/${packageId}/${quantity}`;
 export const packagesText = (quantity: number, volumeMl: number) => `${quantity} × ${orderLitres(volumeMl)}`;
+
+/** The berries, their price and their litres as the form showed them. */
+export type Shown = { item: string; cents: number; volumeMl: number };
+/** The shop's price or litres are not the ones the form showed (#1367). A size that is no longer 10 L cannot be ordered twice. */
+export const isChangedPackage = (code: string | undefined) => code === "PACKAGE_CHANGED" || code === "INVALID_QUANTITY";
+
+/** What the refusal says once the form has the new catalog. `before` is what was refused, `now` what the form shows. */
+export function changedPackageText(before: Shown, now: Shown, { several }: { several: boolean }) {
+  const same = before.item === now.item;
+  return [
+    same && before.cents !== now.cents && `The price was ${orderMoney(before.cents)} and is now ${orderMoney(now.cents)}.`,
+    same && before.volumeMl !== now.volumeMl && `The litres were ${orderLitres(before.volumeMl)} and are now ${orderLitres(now.volumeMl)}.`,
+    (!same || (before.cents === now.cents && before.volumeMl === now.volumeMl)) && "The price or the litres of this size have changed.",
+    !several && Number(now.item.split("/")[2]) > 1 && "Only the 10 litre package can be ordered more than once, so choose one.",
+    "Everything you wrote is still here. Check it and save again.",
+  ].filter(Boolean).join(" ");
+}
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

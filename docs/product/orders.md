@@ -81,7 +81,7 @@ Rules (`src/domain/order-intake.ts`):
 - Input is normalized and validated before persistence (`src/domain/order-input.ts`). A phone number follows the [phone number rule](#phone-numbers-srcdomainphone-numberts-1157).
 - Product and package must be active, else `NOT_AVAILABLE`. A customer's order also needs `showOnReserve`: a product hidden from the reservation page is refused with `NOT_AVAILABLE`, while staff can still enter orders for it (#745). `shops.active = false` pauses the web shop: a customer's order is refused with `SHOP_PAUSED` (#917), while staff can still enter external orders, within every other limit (#928).
 - Quantity is 1–100; only the 10 L package (10000 ml) allows quantity > 1 (`INVALID_QUANTITY`).
-- A customer never reserves at a price or litres that the page did not show (#1365, #1366). The page sends what it showed for the whole order, without delivery: `shownSubtotalCents` and `shownVolumeMl`. When either differs from the shop's own total, also when the new price is lower, the order is refused with `409 PACKAGE_CHANGED` before any litres are held. The saved price and litres always come from the shop's catalog. A web shop page that was open before this check sends neither and is not compared; the website chat must send both. Staff orders are not compared.
+- A customer never reserves at a price or litres that the page did not show (#1365, #1366). The page sends what it showed for the whole order, without delivery: `shownSubtotalCents` and `shownVolumeMl`. When either differs from the shop's own total, also when the new price is lower, the order is refused with `409 PACKAGE_CHANGED` before any litres are held. The saved price and litres always come from the shop's catalog. A web shop page that was open before this check sends neither and is not compared; the website chat must send both. Staff are held to the [same rule](#a-price-or-litres-that-changed-under-the-form-1367).
 - Date must be orderable: availability row resolved per [availability.md](availability.md), not closed (`DATE_CLOSED`), not full (`SOLD_OUT`), enough remaining capacity (`CAPACITY_CHANGED`), and today's same-day cutoff unless the row has `cutoffOverride = OPEN` (`SAME_DAY_CUTOFF`).
 - A pause of the shared season or the product's harvest refuses every new order on its days, on every channel and with the season switch on or off: `DATE_CLOSED` with `reason` `SEASON_NOT_ACTIVE` or `ASSIGNMENT_NOT_ACTIVE` (#757, [ADR-0021](../decisions/0021-shared-season-ordering-policy.md)). A replay of an accepted order still returns its receipt.
 - Staff take an external order on a closed, unplanned or past day, and for today after the cutoff, only by ticking **Take this order anyway** for that order (`allowDateOverride`). The box shows only with `orders.override_closed_date` and only when the exception would be accepted, starts off for each order, berry and day, and the server checks the permission (`403`); holding the permission alone overrides nothing (#712). It never passes a day that staff closed, missing capacity or a pause. For a day that staff closed, new orders and edits say that it is closed, the reason, and that reopening it in Availability helps, with and without the exception; customers never see the reason (#934). With `SHARED_SEASONS_ENFORCED=true` the date still needs a harvest season that is active or upcoming ([availability.md](availability.md)).
@@ -578,6 +578,18 @@ New order (`/admin/manual-orders`), Edit order (`/admin/orders/{id}/edit`) and R
 - One opened form has one idempotency key. After a lost answer, trying again returns the same order. If details were changed in between, the server refuses and the form says to find the order in Orders.
 - Leaving asks first when something was entered: a link, Cancel, Discard, the back arrow and Back in the browser. For closing or reloading the tab the browser asks. On a phone, Back in the browser goes to the step before, and each step starts at its heading.
 - An edit needs `orders.read` and `orders.update`; without one of them the page says that it cannot be opened (#963). It lists old and new of everything that changes and sends only that. An order that has ended offers the contact details, the source and, for a delivery, the address.
+
+### A price or litres that changed under the form (#1367)
+
+No order of staff is saved at a price or with litres that the form did not show. The forms send what they show, and another one in the catalog refuses the save with `409 PACKAGE_CHANGED`: no order is made or changed, no litres move, and a place in line or conversation stays as it was.
+
+| Form | Sends | Compared |
+|---|---|---|
+| New order | `shownSubtotalCents`, `shownVolumeMl` | Both. With an agreed price only the litres: that price is saved whatever the normal one is |
+| Edit order | The same, only after another berry, package or quantity | The same. Berries that stay keep what they were sold for (#713) |
+| Record a past order | `shownVolumeMl` | The litres. The price it shows is the one it sends and saves |
+
+The form then loads the berries and prices again, keeps what was typed, and says the old and the new price or litres. Staff save again to accept. A size that is no longer 10 l and was ordered more than once asks for one package. A page that was open before this check sends nothing and is not compared.
 
 ## Packing, pickup desk and deliveries
 
