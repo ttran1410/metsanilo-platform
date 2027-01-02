@@ -2,6 +2,7 @@ import type { APIRequestContext } from "@playwright/test";
 import { CatalogApi } from "./catalogApi";
 import { CustomersApi } from "./customersApi";
 import { OrdersApi } from "./ordersApi";
+import { PickersApi } from "./pickersApi";
 import { SettingsApi } from "./settingsApi";
 import { UsersApi } from "./usersApi";
 
@@ -11,6 +12,7 @@ export class ShopApi {
   readonly catalog: CatalogApi;
   readonly customers: CustomersApi;
   readonly users: UsersApi;
+  readonly pickers: PickersApi;
   readonly settings: SettingsApi;
 
   constructor(request: APIRequestContext) {
@@ -18,6 +20,7 @@ export class ShopApi {
     this.catalog = new CatalogApi(request);
     this.customers = new CustomersApi(request);
     this.users = new UsersApi(request);
+    this.pickers = new PickersApi(request);
     this.settings = new SettingsApi(request);
   }
 }

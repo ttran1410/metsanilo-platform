@@ -7,15 +7,16 @@ code:
   - src/app/admin/manual-orders
   - src/app/admin/seasons
   - src/app/admin/availability
+  - src/app/admin/pickers
   - src/app/api/public
   - src/app/api/admin
   - e2e/tests/ui/workflows
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # End-to-end flows
 
-Ten flows cover how the shop earns money and stays safe. All except E2E-08 are automated, and their steps are in the tests. In E2E-08 each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
+Eleven flows cover how the shop earns money and stays safe. All except E2E-08 are automated, and their steps are in the tests. In E2E-08 each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
 
 | Flow | Business value | Roles | Run it |
 |---|---|---|---|
@@ -29,6 +30,7 @@ Ten flows cover how the shop earns money and stays safe. All except E2E-08 are a
 | E2E-08 Settings reach the shop | The owner controls the shop | Admin, Customer | Setting changes |
 | E2E-09 Daily run and records | Morning work and bookkeeping | Staff, Manager, Admin | Every release |
 | E2E-10 A worker starts and leaves | Only the right people get in | Admin, Staff | User or sign-in changes |
+| E2E-11 A picker joins and sells berries | The shop buys berries and pays for them | Manager, a picker | Picker, trip or purchase changes |
 
 **Smoke test:** E2E-01 and E2E-02.
 
@@ -125,6 +127,12 @@ The steps are in [one-day.spec.ts](../../e2e/tests/ui/workflows/one-day.spec.ts)
 The steps are in [new-worker.spec.ts](../../e2e/tests/ui/workflows/new-worker.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: passwords and signing in (USR-01, USR-02, USR-09, USR-10), who may change whom (USR-03 to USR-07), what a content creator sees (USR-08), and what stays after somebody left (LNK-30, LNK-31).
 
 **By hand, because the tests leave it out:** the warning five minutes before the sign-in ends; signing out one other device in My profile; a new first password from the panel.
+
+## E2E-11 A picker joins and sells berries
+
+The steps are in [picker.spec.ts](../../e2e/tests/ui/workflows/picker.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: signing up (PICK-01 to PICK-03, LNK-34), the team and the private link (PICK-04, PICK-05, PICK-13, PICK-14, PICK-18), trips (PICK-06 to PICK-08, PICK-16), litres and money (PICK-09 to PICK-12), and what stays apart (LNK-32, LNK-33, LNK-35).
+
+**By hand, because the tests leave it out:** the text message really opens in the phone of the manager; the receipt number after paying in cash; the download of the purchases.
 
 ## What was checked
 

@@ -170,8 +170,9 @@ describe("who may do what", () => {
 });
 
 describe("litres on a trip", () => {
-  it("takes the price from the trip, and keeps it whatever changes later", async () => {
+  it("[PICK-10] The price of the trip counts, also when the usual price changes later", async () => {
     const trip = await plan();
+    await database.update(pickerPrices).set({ cleanCents: 300, needsCleaningCents: 100, version: 4 }).where(eq(pickerPrices.productId, "blue"));
     const { status, body } = await record(trip, { totalCents: 1, cleanPriceCents: 1 });
     expect(status).toBe(201);
     expect(body.data).toMatchObject({ number: "2027-001", created: true });
@@ -182,7 +183,7 @@ describe("litres on a trip", () => {
     expect(later.data).toMatchObject({ total: 1, totalCents: 4100, summary: { toPay: 1, paid: 0, cancelled: 0 } });
   });
 
-  it("is refused by the server without the quality check", async () => {
+  it("[PICK-09] Litres cannot be saved without the quality check", async () => {
     const trip = await plan();
     for (const qualityPassed of [false, undefined]) {
       expect(await record(trip, { qualityPassed })).toMatchObject({ status: 422, body: { fieldErrors: { qualityPassed: expect.any(String) } } });
@@ -340,11 +341,19 @@ describe("paying and cancelling", () => {
     expect((await list("?view=cancelled")).body.data).toMatchObject({ total: 1, items: [{ id: wrong, number: "2027-002", cancelReason: "Wrong litres" }] });
   });
 
-  it("shows that money moved before a paid record can be cancelled, and keeps the payment on it", async () => {
+  it("[PICK-11] A paid purchase cannot be changed. A wrong one is cancelled with a reason, and stays in the list", async () => {
     const id = await bought();
     await pay(id);
+    const [paid] = await rows();
+    expect(await pay(id, { method: "CASH", expectedVersion: 2 })).toMatchObject({ status: 409, body: { code: "PURCHASE_PAID" } });
+    // There is no command that changes litres or a price.
+    for (const action of ["change", "update"]) expect((await change(id, { action, cleanMl: 1_000, expectedVersion: 2 })).status).toBe(422);
+    expect(await rows()).toEqual([paid]);
+
     expect(await cancel(id)).toMatchObject({ status: 409, body: { code: "STALE_VERSION" } });
+    expect(await cancel(id, { reason: " ", expectedVersion: 2 })).toMatchObject({ status: 422, body: { fieldErrors: { reason: expect.any(String) } } });
     expect((await cancel(id, { expectedVersion: 2 })).status).toBe(200);
+    expect((await list("?view=cancelled")).body.data).toMatchObject({ total: 1, items: [{ id, totalCents: paid.totalCents, cancelReason: "Wrong litres" }] });
     expect((await rows())[0]).toMatchObject({ paidMethod: "MOBILEPAY", paidBy: "admin", cancelledBy: "admin" });
   });
 
@@ -389,7 +398,7 @@ describe("what purchases hold in place", () => {
   const moved = (pickerId: string, from: string, to: string, createdAt: string) => database.insert(auditEntries).values({ id: `move-${++ids}`, shopId: "shop-main", actor: "admin", action: "picker.status_changed", entityType: "picker", entityId: pickerId, detailsJson: JSON.stringify({ from, to }), createdAt });
   const oldOnes = async (now?: Date) => (await listOldPickers(database, context, now && { now })).items.map(({ id, reason, since }) => [id, reason, since]);
 
-  it("deletes the details of a picker who is paid, and keeps the purchases with the name and the litres of the trip", async () => {
+  it("[PICK-12] A picker whom the shop still owes money cannot be deleted", async () => {
     const trip = await plan({ businessDate: TODAY });
     await answered(trip, "left");
     const { body } = await record(trip, { pickerId: "left" });
