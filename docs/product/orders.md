@@ -60,7 +60,7 @@ code:
   - src/app/admin/orders/form
   - src/app/admin/manual-orders
   - src/app/admin/orders/list
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Orders
@@ -475,7 +475,7 @@ On their page the customer presses **I can't come** for a pickup, or **I can't t
 - Refusals of the public call: `404 ORDER_LINK_NOT_FOUND` (also while the page is off), `410 ORDER_LINK_ENDED`, `409 CANCEL_REQUEST_CLOSED` (the berries left, or the order is over), `429`. Keep answers `422 CONTACT_REQUIRED` without a way of contact, `409 STALE_VERSION`, and `409 CANCEL_REQUEST_CLOSED` when no request waits.
 - The version goes up on purpose: staff who still see the order without the request get `STALE_VERSION` instead of sending the berries out.
 - The order page has a yellow note with **Cancel order** and **Keep the order** (`orders.transition`; others see the note only). Cancel opens the usual window with "Customer cancelled", or "Customer declined" for a new order, and the reason filled in. Keep asks how the customer was contacted, as [Confirm](#contacting-the-customer-925) does. While a request waits, the note about a long wait is hidden.
-- **Asks to cancel** marks the order on Packing, the pickup desk, Deliveries and in the preview of the Orders list. In the list it is a clock with that name, on a phone the words. Nothing is blocked: staff can still pack, send out or hand over.
+- **Asks to cancel** marks the order on Packing, the pickup desk, Deliveries and in the preview of the Orders list. In the list it is a clock with that name, on a phone the words. Nothing is blocked: staff can still pack, send out or hand over. Only [Run automation](notifications-and-automation.md#automation-runner-runautomation-srcdomainoperationsts) leaves such an order until staff decide (#1505).
 - **Needs attention and the dashboard** hold the order from any day until staff decide ([dashboard](reports-and-dashboard.md), #1401).
 - **Confirm** warns in its window, wherever it was opened: "Aino can't come." for one order, and for several how many ask and which ("R-b, Customer b"). Staff can still confirm; the request stays open (#1401).
 - Audit: `order.cancel_asked` (actor `public`, with pickup or delivery) and `order.cancel_request_kept` (the staff member, with the way of contact).

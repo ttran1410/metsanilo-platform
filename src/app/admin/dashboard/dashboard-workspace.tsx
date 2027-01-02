@@ -136,13 +136,14 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
     setRunning(true);
     setRefused(null);
     try {
-      const { picking = 0, overdueReminders = 0, notMoved = [] } = await adminRequest<{ picking?: number; overdueReminders?: number; notMoved?: NotMovedOrder[] }>("/api/admin/automation/run", { method: "POST" });
+      const { picking = 0, askedToCancel = 0, overdueReminders = 0, notMoved = [] } = await adminRequest<{ picking?: number; askedToCancel?: number; overdueReminders?: number; notMoved?: NotMovedOrder[] }>("/api/admin/automation/run", { method: "POST" });
+      const rest = `${askedToCancel ? `Left, because the customer asked to cancel: ${askedToCancel}. ` : ""}Reminders: ${overdueReminders}.`;
       if (notMoved.length) setRefused({
         title: `${picking} ${STEPS.PICKING.past}, ${notMoved.length} not.`,
-        text: `${notMoved.map(({ publicReference, code, reason }) => `${publicReference}: ${refusalReason({ code, message: reason })}`).join("; ")}. Reminders: ${overdueReminders}.`,
+        text: `${notMoved.map(({ publicReference, code, reason }) => `${publicReference}: ${refusalReason({ code, message: reason })}`).join("; ")}. ${rest}`,
         orderId: notMoved.length === 1 ? notMoved[0].id : undefined,
       });
-      else showAdminToast(`Automation ran. Moved to picking: ${picking}. Reminders: ${overdueReminders}.`);
+      else showAdminToast(`Automation ran. Moved to picking: ${picking}. ${rest}`);
     } catch (error) {
       setRefused({ title: "Automation did not finish.", text: error instanceof AdminRequestError && error.status < 500 ? error.message : "Check the orders, then run it again." });
     } finally {

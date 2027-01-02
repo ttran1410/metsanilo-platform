@@ -1823,6 +1823,17 @@ describe("order operations", () => {
       expect(await steps()).toEqual(today.map(({ id }) => id).sort());
     });
 
+    it("leaves an order whose customer asks to cancel during the run, and does not call it changed by someone else (#1505)", async () => {
+      beforeFirstMove(() => database.update(orders).set({ cancelAskedAt: at.toISOString(), version: sql`${orders.version} + 1` }).where(eq(orders.id, today[1].id)));
+      expect(await runAutomation(database, at)).toMatchObject({ picking: 2, askedToCancel: 1, notMoved: [] });
+      expect(await statuses()).toEqual(["PICKING", "CONFIRMED", "PICKING"]);
+    });
+
+    it("names an order that staff moved during the run as changed, also when its customer asks to cancel (#1505)", async () => {
+      beforeFirstMove(() => database.update(orders).set({ status: "PICKING", cancelAskedAt: at.toISOString(), version: sql`${orders.version} + 1` }).where(eq(orders.id, today[1].id)));
+      expect(await runAutomation(database, at)).toMatchObject({ picking: 2, askedToCancel: 0, notMoved: [{ id: today[1].id, code: "STALE_VERSION" }] });
+    });
+
     it("still fails when the database does, and the next run finishes", async () => {
       beforeFirstMove(async () => { throw new Error("connection lost"); });
       await expect(runAutomation(database, at)).rejects.toThrow("connection lost");

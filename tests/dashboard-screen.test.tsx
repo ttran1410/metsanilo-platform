@@ -442,6 +442,18 @@ it("names the orders that the automation could not move, and why (#816)", async 
   expect(control("Open the order")).toBeUndefined();
 });
 
+it("says how many orders the automation left because the customer asked to cancel (#1505)", async () => {
+  await render();
+  await click("Run automation");
+  await answer(pending[0], ok({ picking: 3, overdueReminders: 1, askedToCancel: 2 }));
+  expect(text()).toContain("Moved to picking: 3. Left, because the customer asked to cancel: 2. Reminders: 1.");
+
+  const stale = { id: "a", publicReference: "R-a", code: "STALE_VERSION", reason: "Order changed" };
+  await click("Run automation");
+  await answer(pending.at(-1)!, ok({ picking: 2, overdueReminders: 1, askedToCancel: 1, notMoved: [stale] }));
+  expect(text()).toContain("2 being picked, 1 not. R-a: changed by someone else while you were working. Left, because the customer asked to cancel: 1. Reminders: 1.");
+});
+
 describe("loading and failures", () => {
   it("keeps the other cards when one part failed, and loads again", async () => {
     await render(dashboard({ volume: null, lookahead: null }));
