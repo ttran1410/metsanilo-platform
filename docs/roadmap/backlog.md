@@ -55,6 +55,7 @@ last_verified: 2027-01-02
 
 ## Reporting and finance
 
+- **Cookie popup and statistics of visitors who agree (#1455).** Approved 2027-01-01, not built. Plan: [../design/cookie-popup/](../design/cookie-popup/README.md).
 - **Expenses, suppliers, external purchases, quality rates.** Blockers: authoritative source records, approval controls.
 - **Invoice and order summary PDFs.** Blockers: seller and VAT legal fields, numbering, correction rules (Q7). Placeholder permissions: `invoices.read`, `invoices.issue`, `invoices.download`.
 - **Weekly financial statement, VAT report, PDF report export, accounting integration.** Blockers: Q7, accounting advice.

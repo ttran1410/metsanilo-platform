@@ -128,6 +128,22 @@ A day is offered only when at least the smallest package on sale fits. "Next pic
 - While visits are [counted](../../product/overview.md#visit-counts-1252), Cookies has a part about it and the privacy notice has a paragraph under "When you open a page". While the counting is off, neither mentions it.
 - Both pages exist in every look and cannot be turned off in Settings.
 
+## The cookie popup (planned)
+
+Not built before [#1458](https://github.com/ttran1410/metsanilo-platform/issues/1458) is merged; until then the rules above hold. [Plan and pictures](../cookie-popup/README.md). Words, logic and state are shared in `_shop/`; a look gives the frame and the class names. That part of a look is optional: `classic` has none. `show-look.tsx` decides on the server whether it shows, so it does not flash.
+
+| Where | Place |
+|---|---|
+| Phone and tablet, under 960 px | On top of the "Ask us" bar, which stays visible with its "1 new" |
+| Computer | Bottom right, so the reserve button is free. In Suora bottom left. An open chat is in front of it |
+| Every page with a form: reservation, Become a picker, write a review | A box in the page above the step. It covers no field, button or phone number |
+| Private order and picker pages, privacy notice, Cookies page | Never |
+
+- "Only necessary" and "Accept all" have the same size and weight. Text is 19 px, nothing under 17, and the two buttons are 60 px.
+- With 200% text at 320 px both answers are easy to find. When the popup does not fit, it becomes a box in the page.
+- It does not take the focus by itself, and the page behind it works. Answering never reloads the page: what was typed stays.
+- The Cookies page has the switch in every look and in `classic`.
+
 ## Tell me if a day frees up
 
 A full day on step 2 offers the waiting list while Settings has the tick "Waiting list" ([#1196](https://github.com/ttran1410/metsanilo-platform/issues/1196), [what it does](../../product/waiting-list.md#in-the-shop-1196)). The hook has the steps `wait` (the form) and `waiting` (sent), and the words are in `_shop/waiting-words.ts`; the look draws them (Sato: `wait-step.tsx`). Not in `classic`.

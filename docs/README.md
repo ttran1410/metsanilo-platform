@@ -3,7 +3,7 @@ status: current
 area: docs
 code:
   - scripts/verify-repository-policy.ts
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Documentation
@@ -26,6 +26,7 @@ Code and tests are the source of truth. These docs explain what the code does, h
 | [design/paused-shop/](design/paused-shop/README.md) | What customers see while the web shop is paused: decisions, words, pictures and prototype | current |
 | [design/inbox-chat-waiting-list/](design/inbox-chat-waiting-list/README.md) | The approved plan, prototype and pictures of the waiting list, website chat and inbox | future |
 | [design/private-order-link/](design/private-order-link/README.md) | One private link per order, from the reservation to the review: plan, pictures and prototype. Built; the comparison with the prototype is left (#1215) | future |
+| [design/cookie-popup/](design/cookie-popup/README.md) | The approved cookie popup and the statistics of visitors who agree: plan, pictures and prototype | future |
 | [decisions/](decisions/README.md) | Lasting choices and why (ADRs) | current or historical |
 | [roadmap/](roadmap/backlog.md) | Features not built, open questions, future plans | future |
 | [release-notes/](release-notes/) | Notes the owner must read before the next release; deleted once released | current |

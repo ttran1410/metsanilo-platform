@@ -24,6 +24,7 @@ Code and tests are the truth. When a doc disagrees with code, follow the code an
 | Storefront looks (target): one folder per look, rules, way back. Read before building any redesigned shop page | [docs/design/storefront/](docs/design/storefront/README.md) |
 | Waiting list, website chat and inbox (planned): read before building any issue of #1192 | [docs/design/inbox-chat-waiting-list/](docs/design/inbox-chat-waiting-list/README.md) |
 | The private order link and asking for reviews (#1214): plan and pictures. Read before building it | [docs/design/private-order-link/](docs/design/private-order-link/README.md) |
+| The cookie popup and visitor statistics (planned, #1455): read before building any of its issues | [docs/design/cookie-popup/](docs/design/cookie-popup/README.md) |
 | Decisions already made | [docs/decisions/](docs/decisions/README.md) |
 | Not built yet; unresolved questions | [docs/roadmap/backlog.md](docs/roadmap/backlog.md), [open questions](docs/roadmap/open-questions.md) |
 
