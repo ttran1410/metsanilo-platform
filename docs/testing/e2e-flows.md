@@ -16,7 +16,7 @@ last_verified: 2027-01-02
 
 # End-to-end flows
 
-Eleven flows cover how the shop earns money and stays safe. All except E2E-08 are automated, and their steps are in the tests. In E2E-08 each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
+Twelve flows cover how the shop earns money and stays safe. All except E2E-08 are automated, and their steps are in the tests. In E2E-08 each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
 
 | Flow | Business value | Roles | Run it |
 |---|---|---|---|
@@ -31,6 +31,7 @@ Eleven flows cover how the shop earns money and stays safe. All except E2E-08 ar
 | E2E-09 Daily run and records | Morning work and bookkeeping | Staff, Manager, Admin | Every release |
 | E2E-10 A worker starts and leaves | Only the right people get in | Admin, Staff | User or sign-in changes |
 | E2E-11 A picker joins and sells berries | The shop buys berries and pays for them | Manager, a picker | Picker, trip or purchase changes |
+| E2E-12 Anna asks the shop to forget her | A customer can have their details erased, and the sales stay right | Customer, Staff, Content creator, Manager | Customer, review or private link changes |
 
 **Smoke test:** E2E-01 and E2E-02.
 
@@ -133,6 +134,12 @@ The steps are in [new-worker.spec.ts](../../e2e/tests/ui/workflows/new-worker.sp
 The steps are in [picker.spec.ts](../../e2e/tests/ui/workflows/picker.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: signing up (PICK-01 to PICK-03, LNK-34), the team and the private link (PICK-04, PICK-05, PICK-13, PICK-14, PICK-18), trips (PICK-06 to PICK-08, PICK-16), litres and money (PICK-09 to PICK-12), and what stays apart (LNK-32, LNK-33, LNK-35).
 
 **By hand, because the tests leave it out:** the text message really opens in the phone of the manager; the receipt number after paying in cash; the download of the purchases.
+
+## E2E-12 Anna asks the shop to forget her
+
+The steps are in [forget-me.spec.ts](../../e2e/tests/ui/workflows/forget-me.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: how long details are kept (PRIV-01 to PRIV-04), who is erased, when and by whom (PRIV-05 to PRIV-07), the yes to offers (PRIV-08), messages and the chat (PRIV-09, PRIV-10), the history (PRIV-11), pickers (PRIV-12, PRIV-13), and what an open order and the other features do (CUS-10, LNK-26).
+
+**By hand, because the tests leave it out:** Customers → **Data ends soon** → **Keep 12 months** and **Keep until another day**; the customer's page names the hold or the open order in place of **Erase personal data**.
 
 ## What was checked
 

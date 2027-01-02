@@ -125,7 +125,8 @@ describe("questions the chat did not understand (#1199)", () => {
     expect((await counts()).reduce((sum, { asked }) => sum + asked, 0)).toBe(2);
   });
 
-  it("are deleted 30 days after first asked, and the counts after 15 months", async () => {
+  // The counts of topics go after 15 months.
+  it("[PRIV-10] Questions the chat did not understand are deleted after 30 days", async () => {
     const row = (day: string, topic = "pay") => ({ shopId: SHOP, day, topic, asked: 1 });
     await database.insert(chatDailyCounts).values([row("2026-04-11"), row("2026-04-12")]);
     const question = (text: string, firstDay: string) => ({ id: text, shopId: SHOP, language: "fi" as const, text, firstDay, lastAskedAt: "2027-07-10T00:00:00.000Z" });

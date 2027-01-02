@@ -91,6 +91,9 @@ export const daysSchema = z.object({
     }),
   ),
 });
+export const salesReportSchema = z.object({
+  sales: z.object({ fulfilledOrders: z.number(), fulfilledSalesCents: z.number() }),
+});
 export const newUserSchema = z.object({ temporaryPassword: z.string() });
 
 export const errorSchema = z.object({

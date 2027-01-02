@@ -124,7 +124,8 @@ describe("anonymization waits for holds and open orders (#819)", () => {
     ["Europe/Helsinki", "2026-06-01T21:00:00.000Z"],
     ["America/Los_Angeles", "2026-06-02T07:00:00.000Z"],
     ["Pacific/Kiritimati", "2026-06-01T10:00:00.000Z"],
-  ])("keeps a hold through the chosen day by the clock in %s, as the retention script does (#1157)", async (timezone, midnight) => {
+  ])("[PRIV-04] Staff can keep a customer until a chosen day. Until then, nobody can erase them: %s", async (timezone, midnight) => {
+    // The day ends by the shop's clock, in the retention script too (#1157).
     await database.update(shops).set({ timezone });
     await database.delete(orders);
     await insertOrder("old", "c1", "PICKED_UP", "2020-01-01");
@@ -166,11 +167,14 @@ describe("anonymization waits for holds and open orders (#819)", () => {
     expect((await post("c2")).status).toBe(200);
   });
 
-  it("does not wait for 24 months or for an active contact confirmation", async () => {
+  // A confirmed contact does not stop it either.
+  it("[PRIV-05] A customer who asks is erased at once, without waiting 24 months", async () => {
     await insertOrder("recent", "c1", "PICKED_UP");
     await confirmCustomerContact(database, "c1", actor, "SMS");
+    expect(await findRetentionEligibleCustomers(database)).toEqual([]);
 
     expect((await post()).status).toBe(200);
+    expect(await customer()).toMatchObject({ name: "Anonymized customer", email: null });
   });
 
   it("stays a no-op for an anonymized customer, even one with a hold or an open order", async () => {
@@ -183,14 +187,21 @@ describe("anonymization waits for holds and open orders (#819)", () => {
     expect(await state()).toEqual(before);
   });
 
-  it("refuses staff without the permission and another shop's customer", async () => {
+  it("[PRIV-07] Only people with the right can erase: normally admins and managers", async () => {
     await insertCustomer("foreign", { shopId: "shop-other" });
     const staff = await provisionAuthenticatedTestUser(database, { id: "staff", shopId: "shop-main", role: "STAFF", email: "staff@example.test", password: "Disposable-test-password-349!" });
     const before = await state();
 
     expect((await post("c1", staff.headers.get("cookie")!)).status).toBe(403);
+    expect((await post("c1", "")).status).toBe(401);
+    // Nobody can erase a customer of another shop.
     expect((await post("foreign")).status).toBe(404);
     expect(await state()).toEqual(before);
+
+    const manager = await provisionAuthenticatedTestUser(database, { id: "manager", shopId: "shop-main", role: "MANAGER", email: "manager@example.test", password: "Disposable-test-password-349!" });
+    await insertCustomer("c2");
+    expect((await post("c1", manager.headers.get("cookie")!)).status).toBe(200);
+    expect((await post("c2")).status).toBe(200);
   });
 });
 
@@ -282,7 +293,10 @@ describe("retention notes stay out of anonymized profiles and new audit entries 
 describe("the day a customer's data ends (#1224)", () => {
   const profile = async (requestCookie = cookie, id = "c1") => (await (await GET(new Request(`http://localhost/api/admin/customers/${id}`, { headers: { cookie: requestCookie } }), { params: Promise.resolve({ id }) })).json()).data;
 
-  it("is the same on the page and in the retention script, and archiving an old order does not move it", async () => {
+  // The same on the page and in the retention script, and archiving an old order does not move it.
+  it("[PRIV-01] Details are kept for 24 months after the last order", async () => {
+    await insertOrder("picked-up", "c1", "PICKED_UP", "2020-07-20");
+    expect((await profile()).dataEnd).toEqual({ on: "2022-07-20", because: "ORDER", from: "2020-07-20" });
     await insertOrder("cancelled", "c1", "CANCELLED", "2020-08-20");
     const end = { on: "2022-08-20", because: "ORDER", from: "2020-08-20" };
     const both = async () => [(await profile()).dataEnd, (await findRetentionEligibleCustomers(database)).find(({ customerId }) => customerId === "c1")?.dataEnd];

@@ -318,9 +318,12 @@ describe("pickers the privacy notice says are deleted by now", () => {
     expect(await on("2027-01-01T22:30:00.000Z")).toEqual(["edge"]);
   });
 
-  it("deletes the ones shown that are still old, leaves the rest, and writes how many without who", async () => {
+  // The history says how many, without who.
+  it("[PRIV-12] Old pickers are shown to staff, who delete them: 12 months after applying, or 24 months after leaving the team", async () => {
     await seed();
     const shown = (await old()).body.data.items as Array<{ id: string; version: number }>;
+    expect(shown.map(({ id }) => id).sort()).toEqual(["added-old", "answered-old", "left-old"]);
+    expect(await database.$count(pickers)).toBe(8);
     // A picker that is not old is never deleted, even when it is sent.
     const { status, body } = await removeOld({ pickers: [...shown.map(({ id, version }) => ({ id, expectedVersion: version })), { id: "team", expectedVersion: 1 }, { id: "other-shop", expectedVersion: 1 }] }, cookies.manager);
     expect(status).toBe(200);

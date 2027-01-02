@@ -3,6 +3,7 @@ import { CatalogApi } from "./catalogApi";
 import { CustomersApi } from "./customersApi";
 import { OrdersApi } from "./ordersApi";
 import { PickersApi } from "./pickersApi";
+import { ReportsApi } from "./reportsApi";
 import { SettingsApi } from "./settingsApi";
 import { UsersApi } from "./usersApi";
 
@@ -14,6 +15,7 @@ export class ShopApi {
   readonly users: UsersApi;
   readonly pickers: PickersApi;
   readonly settings: SettingsApi;
+  readonly reports: ReportsApi;
 
   constructor(request: APIRequestContext) {
     this.orders = new OrdersApi(request);
@@ -22,5 +24,6 @@ export class ShopApi {
     this.users = new UsersApi(request);
     this.pickers = new PickersApi(request);
     this.settings = new SettingsApi(request);
+    this.reports = new ReportsApi(request);
   }
 }
