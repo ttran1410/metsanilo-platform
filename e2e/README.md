@@ -83,5 +83,5 @@ GitHub sets `E2E_BUILT_CHECKOUT=true`: the shop then starts in the checkout itse
 | Reservation  | The price changed while the page was open                                                                                                                   |
 | Look Sato    | A whole reservation in fi and en: pickup, delivery, several 10 l, under 10 l, berry changed, day filled up before sending, the number to call on every step |
 | Order page   | Take a payment, and hand over berries that are paid later                                                                                                   |
-| Order list   | Beside the preview in a 1,100 px window, the customer's name is still whole                                                                                 |
+| Order list   | Beside the preview, from 1,100 px up, the customer's name is still whole                                                                                    |
 | Every page   | Opens and fits the screen on six sizes: the shop, the look Sato, the admin                                                                                  |

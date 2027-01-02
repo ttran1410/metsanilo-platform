@@ -71,7 +71,8 @@
 .ui-list-phone-row > .ui-list-shape { margin-block: 4px; }
 
 @container (max-width: 739px) { .ui-list-table [data-wide="true"]:not(#_) { display: none; } }
-@container (max-width: 599px) { .ui-list-table [data-wide="tight"]:not(#_) { display: none; } }
+/* From 1,100 px the preview stands beside the list. Only there can the rows be this narrow on such a window, and names would be cut off. */
+@media (min-width: 1100px) { @container (max-width: 689px) { .ui-list-table [data-wide="tight"]:not(#_) { display: none; } } }
 
 /* Selection and pages */
 .ui-list-selection { display: flex; flex: none; align-items: center; gap: 8px; padding: 9px 12px; background: var(--ui-action); color: #fff; font-variant-numeric: tabular-nums; }
