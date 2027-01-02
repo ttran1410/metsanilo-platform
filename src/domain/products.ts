@@ -420,8 +420,8 @@ export async function updatePackage(database: Database, id: string, input: Parti
     await assertUnchanged(tx, "package", current, expected);
     if (current.isDefault && !item.active) throw new DomainError("DEFAULT_PACKAGE_REQUIRED", "Choose another default package before deactivating this package", 409);
     await tx.update(packages).set(item).where(and(eq(packages.id, id), eq(packages.shopId, shopId)));
-    // A smaller size asks for fewer litres, so somebody in line may fit a day now (#1369).
-    if (item.volumeMl < current.volumeMl) {
+    // Other litres can let somebody in line fit a day: a smaller size themselves, a larger one by passing the person ahead (#1369).
+    if (item.volumeMl !== current.volumeMl) {
       const days = await tx.select({ date: availability.businessDate }).from(availability)
         .where(and(eq(availability.shopId, shopId), eq(availability.productId, current.productId), gte(availability.businessDate, await shopToday(tx, shopId)), gt(availability.capacityMl, availability.reservedMl)));
       await noteFreedLitres(tx, shopId, [{ productId: current.productId, dates: days.map(({ date }) => date) }]);

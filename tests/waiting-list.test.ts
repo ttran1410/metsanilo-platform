@@ -282,6 +282,17 @@ describe("a size that staff change while somebody waits for it (#1369)", () => {
     expect((await list("?view=to_contact")).body.data.items).toMatchObject([{ requestedMl: 10000, wantedMl: 8000 }]);
   });
 
+  it("rings the bell when a larger size passes the person ahead, and the one behind now fits", async () => {
+    await freeLitres(NONE_LEFT, 4000);
+    await joinList({ ...kaisa, packageId: "ten" });
+    await joinList({ ...kaisa, phone: "040 555 0102", name: "Olavi Esimerkki" });
+    await freeLitres(NONE_LEFT, 10000);
+    expect((await list("?view=to_contact")).body.data.items).toMatchObject([{ name: "Kaisa Esimerkki" }]);
+    await litresNow(12000);
+    expect((await list("?view=to_contact")).body.data.items).toMatchObject([{ name: "Olavi Esimerkki" }]);
+    expect(await alerts()).toHaveLength(1);
+  });
+
   it("saves nothing when the shop's form showed other litres than the size has now", async () => {
     await litresNow(8000);
     expect(await joinList({ ...two, quantity: 1, shownVolumeMl: 10000 })).toMatchObject({ status: 409, body: { code: "PACKAGE_CHANGED" } });
