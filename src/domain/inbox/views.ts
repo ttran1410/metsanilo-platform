@@ -16,7 +16,7 @@ import { CLOSED_ORDER_STATUSES } from "../order-transitions";
 import { findDefaultLocation, pickupDetails } from "../pickup-details";
 import { shopCountry } from "../shop-location";
 import { matchesText } from "../text-search";
-import { cameAfter, chatClosedToVisitor, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
+import { cameAfter, chatClosedToVisitor, closeQuiet, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
 import { linkedOrders, orderSummary } from "./conversation-orders";
 import { ANSWER_NOT_SEEN_MINUTES, ORDER_TRAIL_TOPIC, type InboxView } from "./inbox-values";
 import { staffChat } from "./visitor";
@@ -74,6 +74,7 @@ async function inboxClock(database: Database, context: AdminActionContext, now: 
     closed: eq(conversations.status, "CLOSED"),
     all: isNull(channelContacts.blockedAt),
   };
+  await closeQuiet(database, shopId, views.answered, now);
   /** A message that is still kept: younger than 24 months, or of a customer with a hold. Needs `customers` joined. */
   const kept = (column: SQLWrapper) => or(sql`${column} >= ${keptFrom}`, holdActive(today))!;
   const shown = and(eq(conversations.shopId, shopId), kept(conversations.lastMessageAt))!;

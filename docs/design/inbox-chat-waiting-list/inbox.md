@@ -39,9 +39,9 @@ On a computer the list, conversation and customer stand side by side. Below abou
 | View | Meaning | How it gets there | How it leaves |
 | --- | --- | --- | --- |
 | Needs reply | The customer wrote last | A new message | Staff reply, write down a call, close it or set it for later |
-| Answered | Staff wrote last | Staff reply | The customer writes, or staff close it |
+| Answered | Staff wrote last | Staff reply | The customer writes, staff close it, or 30 quiet days pass |
 | Later | Hidden until a chosen time | Staff choose a time | The time comes, or the customer writes |
-| Closed | Nothing left to do | Staff close it | The customer writes again |
+| Closed | Nothing left to do | Staff close it, or 30 quiet days pass after an answer | The customer writes again (in the website chat within 30 days of their last message, else as a new conversation), or staff open it |
 | Mine | Given to me | I take it or answer first. Giving it to somebody else is not built yet | Someone else takes it |
 | All | Everything except blocked people | – | – |
 
