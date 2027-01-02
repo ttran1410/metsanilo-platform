@@ -14,7 +14,7 @@ code:
   - src/app/api/admin/navigation-summary/route.ts
   - src/app/admin/reports
   - src/app/admin/dashboard
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Reports and dashboard
@@ -39,6 +39,7 @@ Rules (`src/domain/reports.ts`) for Sales, Capacity, Payments and Customers; Vis
 - Payments and refunds by dates count on the shop day they were recorded (`order_payments.recordedAt`), whatever day their order is for ([ADR-0023](../decisions/0023-payments-on-the-day-recorded.md), #929). A past order's payment has the time of its handover. A season report has every payment of the season's orders. The other filters, outcome included (#774), choose by the order. They use the order's current status, so `outcome=PICKED_UP` leaves out an order that was refunded in full.
 - Unlinked orders (no customer) share one bucket and are excluded from repeat-customer metrics.
 - Each response carries only its own section and comparison; prior period = the same number of days immediately before.
+- [Test orders](orders.md#test-orders) are in no report, season figure, dashboard or menu number.
 - Archived orders are included. Report product filter lists every product (including inactive) without needing catalog access.
 - CSV exports include readable English column headers, including for empty reports. Volume columns are integer millilitres and money columns are integer cents. Text cells use `csvTextCell` formula neutralization and quote escaping. Numeric cells retain quoted numeric values.
 - Reports use only records the system stores. Profit, expenses, picker cost, and VAT are never derived from notes or current prices; they are not built (see [backlog](../roadmap/backlog.md)).

@@ -21,11 +21,11 @@ import { SEASON_STATUS_LABELS } from "../seasons/season-model";
 /** Names that taking the code's own name apart would not give. */
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   itemSubtotalCents: "Berries", catalogItemSubtotalCents: "Price in the catalog", deliveryFeeCents: "Delivery fee", finalTotalCents: "Total", totalCents: "Total", amountCents: "Amount", priceCents: "Price",
-  volumeMl: "Litres", capacityMl: "Capacity", reservedMl: "Reserved", targetVolumeMl: "Target",
+  volumeMl: "Litres", capacityMl: "Capacity", reservedMl: "Reserved", returnedMl: "Litres given back", targetVolumeMl: "Target",
   questionFi: "Question in Finnish", questionEn: "Question in English", answerFi: "Answer in Finnish", answerEn: "Answer in English", chatPromiseFi: "When we answer, in Finnish", chatPromiseEn: "When we answer, in English", chatAnswerDays: "Days when we answer", chatAnswerFrom: "We answer from", chatAnswerTo: "We answer until",
   nameFi: "Name in Finnish", nameEn: "Name in English", descriptionFi: "Finnish description", descriptionEn: "English description", labelFi: "Name in Finnish", labelEn: "Name in English",
   productNameEn: "Berry", packageLabelEn: "Package", fulfillmentDate: "Day", fulfillmentMethod: "Handover", businessDate: "Day", rescheduledDate: "New day",
-  lookKey: "Look", themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", wantsOffers: "Ticked the box for offers", role: "Role", targetRole: "Role",
+  lookKey: "Look", themeKey: "Theme", contactChannel: "Contacted by", expiresAt: "Works until", readAt: "Read", mobile: "Phone", marketingConsentStatus: "Offers", wantsOffers: "Ticked the box for offers", isTest: "Test order", role: "Role", targetRole: "Role",
   fullyRefunded: "Paid back", availableFrom: "First day", availableThrough: "Last day", startDate: "First day", endDate: "Last day", active: "State", enabled: "State", isDefault: "Default", displayName: "Name", timezone: "Time zone", method: "Method", until: "Until",
 };
 const words = (name: string) => { const text = name.replace(/(Cents|Ml)$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replaceAll(/[_.]/g, " ").toLowerCase().trim(); return text.charAt(0).toUpperCase() + text.slice(1); };

@@ -8,6 +8,7 @@ import { matchAssignmentsForDate } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import type { SeasonTransaction } from "./seasons";
+import { realOrder } from "./test-orders";
 
 // Reviewed season links for orders (#486). A link (`orders.reportingAssignmentId`) only says which harvest an order
 // counts towards in reports; the reservation context (`orders.seasonId`), capacity, money and status never change here.
@@ -97,6 +98,7 @@ export async function previewSeasonReconciliation(database: Database, input: { g
       .leftJoin(harvestSeasons, and(eq(harvestSeasons.id, orders.seasonId), eq(harvestSeasons.shopId, orders.shopId)))
       .where(and(
         eq(orders.shopId, SHOP_ID),
+        realOrder,
         input.productId ? eq(orders.productId, input.productId) : undefined,
         input.from ? gte(orders.fulfillmentDate, input.from) : undefined,
         input.to ? lte(orders.fulfillmentDate, input.to) : undefined,
@@ -154,7 +156,7 @@ export async function countOrdersToReview(database: Database) {
   const [row] = await database.select({ waiting: count() }).from(orders)
     .leftJoin(harvestSeasons, and(eq(harvestSeasons.id, orders.seasonId), eq(harvestSeasons.shopId, orders.shopId)))
     .leftJoin(linked, and(eq(linked.id, orders.reportingAssignmentId), eq(linked.shopId, orders.shopId)))
-    .where(and(eq(orders.shopId, SHOP_ID), or(
+    .where(and(eq(orders.shopId, SHOP_ID), realOrder, or(
       and(isNull(orders.reportingAssignmentId), or(isNull(orders.seasonId), outside(harvestSeasons))),
       // A link needs a new review when its harvest left the season, or its dates moved away from an order sold elsewhere.
       and(isNotNull(orders.reportingAssignmentId), or(isNull(linked.sharedSeasonId), and(sql`${orders.seasonId} is not ${linked.id}`, outside(linked)))),
@@ -184,7 +186,7 @@ export async function applySeasonReconciliation(database: Database, input: { rea
     const rows = await tx.select({
       id: orders.id, version: orders.version, publicReference: orders.publicReference, status: orders.status, productId: orders.productId, fulfillmentDate: orders.fulfillmentDate,
       seasonId: orders.seasonId, reportingAssignmentId: orders.reportingAssignmentId,
-    }).from(orders).where(and(eq(orders.shopId, SHOP_ID), inArray(orders.id, orderIds)));
+    }).from(orders).where(and(eq(orders.shopId, SHOP_ID), realOrder, inArray(orders.id, orderIds)));
     const orderById = new Map(rows.map((order) => [order.id, order]));
     if (orderById.size !== orderIds.length) throw new DomainError("NOT_FOUND", "Order not found", 404);
 

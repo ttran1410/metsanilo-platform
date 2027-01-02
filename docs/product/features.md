@@ -59,7 +59,8 @@ last_verified: 2027-01-02
 | Catalog | Reservation | An archived berry is not offered. Old orders keep their price |
 | Seasons | Availability, Reservation | Only days in an active season are sold |
 | Reservation | Availability | An order takes litres from its day |
-| Orders | Availability | Cancelling gives the litres back |
+| Orders | Availability | Cancelling gives the litres back. So does deleting an order that holds them |
+| Test order | Availability, Customers, Reports | Only an admin makes one, to try the shop. It takes no litres and counts nowhere ([rules](orders.md#test-orders)) |
 | Reservation | Customers | Finds or makes the customer, or asks staff |
 | Orders, Availability, Seasons | Waiting list | Free litres alert staff |
 | Catalog | Waiting list | Archiving a berry keeps the places, but nobody can be asked until it is back. Staff see how many wait first |

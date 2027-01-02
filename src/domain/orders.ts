@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "dr
 import type { Database } from "@/db/client";
 import { auditEntries, availability, conversationOrders, customers, harvestSeasons, orderNotes, orderCustomerIdentityReviews, orderPayments, orders, packages, products, reviews, shops, users } from "@/db/schema";
 import { env } from "@/lib/env";
-import { asksToCancel, type ContactChannel, FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, isOrderOwed, releasesCapacity } from "./order-transitions";
+import { asksToCancel, type ContactChannel, FULFILLED_STATUSES, getLegalOrderTransitions, isCapacityReleasingStatus, isClosedOrderStatus, isDeliveryFeeCorrectionOpen, isMissingFeeOpen, isOrderOwed, releasesCapacity, holdsLitres, takesLitres } from "./order-transitions";
 import { todayInTimezone } from "@/lib/format";
 import { DomainError } from "./errors";
 import { isWithinRefundWindow, refundWindowClosesAt, refundWindowDaysFor } from "./refund-window";
@@ -42,15 +42,15 @@ async function findOrderReservation(database: OrderAvailabilityDatabase, input: 
  * order in a harvest window moves only inside that window, and an order without one only to a date that has a
  * season-less row. To change window, staff cancel the order and create a new one. After the shared-seasons cutover
  * the window's state counts too: staff may use UPCOMING or PAUSED dates, never COMPLETED or archived ones.
- * Historical entries reserve no capacity.
+ * Historical entries and test orders reserve no capacity.
  */
 async function resolveEditedReservationSeason(
   database: OrderAvailabilityDatabase,
-  current: { productId: string; fulfillmentDate: string; seasonId: string | null; historicalEntry: boolean },
+  current: { productId: string; fulfillmentDate: string; seasonId: string | null; historicalEntry: boolean; isTest: boolean },
   input: { productId: string; fulfillmentDate: string },
 ): Promise<string | null> {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
-  if (current.historicalEntry || (current.productId === input.productId && current.fulfillmentDate === input.fulfillmentDate)) return current.seasonId;
+  if (!takesLitres(current) || (current.productId === input.productId && current.fulfillmentDate === input.fulfillmentDate)) return current.seasonId;
   const target = { shopId: SHOP_ID, productId: input.productId, businessDate: input.fulfillmentDate };
   if (!current.seasonId) {
     const hasOwnRow = Boolean(await findOrderReservation(database, { ...target, seasonId: null }));
@@ -70,9 +70,9 @@ async function resolveEditedReservationSeason(
 }
 
 /** What the edit form may offer for a move, mirroring `resolveEditedReservationSeason`; null leaves the choice to the server. */
-export async function getOrderMoveScope(database: Database, order: { seasonId: string | null; historicalEntry: boolean }) {
+export async function getOrderMoveScope(database: Database, order: { seasonId: string | null; historicalEntry: boolean; isTest: boolean }) {
   const { SHOP_ID, SHARED_SEASONS_ENFORCED } = env();
-  if (order.historicalEntry) return null;
+  if (!takesLitres(order)) return null;
   if (!order.seasonId) return SHARED_SEASONS_ENFORCED ? { kind: "LEGACY" as const } : null;
   const window = await database.query.harvestSeasons.findFirst({ where: and(eq(harvestSeasons.id, order.seasonId), eq(harvestSeasons.shopId, SHOP_ID)), columns: { nameFi: true, startDate: true, endDate: true } });
   return window ? { kind: "WINDOW" as const, ...window } : null;
@@ -223,12 +223,14 @@ export async function getOrderQueue(database: Database, options?: { productId?: 
     quantity: order.quantity,
     volumeMl: order.volumeMl,
     seasonId: order.seasonId,
+    isTest: order.isTest,
     version: order.version,
   });
 
   return {
     asOf: nowIso(),
-    total: rows.length,
+    /** Without the test orders, which the lists do show. */
+    total: rows.filter((order) => !order.isTest).length,
     picking: rows.filter((order) => order.status === "CONFIRMED" || order.status === "PICKING").map(item),
     pickup: rows.filter((order) => order.status === "READY" && order.fulfillmentMethod === "PICKUP").map(item),
     delivery: rows.filter((order) => (order.status === "READY" || order.status === "OUT_FOR_DELIVERY") && order.fulfillmentMethod === "DELIVERY").map(item),
@@ -352,7 +354,7 @@ export async function planOrderChange(database: OrderAvailabilityDatabase, curre
   assertOrderNotLocked(current, pricingBasisChanged || !sameReservation);
   if (!row || (pricingBasisChanged && (!row.product.active || !row.package.active))) throw new DomainError("NOT_AVAILABLE", "Product or package is unavailable", 409);
   // After the cutover the harvest window decides the date (below), not the product's single window.
-  const outsideProductWindow = !SHARED_SEASONS_ENFORCED && (fulfillmentDate < row.product.availableFrom || fulfillmentDate > row.product.availableThrough);
+  const outsideProductWindow = !current.isTest && !SHARED_SEASONS_ENFORCED && (fulfillmentDate < row.product.availableFrom || fulfillmentDate > row.product.availableThrough);
   // Only a change to the reservation (date, product, package or quantity) is checked, so details stay editable on
   // an order whose date has passed or left the product window (#688); a past date's capacity is never rewritten.
   const sold = pricingBasisChanged
@@ -369,12 +371,12 @@ export async function planOrderChange(database: OrderAvailabilityDatabase, curre
 export async function planReservation(database: OrderAvailabilityDatabase, current: typeof orders.$inferSelect, change: Awaited<ReturnType<typeof planOrderChange>>) {
   const { SHOP_ID } = env();
   const { productId, fulfillmentDate, sold, pricingBasisChanged, sameReservation, needsOpenDay } = change;
-  const capacityChanged = !current.historicalEntry && (!sameReservation || current.volumeMl !== sold.volumeMl);
+  const capacityChanged = takesLitres(current) && (!sameReservation || current.volumeMl !== sold.volumeMl);
   const seasonId = await resolveEditedReservationSeason(database, current, { productId, fulfillmentDate });
   const from = capacityChanged || pricingBasisChanged
     ? await findOrderReservation(database, { shopId: SHOP_ID, productId: current.productId, businessDate: current.fulfillmentDate, seasonId: current.seasonId })
     : undefined;
-  if (pricingBasisChanged && sameReservation && !current.historicalEntry && isClosedForCutover(from)) {
+  if (pricingBasisChanged && sameReservation && takesLitres(current) && isClosedForCutover(from)) {
     throw new DomainError("DATE_CLOSED", "This day was closed when seasons took over, so its orders keep their package and quantity. Cancel the order and create a new one on a harvest day instead.", 409, undefined, { reason: "CLOSED_AT_CUTOVER" });
   }
   let to: typeof from;
@@ -677,7 +679,7 @@ async function transitionOrderIn(tx: OrderTransaction, input: TransitionInput, h
   if (input.status === "DELIVERED" && current.fulfillmentMethod !== "DELIVERY") throw new DomainError("INVALID_TRANSITION", "Only delivery orders can be delivered", 409);
 
   const now = nowIso();
-  const releaseCapacity = releasesCapacity(current.status, input.status);
+  const releaseCapacity = takesLitres(current) && releasesCapacity(current.status, input.status);
   const currentSeasonId = current.seasonId;
   const completedAt = ["PICKED_UP", "DELIVERED"].includes(input.status) ? now : current.completedAt;
   const changed = await tx
@@ -790,6 +792,10 @@ export async function handOverOrder(database: Database, input: { orderId: string
   }));
 }
 
+/**
+ * Deletes an order for good (ADR-0016): a test order always, a real one only when nobody ever paid for it. Its litres go
+ * back to the day, also after the handover. The history keeps who made it, who deleted it and its amount.
+ */
 export async function deleteManagerOrder(database: Database, { orderId, actor, ...deletion }: OrderDeletion & { orderId: string; actor: string }) {
   const { SHOP_ID } = env();
   const reason = requireDeletionReason(deletion.reason);
@@ -801,18 +807,19 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
 
     if (!isOrderNumber(deletion.publicReference, current.publicReference)) throw new DomainError("VALIDATION_ERROR", "The order number does not match this order.", 422, { publicReference: "Write the number of this order." });
 
-    const payments = await tx.select().from(orderPayments).where(and(eq(orderPayments.shopId, SHOP_ID), eq(orderPayments.orderId, orderId)));
-    const paidCents = payments.reduce((sum, p) => sum + (p.kind === "PAYMENT" ? p.amountCents : -p.amountCents), 0);
-    if (paidCents > 0) {
-      throw new DomainError("PAYMENT_EXISTS", `Cannot delete order ${current.publicReference} while it holds a payment. Refund the payment first; an open order must be cancelled before it can be refunded.`, 400);
+    // REFUNDED says it was paid, also on an old order without its payments.
+    const paid = current.status === "REFUNDED" || await tx.query.orderPayments.findFirst({ columns: { id: true }, where: and(eq(orderPayments.shopId, SHOP_ID), eq(orderPayments.orderId, orderId)) });
+    if (paid && !current.isTest) {
+      throw new DomainError("PAYMENT_EXISTS", `Order ${current.publicReference} was paid, so it stays in the sales, also when the money was returned. ${isClosedOrderStatus(current.status) ? "Archive it instead." : "Cancel it instead, and archive it later."}`, 400);
     }
 
-    if (!isClosedOrderStatus(current.status)) {
+    let returnedMl = 0;
+    if (holdsLitres(current)) {
       const currentSeasonId = current.seasonId;
       const released = await tx
         .update(availability)
         .set({
-          reservedMl: sql`MAX(0, ${availability.reservedMl} - ${current.volumeMl})`,
+          reservedMl: sql`${availability.reservedMl} - ${current.volumeMl}`,
           version: sql`${availability.version} + 1`,
           updatedAt: nowIso(),
         })
@@ -826,8 +833,13 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
           ),
         )
         .run();
-      if (released.rowsAffected !== 1) throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
-      await noteFreedLitres(tx, SHOP_ID, [{ productId: current.productId, dates: [current.fulfillmentDate] }]);
+      if (released.rowsAffected === 1) {
+        returnedMl = current.volumeMl;
+        await noteFreedLitres(tx, SHOP_ID, [{ productId: current.productId, dates: [current.fulfillmentDate] }]);
+      } else if (!isClosedOrderStatus(current.status)) {
+        throw new DomainError("CAPACITY_CHANGED", "The original capacity reservation is no longer available", 409);
+      }
+      // The day of an order that was handed over can be gone or changed since. Then there is nothing to give back.
     }
 
     if (current.customerId) {
@@ -860,7 +872,7 @@ export async function deleteManagerOrder(database: Database, { orderId, actor, .
       action: "order.permanently_deleted",
       entityType: "order",
       entityId: orderId,
-      detailsJson: JSON.stringify({ publicReference: current.publicReference, totalCents: current.finalTotalCents ?? current.itemSubtotalCents, reason, ...(unlinked.rowsAffected > 0 && { unlinkedReviews: unlinked.rowsAffected }), ...(unlinkedConversations.rowsAffected > 0 && { unlinkedConversations: unlinkedConversations.rowsAffected }) }),
+      detailsJson: JSON.stringify({ publicReference: current.publicReference, totalCents: current.finalTotalCents ?? current.itemSubtotalCents, reason, ...(current.isTest && { isTest: true }), ...(returnedMl > 0 && { returnedMl }), ...(unlinked.rowsAffected > 0 && { unlinkedReviews: unlinked.rowsAffected }), ...(unlinkedConversations.rowsAffected > 0 && { unlinkedConversations: unlinkedConversations.rowsAffected }) }),
       createdAt: now,
     });
 

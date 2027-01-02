@@ -8,6 +8,7 @@ import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { FULFILLED_STATUSES, isClosedOrderStatus } from "./order-transitions";
 import { facebookUsername, readReviewContact, type ReviewContact, type ReviewContactKind } from "./review-contact";
 import { shopLocation } from "./shop-location";
+import { realOrder } from "./test-orders";
 
 /**
  * Which order a review belongs to, from the contact that somebody wrote in the shop's form (#1216).
@@ -86,7 +87,7 @@ async function findPeople(database: MatchDatabase, shopId: string, contacts: Rev
   const [profiles, claims, writtenOn] = await Promise.all([
     ofCustomer ? database.select({ id: customers.id, mobile: customers.mobile, email: customers.email, facebookProfile: customers.facebookProfile }).from(customers).where(and(eq(customers.shopId, shopId), ofCustomer)) : [],
     hashes.length ? database.select({ customerId: customerIdentityKeys.customerId, hash: customerIdentityKeys.identifierHash }).from(customerIdentityKeys).where(and(eq(customerIdentityKeys.shopId, shopId), inArray(customerIdentityKeys.identifierHash, hashes))) : [],
-    ofOrder ? database.select(ORDER_COLUMNS).from(orders).where(and(eq(orders.shopId, shopId), ofOrder)) : [],
+    ofOrder ? database.select(ORDER_COLUMNS).from(orders).where(and(eq(orders.shopId, shopId), realOrder, ofOrder)) : [],
   ]);
   return (contact: ReviewContact) => {
     const own = writtenOn.filter((order) => contact.by === "ORDER_NUMBER" ? order.publicReference.toUpperCase() === contact.value : isSameContact(contact, order));
@@ -114,7 +115,7 @@ export async function matchReviews(database: MatchDatabase, shopId: string, wait
   const customerIds = [...new Set(found.flatMap((one) => one.customerIds))];
   const [profiles, theirOrders] = customerIds.length ? await Promise.all([
     database.select({ id: customers.id, name: customers.name, mobile: customers.mobile }).from(customers).where(and(eq(customers.shopId, shopId), inArray(customers.id, customerIds))),
-    database.select(ORDER_COLUMNS).from(orders).where(and(eq(orders.shopId, shopId), inArray(orders.customerId, customerIds))),
+    database.select(ORDER_COLUMNS).from(orders).where(and(eq(orders.shopId, shopId), realOrder, inArray(orders.customerId, customerIds))),
   ]) : [[], []];
   const orderIds = [...new Set([...theirOrders, ...found.flatMap((one) => one.orders)].map(({ id }) => id))];
   const [taken, unclear] = await Promise.all([

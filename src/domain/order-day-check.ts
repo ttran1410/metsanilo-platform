@@ -6,6 +6,7 @@ import { effectiveAssignmentStatus } from "./availability-resolver";
 import { DomainError } from "./errors";
 import { NOT_ENOUGH_LITRES, resolveSale, type SaleRequest } from "./order-intake";
 import { planOrderChange, planReservation } from "./orders";
+import { takesLitres } from "./order-transitions";
 
 type Refusal = { code: string; message: string };
 type Order = typeof orders.$inferSelect;
@@ -62,7 +63,7 @@ async function dayState(database: Database, { shopId, productId, fulfillmentDate
       seasonId ? eq(availability.seasonId, seasonId) : isNull(availability.seasonId),
     ),
   });
-  const ownMl = order && !order.historicalEntry && order.productId === productId && order.fulfillmentDate === fulfillmentDate ? order.volumeMl : 0;
+  const ownMl = order && takesLitres(order) && order.productId === productId && order.fulfillmentDate === fulfillmentDate ? order.volumeMl : 0;
   /** Null when no capacity is planned; only the order's own litres when the day is sold out by hand. */
   const remainingMl = row ? row.manualSoldOut ? ownMl : Math.max(0, row.capacityMl - row.reservedMl + ownMl) : null;
   return { covering, remainingMl };

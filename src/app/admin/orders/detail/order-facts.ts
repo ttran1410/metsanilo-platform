@@ -53,7 +53,7 @@ export function orderFacts(detail: OrderDetail, capabilities: OrderDetailCapabil
     delete: capabilities.canDelete,
     newOwner: capabilities.canTransition && canChangeCustomers && detail.whoOrders?.kind === "OWNER",
     // Also after the order ended: it only says whose order it was (#1178).
-    customer: capabilities.canUpdate && canReadCustomers,
+    customer: capabilities.canUpdate && canReadCustomers && !order.isTest,
     handover: capabilities.canTransition && (early || unpaid),
     more: true,
   };

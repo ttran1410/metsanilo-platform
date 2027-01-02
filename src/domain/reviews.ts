@@ -629,7 +629,8 @@ async function resolveReviewAssociation(database: ReviewDatabase, review: Review
 }
 
 /** Only an order that the customer really got makes a verified buyer, and it verifies one review (#1216). */
-async function assertOrderCanVerify(database: ReviewDatabase, order: Pick<typeof orders.$inferSelect, "id" | "status">) {
+async function assertOrderCanVerify(database: ReviewDatabase, order: Pick<typeof orders.$inferSelect, "id" | "status" | "isTest">) {
+  if (order.isTest) throw new DomainError("TEST_ORDER", "This is a test order, so it gets no review.", 409, { orderId: "TEST_ORDER" });
   if (!isHandedOver(order)) throw new DomainError("ORDER_NOT_HANDED_OVER", "This order is not handed over to the customer. Only a picked up or delivered order makes a verified buyer.", 409, { orderId: "NOT_HANDED_OVER" });
   if ((await reviewsOfOrders(database, env().SHOP_ID, [order.id])).size) throw new DomainError("ORDER_ALREADY_REVIEWED", "This order already has a review. One order verifies one review.", 409, { orderId: "ALREADY_REVIEWED" });
 }

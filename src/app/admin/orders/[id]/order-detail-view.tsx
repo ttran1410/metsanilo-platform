@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Ban, Copy, HandCoins, Pencil, Printer, Tag, Trash2, TriangleAlert, Truck, Undo2, User, UserX } from "lucide-react";
 import { firstName } from "@/domain/order-message";
-import { isCapacityReleasingStatus, WHY_CANCEL, type OrderStatus } from "@/domain/order-transitions";
+import { holdsLitres, isCapacityReleasingStatus, takesLitres, WHY_CANCEL, type OrderStatus } from "@/domain/order-transitions";
 import { cameInBy } from "@/lib/order-sources";
 import { permissionLabel } from "@/lib/permissions";
 import { adminRequest } from "@/app/admin/shared/admin-response";
@@ -27,6 +27,7 @@ import { orderFacts, waitingFor, type OrderDialog } from "../detail/order-facts"
 import { WhoIsOrdering } from "../detail/who-is-ordering";
 import { BatchPackingSlip } from "../list/batch-packing-slip";
 import { orderDay, orderLitres, orderMoment, OrderStatusBadge, orderMoney, OrderStatusIcon, STEPS, type ProductLabel } from "../list/order-presentation";
+import { TestOrderMark } from "../list/test-order-mark";
 import { AddReviewDialog } from "../../reviews/review-dialogs";
 import { whoCanGetThem } from "../../waiting-list/waiting-list-requests";
 import "../detail/order-page.css";
@@ -115,7 +116,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
     }
     setOpened(null);
     showAdminToast(done, request.kind === "status" ? writeToCustomer(facts.row, request.payload.status as OrderStatus) : undefined);
-    const freed = !facts.closed && (request.kind === "delete" || (request.kind === "status" && isCapacityReleasingStatus(request.payload.status)));
+    const freed = request.kind === "delete" ? holdsLitres(order) : takesLitres(order) && !facts.closed && (request.kind === "status" && isCapacityReleasingStatus(request.payload.status));
     if (freed && canReadWaitingList) void whoCanGetThem(order.productId, order.fulfillmentDate).then((who) => {
       if (who) showAdminToast(`${done}. ${orderLitres(order.volumeMl)} free for ${orderDay(order.fulfillmentDate)}. ${who.text}`, who.next);
     });
@@ -185,7 +186,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   return (
     <>
       <main className="ui-order-page ui-order-detail" data-bar={(phone && Boolean(mainButton || nobodyHome)) || undefined}>
-        <AdminHeading><span className="ui-order-number">{order.publicReference}</span>{!phone && <OrderStatusBadge status={order.status} />}</AdminHeading>
+        <AdminHeading><span className="ui-order-number">{order.publicReference}</span><TestOrderMark order={order} />{!phone && <OrderStatusBadge status={order.status} />}</AdminHeading>
         <AdminHeaderActions>
           {canUpdate && (phone
             ? <AdminButtonLink kind="quiet" className="ui-button-icon" href={editHref} aria-label={editLabel} title={editLabel} icon={<Pencil aria-hidden="true" />} />
@@ -198,7 +199,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
         </AdminHeaderActions>
 
         {failure && !dialog && failure.kind !== "notes" && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} />}
-        {facts.asksCancel && <AdminNote kind="blocking-warning" title={`${firstName(order.customerName)} ${WHY_CANCEL[order.fulfillmentMethod]}.`} text={`Asked on the order’s page to cancel, ${orderMoment(order.cancelAskedAt!, { dated: true })}. The berries stay reserved until you decide.`}
+        {facts.asksCancel && <AdminNote kind="blocking-warning" title={`${firstName(order.customerName)} ${WHY_CANCEL[order.fulfillmentMethod]}.`} text={`Asked on the order’s page to cancel, ${orderMoment(order.cancelAskedAt!, { dated: true })}.${order.isTest ? "" : " The berries stay reserved until you decide."}`}
           action={can.keep && <div className="ui-order-asks"><AdminButton onClick={() => open("cancel")}>Cancel order</AdminButton><AdminButton onClick={() => open("keep")}>Keep the order</AdminButton></div>} />}
         <WhoIsOrdering detail={detail} box={question} canChangeCustomers={canChangeCustomers} saving={saving !== null} onNewOwner={() => open("newOwner")} onAnswer={(answer, done) => void send({ kind: "customer-identity", payload: { expectedVersion: order.version, answer } }, done)} />
         {facts.feeBlocks && <AdminNote kind="blocking-warning" title={canUpdate ? "Set the delivery fee first." : "The delivery fee is missing."} text={closed ? "The order takes no payment before its total is known." : "The order can leave when its total is known."} />}

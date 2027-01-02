@@ -20,7 +20,7 @@ function classifySkip(operation: AdminOrderBatchOperation, error: DomainError) {
     return { code: error.code, reason: "The customer paid too much. Return the extra money first." };
   }
   if (operation === "delete" && error.code === "PAYMENT_EXISTS") {
-    return { code: error.code, reason: "Orders with remaining payments cannot be deleted." };
+    return { code: error.code, reason: "The order was paid, so it stays in the sales. Cancel or archive it instead." };
   }
 }
 

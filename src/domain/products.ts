@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, gt, gte, inArray, isNull, lt, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, inArray, isNull, lt, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, berryPurchases, harvestSeasons, mediaAttachments, mediaAssets, orders, packages, pickerPrices, pickingTrips, products, reviews, waitingListEntries } from "@/db/schema";
 import { addCalendarDays, isSupportedCalendarDate } from "@/lib/calendar-date";
@@ -9,6 +9,7 @@ import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { loadProductSales, productGaps } from "./product-sales";
 import { shopToday } from "./shop-time";
 import { settingsConflict } from "./settings-conflict";
+import { realOrder } from "./test-orders";
 
 const codePattern = /^[A-Z0-9][A-Z0-9_-]{1,39}$/;
 
@@ -163,7 +164,7 @@ export async function listManagerProducts(database: Database, productIds?: strin
 
 /** Everything that refers to a product and so stops its deletion; `openOrders` are the ones not finished yet. */
 export async function getProductUsage(database: Pick<Database, "select">, productId: string, shopId: string) {
-  const countIn = async (table: typeof availability | typeof harvestSeasons | typeof orders | typeof reviews | typeof waitingListEntries | typeof pickingTrips | typeof berryPurchases, open?: ReturnType<typeof notInArray>) => {
+  const countIn = async (table: typeof availability | typeof harvestSeasons | typeof orders | typeof reviews | typeof waitingListEntries | typeof pickingTrips | typeof berryPurchases, open?: SQL) => {
     const [row] = await database.select({ value: count() }).from(table).where(and(eq(table.productId, productId), eq(table.shopId, shopId), open));
     return row.value;
   };
@@ -175,7 +176,8 @@ export async function getProductUsage(database: Pick<Database, "select">, produc
     return row.value;
   };
   return {
-    openOrders: await countIn(orders, notInArray(orders.status, [...CLOSED_ORDER_STATUSES])),
+    // Staff read this one. `orders` counts test orders too: they keep the product from being deleted (#1509).
+    openOrders: await countIn(orders, and(realOrder, notInArray(orders.status, [...CLOSED_ORDER_STATUSES]))),
     orders: await countIn(orders),
     harvests: await countIn(harvestSeasons),
     plannedDays: await countIn(availability),
@@ -244,6 +246,7 @@ export async function synchronizeProductAvailabilityWindow(
   const activeOrders = await transaction.select({ id: orders.id, fulfillmentDate: orders.fulfillmentDate }).from(orders).where(and(
     eq(orders.productId, productId),
     eq(orders.shopId, shopId),
+    realOrder,
     inArray(orders.status, ["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"]),
   ));
   const conflictingOrder = activeOrders.find((order) => order.fulfillmentDate < availableFrom || order.fulfillmentDate > availableThrough);

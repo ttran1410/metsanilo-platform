@@ -12,6 +12,7 @@ import { orderTotalCents, transitionOrder } from "./orders";
 import { assertPaymentMethodEnabled } from "./payment-methods";
 import { IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, normalizePostcode, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
 import { withBusyRetry } from "./payment-retry";
+import { realOrder } from "./test-orders";
 
 const nowIso = () => new Date().toISOString();
 
@@ -126,7 +127,7 @@ export type AutomationTrigger = { kind: "SCHEDULED" } | { kind: "MANUAL"; initia
 /** An order the run could not move, with the code and message of the refusal. */
 export type NotMovedOrder = { id: string; publicReference: string; code: string; reason: string };
 
-/** An order whose customer asked to cancel stays until staff cancel or keep it (#1505). An order that is refused, such as one somebody changed during the run, does not stop the others or the reminders. An unexpected failure stops the run. */
+/** Test orders are left alone (#1509). An order whose customer asked to cancel stays until staff cancel or keep it (#1505). An order that is refused, such as one somebody changed during the run, does not stop the others or the reminders. An unexpected failure stops the run. */
 export async function runAutomation(database: Database, now = new Date(), trigger: AutomationTrigger = { kind: "SCHEDULED" }) {
   const shopId = env().SHOP_ID;
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, shopId) });
@@ -139,7 +140,7 @@ export async function runAutomation(database: Database, now = new Date(), trigge
   // Recorded before any work so a run that fails part-way still names who started it.
   await database.insert(auditEntries).values({ id: randomUUID(), shopId, actor: trigger.kind === "MANUAL" ? trigger.initiatedBy : "system", action: "automation.run_started", entityType: "automation_run", entityId: automationRun.id, detailsJson: JSON.stringify({ trigger: trigger.kind, businessDate: date }), createdAt: nowIso() });
   if (hour >= 10) {
-    const confirmed = await database.select().from(orders).where(and(eq(orders.shopId, shopId), eq(orders.fulfillmentDate, date), eq(orders.status, "CONFIRMED")));
+    const confirmed = await database.select().from(orders).where(and(eq(orders.shopId, shopId), realOrder, eq(orders.fulfillmentDate, date), eq(orders.status, "CONFIRMED")));
     for (const order of confirmed) {
       if (asksToCancel(order)) { counts.askedToCancel += 1; continue; }
       try {
@@ -155,10 +156,10 @@ export async function runAutomation(database: Database, now = new Date(), trigge
     }
   }
   const overdueAt = new Date(now.getTime() - 15 * 60 * 1000).toISOString();
-  const overdue = await database.select().from(orders).where(and(eq(orders.shopId, shopId), eq(orders.status, "NEW"), lt(orders.createdAt, overdueAt)));
+  const overdue = await database.select().from(orders).where(and(eq(orders.shopId, shopId), realOrder, eq(orders.status, "NEW"), lt(orders.createdAt, overdueAt)));
   for (const order of overdue) { await notify(database, `order:${order.id}:new-overdue:v1`, "NEW_ORDER_OVERDUE", "New order overdue", `Order ${order.publicReference} has been NEW for at least 15 minutes.`, order.id); counts.overdueReminders += 1; }
   if (hour >= 19) {
-    const picking = await database.select().from(orders).where(and(eq(orders.shopId, shopId), eq(orders.fulfillmentDate, date), eq(orders.status, "PICKING")));
+    const picking = await database.select().from(orders).where(and(eq(orders.shopId, shopId), realOrder, eq(orders.fulfillmentDate, date), eq(orders.status, "PICKING")));
     for (const order of picking) { await notify(database, `order:${order.id}:ready-review:v1`, "READY_REVIEW", "Ready review required", `Order ${order.publicReference} is still PICKING after the ready-review time.`, order.id); counts.readyReminders += 1; }
   }
   return { runId: automationRun.id, date, hour, ...counts, notMoved };

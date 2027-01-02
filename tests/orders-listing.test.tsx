@@ -28,7 +28,7 @@ import { subtractCalendarDays } from "@/lib/format";
 import { shownText } from "./shown-text";
 
 type Order = Record<string, unknown> & { id: string; status: string; version: number };
-type Payment = { finalTotalCents: number | null; paidCents?: number; refundedCents?: number; outstandingCents?: number | null; paymentStatus?: string };
+type Payment = { isTest?: boolean; finalTotalCents: number | null; paidCents?: number; refundedCents?: number; outstandingCents?: number | null; paymentStatus?: string };
 const order = (id: string, status = "NEW", values: Record<string, unknown> = {}): Order => ({
   id, publicReference: `R-${id}`, status, version: 1, customerName: `Customer ${id}`, mobile: "+358400000000", fulfillmentMethod: "PICKUP", fulfillmentDate: shopToday(), productId: "p1", productNameEn: "Blueberry", volumeMl: 5000,
   itemSubtotalCents: 4000, deliveryFeeCents: 0, finalTotalCents: 4000, paidCents: 0, refundedCents: 0, outstandingCents: 4000, paymentStatus: "UNPAID", orderSource: "WEBSITE", archived: false, createdAt: "2026-12-28T08:00:00.000Z", ...values,
@@ -583,13 +583,14 @@ describe("one order", () => {
     expect(button("Edit details") !== undefined).toBe(status === "PICKED_UP");
   });
 
-  // The server refuses a delete only when payments minus refunds > 0 (#664).
+  // The server refuses a real order that was ever paid, also when all of it was returned, and never a test order (#1509).
   it.each<[string, Payment, boolean]>([
     ["fee pending, nothing paid", { finalTotalCents: null, outstandingCents: null, paymentStatus: "PENDING_FEE" }, false],
-    ["fully refunded", { finalTotalCents: 2500, paidCents: 2500, refundedCents: 2500, outstandingCents: 0, paymentStatus: "REFUNDED" }, false],
+    ["fully refunded", { finalTotalCents: 2500, paidCents: 2500, refundedCents: 2500, outstandingCents: 0, paymentStatus: "REFUNDED" }, true],
+    ["a test order that was paid", { finalTotalCents: 2500, paidCents: 2500, outstandingCents: 0, paymentStatus: "PAID", isTest: true }, false],
     ["fee pending with a payment", { finalTotalCents: null, paidCents: 1000, outstandingCents: null, paymentStatus: "PENDING_FEE" }, true],
     ["partly refunded", { finalTotalCents: 2500, paidCents: 2500, refundedCents: 500, outstandingCents: 0, paymentStatus: "PARTIALLY_REFUNDED" }, true],
-  ])("deletes only an order that holds no money: %s", async (_label, payment, kept) => {
+  ])("deletes only a test order or one that nobody paid: %s", async (_label, payment, kept) => {
     orders = [order("a", "CONFIRMED", payment)];
     await open("", { canDelete: true });
     await press("Delete for good");

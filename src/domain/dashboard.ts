@@ -14,6 +14,7 @@ import { BEFORE_DISPATCH_STATUSES, FULFILLED_STATUSES, isCapacityReleasingStatus
 import { needsActionRank, needsActionReason, TRIAGE_CLOSED_STATUSES, TRIAGE_EXCEPTION_STATUSES, TRIAGE_PAYMENT_STATUSES } from "./order-triage";
 import { shopToday } from "./shop-time";
 import { waitingToContact } from "./waiting-list";
+import { realOrder } from "./test-orders";
 
 type DashboardAccess = {
   /** `orders.read`: without it customer names are null (#604 B9). */
@@ -113,7 +114,7 @@ async function loadNeedsAction(database: Database, { canReadOrders, canReadPayme
     isNull(orders.deliveryFeeCents),
   ));
   const rows = await database.select({ order: orders, settledCents: orderSettledCentsSql, toReturnCents: orderToReturnCentsSql, pendingIdentityReview: pendingOrderIdentityReview.mapWith(Boolean) }).from(orders)
-    .where(and(eq(orders.shopId, env().SHOP_ID), eq(orders.archived, false), or(
+    .where(and(eq(orders.shopId, env().SHOP_ID), realOrder, eq(orders.archived, false), or(
       eq(orders.status, "NEW"),
       and(notInArray(orders.status, [...TRIAGE_CLOSED_STATUSES]), or(lt(orders.fulfillmentDate, businessDate), deliveryIncomplete, pendingOrderIdentityReview)),
       and(isNotNull(orders.cancelAskedAt), inArray(orders.status, BEFORE_DISPATCH_STATUSES)),
@@ -151,7 +152,7 @@ async function loadNeedsAction(database: Database, { canReadOrders, canReadPayme
  */
 async function loadToday(database: Database, businessDate: string) {
   const rows = await database.select({ order: orders, settledCents: orderSettledCentsSql, keptCents: orderKeptCentsSql, revenueCents: orderRevenueCentsSql }).from(orders)
-    .where(and(eq(orders.shopId, env().SHOP_ID), eq(orders.fulfillmentDate, businessDate)));
+    .where(and(eq(orders.shopId, env().SHOP_ID), realOrder, eq(orders.fulfillmentDate, businessDate)));
   const stage = (statuses: readonly string[], { archived = false } = {}) => {
     const inStage = rows.filter(({ order }) => statuses.includes(order.status) && (archived || !order.archived));
     return { count: inStage.length, volumeMl: inStage.reduce((sum, { order }) => sum + order.volumeMl, 0) };

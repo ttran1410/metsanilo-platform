@@ -47,6 +47,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Pro
         canConfirm={await hasAdminPermission("orders.transition")}
         canReadProducts={await hasAdminPermission("catalog.product.read")}
         canReadOrders={canReadOrders}
+        canMakeTest={actor.role === "ADMIN"}
         fromWaiting={fromWaiting}
         fromConversation={fromConversation}
         cancelHref={fromConversation ? back.href : undefined}

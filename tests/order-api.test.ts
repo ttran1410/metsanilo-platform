@@ -3180,7 +3180,7 @@ describe("changing and cancelling an order (#1439)", () => {
     expect(await read(order.id)).toMatchObject({ itemSubtotalCents: 18000, finalTotalCents: 18000 });
   });
 
-  it("[ORD-08] An order that still holds money cannot be deleted", async () => {
+  it("[ORD-08] An order that was ever paid cannot be deleted, also when all its money was returned", async () => {
     const order = await placed();
     const remove = () => deleteManagerOrder(database, { ...actor, orderId: order.id, publicReference: order.publicReference, reason: "Test order" });
     await recordPayment(database, { ...actor, idempotencyKey: crypto.randomUUID(), orderId: order.id, amountCents: 2500, method: "CASH" });
@@ -3191,8 +3191,8 @@ describe("changing and cancelling an order (#1439)", () => {
     await expect(remove()).rejects.toMatchObject({ code: "PAYMENT_EXISTS" });
     expect(await read(order.id)).toBeDefined();
     await giveBack(100);
-    await remove();
-    expect(await read(order.id)).toBeUndefined();
+    await expect(remove()).rejects.toMatchObject({ code: "PAYMENT_EXISTS", message: expect.stringContaining("Archive it instead") });
+    expect(await read(order.id)).toBeDefined();
   });
 
   it("[ORD-13] An order cannot move to a day with too few litres, and keeps its old day and litres", async () => {

@@ -29,7 +29,6 @@ last_verified: 2027-01-02
 - **Google driving-distance delivery pricing.** 5 km by shortest driving route, a free-delivery litre threshold, and a local fee. When anything is unclear, fall back to "Delivery to be agreed". Blockers: Google billing, EEA terms, processor agreement, credential approval; business values (Q11). Placeholder permissions: `delivery.read`, `delivery.write`. Current behavior: [orders](../product/orders.md#pricing-and-totals).
 - **Postal zones and route optimisation.**
 - **Picker costs in Reports.** What the shop paid pickers is only in To pay and its download ([pickers](../product/pickers.md#litres-and-payments-1191), [open questions](open-questions.md)). Before the release of #1191 the accountant confirms what the record holds, the 6 years and that the financial year is the calendar year, and opens one downloaded file in Excel.
-- **Restrict order hard-delete to test or draft orders.** Needs a test/draft classification. Source: ADR-0016, Q2.
 - **Shared season follow-ups.** [Delivery and acceptance checks](shared-seasons.md) under #476 cover #755, #756, #758 and #759. See [current behavior](../product/availability.md#shared-season-api) and [ADR-0021](../decisions/0021-shared-season-ordering-policy.md).
 
 ## Availability

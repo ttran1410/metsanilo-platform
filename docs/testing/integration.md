@@ -11,7 +11,7 @@ code:
   - src/domain/dashboard.ts
   - src/domain/reviews.ts
   - src/domain/customers.ts
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Integration tests
@@ -85,13 +85,13 @@ Repeat INT-12 with two orders at the same moment for the last 5 L: one is accept
 | One shop | No ID from another shop works |
 
 ```sql
--- Expect no rows. Finished orders keep their litres; cancelled, declined, rejected and no-show orders give them back.
+-- Expect no rows. Finished orders keep their litres; cancelled, declined, rejected and no-show orders give them back. Historical and test orders take none.
 SELECT a.id, a.reserved_ml, COALESCE(SUM(o.volume_ml), 0) AS ordered_ml
 FROM availability a
 LEFT JOIN orders o ON o.shop_id = a.shop_id AND o.product_id = a.product_id
-  AND o.fulfillment_date = a.business_date AND o.season_id IS a.season_id AND o.historical_entry = 0
+  AND o.fulfillment_date = a.business_date AND o.season_id IS a.season_id AND o.historical_entry = 0 AND o.is_test = 0
   AND o.status NOT IN ('CANCELLED', 'CANCELLED_BY_CUSTOMER', 'CUSTOMER_DECLINED', 'REJECTED', 'NO_SHOW')
 GROUP BY a.id HAVING a.reserved_ml <> ordered_ml;
 ```
 
-Run it on a throwaway database at the end of a run. A deleted order that was already finished also shows here, because deleting it does not give litres back.
+Run it on a throwaway database at the end of a run.
