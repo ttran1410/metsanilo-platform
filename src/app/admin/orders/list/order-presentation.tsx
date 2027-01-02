@@ -69,6 +69,8 @@ export function OrderBerries({ order, products }: { order: AdminOrder; products:
   return <AdminProductName color={berryColor(order, products)} amount={orderLitres(order.volumeMl)}>{order.productNameEn}</AdminProductName>;
 }
 
+/** For a sum or a number of orders. A test order is shown with its mark and counted nowhere (#1509). */
+export const realOrders = (orders: AdminOrder[]) => orders.filter(({ isTest }) => !isTest);
 export const ordersLitres = (orders: AdminOrder[]) => orderLitres(orders.reduce((sum, { volumeMl }) => sum + volumeMl, 0));
 export const orderCount = (orders: AdminOrder[]) => `${orders.length} ${orders.length === 1 ? "order" : "orders"}`;
 export const berryColor = (order: AdminOrder, products: ProductLabel[]) => products.find(({ id }) => id === order.productId)?.color ?? null;

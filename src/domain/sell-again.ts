@@ -9,6 +9,7 @@ import { salePeriods, soldOut } from "./sale-periods";
 import { assertSeasonVersion, changeHarvestSeason, type SeasonTransaction } from "./seasons";
 import { shopToday } from "./shop-time";
 import { noteFreedLitres } from "./waiting-list";
+import { realOrder } from "./test-orders";
 
 /** A berry sold, ran out, and comes back in the same harvest (#1248). */
 
@@ -45,7 +46,7 @@ async function whyNotSellAgain(tx: SeasonTransaction, harvest: Harvest, season: 
   if (season.status !== "ACTIVE") return "The season is not active. Start or resume it first.";
   if (season.endDate < today) return "The season has ended. Change its last day first.";
   if (harvest.status !== "ACTIVE") return "The harvest is not active. Start or resume it first.";
-  const [sold] = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, env().SHOP_ID), eq(orders.seasonId, harvest.id))).limit(1);
+  const [sold] = await tx.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, env().SHOP_ID), realOrder, eq(orders.seasonId, harvest.id))).limit(1);
   if (!sold) return "This harvest has never sold. Plan its litres instead.";
   const saleOf = await loadHarvestSales(tx, [{ harvest, season }]);
   if (!soldOut(saleOf(harvest.id))) return "Customers can still order this harvest. Change its days in Availability.";

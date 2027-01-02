@@ -13,6 +13,7 @@ code:
   - src/domain/pickup-details.ts
   - src/domain/orders.ts
   - src/domain/order-deletion.ts
+  - src/domain/test-orders.ts
   - src/domain/order-payment-summary.ts
   - src/domain/payment-retry.ts
   - src/domain/order-transitions.ts
@@ -65,7 +66,7 @@ last_verified: 2027-01-02
 
 # Orders
 
-An order reserves one package × quantity of one product for a fulfillment date, by pickup or delivery. Orders come from the public storefront, from staff entry of phone/SMS/social orders ("external"), or as completed historical records. Every order reserves capacity in millilitres (except historical), keeps a snapshot of customer and catalog facts, and moves through a fixed lifecycle. All mutations are versioned, audited, and transactional.
+An order reserves one package × quantity of one product for a fulfillment date, by pickup or delivery. Orders come from the public storefront, from staff entry of phone/SMS/social orders ("external"), or as completed historical records. Every order reserves capacity in millilitres (except historical and [test orders](#test-orders)), keeps a snapshot of customer and catalog facts, and moves through a fixed lifecycle. All mutations are versioned, audited, and transactional.
 
 ## Intake channels
 
@@ -224,7 +225,7 @@ Pickup path: `NEW → CONFIRMED → PICKING → READY → PICKED_UP`. Delivery p
 - An order that waits for the answer to [who is ordering](#customer-identity-review) cannot be confirmed (`CUSTOMER_IDENTITY_AMBIGUOUS`).
 - `PICKED_UP`, `OUT_FOR_DELIVERY` and `DELIVERED` are blocked while `finalTotalCents` is null (`DELIVERY_FEE_PENDING`; #794). The order page then offers **Set delivery fee** as its main button, and the list says why instead of offering the step.
 - A reason (≥ 2 chars) is required for `CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`. A refund has its own required reason.
-- Every cancellation exit (`CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`) from an active status (`NEW`–`OUT_FOR_DELIVERY`) releases the order's capacity, with a `capacity.released` audit entry in the same transaction (`releasesCapacity` in `src/domain/order-transitions.ts`, #528). Released volume can be ordered again for that date; there is no write-off prompt. `reservedMl` therefore equals the volume of active orders for the date.
+- A [test order](#test-orders) holds no litres, so nothing is released for it. Every cancellation exit (`CUSTOMER_DECLINED`, `CANCELLED`, `CANCELLED_BY_CUSTOMER`, `REJECTED`, `NO_SHOW`) from an active status (`NEW`–`OUT_FOR_DELIVERY`) releases the order's capacity, with a `capacity.released` audit entry in the same transaction (`releasesCapacity` in `src/domain/order-transitions.ts`, #528). Released volume can be ordered again for that date; there is no write-off prompt. `reservedMl` therefore equals the volume of active orders for the date.
 - Releasing litres, by a cancellation exit, a move to another day or a delete, also checks the [waiting list](waiting-list.md#when-litres-come-free) in the same transaction and rings the bell when somebody there can get them now (#1197). On the order page, the message after a cancel or delete says so to a reader of the list, with **See who**.
 - Release does not reopen a date: a past date, the same-day cutoff (unless the date has an `OPEN` override), `manualSoldOut`, and `acceptsOrders: false` still block new public orders.
 - A replayed or concurrent transition fails the version check, so capacity is never released twice.
@@ -251,9 +252,23 @@ An order keeps its reservation context for life ([ADR-0021](../decisions/0021-sh
 - An edit cannot remove the last of phone, email and Facebook name (`422`, `fieldErrors` `REQUIRED` on the removed field), and refuses an invalid email (`INVALID_EMAIL`; #805). An old order without any of the three stays editable.
 - Notes (1–2000 chars) and delivery exceptions are separate audited operations that record the signed-in user.
 
+## Test orders
+
+An order that an admin makes to try the shop (`orders.is_test`, #1509).
+
+- **Who makes one.** Only a person with the role Admin; no permission gives it (`403 FORBIDDEN`). On New order the tick is **This is a test order** (`isTest` on `POST /api/admin/orders/external`). An order for somebody from the waiting list or a conversation is never a test (`422`). Web shop, chat and past orders are always real.
+- **The mark never changes.** An edit ignores `isTest`. The same idempotency key with the other mark is `409 IDEMPOTENCY_CONFLICT`.
+- **The day.** It needs a product and package that the shop sells, today or later. It takes no litres and no harvest season, so a full, closed, unplanned or paused day does not matter, also when it moves to another day.
+- **No customer.** It saves none, asks nobody [who is ordering](#who-is-ordering-srcdomainorder-customerts-1176), and cannot be put under one or get a review (`409 TEST_ORDER`). After the handover its customer page only says thank you.
+- **It counts nowhere:** not in the tab and menu numbers, Needs attention, Unpaid, Customer to choose, the dashboard, reports, season figures, customer figures, the orders CSV (also when selected), the waiting list, chat links or review matching. It makes no notification, and **Run automation** leaves it.
+- **Staff still see it**, marked **TEST**, in the Orders list and its preview, on the order page, Packing, the pickup desk and Deliveries. The packing slip writes TEST before the name and leaves it out of the totals.
+- **Otherwise it is an ordinary order:** status steps, payments, refunds, notes and the private link work. While it exists, its product and package count as used.
+- **Code rule.** A query that counts orders, adds up money or litres, or says something about a customer uses `realOrder` (`src/domain/test-orders.ts`).
+
 ## Delete, archive, batches
 
-- Delete (`orders.delete`): blocked when payments minus refunds > 0 (`PAYMENT_EXISTS`; refund the payment first, which for an open order means cancelling it first); releases capacity if the order is active (`NEW`–`OUT_FOR_DELIVERY`), the same rule as cancellation.
+- Delete (`orders.delete`): a [test order](#test-orders) can always be deleted. A real order only when nobody ever paid for it: with any payment or refund, or the status `REFUNDED`, it is `400 PAYMENT_EXISTS`, and staff cancel or archive it instead. An unpaid order can be deleted in any status, also after the handover.
+- Deleting gives back the litres that the order holds, also after the handover. A cancelled, declined, rejected, no-show, historical or test order holds none. When the day of a closed order no longer has them, the order is deleted and nothing is given back; for an open order that is `409 CAPACITY_CHANGED`. The audit entry records `returnedMl` and `isTest`.
 - Deleting needs the order's number and a reason of 2–500 characters (#1120): `DELETE /orders/{id}` takes `{ publicReference, reason }`. The number is compared without spaces around it and in any letter case. A missing or wrong one is `422 VALIDATION_ERROR` and changes nothing. The reason is stored in the `order.permanently_deleted` audit entry, which is never purged, so the dialog asks staff not to write customer details there. The order page and the Orders list use the same dialog (`detail/delete-order-dialog.tsx`).
 - A review linked to the order stays, with its text, stars, state and verified badge, but without the order and its day (#738). A review that knew its customer only through the order keeps that customer, so erasing the customer still clears it. The audit entry counts them as `unlinkedReviews`.
 - The order's [private link](#the-customers-private-link-srcdomainorder-linksts-1217) is deleted with it (#1217).
@@ -393,6 +408,7 @@ Both answer with `customerLink`, which `GET /api/admin/orders/{id}` and each ord
 |---|---|---|
 | `PAGE_OFF` | `ORDER_PAGE_OFF` | Yes |
 | `CUSTOMER_ERASED` | `CUSTOMER_ERASED` | Yes |
+| `TEST_ORDER` ([test order](#test-orders)) | `TEST_ORDER` | No |
 | `REVIEWS_HIDDEN` | `REVIEWS_HIDDEN` | No |
 | `REFUNDED` | `ORDER_REFUNDED` | No |
 | `HAS_REVIEW` | `ORDER_ALREADY_REVIEWED` | No |

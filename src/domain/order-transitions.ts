@@ -38,6 +38,11 @@ export function isCapacityReleasingStatus(status: string): boolean {
   return (CAPACITY_RELEASING_STATUSES as readonly string[]).includes(status);
 }
 
+/** Whether an order ever holds litres of its day. An old order was typed in after its day, and a test order only tries the shop (#1509). */
+export const takesLitres = (order: { historicalEntry: boolean; isTest: boolean }) => !order.historicalEntry && !order.isTest;
+/** Whether the order holds them now, also after the handover. Deleting it gives them back. */
+export const holdsLitres = (order: { historicalEntry: boolean; isTest: boolean; status: string }) => takesLitres(order) && !isCapacityReleasingStatus(order.status);
+
 /** Whether moving an order from `from` to `to` releases its capacity: an active (not closed) order leaving by a releasing exit. */
 export function releasesCapacity(from: string, to: string): boolean {
   return !isClosedOrderStatus(from) && isCapacityReleasingStatus(to);

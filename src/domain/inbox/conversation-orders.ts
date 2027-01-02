@@ -8,6 +8,7 @@ import { withBusyRetry } from "../payment-retry";
 import { shopToday } from "../shop-time";
 import { writeContact } from "./contacts";
 import { audit, holdActive, loadConversation, oldestKeptMessageTime } from "./conversations";
+import { realOrder } from "../test-orders";
 
 /**
  * Orders beside a conversation (#1204). A link changes nothing in the order, and it stays when the order moves to another
@@ -52,7 +53,7 @@ export async function linkOrder(database: Database, context: AdminActionContext,
   return database.transaction(async (tx) => {
     await loadConversation(tx, shopId, conversationId);
     const which = "orderId" in input ? eq(orders.id, input.orderId) : eq(orders.publicReference, input.publicReference.trim().toUpperCase());
-    const [order] = await tx.select({ id: orders.id, publicReference: orders.publicReference }).from(orders).where(and(eq(orders.shopId, shopId), which));
+    const [order] = await tx.select({ id: orders.id, publicReference: orders.publicReference }).from(orders).where(and(eq(orders.shopId, shopId), realOrder, which));
     if (!order) throw new DomainError("VALIDATION_ERROR", "No order has this number", 422, { publicReference: "NOT_FOUND" });
     await link(tx, { shopId, conversationId, orderId: order.id, actor: context.actor.id, now: new Date().toISOString() });
     return order;
@@ -73,7 +74,7 @@ export async function unlinkOrder(database: Database, context: AdminActionContex
 /** The orders linked to a conversation, the latest day first. */
 export const linkedOrders = (database: Database, shopId: string, conversationId: string) => database.select(orderSummary).from(conversationOrders)
   .innerJoin(orders, eq(orders.id, conversationOrders.orderId))
-  .where(and(eq(conversationOrders.shopId, shopId), eq(conversationOrders.conversationId, conversationId))).orderBy(desc(orders.fulfillmentDate), desc(orders.id));
+  .where(and(eq(conversationOrders.shopId, shopId), eq(conversationOrders.conversationId, conversationId), realOrder)).orderBy(desc(orders.fulfillmentDate), desc(orders.id));
 
 /**
  * Orders with the number the visitor typed that are not linked yet, the latest day first. The name on each helps to choose.
@@ -85,7 +86,7 @@ export async function ordersToLink(database: Database, context: AdminActionConte
   const { contact } = await loadConversation(database, shopId, conversationId);
   if (!contact.phone || !canReadCustomers) return [];
   return database.select({ ...orderSummary, customerName: orders.customerName }).from(orders)
-    .where(and(eq(orders.shopId, shopId), eq(orders.mobile, contact.phone), notExists(database.select({ id: conversationOrders.id }).from(conversationOrders)
+    .where(and(eq(orders.shopId, shopId), realOrder, eq(orders.mobile, contact.phone), notExists(database.select({ id: conversationOrders.id }).from(conversationOrders)
       .where(and(eq(conversationOrders.conversationId, conversationId), eq(conversationOrders.orderId, orders.id))))))
     .orderBy(desc(orders.fulfillmentDate), desc(orders.id)).limit(10);
 }

@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Archive, Download, FileQuestion, Printer, UserSearch } from "lucide-react";
 import { getAdminOrderStatusFilterValues, UNASSIGNED_SEASON } from "@/domain/admin-order-status-filter";
-import type { ContactChannel, OrderStatus } from "@/domain/order-transitions";
+import { STAYS_IN_SALES, staysInSales } from "@/domain/order-deletion";
+import { holdsLitres, type ContactChannel, type OrderStatus } from "@/domain/order-transitions";
 import type { PaymentMethod } from "@/domain/payment-methods";
 import { formatStorefrontDate } from "@/lib/format";
 import { permissionLabel } from "@/lib/permissions";
@@ -30,9 +31,10 @@ import { CancelRequestMark } from "./cancel-request-mark";
 import { CustomerMessageMark } from "./customer-message";
 import { canTakePaymentAtHandover, HandoverPanel } from "./handover-panel";
 import { loadDayOrders, OrderDayBoard } from "./order-day-board";
-import { isHandover, nextStep, ORDER_STATUS_GROUPS, OrderBerries, orderDay, ordersLitres, orderMethod, OrderPayment, OrderStatusBadge, orderTotal, stepLabel, STEPS, type ProductLabel, type Step } from "./order-presentation";
+import { isHandover, nextStep, ORDER_STATUS_GROUPS, OrderBerries, orderDay, ordersLitres, orderMethod, OrderPayment, OrderStatusBadge, orderTotal, realOrders, stepLabel, STEPS, type ProductLabel, type Step } from "./order-presentation";
 import { OrderPreview } from "./order-preview";
 import { dayOfTabs, ORDER_TABS, ORDERS_ADDRESS, defaultPreset, ordersQuery, parseWorkspaceMode, resolveOrders, viewRules, type OrdersView } from "./orders-url-state";
+import { TestOrderMark } from "./test-order-mark";
 import { shopToday } from "../../shared/shop-location";
 import "./orders.css";
 
@@ -263,7 +265,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
       { id: "open", label: "Open order", onClick: () => router.push(`/admin/orders/${order.id}`) },
       ...(canUpdate ? [{ id: "edit", label: orderEditLabel(order.status), onClick: () => router.push(`/admin/orders/${order.id}/edit`) }] : []),
       { id: "copy", label: "Copy order number", onClick: () => void navigator.clipboard.writeText(order.publicReference).then(() => showAdminToast(`${order.publicReference} copied`), () => undefined) },
-      ...(canDelete ? [{ id: "delete", label: "Delete for good", danger: true, onClick: () => { const holdsMoney = (order.paidCents ?? 0) - (order.refundedCents ?? 0) > 0; setDeleteFailure(null); setDeleting({ deletable: holdsMoney ? [] : [order], skippedPaid: holdsMoney ? [order] : [] }); } }] : []),
+      ...(canDelete ? [{ id: "delete", label: "Delete for good", danger: true, onClick: () => { const stays = staysInSales(order); setDeleteFailure(null); setDeleting({ deletable: stays ? [] : [order], skippedPaid: stays ? [order] : [] }); } }] : []),
     ];
   }
 
@@ -306,7 +308,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
         rowId={({ id }) => id}
         columns={[
           { id: "order", label: "Order", width: "132px", sort: "ref", cell: (order) => <strong>{order.publicReference}</strong> },
-          { id: "customer", label: "Customer", width: "20%", sort: "customer", cell: (order) => <span className="ui-order-customer"><span className="ui-list-line">{order.customerName}</span>{order.status === "NEW" && order.pendingIdentityReview && <span className="ui-order-check" title="Choose who the customer is"><UserSearch aria-hidden="true" /><span className="sr-only">, choose who the customer is</span></span>}<CustomerMessageMark order={order} /><CancelRequestMark order={order} small />{order.archived && <ArchivedMark />}</span> },
+          { id: "customer", label: "Customer", width: "20%", sort: "customer", cell: (order) => <span className="ui-order-customer"><span className="ui-list-line">{order.customerName}</span>{order.status === "NEW" && order.pendingIdentityReview && <span className="ui-order-check" title="Choose who the customer is"><UserSearch aria-hidden="true" /><span className="sr-only">, choose who the customer is</span></span>}<TestOrderMark order={order} /><CustomerMessageMark order={order} /><CancelRequestMark order={order} small />{order.archived && <ArchivedMark />}</span> },
           { id: "berries", label: "Berries", width: "19%", cell: (order) => <span className="ui-list-line"><OrderBerries order={order} products={products} /></span> },
           { id: "handover", label: "Handover", width: dayInRows ? "150px" : "12%", wide: true, sort: "fulfillment", cell: (order) => <span className="ui-list-line">{orderMethod(order)}{dayInRows && `, ${orderDay(order.fulfillmentDate)}`}</span> },
           { id: "status", label: "Status", width: "122px", sort: "stage", cell: (order) => <OrderStatusBadge status={order.status} /> },
@@ -315,7 +317,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
         ]}
         phoneHref={({ id }) => `/admin/orders/${id}`}
         phoneRow={(order) => <>
-          <span className="ui-order-phone-line"><span className="ui-order-customer"><strong>{order.customerName}</strong><CustomerMessageMark order={order} phone /><CancelRequestMark order={order} />{order.archived && <ArchivedMark />}</span><OrderStatusBadge status={order.status} /></span>
+          <span className="ui-order-phone-line"><span className="ui-order-customer"><strong>{order.customerName}</strong><TestOrderMark order={order} /><CustomerMessageMark order={order} phone /><CancelRequestMark order={order} />{order.archived && <ArchivedMark />}</span><OrderStatusBadge status={order.status} /></span>
           <span className="ui-order-phone-line"><span><OrderBerries order={order} products={products} />, {orderMethod(order).toLowerCase()}{dayInRows && ` ${orderDay(order.fulfillmentDate)}`}</span><span><OrderPayment order={order} /></span></span>
         </>}
         empty={{ ...empty, action: shown.view !== "ALL" && <AdminButton onClick={() => setList({ view: "ALL" })}>See all orders</AdminButton> }}
@@ -357,8 +359,8 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
       </AdminConfirmDialog>}
       {handing && <HandoverPanel key={handing.id} modal order={handing} products={products} methods={paymentMethods} canTransition={canTransition} canRecordPayment={canRecordPayment} onClose={() => setHandingId("")} onDone={() => { setSelectedIds((ids) => ids.filter((id) => id !== handing.id)); setResult(null); setHandingId(""); }} />}
       {deleting && (deleting.deletable[0]
-        ? <DeleteOrderDialog publicReference={deleting.deletable[0].publicReference} description={`The order of ${deleting.deletable[0].customerName} cannot be brought back. Litres it still reserves go back on sale. Archive it instead to keep its history.`} saving={deletingNow} failure={deleteFailure} onClose={() => setDeleting(null)} onDelete={(deletion) => { setDeleteFailure(null); void confirmDelete(deletion); }} />
-        : <AdminConfirmDialog open blocked title={`${deleting.skippedPaid[0].publicReference} cannot be deleted`} description="It has a payment, and payments must stay on record. Refund the payment first. An open order must be cancelled before it can be refunded." cancelLabel="Close" onCancel={() => setDeleting(null)} onConfirm={() => {}} />)}
+        ? <DeleteOrderDialog publicReference={deleting.deletable[0].publicReference} description={`${deleting.deletable[0].isTest ? "This test order" : `The order of ${deleting.deletable[0].customerName}`} cannot be brought back.${holdsLitres(deleting.deletable[0]) ? " Its litres go back on sale." : ""}${deleting.deletable[0].isTest ? "" : " Archive it instead to keep it."}`} saving={deletingNow} failure={deleteFailure} onClose={() => setDeleting(null)} onDelete={(deletion) => { setDeleteFailure(null); void confirmDelete(deletion); }} />
+        : <AdminConfirmDialog open blocked title={`${deleting.skippedPaid[0].publicReference} cannot be deleted`} description={`${STAYS_IN_SALES} Cancel or archive it instead.`} cancelLabel="Close" onCancel={() => setDeleting(null)} onConfirm={() => {}} />)}
       {slip && <BatchPackingSlip orders={slip.orders} date={slip.date} onClose={() => setSlip(null)} />}
     </main>
   );
@@ -386,11 +388,12 @@ function withChosen(options: Array<{ value: string; label: string }>, value: str
 /** Without payment access only `handoverUnpaid` says that an order is unpaid (#924). */
 function describe(orders: AdminOrder[]) {
   const days = [...new Set(orders.map(({ fulfillmentDate }) => fulfillmentDate))];
-  const litres = ordersLitres(orders);
+  const counted = realOrders(orders);
+  const litres = counted.length ? ordersLitres(counted) : orders.length > 1 ? "Test orders" : "Test order";
   const when = days.length > 1 ? "for several days" : `${orders.length > 1 ? "all " : ""}for ${orderDay(days[0])}`;
   const later = orders.map(({ fulfillmentDate }) => fulfillmentDate).filter((day) => day > shopToday());
   const laterDay = new Set(later).size === 1 ? orderDay(later[0]) : "a later day";
-  return { summary: `${litres}${orders.length > 1 ? " in total" : ""}, ${when}`, later: later.length > 0 && `${orders.length === 1 ? "This order is" : later.length === 1 ? "One order is" : `${later.length} orders are`} for ${laterDay}.`, unpaid: orders.filter(({ paymentStatus, handoverUnpaid }) => paymentStatus === "UNPAID" || handoverUnpaid).length };
+  return { summary: `${litres}${counted.length > 1 ? " in total" : ""}, ${when}`, later: later.length > 0 && `${orders.length === 1 ? "This order is" : later.length === 1 ? "One order is" : `${later.length} orders are`} for ${laterDay}.`, unpaid: orders.filter(({ paymentStatus, handoverUnpaid }) => paymentStatus === "UNPAID" || handoverUnpaid).length };
 }
 
 /** The order page's answer, in the shape of a row. */

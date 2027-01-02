@@ -22,6 +22,7 @@ import { shopCountry } from "./shop-location";
 import { shopTimezone, shopToday } from "./shop-time";
 import { lastMessageTimes } from "./inbox/conversations";
 import { customersWaiting } from "./waiting-list";
+import { realOrder } from "./test-orders";
 
 export type ContactConfirmationChannel = "WHATSAPP" | "SMS" | "PHONE" | "OTHER" | "MIGRATION";
 
@@ -75,7 +76,7 @@ async function findDataEnds(database: Database, now: Date) {
       contactConfirmedAt: customers.contactConfirmedAt, contactConfirmationExpiresAt: customers.contactConfirmationExpiresAt, retentionHoldUntil: customers.retentionHoldUntil,
     }).from(customers).where(eq(customers.shopId, SHOP_ID)),
     database.select({ customerId: orders.customerId, status: orders.status, fulfillmentDate: max(orders.fulfillmentDate).mapWith(String) })
-      .from(orders).where(and(eq(orders.shopId, SHOP_ID), isNotNull(orders.customerId))).groupBy(orders.customerId, orders.status),
+      .from(orders).where(and(eq(orders.shopId, SHOP_ID), realOrder, isNotNull(orders.customerId))).groupBy(orders.customerId, orders.status),
   ]);
   const ordersOf = Map.groupBy(lastOrders, ({ customerId }) => customerId);
   const [lastMessages, waiting] = await Promise.all([lastMessageTimes(database, SHOP_ID), customersWaiting(database, SHOP_ID, now)]);
@@ -139,7 +140,7 @@ export async function anonymizeCustomer(database: Database, customerId: string, 
     }
     const openOrder = await tx.query.orders.findFirst({
       columns: { id: true },
-      where: and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId), notInArray(orders.status, [...CLOSED_ORDER_STATUSES])),
+      where: and(eq(orders.shopId, SHOP_ID), realOrder, eq(orders.customerId, customerId), notInArray(orders.status, [...CLOSED_ORDER_STATUSES])),
     });
     if (openOrder) throw new DomainError("CUSTOMER_HAS_OPEN_ORDERS", "This customer has open orders. Complete or cancel them before anonymizing.", 409);
 
@@ -187,7 +188,7 @@ export async function countCustomerLevels(database: Database, rule: CustomerLeve
     loadLevelShop(database, SHOP_ID),
     database.select({ id: customers.id, mobile: customers.mobile }).from(customers).where(eq(customers.shopId, SHOP_ID)),
     database.select({ customerId: orders.customerId, status: orders.status, fulfillmentDate: orders.fulfillmentDate, volumeMl: orders.volumeMl }).from(orders)
-      .where(and(eq(orders.shopId, SHOP_ID), isNotNull(orders.customerId), inArray(orders.status, [...FULFILLED_STATUSES]))),
+      .where(and(eq(orders.shopId, SHOP_ID), realOrder, isNotNull(orders.customerId), inArray(orders.status, [...FULFILLED_STATUSES]))),
   ]);
   const byCustomer = Map.groupBy(fulfilled, (order) => order.customerId);
   const levels = people.filter(isCustomerLinkEligible).map(({ id }) => customerLevel(byCustomer.get(id) ?? [], rule, today));
@@ -235,7 +236,7 @@ export async function listCustomers(
       fulfillmentMethod: orders.fulfillmentMethod,
     })
     .from(orders)
-    .where(eq(orders.shopId, SHOP_ID))
+    .where(and(eq(orders.shopId, SHOP_ID), realOrder))
     .orderBy(desc(orders.createdAt), desc(orders.id));
 
   const allReviews = await database
@@ -421,7 +422,7 @@ export async function getCustomerProfile(database: Database, customerId: string)
     .from(orders)
     .leftJoin(harvestSeasons, and(eq(harvestSeasons.id, reportingHarvestId), eq(harvestSeasons.shopId, orders.shopId)))
     .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, orders.shopId)))
-    .where(and(eq(orders.shopId, SHOP_ID), eq(orders.customerId, customerId)))
+    .where(and(eq(orders.shopId, SHOP_ID), realOrder, eq(orders.customerId, customerId)))
     .orderBy(desc(orders.createdAt), desc(orders.id));
   const anonymized = !isCustomerLinkEligible(customer);
   // An order keeps its name and address; the page of an erased customer does not show them.

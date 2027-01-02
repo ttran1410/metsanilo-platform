@@ -12,6 +12,7 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { handOverOrder, recordNobodyHome } from "../actions/order-admin-actions";
 import type { AdminOrder } from "../types/admin-order";
 import { orderAddress, orderDay, orderDueCents, orderMoney, OrderPackages, OrderPayment, OrderStatusBadge, type ProductLabel } from "./order-presentation";
+import { TestOrderMark } from "./test-order-mark";
 import { shopToday } from "../../shared/shop-location";
 
 const METHOD_LABELS: Record<PaymentMethod, string> = { MOBILEPAY: "MobilePay", CASH: "Cash", CARD: "Card", BANK_TRANSFER: "Bank transfer", OTHER: "Other" };
@@ -133,6 +134,7 @@ export function HandoverPanel({ order, products, methods, canTransition, canReco
   const panel = <>
     <header>
       <div><h2 id={titleId}>{order.customerName}</h2><p>{delivery ? orderAddress(order) || "Address missing" : order.publicReference}</p></div>
+      <TestOrderMark order={order} />
       {(!modal || order.status !== (delivery ? "OUT_FOR_DELIVERY" : "READY")) && <OrderStatusBadge status={order.status} />}
       <AdminIconButton kind="quiet" label="Close" icon={<X aria-hidden="true" />} onClick={() => { if (!saving) onClose(); }} />
     </header>

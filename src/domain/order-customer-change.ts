@@ -36,6 +36,7 @@ export async function changeOrderCustomer(database: Database, context: AdminActi
     const order = await tx.query.orders.findFirst({ where: and(eq(orders.shopId, shopId), eq(orders.id, input.orderId)) });
     if (!order) throw new DomainError("NOT_FOUND", "Order not found", 404);
     if (order.version !== input.expectedVersion) throw new DomainError("STALE_VERSION", "Order changed", 409);
+    if (order.isTest) throw new DomainError("TEST_ORDER", "This is a test order, so it belongs to no customer.", 409);
     if (order.customerId === input.customerId) throw new DomainError("VALIDATION_ERROR", "The order already belongs to this customer.", 422, { customerId: "SAME_CUSTOMER" });
     const customer = await findCustomer(tx, shopId, input.customerId);
     if (!isCustomerLinkEligible(customer)) throw new DomainError("NOT_FOUND", "Customer not found", 404);
@@ -55,8 +56,9 @@ export async function changeOrderCustomer(database: Database, context: AdminActi
 /** The name and contact details an edited order would have. `customerId` is who staff chose, null for somebody else than its customer, and undefined when nobody touched it. */
 export type EditedCustomer = Pick<Order, "customerName" | "mobile" | "email" | "facebookProfile"> & { customerId?: string | null; answers?: CustomerAnswer[] };
 
-/** Null when the edit has nothing to do with the customer, and for a website order that waits: its own page asks who ordered it. */
+/** Null when the edit has nothing to do with the customer, for a test order, which has none (#1509), and for a website order that waits: its own page asks who ordered it. */
 async function readEdit(database: Reader, order: Order, { customerId, answers, ...next }: EditedCustomer, canReadCustomers: boolean) {
+  if (order.isTest) return null;
   const moves = customerId !== undefined && customerId !== order.customerId;
   const renamed = next.customerName !== order.customerName;
   const changed = CONTACT_FIELDS.filter((field) => next[field] !== order[field]);

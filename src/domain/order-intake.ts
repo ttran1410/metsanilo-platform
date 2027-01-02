@@ -138,6 +138,8 @@ export type ExternalOrderChannelInput = {
   waitingEntry?: { id: string; expectedVersion: number };
   /** The conversation this order was agreed in; it is linked in the same transaction (#1204). The caller has checked `inbox.reply`. */
   conversationId?: string;
+  /** An order to try the shop (#1509). Only an admin makes one; it takes no litres, saves no customer and counts nowhere. */
+  isTest?: boolean;
   idempotencyKey: string;
 };
 
@@ -170,17 +172,8 @@ export async function resolveSale(reader: SaleReader, input: SaleRequest) {
   return sale;
 }
 
-/**
- * `resolveSale` without its last check, that litres are left: the waiting list takes a day that is full (#1195).
- * Without an override, `current` is always a day that takes orders.
- */
-export async function resolveSaleDay(reader: SaleReader, input: SaleRequest) {
-  if (!input.forStaff) {
-    // Before the product: during a pause no berry can be reserved, also when this one was hidden too (#917).
-    const shop = await reader.query.shops.findFirst({ where: eq(shops.id, input.shopId), columns: { active: true } });
-    if (shop && !shop.active) throw new DomainError("SHOP_PAUSED", "The web shop is paused", 409);
-  }
-
+/** The package somebody orders and its litres; throws when the shop does not sell it or the quantity is wrong. */
+async function findSaleItem(reader: SaleReader, input: Omit<SaleRequest, "allowOverride" | "fulfillmentDate">) {
   const catalog = await reader
     .select({ product: products, package: packages, shop: shops })
     .from(products)
@@ -211,7 +204,28 @@ export async function resolveSaleDay(reader: SaleReader, input: SaleRequest) {
   if (row.package.volumeMl !== 10000 && input.quantity !== 1) {
     throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports a selectable quantity", 422);
   }
-  const totalVolumeMl = row.package.volumeMl * input.quantity;
+  return { row, totalVolumeMl: row.package.volumeMl * input.quantity };
+}
+
+/** What a test order needs: something the shop sells, on today or a later day. It takes no litres, so a full, closed or unplanned day does not matter (#1509). */
+async function resolveTestSale(reader: SaleReader, input: SaleRequest) {
+  const sale = await findSaleItem(reader, input);
+  if (input.fulfillmentDate < todayInTimezone(sale.row.shop.timezone)) throw new DomainError("DATE_CLOSED", "Date is not orderable", 409);
+  return { ...sale, season: null, current: undefined };
+}
+
+/**
+ * `resolveSale` without its last check, that litres are left: the waiting list takes a day that is full (#1195).
+ * Without an override, `current` is always a day that takes orders.
+ */
+export async function resolveSaleDay(reader: SaleReader, input: SaleRequest) {
+  if (!input.forStaff) {
+    // Before the product: during a pause no berry can be reserved, also when this one was hidden too (#917).
+    const shop = await reader.query.shops.findFirst({ where: eq(shops.id, input.shopId), columns: { active: true } });
+    if (shop && !shop.active) throw new DomainError("SHOP_PAUSED", "The web shop is paused", 409);
+  }
+
+  const { row, totalVolumeMl } = await findSaleItem(reader, input);
 
   // After cutover (#481) a sale needs one ACTIVE window in an ACTIVE season and that window's own daily row;
   // before it, the legacy resolver may fall back to the season-less row.
@@ -294,6 +308,7 @@ function normalizeCustomerFields(input: {
 
 function checkPayloadEquivalence(existing: typeof orders.$inferSelect, input: OrderIntakeChannelInput): boolean {
   const fingerprint = idempotencyFingerprint(input);
+  if (existing.isTest !== isTestOrder(input)) return false;
   if (existing.idempotencyFingerprint) return existing.idempotencyFingerprint === fingerprint;
   const { normalizedMobile, normalizedEmail, fbProfile } = normalizeCustomerFields(input);
   if (existing.productId !== input.productId) return false;
@@ -323,10 +338,13 @@ function checkPayloadEquivalence(existing: typeof orders.$inferSelect, input: Or
   return true;
 }
 
+const isTestOrder = (input: OrderIntakeChannelInput) => input.channel === "EXTERNAL" && input.isTest === true;
+
 function idempotencyFingerprint(input: OrderIntakeChannelInput) {
   const customer = normalizeCustomerFields(input);
   return JSON.stringify({
     channel: input.channel,
+    ...(isTestOrder(input) ? { isTest: true } : {}),
     ...(input.channel === "EXTERNAL" && input.customerId ? { customerId: input.customerId } : {}),
     ...(input.channel === "EXTERNAL" && input.profileSaveIntent === "SAVE" ? { profileSaveIntent: "SAVE" } : {}),
     ...(input.channel === "EXTERNAL" && input.customerAnswers?.length ? { customerAnswers: comparableAnswers(input.customerAnswers) } : {}),
@@ -395,6 +413,8 @@ async function intakeOrder(
     if (input.actor.shopId !== input.shopId) {
       throw new DomainError("FORBIDDEN", "Actor shop mismatch", 403);
     }
+    if (input.isTest && input.actor.role !== "ADMIN") throw new DomainError("FORBIDDEN", "Only an admin can make a test order", 403);
+    if (input.isTest && (input.waitingEntry || input.conversationId)) throw new DomainError("VALIDATION_ERROR", "A test order cannot answer somebody on the waiting list or in the inbox.", 422, { isTest: "REAL_CUSTOMER" });
   }
 
   const key = input.idempotencyKey?.trim();
@@ -440,7 +460,8 @@ async function intakeOrder(
     if (normalizedInput.channel === "EXTERNAL") await assertOrderSource(tx, normalizedInput.shopId, normalizedInput.source);
 
     const allowOverride = normalizedInput.channel === "EXTERNAL" && Boolean(normalizedInput.allowDateOverride);
-    const sale = await resolveSale(tx, { ...normalizedInput, allowOverride, forStaff: normalizedInput.channel === "EXTERNAL" });
+    const isTest = isTestOrder(normalizedInput);
+    const sale = await (isTest ? resolveTestSale : resolveSale)(tx, { ...normalizedInput, allowOverride, forStaff: normalizedInput.channel === "EXTERNAL" });
     const { row, season, totalVolumeMl } = sale;
     let { current } = sale;
     const catalogSubtotalCents = row.package.priceCents * normalizedInput.quantity;
@@ -460,58 +481,60 @@ async function intakeOrder(
       if (adjustmentReason.length < 2) throw new DomainError("VALIDATION_ERROR", "Adjustment reason is required when changing the catalog price", 422, { adjustmentReason: "REQUIRED" });
     }
 
-    if (!current) {
-      // An unplanned day gets exactly this order's litres and stays closed to the public, also after a cancellation (#712).
-      const availId = randomUUID();
-      const now = nowIso();
-      await tx
-        .insert(availability)
-        .values({
-          id: availId,
-          shopId: normalizedInput.shopId,
-          productId: normalizedInput.productId,
-          seasonId: season?.id ?? null,
-          businessDate: normalizedInput.fulfillmentDate,
-          capacityMl: totalVolumeMl,
-          reservedMl: 0,
-          acceptsOrders: false,
-          manualSoldOut: false,
-          updatedAt: now,
+    if (!isTest) {
+      if (!current) {
+        // An unplanned day gets exactly this order's litres and stays closed to the public, also after a cancellation (#712).
+        const availId = randomUUID();
+        const now = nowIso();
+        await tx
+          .insert(availability)
+          .values({
+            id: availId,
+            shopId: normalizedInput.shopId,
+            productId: normalizedInput.productId,
+            seasonId: season?.id ?? null,
+            businessDate: normalizedInput.fulfillmentDate,
+            capacityMl: totalVolumeMl,
+            reservedMl: 0,
+            acceptsOrders: false,
+            manualSoldOut: false,
+            updatedAt: now,
+          })
+          .onConflictDoNothing();
+        current = (await tx.query.availability.findFirst({
+          where: and(
+            eq(availability.shopId, normalizedInput.shopId),
+            eq(availability.productId, normalizedInput.productId),
+            season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId),
+            eq(availability.businessDate, normalizedInput.fulfillmentDate),
+          ),
+        }))!;
+      }
+
+      const reserved = await tx
+        .update(availability)
+        .set({
+          reservedMl: sql`${availability.reservedMl} + ${totalVolumeMl}`,
+          version: sql`${availability.version} + 1`,
+          updatedAt: nowIso(),
         })
-        .onConflictDoNothing();
-      current = (await tx.query.availability.findFirst({
-        where: and(
-          eq(availability.shopId, normalizedInput.shopId),
-          eq(availability.productId, normalizedInput.productId),
-          season ? eq(availability.seasonId, season.id) : isNull(availability.seasonId),
-          eq(availability.businessDate, normalizedInput.fulfillmentDate),
-        ),
-      }))!;
-    }
+        .where(
+          and(
+            eq(availability.id, current.id),
+            eq(availability.shopId, normalizedInput.shopId),
+            eq(availability.manualSoldOut, false),
+            gte(sql`${availability.capacityMl} - ${availability.reservedMl}`, totalVolumeMl),
+          ),
+        )
+        .run();
 
-    const reserved = await tx
-      .update(availability)
-      .set({
-        reservedMl: sql`${availability.reservedMl} + ${totalVolumeMl}`,
-        version: sql`${availability.version} + 1`,
-        updatedAt: nowIso(),
-      })
-      .where(
-        and(
-          eq(availability.id, current.id),
-          eq(availability.shopId, normalizedInput.shopId),
-          eq(availability.manualSoldOut, false),
-          gte(sql`${availability.capacityMl} - ${availability.reservedMl}`, totalVolumeMl),
-        ),
-      )
-      .run();
+      if (reserved.rowsAffected !== 1) {
+        throw new DomainError("CAPACITY_CHANGED", allowOverride ? NOT_ENOUGH_LITRES : "Capacity changed", 409);
+      }
 
-    if (reserved.rowsAffected !== 1) {
-      throw new DomainError("CAPACITY_CHANGED", allowOverride ? NOT_ENOUGH_LITRES : "Capacity changed", 409);
-    }
-
-    if (hooks?.afterReservation) {
-      await hooks.afterReservation(tx);
+      if (hooks?.afterReservation) {
+        await hooks.afterReservation(tx);
+      }
     }
 
     const pickup = normalizedInput.fulfillmentMethod === "PICKUP";
@@ -543,11 +566,11 @@ async function intakeOrder(
       preferredLanguage: normalizedInput.locale || (isPublic ? "fi" as const : undefined),
     };
     // Staff are asked who it is. A customer on the website is not, so an unclear one waits for staff.
-    const staffCustomer = normalizedInput.channel === "EXTERNAL" ? await takeOrderCustomer(tx, {
+    const staffCustomer = normalizedInput.channel === "EXTERNAL" && !isTest ? await takeOrderCustomer(tx, {
       ...person, customerId: normalizedInput.customerId, answers: normalizedInput.customerAnswers, past: false,
       actor: normalizedInput.actor.id, canWriteCustomers: normalizedInput.allowCustomerProfileWrite === true, canReadCustomers: normalizedInput.canReadCustomers,
     }, { profile, profileSaveIntent: normalizedInput.profileSaveIntent, expectedVersion: normalizedInput.expectedCustomerVersion, consentSource: "ADMIN" }) : null;
-    const waiting = staffCustomer ? null : await askWhoOrdered(tx, person);
+    const waiting = staffCustomer || isTest ? null : await askWhoOrdered(tx, person);
     const fits = waiting?.question.kind === "FITS";
     const identity = waiting && (fits || waiting.question.kind === "NEW") ? await resolveCustomerIdentity(tx, {
       ...person, profile, customerId: fits ? waiting.holders[0].id : null, settled: true, actor: "public", consentSource: "ORDER_FORM",
@@ -635,6 +658,7 @@ async function intakeOrder(
       orderSource,
       entryPoint: normalizedInput.channel === "PUBLIC" ? normalizedInput.entryPoint ?? null : null,
       historicalEntry: false,
+      isTest,
       statusReason: isConfirmed ? "External intake confirmation" : null,
       contactedAt,
       contactedBy,
@@ -669,7 +693,8 @@ async function intakeOrder(
     }
 
 
-    if (status === "NEW") {
+    // A test order adds nothing to the numbers in the menu (#1509).
+    if (status === "NEW" && !isTest) {
       await tx
         .insert(notifications)
         .values({
@@ -702,12 +727,14 @@ async function intakeOrder(
           source: orderSource,
           ...(normalizedInput.channel === "PUBLIC" && normalizedInput.marketingConsent === true ? { wantsOffers: true } : {}),
           ...staffCustomer?.audit,
-          ...(allowOverride ? { closedDateOverride: true } : {}),
+          // Its amount too: after it is deleted, only the history says what it was.
+          ...(isTest ? { isTest: true, totalCents: finalTotalCents ?? itemSubtotalCents } : {}),
+          ...(allowOverride && !isTest ? { closedDateOverride: true } : {}),
           ...(priceAgreed ? { catalogItemSubtotalCents: catalogSubtotalCents, itemSubtotalCents, adjustmentReason } : {}),
         }),
         createdAt,
       },
-      {
+      ...(current ? [{
         id: randomUUID(),
         shopId: normalizedInput.shopId,
         actor: canonicalActor,
@@ -716,7 +743,7 @@ async function intakeOrder(
         entityId: current.id,
         detailsJson: JSON.stringify({ orderId, quantity: normalizedInput.quantity, volumeMl: totalVolumeMl }),
         createdAt,
-      },
+      }] : []),
     ];
 
     if (isConfirmed) {

@@ -13,7 +13,8 @@ import { CancelRequestMark } from "./cancel-request-mark";
 import { CustomerMessageLines } from "./customer-message";
 import { HandoverPanel } from "./handover-panel";
 import type { BoardProps } from "./order-day-board";
-import { OrderBerries, orderDueCents, orderMoney, OrderPayment, OrderStatusBadge } from "./order-presentation";
+import { OrderBerries, orderDueCents, orderMoney, OrderPayment, OrderStatusBadge, realOrders } from "./order-presentation";
+import { TestOrderMark } from "./test-order-mark";
 
 export type HandoverProps = { methods: PaymentMethod[]; canRecordPayment: boolean; openId: string; onOpen: (id: string) => void; onSaving: (id: string, saving: boolean) => void };
 
@@ -46,7 +47,7 @@ export function PickupDesk({ orders, products, phone, canTransition, methods, ca
   const shown = search.trim() ? pickups.filter((order) => matches(order, search)) : ready;
   const open = pickups.find(({ id }) => id === openId);
   const markHandedOver = useFocusAfterHandover(open?.id, () => (phone ? headingRef : searchRef).current?.focus());
-  const deliveries = orders.filter(({ fulfillmentMethod, status }) => fulfillmentMethod === "DELIVERY" && (status === "READY" || status === "OUT_FOR_DELIVERY")).length;
+  const deliveries = realOrders(orders).filter(({ fulfillmentMethod, status }) => fulfillmentMethod === "DELIVERY" && (status === "READY" || status === "OUT_FOR_DELIVERY")).length;
 
   function money(order: AdminOrder) {
     if (order.status !== "READY") return <OrderStatusBadge status={order.status} />;
@@ -60,13 +61,13 @@ export function PickupDesk({ orders, products, phone, canTransition, methods, ca
       <form className="ui-desk-search" role="search" onSubmit={(event) => { event.preventDefault(); if (shown[0]) onOpen(shown[0].id); }}>
         <label><Search aria-hidden="true" /><input ref={searchRef} type="search" autoComplete="off" aria-label="Find a pickup" placeholder={phone ? "Name, phone or number" : "Last digits of the phone number, name or reference"} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       </form>
-      <h2 id="ui-desk-title" ref={headingRef} tabIndex={-1} className={phone ? undefined : "sr-only"}><span role="status">{search.trim() ? `Found, ${shown.length}` : `Ready to hand over, ${ready.length}`}</span></h2>
+      <h2 id="ui-desk-title" ref={headingRef} tabIndex={-1} className={phone ? undefined : "sr-only"}><span role="status">{search.trim() ? `Found, ${shown.length}` : `Ready to hand over, ${realOrders(ready).length}`}</span></h2>
       {shown.length > 0 ? <ul>{shown.map((order) => <li key={order.id}><button type="button" aria-current={order.id === openId || undefined} onClick={() => onOpen(order.id)}>
         <span><strong>{order.customerName}</strong>{!phone && <small>{order.mobile ? formatPhone(order.mobile) : order.publicReference}</small>}</span>
         <OrderBerries order={order} products={products} />
         <span className="ui-desk-money">{money(order)}</span>
         <ChevronRight aria-hidden="true" />
-      </button><CancelRequestMark order={order} /><CustomerMessageLines order={order} /></li>)}</ul>
+      </button><TestOrderMark order={order} /><CancelRequestMark order={order} /><CustomerMessageLines order={order} /></li>)}</ul>
         : search.trim() ? <AdminListState icon={<SearchX aria-hidden="true" />} title="No pickup matches" text="Only today's pickups are searched here."><AdminButton onClick={() => { setSearch(""); searchRef.current?.focus(); }}>Clear search</AdminButton></AdminListState>
           : <AdminListState icon={<PackageCheck aria-hidden="true" />} title="Nothing waits for pickup" text="Orders come here when they are marked ready." />}
       <Link className="ui-desk-deliveries" href="/admin/orders?mode=DELIVERIES"><Truck aria-hidden="true" />Deliveries today<span>{deliveries}</span><ChevronRight aria-hidden="true" /></Link>

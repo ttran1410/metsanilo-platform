@@ -41,6 +41,7 @@ const WHY_NOT: Record<NonNullable<CustomerLink["cannotAsk"]>, string> = {
   PAGE_OFF: "The customer’s order page is turned off in Settings, Storefront. Links that customers have say that they do not work, and show the shop’s phone number.",
   CUSTOMER_ERASED: "The customer’s data was erased, and the link with it.",
   HAS_REVIEW: "This order has a review.",
+  TEST_ORDER: "This is a test order, so it gets no review. The page only says thank you.",
   REFUNDED: "The money was returned, so there is no need to ask.",
   REVIEWS_HIDDEN: "Reviews are hidden in the shop, so the page only says thank you.",
   CUSTOMER_UNCLEAR: "First choose the customer of this order. Then you can ask for a review.",

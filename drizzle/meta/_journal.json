@@ -582,6 +582,13 @@
       "when": 1798821647947,
       "tag": "0082_nappy_lester",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "6",
+      "when": 1798899451928,
+      "tag": "0083_luxuriant_spot",
+      "breakpoints": true
     }
   ]
 }

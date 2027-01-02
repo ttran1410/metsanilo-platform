@@ -25,7 +25,7 @@ code:
   - src/app/admin/audit
   - src/proxy.ts
   - src/lib/safe-redirect.ts
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Access control, authentication, and audit
@@ -50,7 +50,7 @@ Staff sign in with email and password (Better Auth). Each staff user belongs to 
 
 | Group | Permissions |
 | --- | --- |
-| Orders and payments | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date`, `.season_link`, `waiting_list.read`, `.write` ([waiting list](waiting-list.md)) |
+| Orders and payments | `orders.read`, `.create`, `.update`, `.transition`, `.payment.read`, `.payment.write`, `.pricing`, `.refund`, `.refund.override`, `.export`, `.delete`, `.archive`, `.override_closed_date`, `.season_link`, `waiting_list.read`, `.write` ([waiting list](waiting-list.md)). A [test order](orders.md#test-orders) needs the role Admin, not a permission |
 | Availability | `availability.read`, `.write`, `.sold_out`, `.cutoff.override`, `delivery.override` |
 | Customers | `customers.read`, `.write`, `.identity.resolve`, `.anonymize`, `.retention.manage`, `.consent.write` |
 | Inbox | `inbox.read`, `.reply`, `.manage` (block visitors, delete conversations, change the bot's answers) ([inbox](inbox.md)) |

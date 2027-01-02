@@ -22,6 +22,7 @@ import { ANSWER_NOT_SEEN_MINUTES, ORDER_TRAIL_TOPIC, type InboxView } from "./in
 import { staffChat } from "./visitor";
 import { linksOfPlaces, pairKey, waitingBeside } from "./waiting-link";
 import { todaysWatcher } from "./watch";
+import { realOrder } from "../test-orders";
 
 /**
  * What staff read in the inbox (#1202): the list, one conversation, its messages and what changed. Read models only,
@@ -236,7 +237,7 @@ export async function getConversation(database: Database, context: AdminActionCo
   const asked = asking && contact.phone && contact.displayName
     ? await askWhoOrdered(database, { shopId, name: contact.displayName, mobile: contact.phone, email: null, facebookProfile: null, canReadCustomers: true }) : null;
   // Found through the saved customer, so they say something about them.
-  const openOrders = rights.canReadOrders && rights.canReadCustomers && customer?.id ? await database.select(orderSummary).from(orders).where(and(eq(orders.shopId, shopId), eq(orders.customerId, customer.id), notInArray(orders.status, [...CLOSED_ORDER_STATUSES]))).orderBy(asc(orders.fulfillmentDate), asc(orders.id)) : undefined;
+  const openOrders = rights.canReadOrders && rights.canReadCustomers && customer?.id ? await database.select(orderSummary).from(orders).where(and(eq(orders.shopId, shopId), realOrder, eq(orders.customerId, customer.id), notInArray(orders.status, [...CLOSED_ORDER_STATUSES]))).orderBy(asc(orders.fulfillmentDate), asc(orders.id)) : undefined;
   const [shop, location] = await Promise.all([database.query.shops.findFirst({ where: eq(shops.id, shopId) }), findDefaultLocation(database, shopId, "PICKUP")]);
   return {
     ...row.item,

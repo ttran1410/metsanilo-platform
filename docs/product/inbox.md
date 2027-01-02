@@ -19,7 +19,7 @@ code:
   - src/domain/inbox/order-start.ts
   - src/domain/order-message.ts
   - src/domain/answer-hours.ts
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Inbox
@@ -98,7 +98,7 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 
 ## Orders in a conversation (#1204)
 
-`conversation-orders.ts` links orders. A link changes nothing in the order, and it stays when the order moves to another customer.
+`conversation-orders.ts` links orders. A link changes nothing in the order, and it stays when the order moves to another customer. A [test order](orders.md#test-orders) is never suggested or linked.
 
 - **New order** opens the order form with `?conversation=ID` (`orders.create` and `inbox.reply`). It starts with the saved customer when somebody checked who is writing or the name fits. Otherwise it has the typed name and number, so the form asks [who is ordering](orders.md#who-is-ordering-srcdomainorder-customerts-1176). The source is Website and can be changed.
 - **The order and its link are saved together or not at all.** A conversation without a customer gets the order's (`conversation.customer_linked`); one that has a customer keeps it. The form then returns to the conversation.

@@ -16,6 +16,7 @@ import { countPickersToDecide } from "./pickers";
 import { listManagerProducts } from "./products";
 import { shopToday } from "./shop-time";
 import { countWaitingToContact } from "./waiting-list";
+import { realOrder } from "./test-orders";
 
 /** Work waiting in Orders. Today's number leaves out finished orders, so it reaches zero when the day is done (#944). */
 async function countWaitingOrders(database: Database, context: AdminActionContext) {
@@ -28,7 +29,7 @@ async function countWaitingOrders(database: Database, context: AdminActionContex
     ordersTodayCount: sql<number>`count(case when ${orders.fulfillmentDate} = ${today} and ${orders.status} not in (${closed}) then 1 end)`.mapWith(Number),
     toConfirmCount: sql<number>`count(case when ${orders.status} = 'NEW' then 1 end)`.mapWith(Number),
     ...(canReadPayments && { unpaidCount: sql<number>`count(case when ${orderOwedSql} then 1 end)`.mapWith(Number) }),
-  }).from(orders).where(and(eq(orders.shopId, context.shop.id), eq(orders.archived, false)));
+  }).from(orders).where(and(eq(orders.shopId, context.shop.id), realOrder, eq(orders.archived, false)));
   return row;
 }
 

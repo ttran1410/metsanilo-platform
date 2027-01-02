@@ -27,6 +27,7 @@ import { customerLinks, getOrMakeOrderLink, turnOffOrderLink, type LinkAccess } 
 import { shopCountry } from "./shop-location";
 import { shopToday } from "./shop-time";
 import { withoutFields } from "./without-fields";
+import { realOrder } from "./test-orders";
 
 export type AdminOrdersQueryFilters = { status?: string; fulfillmentMethod?: string; productId?: string; seasonId?: string; sharedSeasonId?: string; archived?: boolean; historicalEntry?: boolean; source?: string; from?: string; to?: string; triage?: boolean; identityReview?: boolean; unpaid?: boolean };
 
@@ -103,6 +104,7 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
   ));
   const [result] = await database.select({ value: count() }).from(orders).where(and(
     eq(orders.shopId, context.shop.id),
+    realOrder,
     eq(orders.archived, false),
     or(
       and(eq(orders.status, "NEW"), sql`unixepoch(${orders.createdAt}, 'subsec') <= ${cutoff}`),
@@ -122,7 +124,8 @@ export async function countAdminTriageOrders(database: Database, context: AdminA
 export async function getAdminOrderQuickViewCounts(database: Database, context: AdminActionContext, { from, to }: Pick<AdminOrdersQueryFilters, "from" | "to"> = {}): Promise<AdminOrderQuickViewCounts> {
   assertAdminActionContext(context);
   const date = await shopToday(database, context.shop.id);
-  const active = eq(orders.archived, false);
+  // A test order is in the list with its mark, and in none of the numbers above it (#1509).
+  const active = and(realOrder, eq(orders.archived, false));
   const days = and(from ? gte(orders.fulfillmentDate, from) : undefined, to ? lte(orders.fulfillmentDate, to) : undefined);
   const [today, confirmation, pickup, delivery, inProgress, ready, all, archived] = await Promise.all([
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active, eq(orders.fulfillmentDate, date))),
@@ -132,7 +135,7 @@ export async function getAdminOrderQuickViewCounts(database: Database, context: 
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active, days, inArray(orders.status, [...ADMIN_ORDER_STATUS_GROUPS.IN_PROGRESS]))),
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active, days, inArray(orders.status, [...ADMIN_ORDER_STATUS_GROUPS.READY_STAGE]))),
     database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), active)),
-    database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), eq(orders.archived, true))),
+    database.select({ value: count() }).from(orders).where(and(eq(orders.shopId, context.shop.id), realOrder, eq(orders.archived, true))),
   ]);
   const [triage, canReadPayments] = await Promise.all([countAdminTriageOrders(database, context), canReadOrderPayments(database, context)]);
   const [unpaid] = canReadPayments ? await database.select({ value: count() }).from(orders)
@@ -148,7 +151,7 @@ export async function getAdminOrderQuickViewCounts(database: Database, context: 
 async function customerHistory(database: Database, { id, shopId, customerId, createdAt }: ManagerOrderDetail["order"]) {
   if (!customerId) return undefined;
   const [row] = await database.select({ ordersBefore: count(), pickups: sql<number>`coalesce(sum(${orders.fulfillmentMethod} = 'PICKUP'), 0)` }).from(orders)
-    .where(and(eq(orders.shopId, shopId), eq(orders.customerId, customerId), ne(orders.id, id), lt(orders.createdAt, createdAt), notInArray(orders.status, [...CAPACITY_RELEASING_STATUSES])));
+    .where(and(eq(orders.shopId, shopId), realOrder, eq(orders.customerId, customerId), ne(orders.id, id), lt(orders.createdAt, createdAt), notInArray(orders.status, [...CAPACITY_RELEASING_STATUSES])));
   const usually: "PICKUP" | "DELIVERY" | null = row.pickups * 2 === row.ordersBefore ? null : row.pickups * 2 > row.ordersBefore ? "PICKUP" : "DELIVERY";
   return { ordersBefore: row.ordersBefore, usually };
 }
@@ -247,11 +250,12 @@ export async function getAdminOrderQueue(database: Database, context: AdminActio
 /**
  * The selected orders, else every order the list shows for the same search, filters and sort, across all its pages (#701).
  * Rows come from the full record, because the list leaves payment status out for staff without payment access.
+ * Test orders are never in the file, also when somebody selects them (#1509).
  */
 export async function getAdminOrdersForExport(database: Database, context: AdminActionContext, query: { selectedIds: string[]; q: string; sort: AdminOrdersSort; filters: AdminOrdersQueryFilters }) {
   assertAdminActionContext(context);
   const [orderRows, sources] = await Promise.all([
-    listManagerOrdersWithPaymentSummary(database),
+    listManagerOrdersWithPaymentSummary(database, realOrder),
     database.select({ key: orderSources.key, labelEn: orderSources.labelEn }).from(orderSources).where(eq(orderSources.shopId, context.shop.id)),
   ]);
   const all = orderRows.map((order) => ({ ...order, cameIn: cameInBy(order, sources.length ? sources : DEFAULT_ORDER_SOURCES) }));
@@ -276,7 +280,7 @@ export async function getAdminOrders(database: Database, context: AdminActionCon
     const sort = !canReadPayments && requestedSort.field === "payment" ? DEFAULT_ADMIN_ORDERS_SORT : requestedSort;
     const filters = canReadPayments ? query.filters : { ...query.filters, unpaid: false };
     if (filters?.triage || filters?.unpaid || filters?.identityReview) {
-      const withPayments = await listManagerOrdersWithPaymentSummary(database, orderScopeFilter(filters));
+      const withPayments = await listManagerOrdersWithPaymentSummary(database, and(orderScopeFilter(filters), realOrder));
       const all = canReadPayments ? withPayments : withPayments.map(hidePayments);
       const [today, country] = await Promise.all([shopToday(database, context.shop.id), shopCountry(database, context.shop.id)]);
       const filtered = all.filter((order) => {
