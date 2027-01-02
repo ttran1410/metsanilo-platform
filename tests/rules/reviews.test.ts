@@ -149,6 +149,12 @@ describe("reviews on the home page", () => {
     });
   });
 
+  it("shows no review and no average while the shop hides its reviews", async () => {
+    await write("chosen", { featured: true });
+    await database.update(shops).set({ reviewsVisible: false });
+    for (const page of ["home", "reserve"] as const) await everywhere(page, (html, where) => expect(html, where).not.toMatch(/Own words|published review|julkaistu/));
+  });
+
   it("has no part for reviews when none is chosen, and Sato's reservation keeps the average of all", async () => {
     await write("nobody-chose", { rating: 4 });
     await write("old", { rating: 4, featured: true });
