@@ -37,6 +37,7 @@ Each product has daily capacity in millilitres per business date. Orders reserve
 - Units are integer millilitres so reservations add up exactly; customers order in litres (kilograms are in the [backlog](../roadmap/backlog.md)).
 - A row accepts orders only when `acceptsOrders` is true, `manualSoldOut` is false, remaining ≥ order volume, and the cutoff rule allows it.
 - Every row change increments `version`.
+- To customers, a day that staff closed, or with 0 litres, says "Suljettu" / "Closed": it is not full, offers no waiting list and refuses an order or a wish with `DATE_CLOSED` (#1521). Only a day whose litres are all reserved says "Täynnä" / "Full".
 
 ## Season resolution (`src/domain/availability-resolver.ts`)
 

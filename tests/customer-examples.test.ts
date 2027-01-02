@@ -292,7 +292,7 @@ describe("what a customer does to other features (#1472)", () => {
       await writeReview(id, who.customerName);
       await receiveCustomerMessage(database, { provider: "FAKE", visitorKey: `visitor-of-${who.mobile}-0123456789`, body: chat, idempotencyKey: crypto.randomUUID(), now: new Date(), name: who.customerName, phone: who.mobile });
       // Nobody can wait for a day that has enough litres.
-      await database.update(availability).set({ capacityMl: 0 }).where(eq(availability.businessDate, TOMORROW));
+      await database.update(availability).set({ reservedMl: 40_000 }).where(eq(availability.businessDate, TOMORROW));
       expect((await answer(await JOIN(request("public/waiting-list", "POST", { idempotencyKey: crypto.randomUUID(), productId: "bilberry", packageId: "bilberry-5", quantity: 1, fulfillmentDate: TOMORROW, name: who.customerName, phone: who.mobile, language: "en" }, "")))).status).toBe(201);
     }
     const kept = await database.select().from(orders);
