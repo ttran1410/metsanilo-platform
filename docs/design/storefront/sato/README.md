@@ -6,7 +6,7 @@ code:
   - src/app/[locale]/_looks
   - src/app/[locale]/_looks/sato
   - src/app/[locale]/_shop
-last_verified: 2026-12-31
+last_verified: 2027-01-02
 ---
 
 # Sato
@@ -21,7 +21,7 @@ Look key `sato`: today's design, with the new reservation and larger text. Examp
 
 - The green hero with photo, seal and strip stays on a computer; the text on the photo sits on a dark strip.
 - On a phone the hero is tidied: heading, one line with the next pickup, one button, the photo. No chips, seal or text on the photo.
-- Three rounded product cards, a promise strip under the hero, reviews in cards, a dark footer.
+- Three rounded product cards, a promise strip under the hero, reviews in cards, a dark footer. Above the reviews stands "Customer reviews" with "Picked by us · See all reviews" (#1506); the pictures show the older title.
 - How it works, Reviews and About keep the words they have today; How it works adds the ways to pay and how to cancel. Writing a review is a page of its own.
 - Only the theme Forest harvest. The other four of today stay in [classic](../classic/README.md).
 

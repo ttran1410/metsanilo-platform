@@ -315,11 +315,11 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(featured.status).toBe("APPROVED");
   });
 
-  it("keeps the rejection reason when only the text of a rejected review changes", async () => {
+  it("keeps the rejection reason when only the note of a rejected review changes", async () => {
     const { id } = await createPublicReview(database, { displayName: "Sari H.", rating: 1, originalText: "Osta halvat kengät täältä!", publicationAcknowledgement: true, locale: "fi" });
     await moderateReview(database, { id, status: "REJECTED", rejectionReason: "SPAM", actor: "admin@test.fi" });
 
-    expect(await moderateReview(database, { id, displayText: "Osta kengät", actor: "admin@test.fi" })).toMatchObject({ status: "REJECTED", rejectionReason: "SPAM", displayText: "Osta kengät" });
+    expect(await moderateReview(database, { id, reason: "Mainos", actor: "admin@test.fi" })).toMatchObject({ status: "REJECTED", rejectionReason: "SPAM", moderationReason: "Mainos" });
     expect((await database.select().from(auditEntries)).map(({ detailsJson }) => JSON.parse(detailsJson!).rejectionReason)).toEqual(["SPAM", "SPAM"]);
     expect(await moderateReview(database, { id, status: "REJECTED", rejectionReason: "PROFANITY", actor: "admin@test.fi" })).toMatchObject({ rejectionReason: "PROFANITY" });
     expect(await moderateReview(database, { id, status: "APPROVED", actor: "admin@test.fi" })).toMatchObject({ rejectionReason: null });
@@ -706,7 +706,7 @@ describe("Review Engine & Social Proof Trust System", () => {
     resetDatabaseForTests();
   });
 
-  it("keeps the submitted original text immutable while edits change the display text", async () => {
+  it("keeps the submitted original text immutable while edits change the name", async () => {
     resetDatabaseForTests();
     const timestamp = new Date().toISOString();
     await database.insert(reviews).values({ id: "rev-text", shopId: "shop-main", displayName: "Aino", rating: 5, originalText: "Alkuperäinen palaute marjoista", status: "APPROVED", createdAt: timestamp, updatedAt: timestamp });
@@ -718,16 +718,16 @@ describe("Review Engine & Social Proof Trust System", () => {
       body: JSON.stringify({ id: "rev-text", expectedUpdatedAt: timestamp, ...body }),
     }));
 
-    const rejected = await put({ originalText: "Rewritten feedback text", displayText: "Edited copy" });
+    const rejected = await put({ originalText: "Rewritten feedback text", displayName: "Edited name" });
     expect(rejected.status).toBe(422);
     expect((await rejected.json()).fieldErrors).toHaveProperty("originalText");
     expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-text") })).toEqual(before);
     expect(await database.select().from(auditEntries)).toHaveLength(0);
 
-    const edited = await put({ displayText: "Edited copy" });
+    const edited = await put({ displayName: "Edited name" });
     expect(edited.status).toBe(200);
     expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "rev-text") }))
-      .toMatchObject({ originalText: "Alkuperäinen palaute marjoista", displayText: "Edited copy" });
+      .toMatchObject({ originalText: "Alkuperäinen palaute marjoista", displayText: null, displayName: "Edited name" });
     resetDatabaseForTests();
   });
 
@@ -853,7 +853,7 @@ describe("Review Engine & Social Proof Trust System", () => {
       () => bulkModerateReviews(database, { reviews: [{ id: "rev-other" }], status: "HIDDEN", actor }),
       () => replyToReview(database, { id: "rev-other", replyText: "Kiitos", actor }),
       () => confirmManualReview(database, { id: "rev-other", source: "PHONE", actor }),
-      () => updateFullReview(database, { id: "rev-other", displayText: "Muokattu", actor }),
+      () => updateFullReview(database, { id: "rev-other", displayName: "Muokattu", actor }),
       () => updateReviewPublicationIdentity(database, { id: "rev-other", isAnonymous: true, consentSource: "PHONE", consentNote: "Asked by phone", actor }),
       () => linkReviewToCustomerOrOrder(database, { reviewId: "rev-other", verifiedBuyer: false, actor }),
       () => deleteReview(database, { id: "rev-other", actor }),
@@ -893,7 +893,7 @@ describe("Review Engine & Social Proof Trust System", () => {
     expect(await state("rev-order-verified")).toEqual([false, "UNVERIFIED"]);
 
     // A review verified without any link before this rule keeps its state through unrelated changes.
-    await updateFullReview(database, { id: "rev-legacy", displayText: "Muokattu", actor });
+    await updateFullReview(database, { id: "rev-legacy", displayName: "Muokattu", actor });
     await moderateReview(database, { id: "rev-legacy", status: "HIDDEN", actor });
     expect(await state("rev-legacy")).toEqual([true, "STAFF_MANUAL"]);
   });
@@ -915,13 +915,13 @@ describe("Review Engine & Social Proof Trust System", () => {
       { id: "rev-v", shopId: "shop-main", customerId: "cust-v", displayName: "V.", rating: 5, originalText: "Hyvää marjaa", status: "APPROVED", verifiedBuyer: true, verificationType: "HISTORICAL_MATCH", createdAt: timestamp, updatedAt: timestamp },
       { id: "rev-held", shopId: "shop-main", orderId: "ord-held", displayName: "H.", rating: 4, originalText: "Hyvää marjaa", status: "APPROVED", createdAt: timestamp, updatedAt: timestamp },
     ]);
-    const edit = (input: { orderId?: string; verifiedBuyer?: boolean; displayText?: string }) => updateFullReview(database, { id: "rev-v", actor: "admin@test.fi", ...input });
+    const edit = (input: { orderId?: string; verifiedBuyer?: boolean; displayName?: string }) => updateFullReview(database, { id: "rev-v", actor: "admin@test.fi", ...input });
     const verification = (review: { verifiedBuyer: boolean; verificationType: string; orderId: string | null; fulfillmentDate: string | null }) =>
       [review.verifiedBuyer, review.verificationType, review.orderId, review.fulfillmentDate];
 
-    expect(verification(await edit({ displayText: "Text only" }))).toEqual([true, "HISTORICAL_MATCH", null, null]);
+    expect(verification(await edit({ displayName: "Name only" }))).toEqual([true, "HISTORICAL_MATCH", null, null]);
     // The edit dialog resubmits an empty order reference and the current verification.
-    expect(verification(await edit({ displayText: "Dialog save", orderId: "", verifiedBuyer: true }))).toEqual([true, "HISTORICAL_MATCH", null, null]);
+    expect(verification(await edit({ displayName: "Dialog save", orderId: "", verifiedBuyer: true }))).toEqual([true, "HISTORICAL_MATCH", null, null]);
     expect(verification(await edit({ orderId: "R-ord-v", verifiedBuyer: true }))).toEqual([true, "DIGITAL_ORDER", "ord-v", "2026-08-22"]);
     expect(verification(await edit({ orderId: "", verifiedBuyer: false }))).toEqual([false, "UNVERIFIED", null, null]);
     expect(verification(await edit({ orderId: "R-ord-v", verifiedBuyer: true }))).toEqual([true, "DIGITAL_ORDER", "ord-v", "2026-08-22"]);
@@ -929,8 +929,8 @@ describe("Review Engine & Social Proof Trust System", () => {
 
     await expect(linkReviewToCustomerOrOrder(database, { reviewId: "rev-held", customerId: "cust-v", actor: "admin@test.fi" }))
       .rejects.toMatchObject({ code: "CUSTOMER_IDENTITY_PENDING" });
-    expect(await updateFullReview(database, { id: "rev-held", displayText: "Unrelated edit", actor: "admin@test.fi" }))
-      .toMatchObject({ orderId: "ord-held", customerId: null, displayText: "Unrelated edit" });
+    expect(await updateFullReview(database, { id: "rev-held", displayName: "Unrelated edit", actor: "admin@test.fi" }))
+      .toMatchObject({ orderId: "ord-held", customerId: null, displayName: "Unrelated edit" });
   });
 
   it("fetches review history and sentiment metrics inside getCustomerProfile", async () => {
@@ -999,14 +999,13 @@ describe("Review Engine & Social Proof Trust System", () => {
     const updated = await updateFullReview(database, {
       id: created.id,
       displayName: "Matti M.",
-      rating: 5,
-      displayText: "Hienot marjat!",
+      acknowledgementSource: "PHONE",
       actor: "admin@test.fi",
     });
 
     expect(updated.displayName).toBe("Matti M.");
-    expect(updated.rating).toBe(5);
-    expect(updated.displayText).toBe("Hienot marjat!");
+    expect(updated.acknowledgementSource).toBe("PHONE");
+    expect([updated.rating, updated.originalText, updated.displayText]).toEqual([4, "Hienot marjat mutta toimitus myöhästyi vartin.", null]);
 
     // 2. Delete Review
     const deleteRes = await deleteReview(database, {

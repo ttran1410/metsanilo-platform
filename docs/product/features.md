@@ -71,7 +71,7 @@ last_verified: 2027-01-02
 | Private order page | Orders | The customer asks to cancel; staff decide. Until then, Run automation leaves the order |
 | Private order page | Reviews | After handover, the link allows one review |
 | Orders | Reviews | Without a link, a review finds its order by contact or order number |
-| Reviews | Storefront | Published reviews and the average show |
+| Reviews | Storefront | Published reviews and the average show. The home page shows only the 5-star ones that staff feature |
 | Customers | Orders, Reviews, Inbox, Waiting list | Merging joins everything |
 | Customers | Reviews, Inbox, Waiting list, Private order page | Erasing makes reviews anonymous and deletes chats, places in line and order links. Orders keep name and contact details |
 | Waiting list, Inbox | Customers | Open places and recent messages keep customer data longer |

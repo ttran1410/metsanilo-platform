@@ -485,7 +485,6 @@ export async function getCustomerProfile(database: Database, customerId: string)
       id: reviews.id,
       rating: reviews.rating,
       originalText: reviews.originalText,
-      displayText: reviews.displayText,
       status: reviews.status,
       featured: reviews.featured,
       verifiedBuyer: reviews.verifiedBuyer,

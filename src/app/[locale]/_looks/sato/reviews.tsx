@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { formatDecimal, type Locale } from "@/lib/format";
+import { highlightWords } from "../../_shop/highlight-words";
 import type { HomeData } from "../../_shop/load";
 
 /** Of every place that shows reviews. */
 export const reviewsWords = {
-  fi: { label: "Mitä asiakkaamme sanovat", title: "Aitoja asiakaskokemuksia Satakunnasta", satisfaction: "Tyytyväisyys", count: (count: number) => count === 1 ? "1 julkaistu arvostelu" : `${count} julkaistua arvostelua`, buyer: "Vahvistettu ostaja", all: "Lue kaikki arvostelut", stars: (rating: number) => `${rating}/5 tähteä` },
-  en: { label: "What our customers say", title: "Genuine customer experiences from Satakunta", satisfaction: "Satisfaction", count: (count: number) => count === 1 ? "1 published review" : `${count} published reviews`, buyer: "Verified buyer", all: "Read all reviews", stars: (rating: number) => `${rating} out of 5 stars` },
+  fi: { label: "Mitä asiakkaamme sanovat", satisfaction: "Tyytyväisyys", count: (count: number) => count === 1 ? "1 julkaistu arvostelu" : `${count} julkaistua arvostelua`, buyer: "Vahvistettu ostaja", all: "Lue kaikki arvostelut", stars: (rating: number) => `${rating}/5 tähteä` },
+  en: { label: "What our customers say", satisfaction: "Satisfaction", count: (count: number) => count === 1 ? "1 published review" : `${count} published reviews`, buyer: "Verified buyer", all: "Read all reviews", stars: (rating: number) => `${rating} out of 5 stars` },
 } satisfies Record<Locale, unknown>;
 
 type Highlights = NonNullable<HomeData["highlights"]>;
@@ -23,13 +24,15 @@ export function ReviewScore({ locale, ratingAvg, reviewCount, withWord = false }
 
 export function Reviews({ locale, reviews, ...score }: Highlights & { locale: Locale }) {
   const t = reviewsWords[locale];
+  const words = highlightWords[locale];
   return <section className="sato-width sato-reviews" aria-labelledby="reviews-title">
     <p className="sato-label">{t.label}</p>
-    <h2 id="reviews-title">{t.title}</h2>
+    <h2 id="reviews-title">{words.title}</h2>
+    <p className="sato-fine">{words.picked} · <Link className="sato-link" href={`/${locale}/reviews`} prefetch={false}>{words.all}</Link></p>
     <ReviewScore locale={locale} {...score} withWord />
-    <ul>{reviews.map(({ id, rating, displayText, displayName, verifiedBuyer }) => <li key={id}>
+    <ul>{reviews.map(({ id, rating, text, displayName, verifiedBuyer }) => <li key={id}>
       <Stars rating={rating} label={t.stars(rating)} />
-      {displayText && <p>“{displayText}”</p>}
+      <p>“{text}”</p>
       <div><strong>{displayName}</strong>{verifiedBuyer && <span><span aria-hidden="true">✓ </span>{t.buyer}</span>}</div>
     </li>)}</ul>
     <Link className="sato-button sato-quiet" href={`/${locale}/reviews`} prefetch={false}>{t.all}</Link>

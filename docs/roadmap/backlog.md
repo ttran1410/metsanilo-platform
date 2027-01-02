@@ -3,7 +3,7 @@ status: future
 area: roadmap
 code:
   - src/lib/permissions.ts
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Feature backlog (not built)
@@ -51,7 +51,6 @@ last_verified: 2027-01-01
 
 - **Private order link (#1214).** The customer follows the order and reviews it on one private page. The link with each website reservation, the page before and after the handover, asking to cancel, the staff card and the link in the messages are built ([orders](../product/orders.md#the-customers-private-link-srcdomainorder-linksts-1217)). Left: comparing with the prototype (#1215). Plan: [../design/private-order-link/](../design/private-order-link/README.md).
 - **“Added by the shop” on reviews that staff wrote down.** Not before 200 reviews or 3 seasons (owner, 2026-12-30).
-- **Edit a review's display text.** Placeholder permission: `reviews.edit_display`. Source: ADR-0014.
 - **Publication confirmation step.** Placeholder permissions: `reviews.confirm_publication`, `reviews.write`. Source: ADR-0014.
 
 ## Reporting and finance

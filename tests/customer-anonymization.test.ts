@@ -231,7 +231,7 @@ describe("anonymization clears linked reviews (#818)", () => {
 
     await post();
 
-    expect(await listPublishedReviews(database, { locale: "fi" })).toMatchObject([{ displayName: "Anonyymi asiakas", displayText: "Good berries", rating: 4 }]);
+    expect(await listPublishedReviews(database, { locale: "fi" })).toMatchObject([{ displayName: "Anonyymi asiakas", text: "Good berries, thank you", rating: 4 }]);
     await expect(updateReviewPublicationIdentity(database, { id: "r1", isAnonymous: false, consentSource: "PHONE", consentNote: "Asked again", actor })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     await updateReviewPublicationIdentity(database, { id: "r1", isAnonymous: true, consentSource: "PHONE", consentNote: "Asked again", actor });
     expect(JSON.stringify(await review("r1"))).not.toContain("Private Person");

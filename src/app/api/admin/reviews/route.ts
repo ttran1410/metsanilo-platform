@@ -16,12 +16,19 @@ async function assertMayChooseBuyer(input: { orderId?: string; customerId?: stri
   await assertAdminPermission(context, "customers.read");
 }
 
+/** The stars and the words are the customer's own: nobody changes them or writes others (#1506). */
+const CUSTOMERS_OWN = {
+  rating: z.never({ message: "The stars cannot be changed. If staff made a mistake while adding the review, delete it and add it again." }).optional(),
+  originalText: z.never({ message: "The customer's words cannot be changed." }).optional(),
+  displayText: z.never({ message: "The shop shows only the customer's own words." }).optional(),
+};
+
 const commandSchema = readReview.extend({
+  ...CUSTOMERS_OWN,
   action: z.enum(["moderate", "link_identity", "publication_identity"]).optional(),
   orderId: z.string().optional(),
   customerId: z.string().optional(),
   status: z.enum(["APPROVED", "REJECTED", "HIDDEN", "ARCHIVED"]).optional(),
-  displayText: z.string().max(2000).optional(),
   reason: z.string().max(500).optional(),
   rejectionReason: z.enum(["SPAM", "PROFANITY", "UNRELATED", "COMPETITOR", "OTHER"]).optional(),
   featured: z.boolean().optional(),
@@ -51,18 +58,15 @@ const manualReviewSchema = z.object({
 });
 
 const editReviewSchema = readReview.extend({
+  ...CUSTOMERS_OWN,
   action: z.literal("publication_identity").optional(),
   displayName: z.string().min(2).max(80).optional(),
   isAnonymous: z.boolean().optional(),
   reviewerName: z.string().max(80).optional(),
   consentSource: z.string().max(80).optional(),
   consentNote: z.string().max(500).optional(),
-  rating: z.number().int().min(1).max(5).optional(),
   source: z.enum(["PUBLIC_FORM", "MANUAL_IMPORT"]).optional(),
   acknowledgementSource: z.string().max(80).optional(),
-  // The submitted text is the legal record; edits change only displayText.
-  originalText: z.never({ message: "The original review text cannot be edited. Edit the display text instead." }).optional(),
-  displayText: z.string().max(2000).optional(),
   orderId: z.string().optional(),
   customerId: z.string().optional(),
   verifiedBuyer: z.boolean().optional(),
@@ -176,7 +180,7 @@ export async function PATCH(request: Request) {
 
       // Authorize every operation in the command before any branch mutates: featuring needs
       // reviews.feature, and everything else (identity, linking, replies, confirmation, status,
-      // display text, verification) needs reviews.moderate. A pure feature toggle needs only reviews.feature.
+      // verification) needs reviews.moderate. A pure feature toggle needs only reviews.feature.
       const featureFields = new Set(["id", "expectedUpdatedAt", "featured"]);
       const changesFeature = parsed.data.featured !== undefined;
       if (changesFeature) await authenticateAdmin(request, "reviews.feature");
@@ -228,7 +232,6 @@ export async function PATCH(request: Request) {
         id,
         expectedUpdatedAt,
         status: parsed.data.status,
-        displayText: parsed.data.displayText,
         reason: parsed.data.reason,
         rejectionReason: parsed.data.rejectionReason,
         featured: parsed.data.featured,

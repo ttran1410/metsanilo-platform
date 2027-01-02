@@ -43,7 +43,7 @@ export function ReviewsList({ locale, timezone, reviews }: Pick<ReviewsData, "lo
     <ul className="sato-review-list">{chosen.slice(0, shown).map((review, index) => <li key={review.id} className="sato-card" {...index === shown - AT_ONCE ? { ref: firstNew, tabIndex: -1 } : {}}>
       <div><strong>{review.displayName}</strong><span className={review.verifiedBuyer ? "sato-buyer" : undefined}>{review.verifiedBuyer && <span aria-hidden="true">✓ </span>}{review.verifiedBuyer ? buyer : t.publicReview}</span><small>{formatStorefrontDate(dateKeyInTimezone(timezone, review.createdAt), locale)}</small></div>
       <Stars rating={review.rating} label={stars(review.rating)} />
-      <p>“{review.displayText}”</p>
+      <p>“{review.text}”</p>
       {review.sellerReplyText && <div className="sato-reply"><strong>{t.reply}</strong><p>“{review.sellerReplyText}”</p></div>}
     </li>)}</ul>
     {chosen.length > shown && <button type="button" className="sato-button sato-quiet" onClick={() => { showedMore.current = true; setShown(shown + AT_ONCE); }}>{t.more}</button>}

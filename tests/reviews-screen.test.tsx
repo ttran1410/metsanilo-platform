@@ -18,7 +18,7 @@ import { AdminToastRegion } from "@/app/admin/ui/admin-messages";
 import { PORI } from "./shop-location-setup";
 
 const base: Review = {
-  id: "r1", displayName: "Aino K.", reviewerName: "Aino K.", isAnonymous: false, contact: null, rating: 5, originalText: "Good berries", displayText: null, source: "MANUAL_IMPORT",
+  id: "r1", displayName: "Aino K.", reviewerName: "Aino K.", isAnonymous: false, contact: null, rating: 5, originalText: "Good berries", source: "MANUAL_IMPORT",
   acknowledgementSource: "WHATSAPP", verifiedBuyer: false, orderId: null, status: "PENDING", publicationAcknowledgement: true, featured: false, rejectionReason: null,
   sellerReplyText: null, sellerRepliedAt: null, createdAt: "2026-08-01T10:00:00.000Z", updatedAt: "2026-08-01T10:00:00.000Z",
 };
@@ -189,6 +189,26 @@ describe("the preview of a review (#955)", () => {
     expect(sent).toEqual([{ ...copy, id: "r1", featured: true }]);
   });
 
+  it("offers Feature only for a review with 5 stars, also to people who may only feature (#1506)", async () => {
+    await show({ ...base, rating: 4, status: "APPROVED" });
+    expect(button("Feature")).toBeUndefined();
+    await show({ ...base, rating: 4, status: "APPROVED" }, { canModerate: false });
+    expect([...container.querySelectorAll("aside button")].map((element) => element.getAttribute("aria-label"))).toEqual(["Close preview"]);
+  });
+
+  it("says that a review featured before with fewer stars is not on the home page, and lets staff stop it (#1506)", async () => {
+    await show({ ...base, rating: 4, status: "APPROVED", featured: true });
+    expect(text()).toContain("Not on the home page.");
+    await click(button("Stop featuring"));
+    expect(sent).toEqual([{ ...copy, id: "r1", featured: false }]);
+  });
+
+  it("has no way to write another text than the customer's own (#1506)", async () => {
+    await show({ ...base, status: "APPROVED" });
+    expect(container.querySelector(".ui-review-text")?.textContent).toBe("Good berries");
+    expect(button("Edit the published text")).toBeUndefined();
+  });
+
   it("goes back to the list after a decision on a phone", async () => {
     phone = true;
     await show(base);
@@ -206,7 +226,7 @@ describe("editing a review", () => {
   const edit = (review: Review) => render(createElement(EditReviewDialog, { review, sources, onClose: () => {}, onSaved: () => {} }));
   const editBuyer = (review: Review) => render(createElement(EditReviewDialog, { review, sources, canChooseBuyer: true, onClose: () => {}, onSaved: () => {} }));
   const chosen = () => container.querySelector(".ui-review-chosen")?.textContent;
-  const saved = { ...copy, id: "r1", rating: 5, acknowledgementSource: "WHATSAPP", displayName: "Aino K." };
+  const saved = { ...copy, id: "r1", acknowledgementSource: "WHATSAPP", displayName: "Aino K." };
 
   it.each<[string, Partial<Review>, string]>([
     ["an order", { verifiedBuyer: true, orderId: order.id, order, customer: { id: "c1", name: "Aino Korhonen" } }, "Blueberry 5 L, 14 DecAino Korhonen, R-1Verified buyerChange"],
@@ -218,6 +238,17 @@ describe("editing a review", () => {
     expect(chosen()).toBe(words);
     await submit();
     expect(sent).toEqual([saved]);
+  });
+
+  it("shows the stars and the words, but not as fields (#1506)", async () => {
+    await edit({ ...base, rating: 2 });
+    const own = container.querySelector("[role=dialog] blockquote")!;
+    expect(own.textContent).toBe("Good berries");
+    expect(own.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("2 of 5 stars");
+    expect(container.querySelectorAll("[role=dialog] textarea")).toHaveLength(0);
+    expect(field("Rating")).toBeUndefined();
+    await submit();
+    expect(Object.keys(sent[0])).not.toEqual(expect.arrayContaining(["rating"]));
   });
 
   it("takes the buyer away, and says so before the save", async () => {
@@ -499,31 +530,31 @@ describe("somebody else changed the review meanwhile (#1112)", () => {
     let arrive = () => {};
     server = (url, init) => init?.method || url.pathname !== "/api/admin/reviews" ? usual(url, init) : new Promise((resolve) => { arrive = () => resolve(usual(url)); });
     await click(container.querySelector("[role=dialog] input[type=radio]"));
-    colleague({ displayText: "Other words" });
-    changedFields = ["displayText"];
+    colleague({ isAnonymous: true });
+    changedFields = ["isAnonymous"];
     await submit();
     await click(button("Publish"));
     await act(async () => arrive());
     await settle();
-    expect(container.querySelector("aside .ui-review-text")?.textContent).toBe("Other words");
-    expect(container.querySelector("[role=dialog] blockquote p")?.textContent).toBe("Good berries");
+    expect(facts()).toContain("Shown asAnonymous");
+    expect(container.querySelector("[role=dialog] blockquote footer")?.textContent).toContain("Aino K.");
     await submit();
     expect(versions()).toEqual([base.updatedAt, base.updatedAt]);
-    expect(text()).toContain("Maija changed the published text");
+    expect(text()).toContain("Maija changed the name");
   });
 
   it("keeps the text being written, shows the other one, and saves over it only on the second try", async () => {
     await show(base);
-    await click(button("Edit the published text"));
+    await more("Reply to the reviewer");
     await type(area(), "My words");
-    colleague({ displayText: "Her words" });
-    changedFields = ["displayText"];
+    colleague({ sellerReplyText: "Her words", sellerRepliedAt: LATER });
+    changedFields = ["sellerReplyText"];
     await click(button("Save"));
-    expect(text()).toContain("Maija changed the published text (1 Aug, 14.00). Your text is kept.");
+    expect(text()).toContain("Maija changed the shop's reply (1 Aug, 14.00). Your text is kept.");
     expect(area().value).toBe("My words");
-    expect(container.querySelector("aside .ui-review-text")?.textContent).toBe("Her words");
+    expect(container.querySelector("aside")!.textContent).toContain("Her words");
     await click(button("Save"));
-    expect(sent).toEqual([{ ...copy, id: "r1", displayText: "My words" }, { id: "r1", displayText: "My words", expectedUpdatedAt: LATER }]);
+    expect(sent).toEqual([{ ...copy, id: "r1", sellerReplyText: "My words" }, { id: "r1", sellerReplyText: "My words", expectedUpdatedAt: LATER }]);
     expect(area()).toBeNull();
   });
 
@@ -541,9 +572,9 @@ describe("somebody else changed the review meanwhile (#1112)", () => {
 
   it("does not take a newer copy as read when another text loads while writing", async () => {
     await show({ ...base, status: "APPROVED" });
-    await click(button("Edit the published text"));
-    colleague({ displayText: "Her words" });
-    changedFields = ["displayText"];
+    await more("Reply to the reviewer");
+    colleague({ sellerReplyText: "Her words", sellerRepliedAt: LATER });
+    changedFields = ["sellerReplyText"];
     // Featuring is refused and loads the new text, which the person has not read in the form.
     await click(button("Feature"));
     await type(area(), "My words");
@@ -556,13 +587,13 @@ describe("somebody else changed the review meanwhile (#1112)", () => {
     await more("Edit review");
     await type(field("Reviewer"), "Aino Korhonen");
     await type(field("Note about"), "Asked by phone");
-    colleague({ rating: 2 });
-    changedFields = ["rating"];
+    colleague({ acknowledgementSource: "PHONE" });
+    changedFields = ["acknowledgementSource"];
     await submit();
-    expect(text()).toContain("Maija changed the rating (1 Aug, 14.00).");
-    expect([field("Reviewer").value, field("Rating").value, field("Note about").value]).toEqual(["Aino Korhonen", "2", "Asked by phone"]);
+    expect(text()).toContain("Maija changed how it came through (1 Aug, 14.00).");
+    expect([field("Reviewer").value, field("Came through").value, field("Note about").value]).toEqual(["Aino Korhonen", "PHONE", "Asked by phone"]);
     await submit();
-    expect(sent.at(-1)).toMatchObject({ rating: 2, reviewerName: "Aino Korhonen", expectedUpdatedAt: LATER });
+    expect(sent.at(-1)).toMatchObject({ acknowledgementSource: "PHONE", reviewerName: "Aino Korhonen", expectedUpdatedAt: LATER });
     expect(container.querySelector("[role=dialog]")).toBeNull();
   });
 
@@ -601,9 +632,9 @@ describe("somebody else changed the review meanwhile (#1112)", () => {
     expect(text()).toContain("Somebody else changed this review.");
   });
 
-  it.each<[string, Partial<Review>]>([["to decide", {}], ["published", { status: "APPROVED" }]])("has one main button and a quiet Cancel while the text of a review %s is edited", async (_name, state) => {
+  it.each<[string, Partial<Review>]>([["to decide", {}], ["published", { status: "APPROVED" }]])("has one main button and a quiet Cancel while the reply to a review %s is written", async (_name, state) => {
     await show({ ...base, ...state });
-    await click(button("Edit the published text"));
+    await more("Reply to the reviewer");
     await type(area(), "My words");
     expect([...container.querySelectorAll("aside .ui-button-main")].map((element) => shownText(element))).toEqual(["Save"]);
     expect(button("Cancel")!.className).toContain("ui-button-quiet");
