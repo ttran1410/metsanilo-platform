@@ -15,7 +15,7 @@ import { AdminList, AdminListPreview, AdminListState, usePhone } from "../ui/adm
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { BuyerBadge, isWaiting } from "./review-buyer";
 import { AddReviewDialog, EditReviewDialog, LinkBuyerDialog, PublicNameDialog, PublishDialog, RejectDialog } from "./review-dialogs";
-import { ReviewPreview, ReviewStars, ReviewStatus, draftedText, reviewDate, reviewerName, type Review, type ReviewDialog, type ReviewDraft, type ReviewPermissions } from "./review-preview";
+import { ReviewPreview, ReviewStars, ReviewStatus, reviewDate, reviewerName, savedReply, type Review, type ReviewDialog, type ReviewDraft, type ReviewPermissions } from "./review-preview";
 import { loadReview, readCopy, readDetail, sendReview, type ReviewDetail, type ReviewRefusal } from "./review-requests";
 import { REVIEWS_ADDRESS, reviewsRequestPath, type ReviewView } from "./url-state";
 import "./reviews.css";
@@ -118,21 +118,21 @@ export function ReviewsWorkspace({ canCreate, canChooseBuyer = false, canReadVis
     return true;
   }
 
-  async function saveDraft({ field, text, saved, updatedAt }: ReviewDraft) {
+  async function saveDraft({ text, saved, updatedAt }: ReviewDraft) {
     if (!review) return;
     setBusy(true);
     setError("");
     // Another change to the review does not matter, but a text that somebody else wrote meanwhile does.
-    const answer = await sendReview("PATCH", { ...readCopy(draftedText(review, field) === saved ? review : { id: review.id, updatedAt }), [field]: text });
+    const answer = await sendReview("PATCH", { ...readCopy(savedReply(review) === saved ? review : { id: review.id, updatedAt }), sellerReplyText: text });
     if (answer.data) {
       onDraft(null);
-      finish(field === "displayText" ? "Published text saved" : "Reply saved");
+      finish("Reply saved");
     } else {
       const now = answer.conflict ? await loadReview(review.id) : null;
       refuse(answer);
       // The person is told about the change, so the next Save is made on it. Not when they left the text meanwhile.
       if (now && new URLSearchParams(window.location.search).get("open") === review.id) {
-        onDraft({ field, text, saved: draftedText(now, field), updatedAt: now.updatedAt });
+        onDraft({ text, saved: savedReply(now), updatedAt: now.updatedAt });
         setError(`${answer.failure} Your text is kept. Check the latest version, then save again.`);
       }
     }
@@ -187,15 +187,15 @@ export function ReviewsWorkspace({ canCreate, canChooseBuyer = false, canReadVis
         columns={[
           { id: "reviewer", label: "Reviewer", width: "22%", cell: (item) => <><strong>{reviewerName(item)}</strong><small>{reviewDate(item.createdAt)}</small></> },
           { id: "rating", label: "Rating", width: "104px", cell: (item) => <ReviewStars rating={item.rating} /> },
-          { id: "text", label: "Review", cell: (item) => <span className="ui-list-line">{item.displayText || item.originalText}</span> },
+          { id: "text", label: "Review", cell: (item) => <span className="ui-list-line">{item.originalText}</span> },
           address.view === "all"
             ? { id: "status", label: "Status", width: "20%", cell: (item) => <ReviewStatus review={item} /> }
             : { id: "buyer", label: "Buyer", width: "20%", cell: (item) => <BuyerBadge review={item} /> },
         ]}
-        phoneRow={(item) => <><span className="ui-list-phone-first"><strong>{reviewerName(item)}</strong><ReviewStars rating={item.rating} /></span><span>{item.displayText || item.originalText}</span>{isWaiting(item) && <span><BuyerBadge review={item} /></span>}</>}
+        phoneRow={(item) => <><span className="ui-list-phone-first"><strong>{reviewerName(item)}</strong><ReviewStars rating={item.rating} /></span><span>{item.originalText}</span>{isWaiting(item) && <span><BuyerBadge review={item} /></span>}</>}
         empty={address.view === "pending"
           ? { done: true, title: "All reviews are decided", text: "New reviews appear here, and the number shows in the menu.", action: <AdminButton onClick={() => change({ view: "approved" })}>See published</AdminButton> }
-          : { title: address.view === "all" ? "No reviews yet" : `No ${VIEW_LABELS[address.view].toLowerCase()} reviews`, text: address.view === "featured" ? "Open a published review and choose Feature to show it on the home page." : "Reviews come here after a decision.", action: address.view !== "all" && <AdminButton onClick={() => change({ view: "pending" })}>See reviews to decide</AdminButton> }}
+          : { title: address.view === "all" ? "No reviews yet" : `No ${VIEW_LABELS[address.view].toLowerCase()} reviews`, text: address.view === "featured" ? "Open a published review with 5 stars and choose Feature to show it on the home page." : "Reviews come here after a decision.", action: address.view !== "all" && <AdminButton onClick={() => change({ view: "pending" })}>See reviews to decide</AdminButton> }}
         notice={<>
           {!canModerate && !canFeature && <AdminNote kind="information" id="reviews-view-only" title="You can look, but not change reviews." text={`Ask an admin for the permission “${permissionLabel("reviews.moderate")}”.`} />}
           {visible === false && <AdminNote kind="information" id="reviews-hidden" title="Reviews are hidden in the shop." text="Published reviews show when they are turned on again." action={canOpenSettings && <AdminButtonLink size="small" href="/admin/settings">Settings</AdminButtonLink>} />}

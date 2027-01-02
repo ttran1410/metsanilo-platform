@@ -5,7 +5,7 @@ code:
   - src/app/api/admin
   - src/domain
   - src/db/schema.ts
-last_verified: 2026-12-30
+last_verified: 2027-01-02
 ---
 
 # Admin redesign: API and data changes
@@ -117,7 +117,7 @@ Only the old screens read these, so the answers no longer have them. What is sto
 | Answer | Gone |
 |---|---|
 | Orders | `deliveryOriginSnapshotJson` |
-| Reviews | `acknowledgedAt`, `featuredUntil`, `verificationType` |
+| Reviews | `acknowledgedAt`, `featuredUntil`, `verificationType`; since #1506 also `displayText`, in the customer's profile too |
 | Customers | `matchStatus`, `contactConfirmedBy`, `metrics.reliabilityRatePercent` |
 | Users | `createdAt` |
 | Notifications | `orderId`, `severity`, and the severity filter |

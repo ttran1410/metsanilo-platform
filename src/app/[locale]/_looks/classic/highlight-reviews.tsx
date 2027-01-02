@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { ArrowRight, MessageSquare } from "lucide-react";
 import { formatDecimal, type Locale } from "@/lib/format";
+import { highlightWords } from "../../_shop/highlight-words";
 
 export type FeaturedReviewItem = {
   id: string;
   displayName: string;
   rating: number;
-  displayText: string | null;
+  text: string;
   verifiedBuyer?: boolean;
   orderId?: string | null;
 };
@@ -29,30 +30,28 @@ export function HighlightReviews({
   const copy = {
     fi: {
       eyebrow: "MITÄ ASIAKKAAMME SANOVAT",
-      heading: "Aitoja asiakaskokemuksia Satakunnasta",
        score: `${formatDecimal(ratingAvg, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / ${formatDecimal(5, locale, { minimumFractionDigits: 1 })} Tyytyväisyys`,
       countNote: reviewCount === 1 ? "1 julkaistu arvostelu" : `${reviewCount} julkaistua arvostelua`,
       verifiedBadge: "✓ Vahvistettu ostaja",
       publicReview: "Julkinen arvostelu",
-      readAll: "Lue kaikki arvostelut",
     },
     en: {
       eyebrow: "WHAT OUR CUSTOMERS SAY",
-      heading: "Real customer experiences from Satakunta",
        score: `${formatDecimal(ratingAvg, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / ${formatDecimal(5, locale, { minimumFractionDigits: 1 })} Rating`,
       countNote: reviewCount === 1 ? "1 published review" : `${reviewCount} published reviews`,
       verifiedBadge: "✓ Verified buyer",
       publicReview: "Public review",
-      readAll: "Read all reviews",
     },
   }[locale];
+  const words = highlightWords[locale];
 
   return (
     <section className="shell py-10 md:py-14 my-4">
       <div className="flex flex-wrap items-end justify-between gap-4 pb-6 mb-8 border-b border-[var(--store-line)]">
         <div>
           <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--moss)]">{copy.eyebrow}</p>
-          <h2 className="text-2xl md:text-3xl font-serif font-semibold text-[var(--store-ink)] mt-1 tracking-tight">{copy.heading}</h2>
+          <h2 className="text-2xl md:text-3xl font-serif font-semibold text-[var(--store-ink)] mt-1 tracking-tight">{words.title}</h2>
+          <p className="mt-2 text-sm text-[var(--store-muted)]">{words.picked}</p>
         </div>
 
         <div className="inline-flex items-center gap-2.5 bg-[var(--store-primary-soft)] border border-[var(--store-primary-soft-strong)] px-4 py-2 rounded-full text-xs font-bold text-[var(--store-ink)] shadow-xs">
@@ -78,7 +77,7 @@ export function HighlightReviews({
                 <span className="text-2xl text-[var(--moss)] leading-none select-none font-serif font-bold">“</span>
               </div>
               <p className="text-[1.025rem] text-[var(--store-ink)] leading-relaxed">
-                &quot;{review.displayText}&quot;
+                &quot;{review.text}&quot;
               </p>
             </div>
 
@@ -103,7 +102,7 @@ export function HighlightReviews({
           href={`/${locale}/reviews`}
           className="btn btn-secondary rounded-full px-6 py-2.5 text-sm font-extrabold gap-2 inline-flex items-center shadow-xs hover:shadow-sm"
         >
-          <MessageSquare aria-hidden="true" />{copy.readAll}<ArrowRight aria-hidden="true" />
+          <MessageSquare aria-hidden="true" />{words.all}<ArrowRight aria-hidden="true" />
         </Link>
       </div>
     </section>

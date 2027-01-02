@@ -47,7 +47,7 @@ it("stores no name, email or review text, and still says who did what to which r
   await markAdminFilteredNotificationsRead(database, context, { state: "UNREAD", query: "Virtanen" }, { canReadOrders: true });
   await deleteAdminOrder(database, context, { orderId: "order-1", publicReference: "R-04C09BC14", reason: "Test order" });
   const version = async () => ({ expectedUpdatedAt: (await database.query.reviews.findFirst({ where: eq(reviews.id, "review-1") }))!.updatedAt });
-  await updateAdminReview(database, context, { ...await version(), id: "review-1", displayName: "Aino V.", displayText: "Hyviä marjoja, toivoo Aino", rating: 4 });
+  await updateAdminReview(database, context, { ...await version(), id: "review-1", displayName: "Aino V.", acknowledgementSource: "PHONE" });
   await replyAdminToReview(database, context, { ...await version(), id: "review-1", replyText: "Kiitos Aino!" });
   await deleteAdminReview(database, context, { ...await version(), id: "review-1" });
   const { user } = await createUser(database, context, { email: "pekka.laine@example.test", displayName: "Pekka Laine", role: "STAFF" });
@@ -61,7 +61,7 @@ it("stores no name, email or review text, and still says who did what to which r
   expect(new Set(stored.map(({ actor }) => actor))).toEqual(new Set(["maija"]));
   expect(JSON.stringify(stored)).not.toMatch(/Aino|Virtanen|Pekka|Laine|Mäkinen|@|marjoja|Kiitos/);
   const details = (action: string) => JSON.parse(stored.find((entry) => entry.action === action)!.detailsJson);
-  expect(details("review.updated")).toMatchObject({ rating: 4, changedFields: ["displayText", "rating", "displayName"] });
+  expect(details("review.updated")).toMatchObject({ acknowledgementSource: "PHONE", changedFields: ["displayName", "acknowledgementSource"] });
 
   const log = async (search?: string) => (await listAuditEntries(database, { customers: true, orders: true, pickers: true, waitingList: true, inbox: true, purchases: true }, { search, limit: 100 })).items;
   const shown = await log();

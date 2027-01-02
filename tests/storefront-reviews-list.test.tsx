@@ -6,7 +6,7 @@ import { ReviewsList } from "@/app/[locale]/_looks/sato/reviews-list";
 
 /** Twelve reviews, the oldest first. The second and the seventh have 3 stars, the others 5. */
 const reviews = Array.from({ length: 12 }, (_, index) => ({
-  id: `r${index}`, displayName: `Asiakas ${index}`, rating: index === 1 || index === 6 ? 3 : 5, displayText: "Hyviä marjoja", verifiedBuyer: false, verificationType: "UNVERIFIED" as const,
+  id: `r${index}`, displayName: `Asiakas ${index}`, rating: index === 1 || index === 6 ? 3 : 5, text: "Hyviä marjoja", verifiedBuyer: false, verificationType: "UNVERIFIED" as const,
   sellerReplyText: null, sellerRepliedAt: null, productId: null, createdAt: `2027-07-${String(index + 1).padStart(2, "0")}T10:00:00.000Z`,
 }));
 let root: Root;

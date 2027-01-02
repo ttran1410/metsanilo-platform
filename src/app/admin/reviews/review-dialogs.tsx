@@ -9,7 +9,7 @@ import { AdminButton, AdminField, AdminRadioCards, AdminSelect } from "../ui/adm
 import { AdminNote, showAdminToast, useAdminCopy } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
 import { BuyerField, BuyerPicker, boughtText, buyerFields, matchedBy, type Buyer } from "./review-buyer";
-import { reviewerName, type Review } from "./review-preview";
+import { ReviewStars, reviewerName, type Review } from "./review-preview";
 import { REJECTION_REASONS, loadReview, readCopy, sendReview, sourceName, type RejectionReason, type ReviewSource } from "./review-requests";
 
 /** Shows exactly what visitors will see. `onPublish` tells if the review becomes a verified buyer's. */
@@ -19,7 +19,7 @@ export function PublishDialog({ review, hidden, busy, onClose, onPublish }: { re
   const [verified, setVerified] = useState(true);
   const isVerified = match ? verified : review.verifiedBuyer;
   return <AdminDialog title="Publish this review?" busy={busy} cancelLabel="Not yet" onClose={onClose} onSubmit={() => onPublish(isVerified)} actions={<AdminButton type="submit" kind="main" data-first-focus saving={busy}>Publish</AdminButton>}>
-    <blockquote className="ui-review-quote"><p>{review.displayText || review.originalText}</p><footer>{review.isAnonymous ? "Anonymous customer" : reviewerName(review)}, {isVerified ? "verified buyer" : "public review"}, {review.rating} of 5 stars</footer></blockquote>
+    <blockquote className="ui-review-quote"><p>{review.originalText}</p><footer>{review.isAnonymous ? "Anonymous customer" : reviewerName(review)}, {isVerified ? "verified buyer" : "public review"}, {review.rating} of 5 stars</footer></blockquote>
     {match && <Check checked={verified} onChange={setVerified}>Show as a verified buyer<small>{match.order ? `${match.order.customerName} bought ${boughtText(match.order)}.` : `An order was found by the ${matchedBy(match)}.`} Take the tick away if somebody else wrote the review.</small></Check>}
     {review.match?.kind === "OLDER" && <AdminNote kind="blocking-warning" title="An older order was found." text="Connect it first, if this buyer should show as verified." />}
     {hidden && <p>Reviews are hidden in the shop now. It shows when they are turned on again.</p>}
@@ -119,7 +119,7 @@ export function AddReviewDialog({ sources, canChooseBuyer = false, answer, onClo
       <AdminField label="Reviewer" error={errors.name}>{(control) => <input {...control} autoComplete="off" maxLength={80} value={draft.name} onChange={(event) => set({ name: event.target.value })} />}</AdminField>
       <RatingField value={draft.rating} error={errors.rating} onChange={(rating) => set({ rating })} />
       <Check checked={draft.anonymous} onChange={(anonymous) => set({ anonymous })}>Show as anonymous. Only staff see the name.</Check>
-      <AdminField label={answer ? "What the customer wrote" : "What the reviewer wrote"} hint="It cannot be changed later. The published text can." error={errors.text}>{(control) => <textarea {...control} rows={4} maxLength={2000} value={draft.text} onChange={(event) => set({ text: event.target.value })} />}</AdminField>
+      <AdminField label={answer ? "What the customer wrote" : "What the reviewer wrote"} hint="The stars and the words cannot be changed later." error={errors.text}>{(control) => <textarea {...control} rows={4} maxLength={2000} value={draft.text} onChange={(event) => set({ text: event.target.value })} />}</AdminField>
       <SourceField label="Came through" value={draft.source} sources={sources} onChange={(source) => set({ source })} />
       <NoteField value={draft.note} error={errors.note} onChange={(note) => set({ note })} />
     </>}
@@ -130,7 +130,7 @@ export function AddReviewDialog({ sources, canChooseBuyer = false, answer, onClo
 const knownSource = (review: Review) => review.acknowledgementSource || (review.source === "PUBLIC_FORM" ? "PUBLIC_FORM" : "");
 
 const savedNameOf = (review: Review) => review.reviewerName || (review.isAnonymous ? "" : review.displayName);
-const editDraft = (review: Review) => ({ name: savedNameOf(review), anonymous: review.isAnonymous ?? false, rating: review.rating, source: knownSource(review), /** Not there until somebody changes it. */ buyer: undefined as Buyer | null | undefined, note: "" });
+const editDraft = (review: Review) => ({ name: savedNameOf(review), anonymous: review.isAnonymous ?? false, source: knownSource(review), /** Not there until somebody changes it. */ buyer: undefined as Buyer | null | undefined, note: "" });
 /** The one that the review has now, or that is found for it. */
 function buyerOf(review: Review): Buyer | "LEGACY" | null {
   const order = review.order ?? (review.match?.kind === "FOUND" ? review.match.order : null);
@@ -139,7 +139,7 @@ function buyerOf(review: Review): Buyer | "LEGACY" | null {
   return review.customer ? { customer: review.customer } : "LEGACY";
 }
 
-/** Everything but the text, which the preview edits. */
+/** Everything but the stars and the words: they are the customer's own (#1506). */
 export function EditReviewDialog({ review: opened, sources, canChooseBuyer = false, onRefused, onClose, onSaved }: { review: Review; sources: ReviewSource[]; canChooseBuyer?: boolean; onRefused?: () => void; onClose: () => void; onSaved: () => void }) {
   const [review, setReview] = useState(opened);
   const savedName = savedNameOf(review);
@@ -149,16 +149,16 @@ export function EditReviewDialog({ review: opened, sources, canChooseBuyer = fal
   const foundBy = review.match?.kind === "FOUND" ? matchedBy(review.match) : undefined;
   const identityChanged = draft.anonymous !== (review.isAnonymous ?? false) || name !== savedName;
   return <ReviewForm title="Edit review" submitLabel="Save" base={review} onLatest={(latest) => { setDraft((typed) => takeLatest(typed, editDraft(review), editDraft(latest))); setReview(latest); }} onRefused={onRefused} onClose={onClose} onSaved={onSaved}
+    intro={<><blockquote className="ui-review-quote"><ReviewStars rating={review.rating} /><p>{review.originalText}</p></blockquote><p>Nobody can change the stars or the words. If staff made a mistake while adding the review, delete it and add it again.</p></>}
     wrong={{ name: !draft.anonymous && name.length < 2 && NAME_WRONG, note: identityChanged && draft.note.trim().length < 2 && NOTE_WRONG }}
     send={() => sendReview("PUT", {
-      ...readCopy(review), rating: draft.rating, ...(draft.source && { acknowledgementSource: draft.source }), ...(name && { displayName: name }),
+      ...readCopy(review), ...(draft.source && { acknowledgementSource: draft.source }), ...(name && { displayName: name }),
       // Nothing is saved yet for an order that was only found, so there is nothing to take away.
       ...(draft.buyer ? { ...buyerFields(draft.buyer), verifiedBuyer: true } : draft.buyer === null && !foundBy && { orderId: "", verifiedBuyer: false }),
       ...(identityChanged && { action: "publication_identity", isAnonymous: draft.anonymous, reviewerName: name || undefined, consentSource: draft.source || "OTHER", consentNote: draft.note.trim() }),
     })}>
     {(errors) => <>
       <AdminField label="Reviewer" optional={draft.anonymous} error={errors.name}>{(control) => <input {...control} autoComplete="off" maxLength={80} value={draft.name} onChange={(event) => set({ name: event.target.value })} />}</AdminField>
-      <RatingField value={draft.rating} onChange={(rating) => set({ rating })} />
       <Check checked={draft.anonymous} onChange={(anonymous) => set({ anonymous })}>Show as anonymous. Only staff see the name.</Check>
       {identityChanged && <>
         {!draft.anonymous && <AdminNote kind="blocking-warning" title="The review goes back to To decide." text="It leaves the shop until somebody publishes it with the new name." />}

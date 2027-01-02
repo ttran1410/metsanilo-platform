@@ -23,7 +23,7 @@ const matchesOrder = (query: string, country: PhoneCountry) => matchesText(query
 /**
  * The one review search: `status` takes one status or a comma-separated group (the Pending tab
  * sends PENDING,PENDING_CONFIRMATION), and `q` matches reviewer and display names, contact,
- * original and display text, order ID or public reference, and product ID, all before pagination.
+ * the customer's text, order ID or public reference, and product ID, all before pagination.
  * Each row carries its `order` only when the caller may read orders, and its `customer` only when they may read customers.
  */
 export async function searchManagerReviews(database: Database, query: AdminListQuery, filters?: { status?: string; rating?: number; verification?: string; verified?: boolean; productId?: string; source?: string; featured?: boolean; hasReply?: boolean }, canRead: { orders: boolean; customers: boolean } = { orders: false, customers: false }) {
@@ -44,7 +44,7 @@ export async function searchManagerReviews(database: Database, query: AdminListQ
     filters?.hasReply === true ? isNotNull(reviews.sellerReplyText) : undefined,
     query.q
       ? or(
-          matchesText(query.q, [reviews.displayName, reviews.reviewerName, reviews.contact, reviews.originalText, reviews.displayText, reviews.orderId, reviews.productId], { column: reviews.contact, country: await shopCountry(database, shopId) }),
+          matchesText(query.q, [reviews.displayName, reviews.reviewerName, reviews.contact, reviews.originalText, reviews.orderId, reviews.productId], { column: reviews.contact, country: await shopCountry(database, shopId) }),
           inArray(reviews.orderId, database.select({ id: orders.id }).from(orders).where(and(eq(orders.shopId, shopId), matchesText(query.q, [orders.publicReference])))),
         )
       : undefined,

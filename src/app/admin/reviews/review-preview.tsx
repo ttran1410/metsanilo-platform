@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Check, CircleCheck, Clock, EyeOff, Pencil, Star } from "lucide-react";
+import { Ban, Check, CircleCheck, Clock, EyeOff, Star } from "lucide-react";
 import Link from "next/link";
 import { bilingualName } from "../seasons/season-model";
 import { AdminBadge, AdminButton, AdminField } from "../ui/admin-controls";
@@ -21,7 +21,6 @@ export type Review = {
   contact: string | null;
   rating: number;
   originalText: string;
-  displayText: string | null;
   source: "PUBLIC_FORM" | "MANUAL_IMPORT" | "ORDER_LINK";
   acknowledgementSource: string | null;
   verifiedBuyer: boolean;
@@ -46,9 +45,9 @@ export type Review = {
   match?: ReviewMatch | null;
 };
 export type ReviewPermissions = { canModerate: boolean; canFeature: boolean; /** Linking searches orders and customers, so it needs `orders.read` and `customers.read` as well as `reviews.moderate` (#604 B8). */ canLinkIdentity?: boolean };
-/** Text being written, what it was when the form opened, and the version of the review it was read from. */
-export type ReviewDraft = { field: "displayText" | "sellerReplyText"; text: string; saved: string; updatedAt: string };
-export const draftedText = (review: Review, field: ReviewDraft["field"]) => field === "displayText" ? review.displayText || review.originalText : review.sellerReplyText ?? "";
+/** The shop's reply being written, what it was when the form opened, and the version of the review it was read from. */
+export type ReviewDraft = { text: string; saved: string; updatedAt: string };
+export const savedReply = (review: Review) => review.sellerReplyText ?? "";
 export type ReviewDialog = "edit" | "identity" | "link" | "approve" | "reject" | "delete";
 
 export const reviewerName = (review: Review) => review.reviewerName || review.displayName;
@@ -94,12 +93,15 @@ export function ReviewPreview({ review, sources, permissions: { canModerate, can
   onOpen: (id: string) => void;
   onClose: () => void;
 }) {
-  const write = (field: ReviewDraft["field"]) => { const text = draftedText(review, field); onDraft({ field, text, saved: text, updatedAt: review.updatedAt }); };
+  const writeReply = () => { const text = savedReply(review); onDraft({ text, saved: text, updatedAt: review.updatedAt }); };
   // While text is being written, its Save is the one main button.
   const main = draft ? "second" : "main";
   const unsaved = draft !== null && draft.text !== draft.saved;
   const name = reviewerName(review);
   const published = review.status === "APPROVED";
+  const fiveStars = review.rating === 5;
+  // One that was featured with fewer stars before #1506 can still be stopped.
+  const offersFeature = canFeature && published && (review.featured || fiveStars);
   const found = review.match?.kind === "FOUND" ? review.match : null;
   const bought = review.order ?? found?.order;
   const verified = hasVerifiedBuyer(review);
@@ -108,21 +110,21 @@ export function ReviewPreview({ review, sources, permissions: { canModerate, can
     { id: "identity", label: review.isAnonymous ? "Show the name" : "Make anonymous", onClick: () => onDialog("identity") },
     ...(canLinkIdentity ? [{ id: "link", label: "Link to a buyer", onClick: () => onDialog("link") }] : []),
     // One form at a time: opening the reply would drop the text being written.
-    ...(draft ? [] : [{ id: "reply", label: review.sellerReplyText ? "Edit the shop's reply" : "Reply to the reviewer", onClick: () => write("sellerReplyText") }]),
+    ...(draft ? [] : [{ id: "reply", label: review.sellerReplyText ? "Edit the shop's reply" : "Reply to the reviewer", onClick: writeReply }]),
     { id: "delete", label: "Delete for good", danger: true, onClick: () => onDialog("delete") },
   ] : [];
   const feature = () => void onUpdate(review.featured ? { featured: false } : { featured: true }, review.featured ? "Review no longer featured" : "Review featured on the home page");
 
   return (
-    <AdminListPreview id={review.id} title={name} onClose={onClose} actions={(canModerate || (published && canFeature)) && <>
+    <AdminListPreview id={review.id} title={name} onClose={onClose} actions={(canModerate || offersFeature) && <>
       {canModerate && !published && <AdminButton kind={main} disabled={busy || unsaved || !review.publicationAcknowledgement} onClick={() => onDialog("approve")}>Publish</AdminButton>}
-      {canFeature && published && <AdminButton kind={main} saving={busy} onClick={feature}>{review.featured ? "Stop featuring" : "Feature"}</AdminButton>}
+      {offersFeature && <AdminButton kind={main} saving={busy} onClick={feature}>{review.featured ? "Stop featuring" : "Feature"}</AdminButton>}
       {canModerate && review.status !== "REJECTED" && <AdminButton className="ui-review-reject" disabled={busy || unsaved} onClick={() => onDialog("reject")}>Reject</AdminButton>}
     </>}>
       {error && <AdminNote kind="blocking-error" title="Not saved." text={error} />}
       <div className="ui-review-head"><div><ReviewStars rating={review.rating} /><small>{reviewDate(review.createdAt)}</small>{STATUS[review.status] !== "To decide" && <ReviewStatus review={review} />}</div>{menu.length > 0 && <AdminRowActionMenu label={`More actions for ${name}`} items={menu} />}</div>
-      <p className="ui-review-text">{review.displayText || review.originalText}</p>
-      {review.displayText && review.displayText !== review.originalText && <p><small>The reviewer wrote</small><br />{review.originalText}</p>}
+      <p className="ui-review-text">{review.originalText}</p>
+      {review.featured && !fiveStars && <AdminNote kind="information" id="review-featured-before" title="Not on the home page." text="Only reviews with 5 stars show there." />}
       {canModerate && !published && !review.publicationAcknowledgement && <AdminNote kind="blocking-warning" title="Cannot be published yet." text="There is no record that the reviewer agreed to publish it." />}
       <BuyerNote review={review} canChoose={Boolean(canLinkIdentity)} busy={busy || unsaved} onConnect={(orderId) => void onUpdate({ action: "link_identity", orderId, verifiedBuyer: true }, "Order connected")} onChoose={() => onDialog("link")} onOpen={onOpen} />
       <dl>
@@ -138,12 +140,10 @@ export function ReviewPreview({ review, sources, permissions: { canModerate, can
       </dl>
       {found && found.choices > 1 && canLinkIdentity && <div className="ui-review-choices"><p>This {matchedBy(found)} has {found.choices} orders without a review. The newest was chosen.</p><AdminButton disabled={busy || unsaved} onClick={() => onDialog("link")}>Choose another order</AdminButton></div>}
       {review.sellerReplyText && <p><small>The shop replied{review.sellerRepliedAt && ` ${reviewDate(review.sellerRepliedAt)}`}</small><br />{review.sellerReplyText}</p>}
-      {canModerate && (draft
-        ? <form className="ui-review-form" onSubmit={(event) => { event.preventDefault(); if (!busy) onSaveDraft(draft); }}>
-          <AdminField label={draft.field === "displayText" ? "Published text" : "The shop's reply"} hint={draft.field === "displayText" ? "The reviewer's own words stay on record." : "Everybody can read it under the review."}>{(control) => <textarea {...control} autoFocus rows={4} maxLength={2000} readOnly={busy} value={draft.text} onChange={(event) => onDraft({ ...draft, text: event.target.value })} />}</AdminField>
-          <div><AdminButton kind="quiet" onClick={() => onDraft(null)} disabled={busy}>Cancel</AdminButton><AdminButton type="submit" kind="main" saving={busy}>Save</AdminButton></div>
-        </form>
-        : <AdminButton icon={<Pencil aria-hidden="true" />} onClick={() => write("displayText")}>Edit the published text</AdminButton>)}
+      {canModerate && draft && <form className="ui-review-form" onSubmit={(event) => { event.preventDefault(); if (!busy) onSaveDraft(draft); }}>
+        <AdminField label="The shop's reply" hint="Everybody can read it under the review.">{(control) => <textarea {...control} autoFocus rows={4} maxLength={2000} readOnly={busy} value={draft.text} onChange={(event) => onDraft({ ...draft, text: event.target.value })} />}</AdminField>
+        <div><AdminButton kind="quiet" onClick={() => onDraft(null)} disabled={busy}>Cancel</AdminButton><AdminButton type="submit" kind="main" saving={busy}>Save</AdminButton></div>
+      </form>}
       {unsaved && <AdminNote kind="blocking-warning" title={`${published ? "Reject is" : review.status === "REJECTED" ? "Publish is" : "Publish and Reject are"} off.`} text="Save or cancel your text first." />}
     </AdminListPreview>
   );

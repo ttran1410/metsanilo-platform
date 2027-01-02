@@ -5,7 +5,7 @@ code:
   - src/app/[locale]
   - src/domain/storefront-themes.ts
   - src/app/admin/theme
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Storefront looks (white label)
@@ -81,6 +81,7 @@ Going back does not restore texts. Every text has its own "Use the original text
 | For a delivery only the street is required | 2026-12-31 |
 | Sato's Reviews page says what "Verified buyer" means and that other reviewers are not checked, because the Finnish consumer authority wants a shop to say whether it checks reviews. The pictures lack the line | 2026-12-31 |
 | During a pause Sato keeps the berries and prices | 2026-12-31 |
+| The home page shows only reviews with 5 stars that staff chose, and says so. With none that part is hidden. The Reviews page shows every published review, in the customer's own words (#1506) | 2027-01-02 |
 | Whether a season is over follows the seasons and dates that staff set, never the calendar year | 2026-12-31 |
 
 ## Where the design gives way to the code

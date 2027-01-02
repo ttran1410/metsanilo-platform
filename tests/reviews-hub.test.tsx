@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ReviewsHub, type PublishedReview } from "@/app/[locale]/_looks/classic/reviews-hub";
 
 const guest: PublishedReview = {
-  id: "guest", displayName: "Guest", rating: 3, displayText: "Fresh berries",
+  id: "guest", displayName: "Guest", rating: 3, text: "Fresh berries",
   verifiedBuyer: false, verificationType: "UNVERIFIED",
   sellerReplyText: null, sellerRepliedAt: null, productId: null, createdAt: "2026-07-14",
 };

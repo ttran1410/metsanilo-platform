@@ -8,8 +8,8 @@ import { updateAdminSettings } from "./admin-settings-actions";
 import { withoutFields } from "./without-fields";
 import type { AdminListQuery } from "@/lib/admin-list-query";
 
-/** Kept with the review, but no screen shows them (#963). `verifiedBuyer` says what staff need of `verificationType`. */
-const visibleReview = <T extends { acknowledgedAt: unknown; featuredUntil: unknown; verificationType: unknown }>(review: T) => withoutFields(review, ["acknowledgedAt", "featuredUntil", "verificationType"]);
+/** Kept with the review, but no screen shows them (#963). `verifiedBuyer` says what staff need of `verificationType`, and `displayText` is what staff wrote before #1506. */
+const visibleReview = <T extends { acknowledgedAt: unknown; displayText: unknown; featuredUntil: unknown; verificationType: unknown }>(review: T) => withoutFields(review, ["acknowledgedAt", "displayText", "featuredUntil", "verificationType"]);
 
 function actorId(context: AdminActionContext) {
   assertAdminActionContext(context);
