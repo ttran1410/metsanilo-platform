@@ -214,7 +214,8 @@ describe("money on an order that ended without a handover (#716, #718)", () => {
     expect(await refundRows()).toHaveLength(2);
     expect(await refundAudit()).not.toHaveProperty("outsideWindow");
     await expect(refundCents(1)).rejects.toMatchObject({ code: "REFUND_EXCEEDS_PAID" });
-    await expect(deleteManagerOrder(database, { orderId, publicReference: (await currentOrder()).publicReference, reason: "Test order", actor: "manager@example.test" })).resolves.toMatchObject({ success: true });
+    // It was paid, so it stays in the sales, also now that the shop holds nothing (#1509).
+    await expect(deleteManagerOrder(database, { orderId, publicReference: (await currentOrder()).publicReference, reason: "Test order", actor: "manager@example.test" })).rejects.toMatchObject({ code: "PAYMENT_EXISTS", message: expect.stringContaining("Archive it instead") });
   });
 
   it.each(CAPACITY_RELEASING_STATUSES)("refunds a %s order in full without the override, also with a pending fee, and takes no new payment on it", async (status) => {

@@ -12,7 +12,8 @@ import type { AdminOrder } from "../types/admin-order";
 import { CancelRequestMark } from "./cancel-request-mark";
 import { CustomerMessageLines } from "./customer-message";
 import type { BoardProps } from "./order-day-board";
-import { berryColor, nextStep, OrderBerries, orderCount, orderLitres, ordersLitres, orderMethod, orderPackages, OrderPackages, STEPS, type ProductLabel, type Step } from "./order-presentation";
+import { berryColor, nextStep, OrderBerries, orderCount, orderLitres, ordersLitres, orderMethod, orderPackages, OrderPackages, realOrders, STEPS, type ProductLabel, type Step } from "./order-presentation";
+import { TestOrderMark } from "./test-order-mark";
 
 const COLUMNS = [
   { status: "CONFIRMED", title: "Confirmed", phoneTitle: "To pick", Icon: CircleCheck, empty: "Nothing waits to be picked" },
@@ -24,7 +25,7 @@ type Column = (typeof COLUMNS)[number]["status"];
 /** Litres still to pick per berry, in the shop's order of berries. */
 function toPick(orders: AdminOrder[], products: ProductLabel[]) {
   const berries = new Map<string, { name: string; color: ProductLabel["color"]; place: number; ml: number }>();
-  for (const { productId, productNameEn, status, volumeMl } of orders) {
+  for (const { productId, productNameEn, status, volumeMl } of realOrders(orders)) {
     if (status !== "CONFIRMED" && status !== "PICKING") continue;
     const place = products.findIndex(({ id }) => id === productId);
     const berry = berries.get(productId) ?? { name: products[place]?.nameEn ?? productNameEn, color: products[place]?.color ?? null, place: place < 0 ? products.length : place, ml: 0 };
@@ -72,9 +73,9 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<Column>("CONFIRMED");
-  const columns = COLUMNS.map((column) => ({ ...column, orders: orders.filter(({ status }) => status === column.status) }));
+  const columns = COLUMNS.map((column) => ({ ...column, orders: orders.filter(({ status }) => status === column.status) })).map((column) => ({ ...column, counted: realOrders(column.orders) }));
   const berries = toPick(orders, products);
-  const notConfirmed = <NotConfirmed count={orders.filter(({ status }) => status === "NEW").length} />;
+  const notConfirmed = <NotConfirmed count={realOrders(orders).filter(({ status }) => status === "NEW").length} />;
   const focus = useFocusAfterMove(orders);
 
   function action(order: AdminOrder) {
@@ -92,11 +93,12 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
     const shown = columns.find(({ status }) => status === tab)!;
     return <>
       {notConfirmed}
-      <nav className="ui-board-tabs" aria-label="Packing steps">{columns.map(({ status, phoneTitle, orders: waiting }) => <button key={status} type="button" aria-pressed={status === tab} onClick={() => setTab(status)}>{phoneTitle} <span>{waiting.length}</span></button>)}</nav>
-      <p className="ui-board-sum" {...focus.title(tab)}>{shown.orders.length === 0 ? shown.empty : `${orderCount(shown.orders)}, ${ordersLitres(shown.orders)}`}</p>
+      <nav className="ui-board-tabs" aria-label="Packing steps">{columns.map(({ status, phoneTitle, counted }) => <button key={status} type="button" aria-pressed={status === tab} onClick={() => setTab(status)}>{phoneTitle} <span>{counted.length}</span></button>)}</nav>
+      <p className="ui-board-sum" {...focus.title(tab)}>{shown.orders.length === 0 ? shown.empty : `${orderCount(shown.counted)}, ${ordersLitres(shown.counted)}`}</p>
       <ul className="ui-board-cards" {...focus.list(tab)}>{shown.orders.map((order) => <li className="ui-board-card" key={order.id}>
         <strong className="ui-board-berries"><OrderPackages order={order} products={products} /></strong>
         <div className="ui-board-line"><p>{order.customerName}<small><Link href={`/admin/orders/${order.id}`}>{order.publicReference}</Link>, {orderMethod(order).toLowerCase()}</small></p>{action(order)}</div>
+        <TestOrderMark order={order} />
         <CancelRequestMark order={order} />
         <CustomerMessageLines order={order} />
       </li>)}</ul>
@@ -108,8 +110,8 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
       <h2 id="ui-board-pick-title">To pick today</h2>
       {berries.length ? <ul>{berries.map(({ id, name, color, ml }) => <li key={id}><AdminProductName color={color}>{name} <strong>{orderLitres(ml)}</strong></AdminProductName></li>)}</ul> : <p>Everything is picked</p>}
     </section>
-    <div className="ui-board-columns">{columns.map(({ status, title, Icon, empty, orders: waiting }) => <section key={status} aria-label={title}>
-      <header><Icon aria-hidden="true" /><h2 {...focus.title(status)}>{title}</h2><span>{waiting.length}</span><span>{ordersLitres(waiting)}</span></header>
+    <div className="ui-board-columns">{columns.map(({ status, title, Icon, empty, orders: waiting, counted }) => <section key={status} aria-label={title}>
+      <header><Icon aria-hidden="true" /><h2 {...focus.title(status)}>{title}</h2><span>{counted.length}</span><span>{ordersLitres(counted)}</span></header>
       {waiting.length === 0 ? <p className="ui-board-empty">{empty}</p> : <ul {...focus.list(status)}>{waiting.map((order) => <li className="ui-board-card" key={order.id}>
         <strong>{order.quantity > 1 ? <AdminProductName color={berryColor(order, products)}>{order.productNameEn} {orderPackages(order)}</AdminProductName> : <OrderBerries order={order} products={products} />}</strong>
         <AdminRowActionMenu compact="row" label={`More for ${order.publicReference}`} items={[
@@ -119,6 +121,7 @@ export function PackingBoard({ orders, products, phone, canTransition, canUpdate
         ]} />
         <p>{order.customerName}, {orderMethod(order).toLowerCase()}<small>{order.publicReference}</small></p>
         {action(order)}
+        <TestOrderMark order={order} />
         <CancelRequestMark order={order} />
         <CustomerMessageLines order={order} />
       </li>)}</ul>}

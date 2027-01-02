@@ -9,6 +9,7 @@ import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { loadProductSales, productGaps } from "./product-sales";
 import { shopToday } from "./shop-time";
 import { settingsConflict } from "./settings-conflict";
+import { realOrder } from "./test-orders";
 
 const codePattern = /^[A-Z0-9][A-Z0-9_-]{1,39}$/;
 
@@ -244,6 +245,7 @@ export async function synchronizeProductAvailabilityWindow(
   const activeOrders = await transaction.select({ id: orders.id, fulfillmentDate: orders.fulfillmentDate }).from(orders).where(and(
     eq(orders.productId, productId),
     eq(orders.shopId, shopId),
+    realOrder,
     inArray(orders.status, ["NEW", "CONFIRMED", "PICKING", "READY", "OUT_FOR_DELIVERY"]),
   ));
   const conflictingOrder = activeOrders.find((order) => order.fulfillmentDate < availableFrom || order.fulfillmentDate > availableThrough);

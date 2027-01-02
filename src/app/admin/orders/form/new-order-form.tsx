@@ -33,6 +33,8 @@ export type NewOrderPermissions = {
   /** Without `orders.read` the form stays here after saving instead of opening Orders (#604 C8). */
   canReadOrders?: boolean;
   canReadProducts?: boolean;
+  /** Offers "This is a test order". Only for an admin (#1509). */
+  canMakeTest?: boolean;
 };
 /** More than the number only for somebody who may read orders. */
 type SavedOrder = { id: string; publicReference: string } & Partial<MessageOrder>;
@@ -68,7 +70,7 @@ function leaveReply({ id, userId }: FromConversation, reply: string) {
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile || errors.orderSource ? 0 : errors.fulfillmentDate ? 1 : 2;
 
-function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromConversation, cancelHref, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, onAgain }: { products: FormProduct[]; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; fromWaiting?: FromWaiting; fromConversation?: FromConversation; cancelHref?: string; onAgain: () => void } & NewOrderPermissions) {
+function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromConversation, cancelHref, canSearchCustomers = false, canSaveProfile = false, canChangePrice = false, canOverrideClosedDay = false, canConfirm = false, canReadOrders = false, canReadProducts = false, canMakeTest = false, onAgain }: { products: FormProduct[]; webShopPause?: { id: string } | null; forCustomer?: CustomerRow; fromWaiting?: FromWaiting; fromConversation?: FromConversation; cancelHref?: string; onAgain: () => void } & NewOrderPermissions) {
   const router = useRouter();
   const phone = usePhone();
   const today = shopToday();
@@ -88,6 +90,8 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
   const [pricing, setPricing] = useState(false);
   const [banner, setBanner] = useState<FormBanner | null>(null);
   const [saving, setSaving] = useState<NewStatus | null>(null);
+  /** It takes no litres and no customer, so neither the day nor who orders can stop it. */
+  const [isTest, setIsTest] = useState(false);
   const running = useRef(false);
   const sources = useOrderSources();
   const { days, check, reload } = useOrderStock(draft, from);
@@ -109,11 +113,12 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
   const feeCents = delivery ? parseEuros(draft.deliveryFee) : 0;
   const total = feeCents === null ? "Fee missing" : orderMoney(price.cents + feeCents);
   const berry = products.find(({ product }) => product.id === draft.productId)?.product.nameEn.toLowerCase();
-  const savesProfile = canSaveProfile && saveProfile;
-  const cannotSave = isRefused(check, override) || price.undecided || !draft.fulfillmentDate;
+  const savesProfile = canSaveProfile && saveProfile && !isTest;
+  const whoAsks = isTest ? null : who.question;
+  const cannotSave = (!isTest && isRefused(check, override)) || price.undecided || !draft.fulfillmentDate;
 
   const say = (title: string, text: string, action?: FormBanner["action"], forQuestion = false) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1, forQuestion }));
-  if (banner?.forQuestion && !who.question) setBanner(null);
+  if (banner?.forQuestion && !whoAsks) setBanner(null);
   function refuse(wrong: OrderFieldErrors) {
     const count = Object.keys(wrong).length;
     setErrors(wrong);
@@ -145,17 +150,17 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
     setBerryIsSet(true);
     const wrong = { ...contactErrors(draft), ...deliveryErrors(draft, { whole: savesProfile }) };
     if (Object.keys(wrong).length > 0) return refuse(wrong);
-    if (who.question) return askFirst("Order not created.");
+    if (whoAsks) return askFirst("Order not created.");
     running.current = true;
     setSaving(status);
     setBanner(null);
     const { productId, packageId, quantity, fulfillmentDate, fulfillmentMethod, locale } = draft;
     const result = await saveOrderForm<SavedOrder>("/api/admin/orders/external", "POST", {
       idempotencyKey, status, source: draft.orderSource, productId, packageId, quantity, fulfillmentDate, fulfillmentMethod, locale, ...contactValues(draft), ...deliveryValues(draft),
-      customerId: customer?.id, ...(who.answers.length > 0 && { customerAnswers: who.answers }), expectedCustomerVersion: customer?.version, profileSaveIntent: savesProfile ? "SAVE" : "ORDER_ONLY",
+      ...(isTest ? { isTest } : { customerId: customer?.id, ...(who.answers.length > 0 && { customerAnswers: who.answers }), expectedCustomerVersion: customer?.version, profileSaveIntent: savesProfile ? "SAVE" : "ORDER_ONLY" }),
       ...(fromWaiting && { waitingEntry: { id: fromWaiting.id, expectedVersion: fromWaiting.version } }),
       ...(fromConversation && { conversationId: fromConversation.id }),
-      ...(override && { allowDateOverride: true }), ...(price.isAgreed && { agreedItemSubtotalCents: price.cents, adjustmentReason: price.reason }),
+      ...(override && !isTest && { allowDateOverride: true }), ...(price.isAgreed && { agreedItemSubtotalCents: price.cents, adjustmentReason: price.reason }),
     });
     running.current = false;
     setSaving(null);
@@ -176,7 +181,7 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
     router.replace(`/admin/orders?${new URLSearchParams({ created: id, open: id })}`);
   }
 
-  const stockNote = <StockNote check={check} day={draft.fulfillmentDate} volumeMl={(pack?.volumeMl ?? 0) * draft.quantity} override={override} onOverride={canOverrideClosedDay ? (on) => { setBerryIsSet(true); setExceptionFor(on ? place : ""); } : undefined} onRetry={reload} />;
+  const stockNote = isTest ? null : <StockNote check={check} day={draft.fulfillmentDate} volumeMl={(pack?.volumeMl ?? 0) * draft.quantity} override={override} onOverride={canOverrideClosedDay ? (on) => { setBerryIsSet(true); setExceptionFor(on ? place : ""); } : undefined} onRetry={reload} />;
   const question = <PriceQuestion price={price} canChangePrice={canChangePrice} onKeep={() => setPricing(true)} />;
   const pastDay = draft.fulfillmentDate !== "" && draft.fulfillmentDate < today && <AdminNote kind="blocking-warning" text="This day has passed. Did the customer already get the berries?" action={<AdminButtonLink size="small" href="/admin/manual-orders/past">Record a past order</AdminButtonLink>} />;
   const pastLink = <AdminButtonLink href="/admin/manual-orders/past" kind={phone ? "quiet" : "second"} icon={<History aria-hidden="true" />}>Record a past order</AdminButtonLink>;
@@ -189,13 +194,18 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
 
   const row = { label: "Berries", value: `${packagesText(draft.quantity, pack?.volumeMl ?? 0)} ${berry}` };
   const money = <MoneyRows rows={[{ label: "Berries", value: orderMoney(price.cents) }, ...(delivery ? [{ label: "Delivery", value: feeCents === null ? "Not set" : orderMoney(feeCents) }] : [])]} total={total} onChangePrice={canChangePrice ? () => { setBerryIsSet(true); setPricing(true); } : undefined} />;
-  const profile = canSaveProfile && customer && <label className="ui-entry-check"><input type="checkbox" checked={saveProfile} onChange={(event) => setNotSavedFor(event.target.checked ? null : customer.id)} />Save to customer profile</label>;
-  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title={phone ? "Who is it for?" : "Customer"} sources={sources} customer={customer} canSearch={canSearchCustomers} onCustomer={who.choose} about={<CustomerAbout who={who} draft={draft} set={set} phone={phone} canChangeCustomers={canSaveProfile} />}>{phone && pastLink}</CustomerFields>;
+  const profile = canSaveProfile && customer && !isTest && <label className="ui-entry-check"><input type="checkbox" checked={saveProfile} onChange={(event) => setNotSavedFor(event.target.checked ? null : customer.id)} />Save to customer profile</label>;
+  // An order for somebody who waits or wrote is real.
+  const testTick = canMakeTest && !fromWaiting && !fromConversation && <>
+    <label className="ui-entry-check"><input type="checkbox" checked={isTest} onChange={(event) => setIsTest(event.target.checked)} />This is a test order</label>
+    {isTest && <AdminNote kind="blocking-warning" title="Only to try the shop." text="It takes no litres, counts nowhere and saves no customer. It gets the word TEST, and this cannot be changed later. You can always delete it. Write a made-up name and number." />}
+  </>;
+  const customerFields = <CustomerFields draft={draft} set={set} errors={errors} phone={phone} title={phone ? "Who is it for?" : "Customer"} sources={sources} customer={customer} canSearch={canSearchCustomers} onCustomer={who.choose} about={!isTest && <CustomerAbout who={who} draft={draft} set={set} phone={phone} canChangeCustomers={canSaveProfile} />}>{testTick}{phone && pastLink}</CustomerFields>;
 
   async function goTo(next: number) {
     const wrong = next === 1 ? contactErrors(draft) : {};
     if (Object.keys(wrong).length > 0) { setErrors(wrong); say("Check the customer.", "The order needs a name and a way to reach the customer."); return; }
-    if (next === 1 && await who.askNow()) return askFirst("Check the customer.");
+    if (next === 1 && !isTest && await who.askNow()) return askFirst("Check the customer.");
     setBanner(null);
     if (next === 2) setBerryIsSet(true);
     setStep(next);
@@ -211,7 +221,7 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
         {fromConversation && !fromWaiting && <AdminNote kind="information" id={`conversation-order-${fromConversation.id}`} title="From the conversation." text={`The order is linked to the conversation with ${shownName(fromConversation.title)}.${fromConversation.canAnswer ? " A reply waits there after you save. You send it yourself." : ""}`} />}
         {webShopPause && <AdminNote kind="warning" id={`web-shop-paused-${webShopPause.id}`} title="The web shop is paused." text="Customers cannot order there now. You can still enter orders here." />}
       </>}
-      unsaved={changed || price.isAgreed} step={step} onStep={(next) => void goTo(next)} cancelHref={cancelHref ?? (canReadOrders ? "/admin/orders" : "/admin")} onSubmit={() => void create("NEW")}
+      unsaved={changed || price.isAgreed || isTest} step={step} onStep={(next) => void goTo(next)} cancelHref={cancelHref ?? (canReadOrders ? "/admin/orders" : "/admin")} onSubmit={() => void create("NEW")}
       total={total} nextDisabled={step === 1 && cannotSave}
       mainButton={phone ? createButton : <>{profile}{createButton}{confirmButton}</>}
       sections={phone ? [

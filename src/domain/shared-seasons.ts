@@ -15,6 +15,7 @@ import { shopToday } from "./shop-time";
 import { loadHarvestCapacity, loadHarvestOrders } from "./season-reporting";
 import { assertSeasonVersion, assertValidWindow, changedFields, changeHarvestSeason, dayBlocksRemoval, findUnfinishedOrder, insertHarvestSeason, newPauseReason, type SeasonStatus, type SeasonTransaction } from "./seasons";
 import { loadPeopleWaiting, noteHarvestStatus } from "./waiting-list";
+import { realOrder } from "./test-orders";
 
 export type SharedSeasonInput = {
   nameFi: string;
@@ -334,17 +335,17 @@ async function loadAssignmentUsage(database: Database, assignmentIds: string[]) 
   };
   const [unfinished, unfinishedReported, sold, credited, planned] = await Promise.all([
     database.selectDistinct({ id: orders.seasonId }).from(orders)
-      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds), isUnfinished)),
+      .where(and(eq(orders.shopId, SHOP_ID), realOrder, inArray(orders.seasonId, assignmentIds), isUnfinished)),
     database.selectDistinct({ id: orders.reportingAssignmentId }).from(orders)
-      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds), isUnfinished)),
+      .where(and(eq(orders.shopId, SHOP_ID), realOrder, inArray(orders.reportingAssignmentId, assignmentIds), isUnfinished)),
     // One credited to another harvest needs this one's dates only until it is finished, because the server then refuses to leave it out.
     database.select({ id: orders.seasonId, ...days(or(isNull(orders.reportingAssignmentId), eq(orders.reportingAssignmentId, orders.seasonId), isUnfinished)) }).from(orders)
       .innerJoin(harvestSeasons, and(eq(harvestSeasons.id, orders.seasonId), eq(harvestSeasons.shopId, orders.shopId)))
-      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.seasonId, assignmentIds))).groupBy(orders.seasonId),
+      .where(and(eq(orders.shopId, SHOP_ID), realOrder, inArray(orders.seasonId, assignmentIds))).groupBy(orders.seasonId),
     // An order sold from the harvest it is credited to counts once.
     database.select({ id: orders.reportingAssignmentId, ...days(undefined) }).from(orders)
       .innerJoin(harvestSeasons, and(eq(harvestSeasons.id, orders.reportingAssignmentId), eq(harvestSeasons.shopId, orders.shopId)))
-      .where(and(eq(orders.shopId, SHOP_ID), inArray(orders.reportingAssignmentId, assignmentIds), sql`${orders.seasonId} is not ${orders.reportingAssignmentId}`)).groupBy(orders.reportingAssignmentId),
+      .where(and(eq(orders.shopId, SHOP_ID), realOrder, inArray(orders.reportingAssignmentId, assignmentIds), sql`${orders.seasonId} is not ${orders.reportingAssignmentId}`)).groupBy(orders.reportingAssignmentId),
     database.select({ id: availability.seasonId, rows: count() }).from(availability)
       .where(and(eq(availability.shopId, SHOP_ID), inArray(availability.seasonId, assignmentIds), dayBlocksRemoval(today))).groupBy(availability.seasonId),
   ]);

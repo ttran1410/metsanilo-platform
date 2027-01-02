@@ -11,6 +11,7 @@ import { HandoverPanel } from "./handover-panel";
 import type { BoardProps } from "./order-day-board";
 import { nextStep, orderAddress, OrderPackages, OrderPayment, OrderStatusBadge, STEPS } from "./order-presentation";
 import { useFocusAfterHandover, type HandoverProps } from "./pickup-desk";
+import { TestOrderMark } from "./test-order-mark";
 
 const ICON_LINK = "ui-button ui-button-second ui-button-large ui-button-icon";
 
@@ -29,6 +30,7 @@ export function Deliveries({ orders, products, canTransition, canUpdate, onAsk, 
       const address = orderAddress(order);
       return <li className="ui-board-card" key={order.id}>
         <div className="ui-board-line"><p><strong>{order.customerName}</strong><span>{address || <strong className="ui-order-due">Address missing</strong>}</span></p><OrderStatusBadge status={order.status} /></div>
+        <TestOrderMark order={order} />
         <CancelRequestMark order={order} />
         <CustomerMessageLines order={order} />
         <div className="ui-board-line"><OrderPackages order={order} products={products} /><span><OrderPayment order={order} /></span></div>

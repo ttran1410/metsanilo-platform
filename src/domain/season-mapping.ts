@@ -9,6 +9,7 @@ import { CLOSED_ORDER_STATUSES } from "./order-transitions";
 import type { SeasonStatus, SeasonTransaction } from "./seasons";
 import { insertSharedSeason } from "./shared-seasons";
 import { shopToday } from "./shop-time";
+import { realOrder } from "./test-orders";
 
 /** One group is one transaction with two calls per window; Turso ends an interactive transaction after 5 seconds. */
 const MAX_WINDOWS_PER_GROUP = 25;
@@ -84,7 +85,7 @@ async function loadSnapshot(reader: Reader) {
   const windows = await reader.select().from(harvestSeasons).where(eq(harvestSeasons.shopId, SHOP_ID)).orderBy(harvestSeasons.startDate, harvestSeasons.id);
   const seasonRows = await reader.select().from(seasons).where(eq(seasons.shopId, SHOP_ID)).orderBy(seasons.startDate, seasons.id);
   const openOrders = await reader.select({ windowId: orders.seasonId, total: count() }).from(orders)
-    .where(and(eq(orders.shopId, SHOP_ID), notInArray(orders.status, [...CLOSED_ORDER_STATUSES])))
+    .where(and(eq(orders.shopId, SHOP_ID), realOrder, notInArray(orders.status, [...CLOSED_ORDER_STATUSES])))
     .groupBy(orders.seasonId);
   return {
     windows: new Map(windows.map((window) => [window.id, window])),
@@ -234,7 +235,7 @@ export async function getMappingInvariants(reader: Reader) {
     volumeMl: sum(orders.volumeMl).mapWith(Number),
     itemSubtotalCents: sum(orders.itemSubtotalCents).mapWith(Number),
     finalTotalCents: sum(orders.finalTotalCents).mapWith(Number),
-  }).from(orders).where(eq(orders.shopId, SHOP_ID));
+  }).from(orders).where(and(eq(orders.shopId, SHOP_ID), realOrder));
   const [capacityTotals] = await reader.select({
     availabilityRows: count(),
     capacityMl: sum(availability.capacityMl).mapWith(Number),

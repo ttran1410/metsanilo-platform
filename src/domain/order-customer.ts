@@ -6,6 +6,7 @@ import { findClaimHolders, freeContact, hasSameContact, resolveCustomerIdentity,
 import { distinctSecondNames, loadSecondNames, saveSecondNames } from "./customer-second-names";
 import { CONTACT_FIELDS, isSameFullName, MAX_SECOND_NAMES, nameFits, type ContactField } from "./customer-search";
 import { DomainError } from "./errors";
+import { realOrder } from "./test-orders";
 
 /** Who a staff order is for (#1176). When its details point to somebody else, one question waits for an answer before anything is saved. */
 
@@ -77,7 +78,7 @@ export async function lookAtDetails(database: Reader, input: Details) {
   const owners = new Map(written.map((field) => [field, isWeak(field) && (input.mobile || input.email) ? []
     : people.filter((person) => hasSameContact(field, person[field], input[field]) || claims[field] === person.id)]));
   const show = async (shown: Person[]) => {
-    const rows = await database.select({ id: orders.customerId, total: count() }).from(orders).where(and(eq(orders.shopId, shopId), inArray(orders.customerId, shown.map(({ id }) => id)))).groupBy(orders.customerId);
+    const rows = await database.select({ id: orders.customerId, total: count() }).from(orders).where(and(eq(orders.shopId, shopId), realOrder, inArray(orders.customerId, shown.map(({ id }) => id)))).groupBy(orders.customerId);
     return shown.map(({ id, name: saved, version }): AskedCustomer => ({ id, name: saved, version, orders: rows.find((row) => row.id === id)?.total ?? 0 }));
   };
   const readable = (value: string | null) => input.canReadCustomers ? value : null;

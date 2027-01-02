@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { HandCoins, Info } from "lucide-react";
-import { WHY_CANCEL, type ContactChannel, type OrderStatus } from "@/domain/order-transitions";
+import { STAYS_IN_SALES, staysInSales } from "@/domain/order-deletion";
+import { holdsLitres, WHY_CANCEL, type ContactChannel, type OrderStatus } from "@/domain/order-transitions";
 import { permissionLabel } from "@/lib/permissions";
 import { AdminConfirmDialog, AdminDialog } from "../../presentation";
 import { AdminDialogSum } from "../../ui/primitives";
@@ -309,8 +310,8 @@ function NewOwnerDialog({ detail, saving, failure, onSend, onClose }: DialogProp
 
 function DeleteDialog({ detail, facts, saving, failure, onSend, onClose }: DialogProps) {
   const { order } = detail;
-  if ((facts.heldCents ?? 0) > 0) return <AdminConfirmDialog open blocked title={`${order.publicReference} cannot be deleted`} description={`It holds a payment of ${orderMoney(facts.heldCents!)}, and payments must stay on record. ${facts.closed ? "Return the money first." : "Cancel the order and return the money first."}`} cancelLabel="Close" onCancel={onClose} onConfirm={() => {}} />;
-  return <DeleteOrderDialog publicReference={order.publicReference} description={`The order of ${order.customerName} cannot be brought back.${facts.closed ? "" : ` ${orderLitres(order.volumeMl)} go back on sale for ${orderDay(order.fulfillmentDate)}.`}`} saving={saving} failure={failure} onClose={onClose} onDelete={(payload) => onSend({ kind: "delete", payload }, `${order.publicReference} deleted`)} />;
+  if (staysInSales({ ...order, ...detail.paymentSummary })) return <AdminConfirmDialog open blocked title={`${order.publicReference} cannot be deleted`} description={`${STAYS_IN_SALES} ${facts.closed ? "Archive it instead." : "Cancel it instead."}`} cancelLabel="Close" onCancel={onClose} onConfirm={() => {}} />;
+  return <DeleteOrderDialog publicReference={order.publicReference} description={`${order.isTest ? "This test order" : `The order of ${order.customerName}`} cannot be brought back.${!holdsLitres(order) ? "" : ` ${orderLitres(order.volumeMl)} go back on sale for ${orderDay(order.fulfillmentDate)}.`}`} saving={saving} failure={failure} onClose={onClose} onDelete={(payload) => onSend({ kind: "delete", payload }, `${order.publicReference} deleted`)} />;
 }
 
 export function deliveryAddress({ streetAddress, postalCode, city }: OrderDetail["order"]) {

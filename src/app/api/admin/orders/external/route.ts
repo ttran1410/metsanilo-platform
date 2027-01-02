@@ -40,6 +40,8 @@ const command = z.object({
   waitingEntry: z.object({ id: z.string().min(1), expectedVersion: z.number().int().positive() }).optional(),
   /** The conversation it was agreed in; the link is saved with the order or not at all (#1204). */
   conversationId: z.string().min(1).max(100).optional(),
+  /** A test order; the domain lets only an admin make one (#1509). */
+  isTest: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {

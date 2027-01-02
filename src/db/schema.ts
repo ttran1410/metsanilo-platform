@@ -790,6 +790,8 @@ export const orders = sqliteTable(
     entryPoint: text("entry_point", { enum: ["CHAT"] }),
 
     historicalEntry: integer("historical_entry", { mode: "boolean" }).notNull().default(false),
+    /** An admin made it to try the shop (#1509). Set only when the order is made; it never changes. Read `realOrder` in `src/domain/test-orders.ts` before you count orders. */
+    isTest: integer("is_test", { mode: "boolean" }).notNull().default(false),
     statusReason: text("status_reason"),
     contactedAt: text("contacted_at"),
     contactedBy: text("contacted_by"),

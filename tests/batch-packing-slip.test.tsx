@@ -106,3 +106,13 @@ it("starts on the list, so the keyboard can scroll it, and keeps the buttons out
   await press("Tab");
   expect(document.activeElement).toBe(list);
 });
+
+it("names a test order on the paper, and leaves it out of every sum (#1509)", async () => {
+  const text = await render([order("a", "CONFIRMED"), order("b", "CONFIRMED", { isTest: true })]);
+  expect(text).toContain("1 order, 10 L. Orders with the word TEST are not real. Do not pack them.");
+  expect(text).toContain("Blueberry, 10 litres110 L");
+  expect([...container.querySelectorAll("caption span")].map((sum) => sum.textContent)).toEqual(["1 order, 10 L"]);
+  expect(text).toContain("TEST, Customer b");
+  expect(text).not.toContain("TEST, Customer a");
+  expect(await render([order("a", "CONFIRMED")])).not.toContain("TEST");
+});

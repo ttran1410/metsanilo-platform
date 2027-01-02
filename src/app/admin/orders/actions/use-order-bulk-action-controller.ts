@@ -68,7 +68,7 @@ export function useOrderBulkActionController({ selected, pendingDelete, onSelect
       const completed = completedIds(outcomes);
       onSelectedChange((currentSelected) => currentSelected.filter((id) => !completed.has(id)));
       onDeletePendingClear();
-      const skippedPaid = pendingDelete.skippedPaid.map((order) => ({ id: order.id, status: "skipped" as const, reason: "Orders with remaining payments cannot be deleted." }));
+      const skippedPaid = pendingDelete.skippedPaid.map((order) => ({ id: order.id, status: "skipped" as const, reason: "The order was paid, so it stays in the sales. Cancel or archive it instead." }));
       onBatchResult(createBatchNotice("delete", [...outcomes, ...skippedPaid]));
       if (outcomes.some((outcome) => outcome.status === "succeeded")) {
         window.dispatchEvent(new Event("metsanilo:orders-refreshed"));

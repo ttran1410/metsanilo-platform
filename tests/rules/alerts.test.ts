@@ -6,12 +6,15 @@ import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { POST as RUN_AUTOMATION } from "@/app/api/admin/automation/run/route";
 import { GET as DASHBOARD } from "@/app/api/admin/dashboard/route";
+import { POST as PHONE_ORDER } from "@/app/api/admin/orders/external/route";
 import { POST as KEEP_ORDER } from "@/app/api/admin/orders/[id]/keep/route";
+import { POST as ORDER_LINK } from "@/app/api/admin/orders/[id]/link/route";
+import { DELETE as DELETE_ORDER } from "@/app/api/admin/orders/[id]/route";
 import { POST as ORDER_STATUS } from "@/app/api/admin/orders/[id]/status/route";
 import { POST as ASK_TO_CANCEL } from "@/app/api/public/orders/cancel-request/route";
 import { POST as WEB_ORDER } from "@/app/api/public/orders/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { availability, orderLinks, orders, packages, products, shops } from "@/db/schema";
+import { availability, notifications, orderLinks, orders, packages, products, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "../auth-fixture";
 
@@ -101,4 +104,35 @@ it("[ALERT-11] Run automation skips an order whose customer asked to cancel, unt
   await move(liisa, "PICKING");
   expect(await statusOf(liisa)).toBe("PICKING");
   expect(await asking()).toEqual(["Liisa"]);
+});
+
+it("[ALERT-04] Alerts are not deleted, not even when the order is. A test order makes no alert", async () => {
+  // In the evening, because a picking order gets its reminder from 19:00.
+  clock("19:00");
+  const admin = (await provisionAuthenticatedTestUser(database, { id: "admin", shopId: SHOP, role: "ADMIN", email: "admin@example.com", password: "Valid!pass123" })).headers.get("cookie")!;
+  const alertsOf = async (id: string) => (await database.select().from(notifications).where(eq(notifications.orderId, id))).sort((one, other) => one.category.localeCompare(other.category));
+  /** One order through every step that alerts staff: new, left waiting, asked to cancel, still being picked in the evening. */
+  const live = async (isTest: boolean) => {
+    const { id } = await dataOf(PHONE_ORDER(request("admin/orders/external", "POST", { idempotencyKey: crypto.randomUUID(), productId: "bilberry", packageId: "bilberry-5", quantity: 1, fulfillmentDate: TODAY, fulfillmentMethod: "PICKUP", locale: "en", customerName: "Testi Tilaus", mobile: "+358405550188", status: "NEW", source: "PHONE", isTest }, admin)), 201);
+    await database.update(orders).set({ createdAt: new Date(`${TODAY}T08:00:00+03:00`).toISOString() }).where(eq(orders.id, id));
+    await dataOf(RUN_AUTOMATION(request("admin/automation/run", "POST", undefined, admin)));
+    await dataOf(ORDER_LINK(request(`admin/orders/${id}/link`, "POST", {}, admin), params(id)));
+    await askToCancel(id);
+    for (const status of ["CONFIRMED", "PICKING"]) await dataOf(ORDER_STATUS(request(`admin/orders/${id}/status`, "POST", { status, expectedVersion: (await saved(id)).version, contactChannel: "PHONE" }, admin), params(id)));
+    await dataOf(RUN_AUTOMATION(request("admin/automation/run", "POST", undefined, admin)));
+    return id;
+  };
+  const remove = async (id: string) => dataOf(DELETE_ORDER(request(`admin/orders/${id}`, "DELETE", { publicReference: (await saved(id)).publicReference, reason: "Entered by mistake" }, admin), params(id)));
+
+  const real = await live(false);
+  const before = await alertsOf(real);
+  expect(before.map(({ category }) => category)).toEqual(["CANCEL_ASKED", "NEW_ORDER", "NEW_ORDER_OVERDUE", "READY_REVIEW"]);
+  await remove(real);
+  expect(await saved(real)).toBeUndefined();
+  expect(await alertsOf(real)).toEqual(before);
+
+  const all = await database.$count(notifications);
+  const test = await live(true);
+  await remove(test);
+  expect(await database.$count(notifications)).toBe(all);
 });

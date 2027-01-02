@@ -78,6 +78,7 @@ export type ComingOrder = {
 type ReviewForm = "NOT_YET" | "FORM" | "SENT" | "HIDDEN";
 
 const REFUSALS = {
+  TEST_ORDER: ["TEST_ORDER", "This is a test order, so it gets no review."],
   PAGE_OFF: ["ORDER_PAGE_OFF", "Customers cannot open their order now. Turn it on in Settings, Storefront first."],
   CUSTOMER_ERASED: ["CUSTOMER_ERASED", "This customer's personal data was erased, so the order has no link."],
   REVIEWS_HIDDEN: ["REVIEWS_HIDDEN", "Reviews are hidden in the shop."],
@@ -95,7 +96,7 @@ async function loadOrders(database: LinkDatabase, condition: SQL) {
     order: {
       id: orders.id, publicReference: orders.publicReference, status: orders.status, locale: orders.locale, customerId: orders.customerId, customerName: orders.customerName,
       productId: orders.productId, productNameFi: orders.productNameFi, productNameEn: orders.productNameEn,
-      quantity: orders.quantity, volumeMl: orders.volumeMl, fulfillmentDate: orders.fulfillmentDate, fulfillmentMethod: orders.fulfillmentMethod, completedAt: orders.completedAt, historicalEntry: orders.historicalEntry,
+      quantity: orders.quantity, volumeMl: orders.volumeMl, fulfillmentDate: orders.fulfillmentDate, fulfillmentMethod: orders.fulfillmentMethod, completedAt: orders.completedAt, historicalEntry: orders.historicalEntry, isTest: orders.isTest,
       createdAt: orders.createdAt, contactedAt: orders.contactedAt, readyAt: orders.readyAt, dispatchedAt: orders.dispatchedAt, cancelAskedAt: orders.cancelAskedAt,
       itemSubtotalCents: orders.itemSubtotalCents, deliveryFeeCents: orders.deliveryFeeCents, finalTotalCents: orders.finalTotalCents,
       pickupName: orders.pickupName, pickupAddress: orders.pickupAddress, pickupInstructions: orders.pickupInstructions, pickupTime: orders.pickupTime, pickupLocationSnapshotJson: orders.pickupLocationSnapshotJson,
@@ -136,6 +137,7 @@ function linkEnd({ order, link, shop: { timezone } }: LinkedOrder & { link: obje
 function whyNotAsk({ order, shop, erased, review, customerUnclear }: LinkedOrder): CannotAsk | null {
   if (!shop.orderPageVisible) return "PAGE_OFF";
   if (erased) return "CUSTOMER_ERASED";
+  if (order.isTest) return "TEST_ORDER";
   if (!shop.reviewsVisible) return "REVIEWS_HIDDEN";
   if (order.status === "REFUNDED") return "REFUNDED";
   if (review) return "HAS_REVIEW";
@@ -290,7 +292,8 @@ export async function askToCancel(database: Database, token: PrivateLinkToken | 
       .where(and(eq(orders.shopId, env().SHOP_ID), eq(orders.id, orderId), eq(orders.status, order.status), isNull(orders.cancelAskedAt))).returning({ version: orders.version }) : [];
     if (!asked.length) throw new DomainError("CANCEL_REQUEST_CLOSED", "This order cannot be cancelled here any more.", 409);
     // The version makes the key new for each request: the customer can ask again after staff kept the order. No name: notifications are never deleted.
-    await tx.insert(notifications).values({ id: randomUUID(), shopId: env().SHOP_ID, eventKey: `order:${orderId}:cancel-asked:${asked[0].version}`, category: "CANCEL_ASKED", title: `Customer ${WHY_CANCEL[fulfillmentMethod]}`, body: `The customer of order ${publicReference} asks to cancel. The berries stay reserved until you decide.`, orderId, createdAt: askedAt });
+    // A test order adds nothing to the numbers in the menu (#1509).
+    if (!order.isTest) await tx.insert(notifications).values({ id: randomUUID(), shopId: env().SHOP_ID, eventKey: `order:${orderId}:cancel-asked:${asked[0].version}`, category: "CANCEL_ASKED", title: `Customer ${WHY_CANCEL[fulfillmentMethod]}`, body: `The customer of order ${publicReference} asks to cancel. The berries stay reserved until you decide.`, orderId, createdAt: askedAt });
     await audit(tx, "order.cancel_asked", { orderId, publicReference, actor: "public", now }, { fulfillmentMethod });
   }));
 }
@@ -298,7 +301,7 @@ export async function askToCancel(database: Database, token: PrivateLinkToken | 
 /** After the review is sent, only staff open the form again, also when they rejected or deleted it (owner, 31 December 2026). */
 function reviewForm({ order, link, shop, review, customerUnclear }: LinkedOrder): ReviewForm {
   if (!isHandedOver(order) || customerUnclear) return "NOT_YET";
-  if (!shop.reviewsVisible) return "HIDDEN";
+  if (!shop.reviewsVisible || order.isTest) return "HIDDEN";
   return review || link?.reviewSentAt ? "SENT" : "FORM";
 }
 

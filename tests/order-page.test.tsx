@@ -144,6 +144,28 @@ describe("what the order page offers", () => {
     expect(shown()).toContain("Aino Korhonen");
   });
 
+  it("marks a test order, keeps it away from customers, and deletes it also when it was paid (#1509)", async () => {
+    const paid = { status: "PICKED_UP" } as const;
+    await open(makeDetail({ ...paid, isTest: true }, { paid: 4000 }), all, { canReadCustomers: true });
+    expect(shown()).toContain("TEST");
+    expect(control("Change customer")).toBeUndefined();
+    await choose("Delete for good");
+    expect(shown()).toContain("This test order cannot be brought back.");
+    expect(shown()).not.toContain("go back on sale");
+
+    // Somebody paid a real one, so it stays, also after the money was returned.
+    for (const returned of [0, 4000]) {
+      await open(makeDetail(paid, { paid: 4000, returned }), all, { canReadCustomers: true });
+      expect(shown()).not.toContain("TEST");
+      expect(control("Change customer")).toBeDefined();
+      await choose("Delete for good");
+      expect(shown()).toContain("It was paid, so it stays in the sales, also when the money was returned. Archive it instead.");
+    }
+    await open(makeDetail(paid), all);
+    await choose("Delete for good");
+    expect(shown()).toMatch(/L go back on sale/);
+  });
+
   it("says Edit details on an order that is over, and keeps its price and steps closed", async () => {
     for (const status of CLOSED_ORDER_STATUSES) {
       await open(makeDetail({ status }, { paid: 4000 }));

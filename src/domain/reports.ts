@@ -13,6 +13,7 @@ import { FULFILLED_STATUSES, type OrderStatus } from "./order-transitions";
 import { countsTowardsSeason } from "./season-reporting";
 import { shopTimezone } from "./shop-time";
 import { withoutFields } from "./without-fields";
+import { realOrder } from "./test-orders";
 
 /** The report of visits has its own file, `visits-report.ts`. */
 export type ReportKey = "sales" | "capacity" | "payments" | "customers";
@@ -64,6 +65,7 @@ export async function getReport(database: Database, filters: ReportFilters) {
   const { from, to, season } = await reportPeriod(database, filters);
   const matches = [
     eq(orders.shopId, shopId),
+    realOrder,
     ...(filters.productId ? [eq(orders.productId, filters.productId)] : []),
     ...(filters.method ? [eq(orders.fulfillmentMethod, filters.method)] : []),
     ...(filters.source ? [eq(orders.orderSource, filters.source)] : []),
@@ -162,7 +164,7 @@ export async function listReportSourceOptions(database: Database) {
   const shopId = env().SHOP_ID;
   const [own, used] = await Promise.all([
     database.select({ key: orderSources.key, label: orderSources.labelEn }).from(orderSources).where(eq(orderSources.shopId, shopId)).orderBy(asc(orderSources.sortOrder), asc(orderSources.key)),
-    database.selectDistinct({ key: orders.orderSource }).from(orders).where(eq(orders.shopId, shopId)).orderBy(asc(orders.orderSource)),
+    database.selectDistinct({ key: orders.orderSource }).from(orders).where(and(eq(orders.shopId, shopId), realOrder)).orderBy(asc(orders.orderSource)),
   ]);
   const defaults = DEFAULT_ORDER_SOURCES.map(({ key, labelEn }) => ({ key: key as string, label: labelEn as string }));
   const listed = own.length > 0 ? own : defaults;
