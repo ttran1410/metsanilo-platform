@@ -40,7 +40,7 @@ const talk = (id: string, name: string, values: Partial<ConversationDetail> = {}
     assignee: null, unread: 1, answerNotSeen: false, lateSince: null, blocked: false, customerLink: { status: "LINKED", checked: false, customerId: `c-${id}`, nameFits: true },
     contact: { id: `contact-${id}`, version: 1, name, phone: "+358405550131", blocked: false }, reply: { allowed: true, until: null },
     pickup: { fi: { name: "Kauppatori", address: "Pori", instructions: "", time: "20:00" }, en: { name: "Market square", address: "Pori", instructions: "", time: "20:00" } },
-    customer: { id: `c-${id}`, name, phone: "+358405550131", language: "fi", note: null }, question: null, suggestedCustomers: 0, openOrders: [], linkedOrders: [], ...values,
+    customer: { id: `c-${id}`, name, phone: "+358405550131", language: "fi", note: null }, question: null, suggestedCustomers: 0, openOrders: [], linkedOrders: [], language: null, ...values,
   },
 });
 
@@ -744,6 +744,14 @@ describe("ready texts", () => {
     await press("Ready texts");
     expect(document.querySelector(".ui-inbox-ready")!.textContent).toContain("Hei Pekka! Varauksesi");
     expect(document.querySelector(".ui-inbox-ready")!.textContent).not.toContain("Mikko");
+  });
+
+  it("says and uses the language the customer writes in, before the saved one (#1376)", async () => {
+    find("mikko").detail.language = "en";
+    await open("?open=mikko");
+    expect(document.body.textContent).toContain("Website chat, in English");
+    await press("Ready texts");
+    expect(document.querySelector(".ui-inbox-ready")!.textContent).toContain("Hello Mikko!");
   });
 
   it("never greets a visitor without a name by the saved name that nobody has checked", async () => {

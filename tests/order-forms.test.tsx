@@ -49,6 +49,8 @@ let onCheck: ((query: Record<string, string>) => object | null) | null;
 /** The questions about a day that wait for `answer`, when `onCheck` is null. */
 let checks: Check[];
 let onGet: (path: string) => Response | undefined;
+/** What the shop says about the new order's private page. Without an address unless a test says so. */
+let onLink: () => Response;
 const saved = (order: object = {}) => () => Response.json({ data: { id: "new-1", publicReference: "R-2001", customerId: "c1", fulfillmentDate: "2026-08-11", ...order } });
 const refusal = (code: string, message: string, fieldErrors?: object) => () => Response.json({ code, message, fieldErrors }, { status: 409 });
 const lost = () => { throw new TypeError("Failed to fetch"); };
@@ -67,11 +69,13 @@ beforeEach(() => {
   onAsk = () => ({ question: null, offer: null });
   onCheck = () => free;
   onGet = () => undefined;
+  onLink = () => Response.json({}, { status: 500 });
   replace.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(String(input), "http://localhost");
     const query = Object.fromEntries(url.searchParams);
     if (/\/(external\/customer|customer\/check)$/.test(url.pathname)) { const body = JSON.parse(String(init!.body)); asked.push(body); return Response.json({ data: onAsk(body) }); }
+    if (/\/orders\/[^/]+\/link$/.test(url.pathname)) return onLink();
     if (init?.method && init.method !== "GET") { sent.push({ url: url.pathname, method: init.method, body: JSON.parse(String(init.body)) }); return onSave(); }
     const given = onGet(url.pathname + url.search);
     if (given) return given;
@@ -180,6 +184,29 @@ describe("a new order (#947, #937)", () => {
       expect(sent[0]).toMatchObject({ url: "/api/admin/orders/external", body: { conversationId: "talk", source: "WEBSITE", customerName: "Aino Laine", mobile: "+358401234567" } });
       expect(replace).toHaveBeenCalledWith("/admin/inbox?open=talk");
       expect(readInboxDraft("laura", "talk")).toEqual({ text: REPLY, kind: "REPLY" });
+    });
+
+    it("ends the reply with the address of the order's page, when the shop has one (#1376)", async () => {
+      onLink = () => Response.json({ data: { link: { state: "OPEN", path: "/fi/order/made-up-secret" } } });
+      await openNew({ ...everything, fromConversation });
+      await submit();
+      expect(readInboxDraft("laura", "talk").text).toBe(`${REPLY} Tiedot löydät täältä: ${window.location.origin}/fi/order/made-up-secret`);
+    });
+
+    // Aino's saved language is English.
+    it("makes the order in the language the customer writes in, not the saved one (#1376)", async () => {
+      await openNew({ ...everything, forCustomer: aino, fromConversation: { ...fromConversation, customerId: "c1", language: "fi" } });
+      await submit();
+      expect(sent[0].body).toMatchObject({ customerId: "c1", locale: "fi" });
+    });
+
+    it("keeps that language when a saved customer is chosen in the form (#1376)", async () => {
+      await openNew({ ...everything, fromConversation: { ...fromConversation, name: "", phone: "", language: "fi" } });
+      await type("Phone", "040 123");
+      await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
+      await settle();
+      await submit();
+      expect(sent[0].body).toMatchObject({ customerId: "c1", locale: "fi" });
     });
 
     it("says that the order is confirmed after Create and confirm", async () => {

@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { VisitorConversation } from "@/domain/inbox/visitor";
 import { callChat, type ChatProblem } from "./chat-call";
+import type { Locale } from "@/lib/format";
 
 /**
  * The customer's conversation with staff (#1205), kept as the bot's is (`use-chat.ts`): in the page's memory only. The key is
@@ -78,14 +79,14 @@ const refusal = ({ problem, code }: { problem: ChatProblem; code?: string }): Co
 /** The first message and its keys. The same words sent again after a lost answer use them again, so they are saved once. */
 let attempt: { words: string; visitorKey: string; idempotencyKey: string } | null = null;
 
-export async function sendFirst(trail: Array<{ question: string; topic: string | null }>) {
+export async function sendFirst(trail: Array<{ question: string; topic: string | null }>, locale: Locale) {
   if (memory.sending) return;
   const { typed } = memory;
   const words = JSON.stringify(typed);
   if (attempt?.words !== words) attempt = { words, visitorKey: random(32), idempotencyKey: random(16) };
   const { visitorKey, idempotencyKey } = attempt;
   set({ sending: true, problem: undefined, fieldErrors: {} });
-  const reply = await callChat<VisitorConversation>("/api/public/chat/conversations", { method: "POST", body: JSON.stringify({ visitorKey, idempotencyKey, ...typed, trail }) });
+  const reply = await callChat<VisitorConversation>("/api/public/chat/conversations", { method: "POST", body: JSON.stringify({ visitorKey, idempotencyKey, ...typed, trail, locale }) });
   if (reply.ok) {
     changes++;
     // The cookie has the key now.
@@ -108,12 +109,12 @@ export async function sendFirst(trail: Array<{ question: string; topic: string |
 
 let nextAttempt: { words: string; idempotencyKey: string } | null = null;
 
-export async function sendNext() {
+export async function sendNext(locale: Locale) {
   const words = memory.draft.trim();
   if (memory.sending || !words) return;
   if (nextAttempt?.words !== words) nextAttempt = { words, idempotencyKey: random(16) };
   set({ sending: true, problem: undefined });
-  const reply = await callChat<VisitorConversation>(`${URL}/messages`, { method: "POST", body: JSON.stringify({ message: words, idempotencyKey: nextAttempt.idempotencyKey }) });
+  const reply = await callChat<VisitorConversation>(`${URL}/messages`, { method: "POST", body: JSON.stringify({ message: words, idempotencyKey: nextAttempt.idempotencyKey, locale }) });
   if (reply.ok) {
     changes++;
     nextAttempt = null;

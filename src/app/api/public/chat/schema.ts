@@ -57,13 +57,17 @@ export const MAX_CONVERSATION_BYTES = 16_384;
 const message = z.string().trim().min(1).max(VISITOR_MESSAGE_MAX_LENGTH);
 const idempotencyKey = z.string().trim().min(PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH).max(IDEMPOTENCY_KEY_MAX_LENGTH);
 
-/** `trail`: what the customer asked the bot and the topic it reached. The bot's answers are never taken from the browser. */
+/**
+ * `trail`: what the customer asked the bot and the topic it reached. The bot's answers are never taken from the browser.
+ * `locale`: the language of the page the customer writes on (#1376). A page that was open before it was sent has none.
+ */
 export const firstMessageInput = z.object({
   visitorKey: z.string().regex(VISITOR_KEY, "INVALID"),
   idempotencyKey, message,
   name: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(1).max(40),
   trail: z.array(z.object({ question: z.string().trim().min(1).max(MAX_QUESTION_LENGTH), topic: topicOf([...new Set([...ANSWER_TOPICS, ...MATCH_KEYS, ORDER_TRAIL_TOPIC])]).nullable() }).strict()).max(10),
+  locale: locale.optional(),
 }).strict();
-export const nextMessageInput = z.object({ idempotencyKey, message }).strict();
+export const nextMessageInput = z.object({ idempotencyKey, message, locale: locale.optional() }).strict();
 export const seenInput = z.object({ messageId: z.string().min(1).max(100) }).strict();

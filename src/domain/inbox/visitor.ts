@@ -98,7 +98,7 @@ export async function readVisitorConversation(database: Database, key: string | 
   };
 }
 
-export type FirstMessage = Required<Pick<CustomerMessage, "visitorKey" | "body" | "idempotencyKey" | "asked">> & { name: string; phone: string };
+export type FirstMessage = Required<Pick<CustomerMessage, "visitorKey" | "body" | "idempotencyKey" | "asked">> & Pick<CustomerMessage, "locale"> & { name: string; phone: string };
 
 /**
  * The customer writes to staff for the first time. The browser made the key, so sending the same message again after a lost
@@ -118,7 +118,7 @@ export async function startVisitorConversation(database: Database, input: FirstM
 }
 
 /** The customer writes more. */
-export async function writeAsVisitor(database: Database, key: string | null, input: Pick<CustomerMessage, "body" | "idempotencyKey">, count: CountRequest) {
+export async function writeAsVisitor(database: Database, key: string | null, input: Pick<CustomerMessage, "body" | "idempotencyKey" | "locale">, count: CountRequest) {
   await open(database, key);
   if (!await wasSaved(database, key!, input)) {
     await assertStaffChat(database);

@@ -17,6 +17,8 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { parseEuros } from "../detail/order-facts";
 import { orderDay, orderMoney } from "../list/order-presentation";
 import { AgreedPriceDialog, PriceQuestion, useAgreedPrice } from "./agreed-price";
+import { linkForMessage } from "../detail/order-link-request";
+import { withPrivateLink } from "../../shared/message-link";
 import { contactErrors, contactValues, customerValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, firstOrderable, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors, type SaveFailure, type SetDraft } from "./order-form-model";
 import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, type FormBanner } from "./order-form-parts";
 import { CustomerAbout } from "./customer-question";
@@ -76,9 +78,10 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
   const today = shopToday();
   /** One opened form makes one order, whatever is edited between attempts. */
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const { draft, set, startWith, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...customerValues(forCustomer ?? null), ...(fromConversation && { customerName: fromConversation.name, mobile: fromConversation.phone, orderSource: "WEBSITE" }), ...(fromWaiting && waitingValues(products, fromWaiting, today)) });
-  /** A saved customer chosen for a place in line keeps the language the person asked in. */
-  const setFromCustomer: SetDraft = (change) => set(fromWaiting && "locale" in change ? { ...change, locale: fromWaiting.language } : change);
+  const { draft, set, startWith, changed, errors, setErrors } = useOrderDraft({ ...emptyDraft(products, today), ...customerValues(forCustomer ?? null), ...(fromConversation && { customerName: fromConversation.name, mobile: fromConversation.phone, orderSource: "WEBSITE" }), ...(fromConversation?.language && { locale: fromConversation.language }), ...(fromWaiting && waitingValues(products, fromWaiting, today)) });
+  /** A saved customer chosen for a place in line or a conversation keeps the language the person writes in (#1376). */
+  const written = fromWaiting?.language ?? fromConversation?.language;
+  const setFromCustomer: SetDraft = (change) => set(written && "locale" in change ? { ...change, locale: written } : change);
   const who = useOrderCustomer(draft, setFromCustomer, { start: forCustomer, canRead: canSearchCustomers });
   const { customer } = who;
   /** The customer whose profile must stay as it is. */
@@ -162,6 +165,8 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
       ...(fromConversation && { conversationId: fromConversation.id }),
       ...(override && !isTest && { allowDateOverride: true }), ...(price.isAgreed && { agreedItemSubtotalCents: price.cents, adjustmentReason: price.reason }),
     });
+    // For the reply that waits in the conversation (#1376). The buttons stay busy while the address is asked.
+    const page = !("failure" in result) && fromConversation?.canAnswer && isWhole(result.saved) ? await linkForMessage(result.saved.id) : null;
     running.current = false;
     setSaving(null);
     if ("failure" in result) return explain(result.failure, status);
@@ -170,7 +175,11 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
     if (fromConversation) {
       const { saved } = result;
       const waits = fromConversation.canAnswer && isWhole(saved);
-      if (waits) leaveReply(fromConversation, newOrderReply(saved, { name: fromConversation.greeting, confirmed: status === "CONFIRMED", today }));
+      if (waits) {
+        // With the order's own page (#1376). The reply matters more, so it goes without when there is no address.
+        const reply = newOrderReply(saved, { name: fromConversation.greeting, confirmed: status === "CONFIRMED", today, withLink: page !== null });
+        leaveReply(fromConversation, page ? withPrivateLink(reply, page) : reply);
+      }
       showAdminToast(`Order ${publicReference} created.${waits ? " A reply waits in the writing box." : ""}`);
       router.replace(conversationHref(fromConversation.id));
       return;

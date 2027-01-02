@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, ne, not, no
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/db/client";
 import { channelAccounts, channelContacts, conversationReads, conversations, customers, messages, orders, shops, users } from "@/db/schema";
-import { todayInTimezone } from "@/lib/format";
+import { todayInTimezone, type Locale } from "@/lib/format";
 import { paged, type AdminListQuery } from "@/lib/admin-list-query";
 import { assertAdminActionContext, type AdminActionContext } from "../admin-action-context";
 import { ANSWER_COLUMNS, waitsTooLong } from "../answer-hours";
@@ -239,8 +239,13 @@ export async function getConversation(database: Database, context: AdminActionCo
   // Found through the saved customer, so they say something about them.
   const openOrders = rights.canReadOrders && rights.canReadCustomers && customer?.id ? await database.select(orderSummary).from(orders).where(and(eq(orders.shopId, shopId), realOrder, eq(orders.customerId, customer.id), notInArray(orders.status, [...CLOSED_ORDER_STATUSES]))).orderBy(asc(orders.fulfillmentDate), asc(orders.id)) : undefined;
   const [shop, location] = await Promise.all([database.query.shops.findFirst({ where: eq(shops.id, shopId) }), findDefaultLocation(database, shopId, "PICKUP")]);
+  const [written] = await database.select({ locale: sql<Locale | null>`json_extract(${messages.metaJson}, '$.locale')` }).from(messages)
+    .where(and(eq(messages.shopId, shopId), eq(messages.conversationId, id), eq(messages.direction, "IN"), sql`json_extract(${messages.metaJson}, '$.locale') is not null`))
+    .orderBy(desc(messages.createdAt), desc(messages.id)).limit(1);
   return {
     ...row.item,
+    /** The language of the page the customer last wrote on (#1376). Null for a conversation from before it was saved. */
+    language: written?.locale ?? null,
     /** For the ready texts (#1204), as Settings has it now. */
     pickup: { fi: pickupDetails(shop!, location, "fi"), en: pickupDetails(shop!, location, "en") },
     /** The visitor as they wrote: blocking takes this version. */

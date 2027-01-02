@@ -11,10 +11,12 @@ import { getConversation } from "./views";
  * for somebody else, so the saved customer is filled in only when the place's number and name are theirs too.
  */
 export async function orderStart(database: Database, context: AdminActionContext, conversationId: string, canReadCustomers: boolean, place?: { name: string; phone: string } | null) {
-  const { id, name: title, contact, customer, customerLink, reply } = await getConversation(database, context, conversationId, { canReadCustomers, canReadOrders: false, canReply: true, canManage: false });
+  const { id, name: title, contact, customer, customerLink, reply, language } = await getConversation(database, context, conversationId, { canReadCustomers, canReadOrders: false, canReply: true, canManage: false });
   const known = customer && (customerLink.checked || customerLink.nameFits) ? customer : null;
   return {
-    id, title, customerId: known && (!place || (known.phone === place.phone && nameFits(place.name, known.name))) ? known.id : null,
+    id, title,
+    /** The order and its waiting reply are in the language they write in (#1376). */
+    language, customerId: known && (!place || (known.phone === place.phone && nameFits(place.name, known.name))) ? known.id : null,
     // Somebody who shares the customer's number orders in their own name.
     name: (customerLink.nameFits === false ? contact.name : known?.name ?? contact.name) ?? "",
     phone: known?.phone ?? contact.phone ?? "",

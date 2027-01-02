@@ -13,8 +13,8 @@ export async function POST(request: Request) {
   return visitorRoute(request, async (key) => {
     const parsed = nextMessageInput.safeParse(await parseJson<unknown>(request, { maxBytes: MAX_BODY_BYTES }));
     if (!parsed.success) throw fromZodError(parsed.error, "Invalid message");
-    const { message, idempotencyKey } = parsed.data;
-    const data = await writeAsVisitor(db(), key, { body: message, idempotencyKey }, () => limitRequests(db(), MESSAGE_LIMIT, visitorAddress(request)));
+    const { message, idempotencyKey, locale } = parsed.data;
+    const data = await writeAsVisitor(db(), key, { body: message, idempotencyKey, locale }, () => limitRequests(db(), MESSAGE_LIMIT, visitorAddress(request)));
     return { data, status: 201, cookie: key };
   });
 }
