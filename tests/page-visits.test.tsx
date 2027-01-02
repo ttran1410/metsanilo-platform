@@ -123,7 +123,13 @@ describe("opening a page", () => {
 });
 
 describe("not counted", () => {
-  it("staff with a sign-in, also while they try a look", async () => {
+  // Staff are not counted while they try a look either.
+  it("[REP-09] Visits count opened pages, not people. Signed-in staff are not counted", async () => {
+    // One person, two openings.
+    await open(ShopPage(at()));
+    await open(ShopPage(at()));
+    expect(await totals()).toEqual({ "HOME UNKNOWN": 2 });
+    await database.delete(pageVisitCounts);
     await open(ShopPage(at()), { cookie: staff });
     await database.update(shops).set({ storefrontLook: "classic" });
     await saveStorefrontThemeDraft(database, { lookKey: "classic", themeKey: "nordic-ink" }, "admin");

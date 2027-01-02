@@ -233,7 +233,7 @@ describe("what the dashboard shows", () => {
   });
 });
 
-describe("a day that needs nobody", () => {
+describe('[ALERT-10] "Everything is handled" needs: nothing waiting, no open order today, and no money to collect', () => {
   const nobody = stage(0, 0);
   const handedOver = { intake: nobody, confirm: nobody, packing: nobody, ready: nobody, done: stage(31, 230000) };
   const settled = { outstandingCents: 0, collectedCents: 222000, grossBookedCents: 222000, pendingFeeCount: 0 };
@@ -271,6 +271,7 @@ describe("a day that needs nobody", () => {
 
   it.each<[string, Partial<Dashboard>, string]>([
     ["the inbox did not load", { inbox: null }, "This did not load."],
+    ["somebody on the waiting list can get berries", { waitingList: [{ id: "w1", name: "Kaisa Esimerkki", productId: "blue", productNameEn: "Blueberry", wantedMl: 5000, fulfillmentDate: "2026-08-20" }] }, "Free today"],
     ["somebody waits in the inbox", { inbox: { total: 1, items: [{ id: "c1", name: "Mikko Esimerkki", answerNotSeen: false, late: false }], nobodyWatches: false } }, "Wrote to you"],
     ["nobody watches the chat", { inbox: { total: 0, items: [], nobodyWatches: true } }, "Nobody watches today"],
   ])("never looks finished while %s (#1203)", async (_case, more, says) => {

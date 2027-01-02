@@ -462,7 +462,7 @@ describe("notification inbox domain", () => {
     expect(await database.select().from(notificationReads)).toEqual([]);
   });
 
-  it("keeps read state isolated between staff members", async () => {
+  it("[ALERT-02] Anna reads an alert: it is still unread for Matti", async () => {
     const firstRead = await markNotificationReadStateForActor(database, "unread-review", true, "first@example.fi", testActorId);
     const firstInbox = await queryNotifications(database, { state: "UNREAD" }, { actorId: testActorId });
     const secondInbox = await queryNotifications(database, { state: "UNREAD" }, { actorId: otherActorId });
