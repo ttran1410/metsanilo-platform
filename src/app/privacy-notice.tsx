@@ -11,14 +11,15 @@ import type { Locale } from "@/lib/format";
 import type { LegalParts } from "./[locale]/_looks/look";
 import type { ShopInfo } from "./[locale]/_shop/load";
 
-const PRIVACY_EMAIL = "tranthanhtuan1410@gmail.com";
+/** Only when Settings has no email: the notice must always say how to ask (#1519). */
+const FALLBACK_EMAIL = "tranthanhtuan1410@gmail.com";
 
 type Part = {
   /** The day the words of this part last changed. The page shows the newest one. */
   updated: string;
   /** One more paragraph while the shop counts visits (#1252). */
   whileCounting?: Record<Locale, string>;
-  /** One more paragraph while customers can open the page of their order (#1218). */
+  /** One more paragraph while customers can open the page of their order (#1218). Only then can staff ask for a review (#1219). */
   whileOrderPages?: Record<Locale, string>;
   /** A paragraph after the facts, always shown. */
   more?: Record<Locale, string>;
@@ -31,10 +32,10 @@ type Part = {
  */
 const parts: Part[] = [
   {
-    updated: "2027-01-01",
+    updated: "2027-01-02",
     whileOrderPages: {
-      fi: `Verkossa tehdyllä varauksella on oma sivu, joka avataan yksityisellä linkillä. Myös muulla varauksella voi olla sellainen. Sivulla näkyvät etunimesi, sukunimesi ensimmäinen kirjain, marjat, päivä, noutopaikka, hinta, mitä on maksettu, varauksen vaiheet ja varausnumero. Osoitettasi sivulla ei näy. Voit myös pyytää sivulla varauksen perumista. Tallennamme, milloin pyysit sitä. Jokainen, jolla on linkki, voi avata sivun. Linkki lakkaa toimimasta ${ORDER_LINK_MONTHS} kuukautta sen jälkeen, kun varaus on päättynyt, kun teimme linkin tai kun viimeksi pyysimme arvostelua.`,
-      en: `A reservation made online has its own page, which opens with a private link. Other reservations can have one too. The page shows your first name, the first letter of your last name, the berries, the day, the pickup place, the price, what is paid, the steps of the reservation and the reservation number. It does not show your address. You can also ask on the page to cancel the reservation. We store when you asked. Anybody who has the link can open the page. The link stops working ${ORDER_LINK_MONTHS} months after the reservation has ended, after we made the link or after we last asked for a review.`,
+      fi: `Uudella varauksella on oma sivu, joka avataan yksityisellä linkillä. Myös vanhemmalla varauksella voi olla sellainen. Sivulla näkyvät etunimesi, sukunimesi ensimmäinen kirjain, marjat, päivä, noutopaikka, hinta, mitä on maksettu, varauksen vaiheet ja varausnumero. Osoitettasi sivulla ei näy. Voit myös pyytää sivulla varauksen perumista. Tallennamme, milloin pyysit sitä. Jokainen, jolla on linkki, voi avata sivun. Linkki lakkaa toimimasta ${ORDER_LINK_MONTHS} kuukautta sen jälkeen, kun varaus on päättynyt, kun teimme linkin tai kun viimeksi pyysimme arvostelua.`,
+      en: `A new reservation has its own page, which opens with a private link. An older reservation can have one too. The page shows your first name, the first letter of your last name, the berries, the day, the pickup place, the price, what is paid, the steps of the reservation and the reservation number. It does not show your address. You can also ask on the page to cancel the reservation. We store when you asked. Anybody who has the link can open the page. The link stops working ${ORDER_LINK_MONTHS} months after the reservation has ended, after we made the link or after we last asked for a review.`,
     },
     text: {
       fi: {
@@ -77,7 +78,12 @@ const parts: Part[] = [
     },
   },
   {
-    updated: "2026-12-31",
+    // The owner accepted the paragraph about asking for a review on 2 January 2027 (#1519).
+    updated: "2027-01-02",
+    whileOrderPages: {
+      fi: "Kun olet saanut marjat, voimme lähettää sinulle viestin ja kysyä, millainen kokemus oli. Käytämme siihen nimeäsi, yhteystietoasi ja varauksesi tietoja, ja tallennamme, milloin kysyimme. Peruste on oikeutettu etumme kuulla, miten onnistuimme. Voit vapaasti jättää vastaamatta. Jos et halua tällaista viestiä, kerro meille.",
+      en: "After you have received the berries, we may send you a message and ask how it was. For this we use your name, contact detail and reservation details, and we store when we asked. The basis is our legitimate interest in hearing how we did. You are free not to answer. If you do not want such a message, tell us.",
+    },
     text: {
       fi: {
         heading: "Arvostelut",
@@ -177,15 +183,15 @@ const parts: Part[] = [
     },
   },
   {
-    updated: "2027-01-01",
+    updated: "2027-01-02",
     // The request limits of the public pages (#1194, `src/domain/request-limits.ts`): the waiting list, the picker form, reviews, asking to cancel (#1221), the chat (#1199, #1205) and the picker's own page (#1190). The owner accepted the first sentence on 31 December 2026.
     more: {
       fi: "Kun lähetät lomakkeen odotuslistalle tai poimijaksi, kirjoitat arvostelun, pyydät varauksen perumista, käytät verkkosivun keskustelua tai käytät poimijan omaa sivua, laskemme, montako pyyntöä yhteydestäsi tulee, jotta voimme estää väärinkäytön. Emme tallenna IP-osoitetta, vaan siitä päivän avaimella tehdyn tunnisteen. Poistamme laskurit ja avaimen seuraavana päivänä tai pian sen jälkeen. Varmuuskopiossa ne voivat säilyä vielä jonkin aikaa, kunnes tuhoamme varmuuskopion.",
       en: "When you send the waiting list or the picker form, write a review, ask to cancel a reservation, use the chat on the website or use a picker's own page, we count how many requests come from your connection, so we can stop misuse. We do not store the IP address, only a code made from it with a key of that day. We delete the counts and the key the next day or soon after. A backup may keep them for some time, until we destroy the backup.",
     },
     whileCounting: {
-      fi: "Laskemme myös, montako kertaa sivumme avataan, mistä niille tullaan ja mitä marjaa varauslinkki koskee. Tallennamme vain päivän summat. Niistä ei näe, kuka sivun avasi, eikä niitä yhdistetä varauksiin.",
-      en: "We also count how many times our pages are opened, where visits come from and which berry a reservation link is for. We save only the totals of each day. They do not show who opened a page, and they are not connected to reservations.",
+      fi: "Laskemme myös, montako kertaa sivumme avataan, mistä niille tullaan ja mitä marjaa varauslinkki koskee. Tallennamme vain päivän summat. Niistä ei näe, kuka sivun avasi, eikä niitä yhdistetä varauksiin. Peruste on oikeutettu etumme nähdä, miten kauppaamme käytetään.",
+      en: "We also count how many times our pages are opened, where visits come from and which berry a reservation link is for. We save only the totals of each day. They do not show who opened a page, and they are not connected to reservations. The basis is our legitimate interest in seeing how our shop is used.",
     },
     text: {
       fi: {
@@ -207,24 +213,24 @@ const parts: Part[] = [
     },
   },
   {
-    updated: "2026-12-31",
+    updated: "2027-01-02",
     text: {
       fi: {
         heading: "Kuka näkee tiedot",
         paragraphs: [
-          "Meillä tiedot näkee vain METSÄNILOn henkilökunta. Emme myy tietojasi.",
+          "Meillä tiedot näkee METSÄNILOn henkilökunta. Kirjanpitäjämme saa luettelon marjoista, jotka ostamme poimijoilta, ja siinä on poimijan nimi. Emme myy tietojasi.",
           "Vercel ylläpitää sivustoa ja Turso tietokantaa. Ne käsittelevät tietoja meidän puolestamme.",
           "Jos olemme yhteydessä WhatsAppilla tai Facebookissa, myös ne käsittelevät viestejä omien ehtojensa mukaan. Google käsittelee sähköpostin, jonka lähetät meille, ja toimitusosoitteen, kun avaamme sen kartalla.",
-          "Palvelin ja tietokanta ovat EU:ssa. Jos palveluntarjoaja käsittelee tietoja Euroopan talousalueen ulkopuolella, siirto tehdään Euroopan komission hyväksymällä tavalla, esimerkiksi vakiosopimuslausekkeilla.",
+          "Palvelin ja tietokanta ovat EU:ssa. Jos palveluntarjoaja käsittelee tietoja Euroopan talousalueen ulkopuolella, siirto tehdään Euroopan komission hyväksymällä tavalla, esimerkiksi vakiosopimuslausekkeilla. Voit pyytää meiltä lisätietoa siirrosta ja kopion näistä ehdoista.",
         ],
       },
       en: {
         heading: "Who sees the data",
         paragraphs: [
-          "On our side, only METSÄNILO staff see the data. We do not sell your data.",
+          "On our side, METSÄNILO staff see the data. Our accountant gets a list of the berries we buy from pickers, with the picker's name. We do not sell your data.",
           "Vercel hosts the site and Turso hosts the database. They process data on our behalf.",
           "If we are in contact by WhatsApp or Facebook, they also process the messages under their own terms. Google processes the email you send us, and the delivery address when we open it on a map.",
-          "The server and the database are in the EU. If a provider processes data outside the European Economic Area, the transfer uses a way approved by the European Commission, such as Standard Contractual Clauses.",
+          "The server and the database are in the EU. If a provider processes data outside the European Economic Area, the transfer uses a way approved by the European Commission, such as Standard Contractual Clauses. You can ask us for more information about the transfer and for a copy of these terms.",
         ],
       },
     },
@@ -259,6 +265,7 @@ const labels = {
 
 export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section: LegalSection, linkClass: legalLink }, shop, today, businessName, businessId, countsVisits, orderPages }: { locale: Locale; theme: StorefrontThemeKey; /** From the look. */ legal: LegalParts; shop?: ShopInfo; today?: string; businessName?: string | null; businessId?: string | null; countsVisits?: boolean; orderPages?: boolean }) {
   const phone = shop?.contactPhone;
+  const email = shop?.contactEmail || FALLBACK_EMAIL;
   const fi = locale === "fi";
   const t = labels[locale];
   const cookies = { href: fi ? "/fi/evasteet" : "/en/cookies", label: t.cookies };
@@ -270,7 +277,7 @@ export function PrivacyNotice({ locale, theme, legal: { Page: LegalPage, Section
     <LegalPage locale={locale} theme={theme} shop={shop} today={today} contents={contents} title={t.title} updated={parts.map(({ updated }) => updated).sort().at(-1)!} switchHref={fi ? "/en/privacy" : "/fi/tietosuoja"} other={cookies}>
       <LegalSection id="who" heading={t.who}>
         <p>{fi ? `Rekisterinpitäjä on ${company}.` : `The data controller is ${company}.`}</p>
-        <p>{fi ? "Kysy tiedoistasi tai pyydä ne itsellesi:" : "Ask about your data or request it:"} <a className={legalLink} href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>{phone && <> {fi ? "tai" : "or"} <a className={`${legalLink} whitespace-nowrap`} href={`tel:${phone}`}>{formatPhone(phone)}</a></>}</p>
+        <p>{fi ? "Kysy tiedoistasi tai pyydä ne itsellesi:" : "Ask about your data or request it:"} <a className={`${legalLink} wrap-anywhere`} href={`mailto:${email}`}>{email}</a>{phone && <> {fi ? "tai" : "or"} <a className={`${legalLink} whitespace-nowrap`} href={`tel:${phone}`}>{formatPhone(phone)}</a></>}</p>
       </LegalSection>
       {parts.map(({ text, whileCounting, whileOrderPages, more }, index) => {
         const { heading, facts, paragraphs } = text[locale];

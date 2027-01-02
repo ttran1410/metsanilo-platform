@@ -81,6 +81,7 @@
 .ui-list-selection > .ui-button-quiet:hover { background: rgb(255 255 255 / 14%); }
 .ui-list-selection > .ui-button:focus-visible { outline-color: #fff; }
 .ui-list-selection .row-action-menu > .ui-button { height: 30px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; }
+@media (pointer: coarse) { .ui-list-selection .row-action-menu > .ui-button { height: 44px; } }
 .ui-list-pager { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--ui-line); color: var(--ui-ink-quiet); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .ui-list-pager > p { margin-right: auto !important; }
 .ui-list-pager strong { color: var(--ui-ink); }

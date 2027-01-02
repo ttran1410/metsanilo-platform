@@ -209,7 +209,7 @@ describe("a paused web shop (#917)", () => {
 
 describe("the privacy notice and the Cookies page (#1251)", () => {
   const set = (values: Partial<typeof shops.$inferInsert>) => database.update(shops).set(values).where(eq(shops.id, "shop-main"));
-  afterAll(() => set({ contactPhone: "+358401234567", businessName: "", businessId: "" }));
+  afterAll(() => set({ contactPhone: "+358401234567", contactEmail: "", businessName: "", businessId: "" }));
 
   it.each([
     ["fi", FinnishCookiesPage, "Kauppa ei tallenna evästeitä, kun katselet ja varaat", "/en/cookies", "/fi/tietosuoja"],
@@ -232,5 +232,26 @@ describe("the privacy notice and the Cookies page (#1251)", () => {
     for (const part of [company, `href="${otherLanguage}"`, `href="${cookies}"`]) expect(html).toContain(part);
     await set({ businessName: "", businessId: "" });
     expect(renderToStaticMarkup(await Page())).toContain(withoutCompany);
+  });
+
+  it.each([["fi", FinnishPrivacyNoticePage], ["en", EnglishPrivacyNoticePage]] as const)("the notice gives the email from Settings in %s, and always has one (#1519)", async (_locale, Page) => {
+    const addresses = async () => [...renderToStaticMarkup(await Page()).matchAll(/<a[^>]*href="mailto:([^"]+)"[^>]*>([^<]+)</g)].map(([, href, text]) => [href, text]);
+    await set({ contactEmail: "tiedot@marja.example" });
+    expect(new Set((await addresses()).flat())).toEqual(new Set(["tiedot@marja.example"]));
+    await set({ contactEmail: "" });
+    const [own, ...others] = await addresses();
+    expect(own[0]).toMatch(/@/);
+    expect(own[1]).toBe(own[0]);
+    expect(others).toEqual([]);
+  });
+
+  it.each([
+    ["fi", FinnishPrivacyNoticePage, "Kirjanpitäjämme saa luettelon marjoista, jotka ostamme poimijoilta", "Voit pyytää meiltä lisätietoa siirrosta ja kopion näistä ehdoista.", "näkee vain METSÄNILOn"],
+    ["en", EnglishPrivacyNoticePage, "Our accountant gets a list of the berries we buy from pickers", "You can ask us for more information about the transfer and for a copy of these terms.", "only METSÄNILO staff"],
+  ] as const)("the notice says in %s who else gets data, and how to ask about a transfer (#1519)", async (_locale, Page, accountant, copy, onlyStaff) => {
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain(accountant);
+    expect(html).toContain(copy);
+    expect(html).not.toContain(onlyStaff);
   });
 });

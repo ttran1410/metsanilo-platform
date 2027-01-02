@@ -210,6 +210,13 @@ describe("one save button", () => {
     expect(text(".ui-toast")).toBe("Phone: Name in Finnish saved");
   });
 
+  it("names a saved tick by its row (#1518)", async () => {
+    await open("payments");
+    await check("In use", "MobilePay");
+    await press("Save changes");
+    expect(text(".ui-toast")).toBe("MobilePay saved");
+  });
+
   it("leads to the bot's answers also while the chat is off, for somebody who may read the inbox (#1206)", async () => {
     const link = () => container.querySelector('a[href="/admin/inbox/bot-answers"]');
     await open("chat");

@@ -195,6 +195,20 @@ describe("the ready message of a step (#1220)", () => {
     expect([...dialog()!.querySelectorAll(".ui-button-main")].map(nameOf)).toEqual(["Confirm order"]);
   });
 
+  it("does not call a failed copy a success, and drops the warning when a copy works (#1518)", async () => {
+    await confirming();
+    await choose("Text message");
+    const works = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = async () => { throw new Error("denied"); };
+    await press("Copy the message");
+    expect(dialog()!.querySelector(".ui-note-needs")!.textContent).toContain("The message was not copied. Try again.");
+    // A toast of an earlier test can still be on screen, but this failure is not in one.
+    expect(document.querySelector(".ui-toast")?.textContent ?? "").not.toContain("not copied");
+    navigator.clipboard.writeText = works;
+    await press("Copy the message");
+    expect(dialog()!.textContent).not.toContain("The message was not copied.");
+  });
+
   it("keeps what staff wrote when they look at another way", async () => {
     await confirming();
     await choose("WhatsApp");

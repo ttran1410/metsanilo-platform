@@ -163,7 +163,7 @@ describe("not counted", () => {
 describe("the two texts", () => {
   it.each([
     ["Finnish Cookies", FinnishCookiesPage, "Laskemme sivujen avaukset"], ["English Cookies", EnglishCookiesPage, "We count page openings"],
-    ["Finnish privacy notice", FinnishPrivacyNoticePage, "Laskemme myös, montako kertaa sivumme avataan"], ["English privacy notice", EnglishPrivacyNoticePage, "We also count how many times our pages are opened"],
+    ["Finnish privacy notice", FinnishPrivacyNoticePage, "Laskemme myös, montako kertaa sivumme avataan"], ["Finnish basis", FinnishPrivacyNoticePage, "Peruste on oikeutettu etumme nähdä, miten kauppaamme käytetään."], ["English basis", EnglishPrivacyNoticePage, "The basis is our legitimate interest in seeing how our shop is used."], ["English privacy notice", EnglishPrivacyNoticePage, "We also count how many times our pages are opened"],
   ])("%s says that visits are counted only while they are", async (_name, page, words) => {
     for (const storefrontLook of ["classic", "sato"]) {
       await database.update(shops).set({ storefrontLook, visitCountingEnabled: true });
