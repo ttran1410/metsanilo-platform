@@ -218,7 +218,7 @@ const parts: Part[] = [
       fi: {
         heading: "Kuka näkee tiedot",
         paragraphs: [
-          "Meillä tiedot näkee METSÄNILOn henkilökunta. Kirjanpitäjämme saa luettelon marjoista, jotka ostamme poimijoilta, ja siinä on poimijan nimi. Emme myy tietojasi.",
+          "Meillä tiedot näkee METSÄNILOn henkilökunta. Kirjanpitäjämme saa kirjanpitoa varten tiedot myynneistä ja marjoista, jotka ostamme poimijoilta. Niissä on asiakkaan tai poimijan nimi, päivä, marjat ja summa. Emme myy tietojasi.",
           "Vercel ylläpitää sivustoa ja Turso tietokantaa. Ne käsittelevät tietoja meidän puolestamme.",
           "Jos olemme yhteydessä WhatsAppilla tai Facebookissa, myös ne käsittelevät viestejä omien ehtojensa mukaan. Google käsittelee sähköpostin, jonka lähetät meille, ja toimitusosoitteen, kun avaamme sen kartalla.",
           "Palvelin ja tietokanta ovat EU:ssa. Jos palveluntarjoaja käsittelee tietoja Euroopan talousalueen ulkopuolella, siirto tehdään Euroopan komission hyväksymällä tavalla, esimerkiksi vakiosopimuslausekkeilla. Voit pyytää meiltä lisätietoa siirrosta ja kopion näistä ehdoista.",
@@ -227,7 +227,7 @@ const parts: Part[] = [
       en: {
         heading: "Who sees the data",
         paragraphs: [
-          "On our side, METSÄNILO staff see the data. Our accountant gets a list of the berries we buy from pickers, with the picker's name. We do not sell your data.",
+          "On our side, METSÄNILO staff see the data. For bookkeeping, our accountant gets details of our sales and of the berries we buy from pickers. They include the name of the customer or picker, the day, the berries and the sum. We do not sell your data.",
           "Vercel hosts the site and Turso hosts the database. They process data on our behalf.",
           "If we are in contact by WhatsApp or Facebook, they also process the messages under their own terms. Google processes the email you send us, and the delivery address when we open it on a map.",
           "The server and the database are in the EU. If a provider processes data outside the European Economic Area, the transfer uses a way approved by the European Commission, such as Standard Contractual Clauses. You can ask us for more information about the transfer and for a copy of these terms.",
