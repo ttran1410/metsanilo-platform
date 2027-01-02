@@ -65,6 +65,17 @@ function ToastMessage({ toast: { text, next } }: { toast: Toast }) {
   );
 }
 
+/** Copies a text. A copy that failed is no success, so no toast: show `note` next to the button. It leaves when a copy works. */
+export function useAdminCopy() {
+  const [notCopied, setNotCopied] = useState<string | null>(null);
+  async function copy(text: string, failure: string, onCopied: () => void) {
+    try { await navigator.clipboard.writeText(text); } catch { return setNotCopied(failure); }
+    setNotCopied(null);
+    onCopied();
+  }
+  return { copy: (...args: Parameters<typeof copy>) => void copy(...args), note: notCopied && <AdminNote kind="blocking-warning" text={notCopied} /> };
+}
+
 /** Copies the ID that support needs to find a failure. */
 export function AdminCopySupportId({ id, ...button }: { id: string; kind?: "second" | "quiet"; size?: "small" | "medium" }) {
   const [copied, setCopied] = useState(false);

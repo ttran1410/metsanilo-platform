@@ -12,7 +12,7 @@ import { ReviewStars, ReviewStatus } from "../../reviews/review-preview";
 import { AdminRequestError, adminRequest, supportIdOf } from "../../shared/admin-response";
 import { shopTimezone, shopToday } from "../../shared/shop-location";
 import { AdminBadge, AdminButton, AdminButtonLink } from "../../ui/admin-controls";
-import { AdminNote, showAdminToast } from "../../ui/admin-messages";
+import { AdminNote, showAdminToast, useAdminCopy } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { orderDay } from "../list/order-presentation";
 import type { AdminOrder } from "../types/admin-order";
@@ -150,6 +150,7 @@ export function CustomerLinkCard({ detail, row, access: { canUpdate, canCreateRe
   const [open, setOpen] = useState<{ kind: "OFF" } | { kind: "MESSAGE"; moment: MessageMoment; link: CustomerLink } | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const { copy: copyText, note: notCopied } = useAdminCopy();
   const lastChange = audit.find(({ action }) => action.startsWith("order.link_"));
   const turnedOff = link.state === "NONE" && lastChange?.action === "order.link_turned_off";
   const { badge, text, does } = cardContent(detail, turnedOff, lastChange?.actor === "public");
@@ -171,7 +172,7 @@ export function CustomerLinkCard({ detail, row, access: { canUpdate, canCreateRe
     onChanged();
   }
   // The address is private, so the message does not repeat it.
-  const copy = () => void navigator.clipboard.writeText(`${window.location.origin}${address}`).then(() => showAdminToast("Link copied"), () => showAdminToast("The link was not copied. Try again."));
+  const copy = () => copyText(`${window.location.origin}${address}`, "The link was not copied. Try again.", () => showAdminToast("Link copied"));
 
   const menu: ActionMenuItem[] = address ? [
     { id: "open", label: "Open the page", onClick: () => window.open(address, "_blank", "noopener,noreferrer") },
@@ -194,6 +195,7 @@ export function CustomerLinkCard({ detail, row, access: { canUpdate, canCreateRe
     {review && <ReviewStars rating={review.rating} />}
     {text && <p className="ui-order-quiet">{text}</p>}
     {!off && (button || menu.length > 0) && <div className="ui-order-link-actions">{button}{menu.length > 0 && <AdminRowActionMenu compact="header" label="More for the link" items={menu} />}</div>}
+    {notCopied}
     {does === "ASK" && canCreateReviews && canReadCustomers && <AdminButton kind="quiet" size="small" className="ui-order-link-answer" icon={<Plus aria-hidden="true" />} onClick={onAddAnswer}>Add their answer</AdminButton>}
 
     {open?.kind === "MESSAGE" && overPage(<LinkMessageDialog order={row} link={open.link} moment={open.moment} onLink={onLink} onClose={() => { setOpen(null); onChanged(); }} />)}

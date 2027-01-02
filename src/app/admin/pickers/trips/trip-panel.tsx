@@ -9,7 +9,7 @@ import { adminRequest, AdminRequestError } from "../../shared/admin-response";
 import { useAdminListData } from "../../shared/use-admin-list";
 import { AdminBadge, AdminButton } from "../../ui/admin-controls";
 import { AdminListState, usePhone } from "../../ui/admin-list";
-import { AdminNote, showAdminToast } from "../../ui/admin-messages";
+import { AdminNote, showAdminToast, useAdminCopy } from "../../ui/admin-messages";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { AdminConfirmDialog } from "../../ui/primitives";
 import { Figures } from "../../seasons/season-parts";
@@ -59,6 +59,7 @@ function LoadedTrip({ trip, access: { canManage, canAnswer, canPay }, reload }: 
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const { copy: copyText, note: notCopied } = useAdminCopy();
   const path = `/${encodeURIComponent(trip.id)}`;
   const { coming, askedAgain, notComing } = countAnswers(trip.people);
   const state = tripState({ ...trip, coming, askedAgain }, trip.today);
@@ -103,7 +104,7 @@ function LoadedTrip({ trip, access: { canManage, canAnswer, canPay }, reload }: 
   const change: ActionMenuItem = { id: "change", label: "Change the trip", onClick: () => setDialog({ kind: "change", trip }) };
   const prices: ActionMenuItem = { id: "prices", label: "Change the prices", onClick: () => setDialog({ kind: "prices", trip }) };
   const cancel: ActionMenuItem = { id: "cancel", label: "Cancel the trip", danger: true, onClick: () => setDialog({ kind: "cancel" }) };
-  const copy = () => void navigator.clipboard.writeText(groupTexts(trip)).then(() => showAdminToast("Text copied, in Finnish and English"), () => showAdminToast("The text was not copied. Try again."));
+  const copy = () => copyText(groupTexts(trip), "The text was not copied. Try again.", () => showAdminToast("Text copied, in Finnish and English"));
   const copyButton = editable && <AdminButton size={phone ? "large" : "medium"} icon={<Copy aria-hidden="true" />} onClick={copy}>Copy a text for the group</AdminButton>;
 
   const bought = boughtMl(trip);
@@ -130,6 +131,7 @@ function LoadedTrip({ trip, access: { canManage, canAnswer, canPay }, reload }: 
         {editable && <AdminRowActionMenu compact="header" label={`More actions for ${name}`} items={locked ? [change] : [change, prices, cancel]} />}
       </div>}
     </header>
+    {!phone && notCopied}
     {failure && (failure.full
       ? <AdminNote kind="blocking-warning" title={failure.title} text={failure.text} action={editable && <AdminButton size="small" onClick={() => { setFailure(null); setDialog({ kind: "change", trip }); }}>Change the trip</AdminButton>} />
       : <AdminNote kind="partial-failure" title={failure.title} text={failure.text} onClose={() => setFailure(null)} />)}
@@ -148,6 +150,7 @@ function LoadedTrip({ trip, access: { canManage, canAnswer, canPay }, reload }: 
       {usualDiffers && <p className="ui-season-quiet">Changed for this trip. Usually {tripEuros(trip.usual.cleanCents!)}{trip.usual.needsCleaningCents === null ? ", clean only" : ` and ${tripEuros(trip.usual.needsCleaningCents)}`}.</p>}
     </section>
     {phone && copyButton}
+    {phone && notCopied}
 
     <section className="ui-season-card ui-trip-people" aria-labelledby="trip-people">
       <h3 id="trip-people" tabIndex={-1}>Pickers</h3>

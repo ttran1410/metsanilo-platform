@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { adminContext, hasAdminPermission } from "../portal-auth";
 import { AdminRouteFrame } from "../route-frame";
+import { AdminHeadingSlot } from "../ui/admin-header-actions";
 import { getProductWorkspaceCapabilities } from "./product-workspace-capabilities";
 import { ProductsWorkspace } from "./products-workspace";
 import { movedProductsUrl } from "./url-state";
@@ -13,7 +14,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const moved = movedProductsUrl(await searchParams);
   if (moved) redirect(moved);
   return (
-    <AdminRouteFrame permission="catalog.product.read" title="Products">
+    <AdminRouteFrame permission="catalog.product.read" title="Products" heading={<AdminHeadingSlot />}>
       <ProductsWorkspace capabilities={await getProductWorkspaceCapabilities(hasAdminPermission)} />
     </AdminRouteFrame>
   );

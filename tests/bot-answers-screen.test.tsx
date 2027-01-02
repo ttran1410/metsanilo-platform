@@ -165,6 +165,34 @@ describe("Bot answers (#1206)", () => {
     expect(field("Words to save").value).toBe("koira*");
   });
 
+  it("asks before it leaves a question with a choice that is not saved (#1518)", async () => {
+    missed.push({ ...missed[0], id: "m2", text: "saako koiran tuoda", words: ["koiran"] });
+    await open("?view=missed&open=m1");
+    const row = () => act(async () => document.querySelector<HTMLElement>('[data-row="m2"]')!.click());
+    await type("Words to save", "lahja*");
+    await row();
+    expect(text(".ui-dialog")).toContain("Leave without saving?");
+    await press("Keep writing");
+    expect(text(".ui-list-preview h2")).toBe("onko lahjakortteja");
+    expect(field("Words to save").value).toBe("lahja*");
+    await row();
+    await press("Discard it");
+    expect(text(".ui-list-preview h2")).toBe("saako koiran tuoda");
+    expect(field("Words to save").value).toBe("");
+    expect(writes).toEqual([]);
+  });
+
+  it("does not ask about a choice when a new answer took the question (#1518)", async () => {
+    await open("?view=missed&open=m1");
+    await type("Words to save", "lahja*");
+    await press("New answer");
+    await type("Question in English", "Gift cards?");
+    instead["POST topics"] = () => { const created = answer("custom:new", "own", "Gift cards?", { version: 1 }); answers = [...answers, created]; return data(detail(created)); };
+    await press("Save");
+    expect(text("main") + text(".ui-dialog")).not.toContain("Leave without saving?");
+    expect(text(".ui-list-preview")).toContain("Gift cards?");
+  });
+
   it("offers no field for the facts of a live answer", async () => {
     await open("?open=price");
     await press("Edit");

@@ -6,7 +6,7 @@ import { publishQuestion } from "@/domain/order-message";
 import type { Locale } from "@/lib/format";
 import { shortName } from "@/lib/short-name";
 import { AdminButton, AdminField, AdminRadioCards, AdminSelect } from "../ui/admin-controls";
-import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import { AdminNote, showAdminToast, useAdminCopy } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
 import { BuyerField, BuyerPicker, boughtText, buyerFields, matchedBy, type Buyer } from "./review-buyer";
 import { ReviewStars, reviewerName, type Review } from "./review-preview";
@@ -92,9 +92,11 @@ function NoteField({ value, error, onChange }: { value: string; error?: string; 
 
 /** Asks first, because what a customer writes to the shop is not yet for everybody. */
 function AgreedBox({ question }: { question: string }) {
+  const { copy, note: notCopied } = useAdminCopy();
   return <div className="ui-review-agreed">
     <p><strong>Did they agree to publish it?</strong> If not yet, ask: “{question}”</p>
-    <AdminButton size="small" icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(question).then(() => showAdminToast("Question copied"), () => showAdminToast("The question was not copied. Try again."))}>Copy the question</AdminButton>
+    <AdminButton size="small" icon={<Copy aria-hidden="true" />} onClick={() => copy(question, "The question was not copied. Try again.", () => showAdminToast("Question copied"))}>Copy the question</AdminButton>
+    {notCopied}
     <p>If it is only for the shop, close this and write it in Notes on the order.</p>
   </div>;
 }
