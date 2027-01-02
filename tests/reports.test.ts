@@ -302,6 +302,7 @@ describe("report authorization", () => {
     const groups = async () => (await (await get("customers", cookie)).json()).data.customers.groups;
 
     expect(JSON.stringify(await groups())).not.toContain("Aino");
+    expect((await get("customers", cookie)).headers.get("cache-control")).toContain("no-store");
 
     await database.insert(userPermissions).values({ id: "see-customers", shopId: "shop-main", userId: "reader", permission: "customers.read", granted: true, updatedAt: new Date().toISOString() });
     expect(await groups()).toContainEqual({ key: "customer-a", name: "Aino Testaaja", orders: 1, litres: 1000, salesCents: 1000 });

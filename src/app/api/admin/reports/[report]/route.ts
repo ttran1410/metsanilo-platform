@@ -71,7 +71,10 @@ export async function GET(request: Request, context: { params: Promise<{ report:
       },
     });
     if (result instanceof Response) return result;
-    return success(result, request);
+    const response = success(result, request);
+    // It can carry customers' names.
+    response.headers.set("Cache-Control", "no-store, max-age=0");
+    return response;
   } catch (error) {
     return failure(error, request);
   }
