@@ -5,7 +5,7 @@ code:
   - src/domain/reviews.ts
   - src/domain/admin-review-actions.ts
   - src/app/api/admin/reviews/route.ts
-last_verified: 2026-12-28
+last_verified: 2027-01-02
 ---
 
 # ADR-0014: Reviews can be published anonymously, separately from purchase verification
@@ -28,7 +28,7 @@ Customers want to review without showing their name. Staff still need the real i
 
 ## Consequences
 
-Editing display text and confirming publication are still future work (placeholder permissions `reviews.edit_display` and `reviews.confirm_publication`).
+Confirming publication is still future work (placeholder permission `reviews.confirm_publication`). Editing the text is no longer planned: the shop shows only the customer's own words (#1506), so the placeholder `reviews.edit_display` stays unused.
 
 ## Code evidence
 

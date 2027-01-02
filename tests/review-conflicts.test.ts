@@ -51,13 +51,13 @@ const stored = (id = "r1") => database.query.reviews.findFirst({ where: eq(revie
 const COMMANDS: Array<[string, (expectedUpdatedAt?: string) => Promise<{ status: number; body: { code?: string } }>]> = [
   ["a decision", (expectedUpdatedAt) => patch(pekka, { status: "APPROVED", expectedUpdatedAt })],
   ["featuring", (expectedUpdatedAt) => patch(pekka, { featured: false, expectedUpdatedAt })],
-  ["the published text", (expectedUpdatedAt) => patch(pekka, { displayText: "Mine", expectedUpdatedAt })],
+  ["how it came through", (expectedUpdatedAt) => put(pekka, { acknowledgementSource: "PHONE", expectedUpdatedAt })],
   ["the reply", (expectedUpdatedAt) => patch(pekka, { sellerReplyText: "Thanks", expectedUpdatedAt })],
   ["the agreement", (expectedUpdatedAt) => patch(pekka, { confirmSource: "PHONE", expectedUpdatedAt })],
   ["the buyer link", (expectedUpdatedAt) => patch(pekka, { action: "link_identity", customerId: "c1", expectedUpdatedAt })],
   ["the public name", (expectedUpdatedAt) => patch(pekka, { action: "publication_identity", isAnonymous: true, consentSource: "PHONE", consentNote: "Asked by phone", expectedUpdatedAt })],
-  ["the details", (expectedUpdatedAt) => put(pekka, { rating: 3, expectedUpdatedAt })],
-  ["the details with the name", (expectedUpdatedAt) => put(pekka, { rating: 3, action: "publication_identity", isAnonymous: true, consentSource: "PHONE", consentNote: "Asked by phone", expectedUpdatedAt })],
+  ["the details", (expectedUpdatedAt) => put(pekka, { displayName: "Aino K.", expectedUpdatedAt })],
+  ["the details with the name", (expectedUpdatedAt) => put(pekka, { displayName: "Aino K.", action: "publication_identity", isAnonymous: true, consentSource: "PHONE", consentNote: "Asked by phone", expectedUpdatedAt })],
   ["many decisions", (expectedUpdatedAt) => patch(pekka, { action: "bulk_moderate", status: "APPROVED", reviews: [{ id: "r2", expectedUpdatedAt: READ_AT }, { id: "r1", expectedUpdatedAt }] })],
   ["a deletion", (expectedUpdatedAt) => remove(pekka, expectedUpdatedAt)],
 ];
@@ -77,9 +77,9 @@ describe("two people change one review", () => {
   });
 
   it.each(COMMANDS)("refuses %s from an old copy and changes nothing", async (_name, send) => {
-    await patch(maija, { displayText: "Hers", expectedUpdatedAt: READ_AT });
+    await patch(maija, { sellerReplyText: "Hers", expectedUpdatedAt: READ_AT });
     const before = [await stored(), await stored("r2"), await database.select().from(auditEntries)];
-    expect(await send(READ_AT)).toMatchObject({ status: 409, body: { code: "STALE_VERSION", detail: { changedFields: ["displayText"], updatedBy: "Maija" } } });
+    expect(await send(READ_AT)).toMatchObject({ status: 409, body: { code: "STALE_VERSION", detail: { changedFields: ["sellerReplyText"], updatedBy: "Maija" } } });
     expect([await stored(), await stored("r2"), await database.select().from(auditEntries)]).toEqual(before);
   });
 
@@ -94,8 +94,8 @@ describe("two people change one review", () => {
 
   it("tells two changes in the same millisecond apart", async () => {
     vi.useFakeTimers({ now: new Date(), toFake: ["Date"] });
-    const first = await patch(maija, { displayText: "First", expectedUpdatedAt: READ_AT });
-    const second = await patch(maija, { displayText: "Second", expectedUpdatedAt: first.body.data.updatedAt });
+    const first = await patch(maija, { sellerReplyText: "First", expectedUpdatedAt: READ_AT });
+    const second = await patch(maija, { sellerReplyText: "Second", expectedUpdatedAt: first.body.data.updatedAt });
     expect(second.body.data.updatedAt > first.body.data.updatedAt).toBe(true);
     expect((await patch(pekka, { status: "APPROVED", expectedUpdatedAt: first.body.data.updatedAt })).status).toBe(409);
   });
@@ -106,11 +106,11 @@ describe("two people change one review", () => {
   });
 
   it("names every change since the copy was read, and the last person", async () => {
-    const first = await patch(maija, { displayText: "Hers", expectedUpdatedAt: READ_AT });
-    await put(pekka, { rating: 3, expectedUpdatedAt: first.body.data.updatedAt });
+    const first = await patch(maija, { sellerReplyText: "Hers", expectedUpdatedAt: READ_AT });
+    await put(pekka, { displayName: "Aino K.", expectedUpdatedAt: first.body.data.updatedAt });
     const { body } = await patch(maija, { status: "APPROVED", expectedUpdatedAt: READ_AT });
     expect(body.detail).toMatchObject({ updatedBy: "Pekka" });
-    expect([...body.detail.changedFields].sort()).toEqual(["displayText", "rating"]);
+    expect([...body.detail.changedFields].sort()).toEqual(["displayName", "sellerReplyText"]);
   });
 
   it("says that nobody is known when no entry names the change", async () => {
@@ -119,9 +119,9 @@ describe("two people change one review", () => {
   });
 
   it("keeps the changed words out of the audit entry (#742)", async () => {
-    await patch(maija, { displayText: "Private words", expectedUpdatedAt: READ_AT });
+    await patch(maija, { sellerReplyText: "Private words", expectedUpdatedAt: READ_AT });
     const [entry] = await database.select().from(auditEntries).where(eq(auditEntries.entityId, "r1"));
-    expect(JSON.parse(entry.detailsJson!)).toMatchObject({ changedFields: ["displayText"] });
+    expect(JSON.parse(entry.detailsJson!)).toMatchObject({ changedFields: ["sellerReplyText"] });
     expect(entry.detailsJson).not.toContain("Private words");
   });
 

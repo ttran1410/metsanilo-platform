@@ -380,11 +380,12 @@ The price form asks for an adjustment reason every time, also when staff set the
 | Which order | Order number, phone, email, Facebook username in each way to write it; order new, ready, picked up, delivered, refunded, cancelled; handed over 3 months ago, and a day more; two orders; a second review for one order; a contact of two customers; a person's name; an erased customer | Verified buyer only for a handed over order without a review, within 3 months (an order number: always). Otherwise Older order, Choose buyer or Not matched, with the reason | PRV-04 |
 | Publish with an order | Two waiting reviews find one order: publish both; publish one from an old tab after its order was taken; take the tick away | The first gets it; `409 REVIEW_BUYER_CHANGED` and the list loads again; published without the badge and the order stays free | PRV-04 |
 | Publish | Pending, approved, rejected, hidden | Only approved is public | RM-01, RM-03 |
-| Feature | Staff; Manager on a pending review | `403`; refused | RM-02 |
+| Feature | Staff; Manager on a pending review; on a published one with 4 and 5 stars; stop the only one | `403`; refused; no button and `422`; on the home page; that part of the home page is gone | RM-02 |
+| Stars and words | Edit a published review; send other stars or another text through the API | Shown, but not as fields; `422` and nothing changes; the shop shows the customer's own words in both languages and every look | RM-12 |
 | Decide | Publish or reject the first, a middle and the last review; the only one; on a phone | The next opens, else the one before; "All reviews are decided"; back to the list | — |
-| Reject | Without a reason; with one, then edit the text | Asks for it; the reason stays | — |
+| Reject | Without a reason; with one, then edit the source | Asks for it; the reason stays | — |
 | Choose the buyer (Link, Add, Edit) | "Ä", "&", "+", "040…", a Facebook address; fast typing; an API error; an order with a review or not handed over; a customer without an order; a content creator | Found; only the last search shows; says it did not work; cannot be chosen (`409` through the API); chosen; no search, and `403` through the API | CI-11 |
-| Two people on one review | Open it in two sessions; reject it, or change its text, rating, name or buyer in the first; then publish, save, link or delete in the second | Nothing is overwritten: `409 STALE_VERSION`, who changed what, and the latest version; typed text stays | RM-11 |
+| Two people on one review | Open it in two sessions; reject it, or change its reply, source, name or buyer in the first; then publish, save, link or delete in the second | Nothing is overwritten: `409 STALE_VERSION`, who changed what, and the latest version; typed text stays | RM-11 |
 | Show or hide reviews | Turn off, then open the audit log | One entry with the person, before and after | — |
 
 ## 12. Settings, theme and media

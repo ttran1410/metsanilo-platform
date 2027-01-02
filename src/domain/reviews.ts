@@ -94,12 +94,12 @@ export async function listPublishedReviews(
 
 function toPublicReview(review: typeof reviews.$inferSelect, locale: "fi" | "en") {
   const anonymousLabel = locale === "fi" ? "Anonyymi asiakas" : "Anonymous customer";
-  const publicText = review.displayText || review.originalText;
   return {
     id: review.id,
     displayName: review.isAnonymous ? anonymousLabel : review.reviewerName || review.displayName,
     rating: review.rating,
-    displayText: publicText,
+    /** Always what the customer wrote. `displayText` holds what staff wrote before #1506, and the shop never shows it. */
+    text: review.originalText,
     verifiedBuyer: review.verifiedBuyer,
     verificationType: review.verificationType,
     sellerReplyText: review.sellerReplyText,
@@ -109,9 +109,13 @@ function toPublicReview(review: typeof reviews.$inferSelect, locale: "fi" | "en"
   };
 }
 
+/** Only a review with this many stars can be on the home page (#1506). */
+const FEATURED_RATING = 5;
+
+/** The reviews that staff chose for the home page, and never another one: with none, the home page has no reviews (#1506). */
 export async function listFeaturedReviews(database: Database, limit = 3, locale: "fi" | "en" = "en") {
   const { SHOP_ID } = env();
-  const allFeatured = await database
+  const chosen = await database
     .select()
     .from(reviews)
     .where(
@@ -119,30 +123,13 @@ export async function listFeaturedReviews(database: Database, limit = 3, locale:
         eq(reviews.shopId, SHOP_ID),
         eq(reviews.status, "APPROVED"),
         eq(reviews.featured, true),
+        eq(reviews.rating, FEATURED_RATING),
       ),
     )
-    .orderBy(sql`RANDOM()`);
-
-  if (allFeatured.length >= limit) {
-    return allFeatured.slice(0, limit).map((review) => toPublicReview(review, locale));
-  }
-
-  const featuredIds = new Set(allFeatured.map((r) => r.id));
-  const fallback = await database
-    .select()
-    .from(reviews)
-    .where(and(eq(reviews.shopId, SHOP_ID), eq(reviews.status, "APPROVED")))
     .orderBy(sql`RANDOM()`)
-    .limit(limit * 3);
+    .limit(limit);
 
-  const combined = [...allFeatured];
-  for (const item of fallback) {
-    if (!featuredIds.has(item.id) && combined.length < limit) {
-      combined.push(item);
-    }
-  }
-
-  return combined.map((review) => toPublicReview(review, locale));
+  return chosen.map((review) => toPublicReview(review, locale));
 }
 
 export async function createPublicReview(
@@ -354,7 +341,7 @@ type ReviewRow = typeof reviews.$inferSelect;
 type ReadReview = { expectedUpdatedAt?: string };
 
 const CONFLICT_FIELDS = [
-  "status", "rejectionReason", "featured", "displayText", "sellerReplyText", "rating", "isAnonymous", "reviewerName", "displayName",
+  "status", "rejectionReason", "featured", "sellerReplyText", "isAnonymous", "reviewerName", "displayName",
   "orderId", "customerId", "verifiedBuyer", "source", "acknowledgementSource", "publicationAcknowledgement",
 ] as const satisfies ReadonlyArray<keyof ReviewRow>;
 /** The names of the fields a change gives another value. Audit entries are never deleted, so they never hold the words themselves (#742). */
@@ -377,7 +364,6 @@ async function readReviewToChange(database: ReviewDatabase, id: string, expected
 type ReviewModerationInput = ReadReview & {
   id: string;
   status?: "APPROVED" | "REJECTED" | "HIDDEN" | "ARCHIVED";
-  displayText?: string;
   reason?: string;
   rejectionReason?: "SPAM" | "PROFANITY" | "UNRELATED" | "COMPETITOR" | "OTHER";
   featured?: boolean;
@@ -406,6 +392,9 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
   if (input.featured && targetStatus !== "APPROVED") {
     throw new DomainError("VALIDATION_ERROR", "Only approved reviews can be featured on homepage", 422);
   }
+  if (input.featured && current.rating !== FEATURED_RATING) {
+    throw new DomainError("VALIDATION_ERROR", "Only a review with 5 stars can be on the home page", 422, { featured: "FIVE_STARS_ONLY" });
+  }
 
   await assertOrderStillFree(database, current.status, { status: targetStatus, orderId: current.orderId });
   const found = targetStatus === "APPROVED" ? await takeFoundOrder(database, current, input) : null;
@@ -419,7 +408,6 @@ async function applyReviewModeration(database: ReviewDatabase, input: ReviewMode
 
   const changes = {
     status: targetStatus,
-    displayText: input.displayText !== undefined ? input.displayText.trim() : current.displayText,
     moderationReason: input.reason?.trim() || current.moderationReason,
     rejectionReason,
     orderId, customerId, fulfillmentDate,
@@ -724,7 +712,8 @@ export async function linkReviewToCustomerOrOrder(
 type ReviewPublicationIdentityInput = { isAnonymous: boolean; reviewerName?: string; consentSource: string; consentNote: string };
 
 /**
- * Edits a review's content and association, optionally together with its publication identity.
+ * Edits who wrote a review, how it came and its association, optionally together with its publication identity.
+ * The stars and the words are the customer's own, so nothing here changes them (#1506).
  * Everything, including moderation, consent, audits, and the rating rollup, commits in one
  * transaction, so a rejected order association leaves the review unchanged.
  */
@@ -733,10 +722,8 @@ export async function updateFullReview(
   input: ReadReview & {
     id: string;
     displayName?: string;
-    rating?: number;
     source?: "PUBLIC_FORM" | "MANUAL_IMPORT";
     acknowledgementSource?: string;
-    displayText?: string;
     orderId?: string;
     customerId?: string;
     verifiedBuyer?: boolean;
@@ -764,12 +751,8 @@ export async function updateFullReview(
     if (input.displayName && input.displayName.trim().length >= 2) {
       payload.displayName = input.displayName.trim();
     }
-    if (input.rating && Number.isInteger(input.rating) && input.rating >= 1 && input.rating <= 5) {
-      payload.rating = input.rating;
-    }
     if (input.source) payload.source = input.source;
     if (input.acknowledgementSource !== undefined) payload.acknowledgementSource = input.acknowledgementSource?.trim() || null;
-    if (input.displayText !== undefined) payload.displayText = input.displayText ? input.displayText.trim() : null;
 
     const verification = reviewVerification(current, {
       verified: input.verifiedBuyer ?? current.verifiedBuyer, orderId: association.orderId, customerId: association.customerId,
@@ -778,8 +761,8 @@ export async function updateFullReview(
 
     await tx.update(reviews).set(payload).where(and(eq(reviews.id, id), eq(reviews.shopId, SHOP_ID)));
 
-    // Without the name and the text: `changedFields` says that they changed.
-    const details = Object.fromEntries(Object.entries(payload).filter(([field]) => field !== "displayName" && field !== "displayText"));
+    // Without the name: `changedFields` says that it changed.
+    const details = Object.fromEntries(Object.entries(payload).filter(([field]) => field !== "displayName"));
     await tx.insert(auditEntries).values({
       id: randomUUID(),
       shopId: SHOP_ID,

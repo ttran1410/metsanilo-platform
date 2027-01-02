@@ -36,7 +36,7 @@ let testNumber = 0;
 let cookie: string;
 
 const STORED_ORDER = { deliveryOriginSnapshotJson: '{"id":"farm"}' };
-const STORED_REVIEW = { acknowledgedAt: now, featuredUntil: now, verificationType: "STAFF_MANUAL" as const };
+const STORED_REVIEW = { acknowledgedAt: now, displayText: "Better words", featuredUntil: now, verificationType: "STAFF_MANUAL" as const };
 
 beforeEach(async () => {
   testNumber += 1;
@@ -113,7 +113,7 @@ describe("fields that no admin screen reads (#963)", () => {
     await change(changeReview, "PATCH", { status: "APPROVED" });
     await change(changeReview, "PATCH", { sellerReplyText: "Thank you" });
     await change(changeReview, "PATCH", { action: "publication_identity", isAnonymous: true, consentSource: "PHONE", consentNote: "Asked" });
-    await change(editReview, "PUT", { displayText: "Good berries!" });
+    await change(editReview, "PUT", { acknowledgementSource: "PHONE" });
     const many = await answer(await changeReview(request("reviews", "PATCH", { action: "bulk_moderate", status: "HIDDEN", reviews: [{ id: "review", expectedUpdatedAt: changed.updatedAt }] })));
     expectWithout(many, gone, "verifiedBuyer");
     expect(await database.query.reviews.findFirst({ where: eq(reviews.id, "review") })).toMatchObject({ ...STORED_REVIEW, status: "HIDDEN" });
