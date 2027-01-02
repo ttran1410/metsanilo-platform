@@ -75,10 +75,12 @@ One function per event changes a conversation, in one transaction (`src/domain/i
 | Set for later (`snoozeConversation`) | Cleared | Later | The person, if nobody | – |
 | The later time comes, when the list is read | Set to that time, also kept as `reminded_at` | Open | Kept | – |
 | Close (`closeConversation`) | Cleared | Closed | Kept | `conversation.closed` |
+| Answered, and no message, note, change of who has it, later time or opening for 30 days; when the list is read (`closeQuiet`) | Cleared | Closed, by nobody | Kept | – |
 | Open again (`reopenConversation`), also Undo of Close and Later | The first customer message after the last answer, or a later time that came back after it, whichever is first; else empty | Open | Kept | `conversation.reopened` after Close |
 | Block the visitor (`blockContact`) | Cleared | Closed | Kept | `contact.blocked` |
 | Unblock (`unblockContact`) | Kept | Kept (closed until they write) | Kept | `contact.unblocked` |
 
+- A website chat that closed by itself does not open again by a message: the visitor's key ended in the same 30 days, so their next message starts a new conversation. Only a channel whose contact stays the same would open the old one. Linking an order, saying who is writing and a place in line do not restart the 30 days.
 - An answer sent from a phone as a text message is a CALL with `via: "TEXT"` in `meta_json`, so everything that counts calls counts it. `via` with a note is refused (`ONLY_CALL`).
 - The same idempotency key stores a message once. The key with other text, another `via`, or from another visitor or conversation, is `IDEMPOTENCY_CONFLICT`.
 - A reply is refused with `CONVERSATION_MOVED_ON` when a colleague answered or wrote down a call after `lastSeenMessageId`. The answer names those messages. Seeing them, or `sendAnyway` ("Send mine too"), lets it through. Your own earlier answer never stops you.
@@ -154,7 +156,7 @@ Staff and the customer share one clock, `unanswered_since`: the first message th
 - **The menu count** (`countNeedingReply`) is the number under Needs reply. The menu asks every 30 seconds, so it is one query that writes nothing. A later time that has come counts already; opening the inbox wakes the conversation.
 - The search matches the typed name and number, the saved customer's name and number for a reader of customers, and words of messages that are still kept. The search words stay in the address, as on every admin list, and never go to logs, errors or the audit log.
 - `getConversation` adds the contact, whether the person may answer (`reply`), for readers of customers the customer and the question, for readers of orders the linked orders (`linkedOrders`), and for readers of both the customer's open orders (`openOrders`). `listMessages` gives 50 at a time, newest first.
-- `inboxUpdates` returns the list and the open conversation with a short fingerprint of them. While the fingerprint is the one the screen sent, it returns nothing more. It also says whether the person may still answer (`canReply`), and block and delete (`canManage`). So it also catches what does not change the conversation: an answer not seen after 10 minutes, a customer who became late, a link or block on the contact, a renamed customer or colleague, a deleted conversation, and a later time that ended, which it wakes.
+- `inboxUpdates` returns the list and the open conversation with a short fingerprint of them. While the fingerprint is the one the screen sent, it returns nothing more. It also says whether the person may still answer (`canReply`), and block and delete (`canManage`). So it also catches what does not change the conversation: an answer not seen after 10 minutes, a customer who became late, a link or block on the contact, a renamed customer or colleague, a deleted conversation, a later time that ended, which it wakes, and a quiet conversation, which it closes.
 
 The routes are listed in [technical.md](../design/inbox-chat-waiting-list/technical.md#api). `PUT /read` and `DELETE /conversations/{id}` answer 200 with no data.
 
