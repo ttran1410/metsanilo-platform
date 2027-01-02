@@ -49,8 +49,9 @@ describe("admin portal permission checks", () => {
 
   it("reads where the shop is from its row, once per request (#1157)", async () => {
     const location = { country: "US", usualCity: "", timezone: "America/Los_Angeles" };
-    mocks.shopRows.mockReset().mockResolvedValue([location]);
-    expect(await Promise.all([adminLocation(), adminLocation()])).toEqual([location, location]);
+    mocks.shopRows.mockReset().mockResolvedValue([{ ...location, contactPhone: "+358409990000" }]);
+    const read = { ...location, phone: "+358409990000" };
+    expect(await Promise.all([adminLocation(), adminLocation()])).toEqual([read, read]);
     expect(mocks.shopRows).toHaveBeenCalledTimes(1);
   });
 

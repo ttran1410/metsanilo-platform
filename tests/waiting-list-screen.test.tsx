@@ -204,6 +204,13 @@ describe("the waiting list (#1197)", () => {
     expect(text(".ui-dialog")).toContain("The number is too short. Please check it.");
   });
 
+  it("signs the ready message with the shop's phone number (#1376)", async () => {
+    setShopLocation({ ...PORI, phone: "+358409990000" });
+    await openList("?open=kaisa");
+    await press("Write");
+    expect(document.querySelector<HTMLTextAreaElement>(".ui-dialog textarea")!.value).toMatch(/\nBest regards, Metsänilo\n\+358 40 999 0000$/);
+  });
+
   it("shows only the day of a question from an earlier day in the list (#1376)", async () => {
     const day = addCalendarDays(shopToday(), -3);
     places = [place("kaisa", "Kaisa Esimerkki", { view: "contacted", askedAt: `${day}T06:15:00.000Z`, askedVia: "TEXT" })];

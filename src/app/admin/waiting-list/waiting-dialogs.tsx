@@ -13,7 +13,7 @@ import { orderDay, orderLitres } from "../orders/list/order-presentation";
 import type { FormProduct } from "../orders/form/order-form-model";
 import "../orders/detail/contact-customer.css";
 import { messageLink } from "../shared/message-link";
-import { shopCountry, shopToday } from "../shared/shop-location";
+import { shopCountry, shopPhone, shopToday } from "../shared/shop-location";
 import { AdminButton, AdminButtonLink, AdminField, AdminSelect } from "../ui/admin-controls";
 import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
@@ -53,7 +53,7 @@ export function WriteDialog({ place, otherDay, chat, inInbox = false, onSent, on
     return () => { current = false; };
   }, [otherDay, place.id]);
   const ready = days !== null && (!otherDay || days.length > 0);
-  const text = typed ?? (days ? waitingMessage(place, otherDay ? { days } : {}) : "");
+  const text = typed ?? (days ? waitingMessage(place, { ...(otherDay && { days }), phone: shopPhone() }) : "");
   const contact = { mobile: place.phone };
   const readFirst = !!chat?.waits && !inInbox;
   const canAsk = !!chat && !chat.closed && !readFirst;
