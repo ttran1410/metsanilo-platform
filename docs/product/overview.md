@@ -12,7 +12,7 @@ code:
   - src/db/schema.ts
   - src/app/page.tsx
   - src/domain/page-visits.ts
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Product overview
@@ -55,12 +55,12 @@ Metsänilo is a seasonal berry shop for one configured shop (`env().SHOP_ID`). C
 | `/fi/tietosuoja`, `/en/privacy` | Privacy notice; always on |
 | `/fi/evasteet`, `/en/cookies` | Cookies: what the shop stores in a browser; always on |
 
-The bottom of every page with a footer links to the privacy notice and Cookies, and the two link to each other (#1251). Both have one text for every look, inside the frame of the published look and theme, and use the shop's phone from Settings. The notice also uses the legal name and business ID.
+The bottom of every page with a footer links to the privacy notice and Cookies, and the two link to each other (#1251). Both have one text for every look, inside the frame of the published look and theme, and use the shop's phone from Settings. The notice also uses the legal name, the business ID and the email; without an email in Settings it gives an address from the code, because it must always say how to ask (#1519).
 
 This section describes the look `classic`, which customers see until the owner publishes another. Staff can try or publish [Sato](settings-and-themes.md#storefront-looks-and-themes-admintheme-thememanage), which draws every page of the shop. Its How to reserve page also names the payment methods that are on in Settings and says how to cancel. When Settings turns the [website chat](../design/inbox-chat-waiting-list/chatbot.md) on, Sato shows "Ask us" in the top menu on a computer and in a bar at the bottom on a phone, and as a line in the help box of the reservation steps (#1200). The classic look never shows it. When Settings also lets customers write to staff, the chat has "Write to our staff" (#1205, [inbox](inbox.md#the-customers-side-1205)). When Settings lets them reserve there, the chat asks for the berries, day and name, and makes the same order as the reservation page (#1210).
 
 - The shop stores nothing in the browser of a customer who looks around and reserves. A customer who writes to staff in the chat gets one cookie, `metsanilo-chat` (#1205). `BROWSER_STORAGE` in `src/lib/browser-storage.ts` lists it and everything that is stored for staff (cookies, local storage, and unfinished [inbox](inbox.md) replies and notes in the tab), with its purpose and time; Cookies and Settings show it. `tests/browser-storage.test.ts` fails when the code stores anything else, when a sign-in sets another cookie, or when a page loads something from another company. Before customers get any more storage, change the list, Cookies and the privacy notice. The owner accepts their words.
-- The privacy notice (`src/app/privacy-notice.tsx`) has one part for each subject, with what, why, how long and the day its words last changed; the page shows the newest day. A new feature adds its own part when it goes live, not before. The owner approves the words in both languages (#730). The paragraph about the page of an order, under Reservations, shows only while Settings has that page on.
+- The privacy notice (`src/app/privacy-notice.tsx`) has one part for each subject, with what, why, how long and the day its words last changed; the page shows the newest day. A new feature adds its own part when it goes live, not before. The owner approves the words in both languages (#730). The paragraphs about the page of an order, under Reservations, and about asking for a review, under Reviews, show only while Settings has that page on.
 
 An address that does not exist answers 404 in the shop's theme (#1139). In Sato that page also has the menu and the shop's contact. A page hidden in settings answers 404 too, and no menu or footer links to it. How it works, About us, Reviews and Become a picker read these settings and the shop's phone and email through `getStorefrontShop` (`src/domain/availability.ts`), so they behave the same while the web shop is paused (#1158).
 
