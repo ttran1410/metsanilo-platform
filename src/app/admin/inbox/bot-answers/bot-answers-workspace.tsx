@@ -5,17 +5,19 @@ import { FileQuestion, MessageCircleQuestionMark, Plus } from "lucide-react";
 import { permissionLabel } from "@/lib/permissions";
 import { orderMoment } from "../../orders/list/order-presentation";
 import { useAdminListAddress, useAdminListData, useOpenRecord } from "../../shared/use-admin-list";
+import { useListDraft } from "../../shared/use-list-draft";
 import { AdminButton } from "../../ui/admin-controls";
 import { AdminHeaderActions } from "../../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState, type AdminListColumn } from "../../ui/admin-list";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
+import { AdminConfirmDialog } from "../../ui/primitives";
 import { AdminRowActionMenu, type ActionMenuItem } from "../../ui/admin-row-action-menu";
 import { AnswerDialog } from "./answer-dialog";
 import { AnswerPreview } from "./answer-preview";
 import { AnswerBadge, answerName, helpedShare, LANGUAGE, missingLanguages, sourceOf, times } from "./bot-presentation";
 import { ANSWERS_PATH, answerPath, botFailure, MISSED_PATH, saveAnswer, type AnswerDetail, type AnswerItem, type BotFailure, type MissedQuestion } from "./bot-requests";
 import { DeleteAnswerDialog, OriginalDialog } from "./confirm-dialogs";
-import { MissedPreview } from "./missed-preview";
+import { MissedPreview, type Teaching } from "./missed-preview";
 import { TryDialog } from "./try-dialog";
 import "../../customers/customers.css";
 import "./bot-answers.css";
@@ -34,8 +36,10 @@ type Dialog = { kind: "EDIT" | "ORIGINAL" | "DELETE"; answer: AnswerItem } | { k
 
 /** The website chat's answers and the questions it missed (#1206). There are at most some tens of each, so the page has them all and finds, counts and pages here. */
 export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
-  const [address, change] = useAdminListAddress<View, never>(ADDRESS);
+  const [latest, change] = useAdminListAddress<View, never>(ADDRESS);
+  const { address, draft, onDraft, drop, question: leaving } = useListDraft<Teaching & { text: string; saved: string }, typeof latest>(latest, change);
   const { view, open } = address;
+  const teach = (teaching: Teaching) => onDraft(teaching.key || teaching.words ? { ...teaching, text: teaching.key + teaching.words, saved: "" } : null);
   const answers = useAdminListData<{ items: AnswerItem[] }>(ANSWERS_PATH, "bot-answers", "The answers");
   const missed = useAdminListData<{ items: MissedQuestion[] }>(MISSED_PATH, "bot-missed", "The questions");
   /** Turned on or off here, until the list has it, so another click never sends an old version. */
@@ -49,6 +53,8 @@ export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
   const answer = useOpenRecord(allAnswers.find(({ key }) => key === openKey) ?? (created?.key === openKey ? created : undefined), openKey, answers.data !== null, keyOf);
   const detail = useAdminListData<AnswerDetail>(answer ? answerPath(answer.key) : null, "bot-answer", "The answer");
   const question = view === "missed" ? missed.latest?.items.find(({ id }) => id === open) : undefined;
+  // Somebody else handled the question, so there is nothing to save the choice to.
+  if (draft && missed.latest && !question) drop();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [turning, setTurning] = useState<string[]>([]);
   const [failure, setFailure] = useState<(BotFailure & { key: string }) | null>(null);
@@ -132,16 +138,17 @@ export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
       ? <AdminList<MissedQuestion, View, never> {...shared} {...page(find(missed.data?.items, ({ text }) => [text]))} one="question" many="questions" failure={missed.failure} onRetry={missed.retry} rowId={({ id }) => id} columns={missedColumns}
         phoneRow={({ text, language, count, lastAskedAt }) => <><strong lang={language}>{text}</strong><span>Asked {times(count)}, {orderMoment(lastAskedAt)}</span></>}
         empty={{ title: "No questions to go through", text: "Questions the bot does not know show up here.", done: true }}
-        preview={open && (question ? <MissedPreview key={question.id} question={question} answers={allAnswers} canManage={canManage} onClose={close} onNew={() => setDialog({ kind: "NEW", missed: question })}
+        preview={open && (question ? <MissedPreview key={question.id} question={question} answers={allAnswers} canManage={canManage} teaching={draft ?? { key: "", words: "" }} onTeaching={teach} onClose={close} onNew={() => setDialog({ kind: "NEW", missed: question })}
           onFailed={(refused) => {
             if (openNow() !== question.id) setNote({ ...refused, text: `“${question.text}”: ${refused.fields ? Object.values(refused.fields).join(" ") : refused.text}`, about: question.id, view: "missed" });
             reload();
           }}
-          onIgnored={() => { showAdminToast("Removed from the list."); if (openNow() === question.id) close(); reload(); }}
+          onIgnored={() => { showAdminToast("Removed from the list."); if (openNow() === question.id) { drop(); close(); } reload(); }}
           onTaught={(taught, outcome) => {
             if (outcome.taught) showAdminToast(taught.enabled ? "Saved." : "Saved. The answer is turned off, so the bot offers a person.");
             else setNote({ title: "Saved, but not enough.", about: taught.key, view: "all", text: `${outcome.reached ? `The question still leads to “${outcome.reached}”.` : `The question does not lead to “${answerName(taught)}” yet.`} Add another word.` });
-            if (openNow() === question.id) close();
+            // Another question may be open by now, with a choice of its own.
+            if (openNow() === question.id) { drop(); close(); }
             reload();
           }} /> : missed.latest && gone("Somebody has already handled this question", "It is no longer in the list."))} />
       : <AdminList<AnswerItem, View, never> {...shared} {...page(find(answers.data && newest(answers.data.items).filter(IN_VIEW[view]), (item) => [item.question.fi, item.question.en, item.answer.fi, item.answer.en, ...item.words]))} one="answer" many="answers" failure={answers.failure} onRetry={answers.retry} rowId={keyOf} columns={answerColumns}
@@ -154,6 +161,7 @@ export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
           menu={menuItems(answer).length > 0 && <AdminRowActionMenu compact="row" label={`More actions for ${answerName(answer)}`} items={menuItems(answer)} />}
           onEdit={() => setDialog({ kind: "EDIT", answer })} onTurn={() => void turn(answer)} onRetry={detail.retry} onClose={close} /> : answers.latest && gone("This answer does not exist", "It may have been deleted."))} />}
 
+    {leaving && <AdminConfirmDialog open title="Leave without saving?" description="What you chose for this question is not saved." confirmLabel="Discard it" cancelLabel="Keep writing" destructive onCancel={leaving.onStay} onConfirm={leaving.onDiscard} />}
     {dialog?.kind === "TRY" && <TryDialog onClose={() => setDialog(null)} />}
     {(dialog?.kind === "EDIT" || dialog?.kind === "NEW") && <AnswerDialog answer={dialog.kind === "EDIT" ? dialog.answer : undefined} missed={dialog.kind === "NEW" ? dialog.missed : undefined} onClose={() => setDialog(null)} onChangedElsewhere={reload}
       onSaved={(saved) => {
@@ -161,6 +169,8 @@ export function BotAnswersWorkspace({ canManage }: { canManage: boolean }) {
         setDialog(null);
         setFailure(null);
         showAdminToast(saved.enabled ? "Saved." : "Saved. The bot does not use this answer.");
+        // The new answer deleted the question, so its choice has nowhere to go.
+        if (dialog.kind === "NEW" && dialog.missed) drop();
         if (isNew) { setCreated(saved); showAnswer(saved.key); }
         reload();
       }} />}

@@ -13,7 +13,7 @@ import { messageLink, withPrivateLink, type MessageWay } from "../../shared/mess
 import { shopToday } from "../../shared/shop-location";
 import { AdminButton, AdminField, AdminRadioCards } from "../../ui/admin-controls";
 import { usePhone } from "../../ui/admin-list";
-import { AdminNote, showAdminToast } from "../../ui/admin-messages";
+import { AdminNote, useAdminCopy } from "../../ui/admin-messages";
 import type { OrderFailure } from "../actions/order-page-requests";
 import { stepLabel } from "../list/order-presentation";
 import type { AdminOrder } from "../types/admin-order";
@@ -41,6 +41,7 @@ export function ReadyMessage({ order, ways, text, onText, page, secondary = !pag
 }) {
   const phone = usePhone();
   const [copied, setCopied] = useState("");
+  const { copy, note: notCopied } = useAdminCopy();
   const missing = page && !text.includes(LINK_PLACE);
   const message = page ? withPrivateLink(text, page.path) : text;
   // A computer often cannot send a text message, and Facebook takes no text.
@@ -52,8 +53,9 @@ export function ReadyMessage({ order, ways, text, onText, page, secondary = !pag
         const link = messageLink(order, way, message);
         return link && <a key={way} className={`ui-button ui-button-${way === mainWay ? "main" : "second"} ui-button-medium`} href={link} onClick={onUse} {...(link.startsWith("http") && { target: "_blank", rel: "noreferrer" })}><MessageSquare aria-hidden="true" />{OPEN[way]}</a>;
       })}
-      <AdminButton kind={!secondary && !mainWay ? "main" : "second"} icon={<Copy aria-hidden="true" />} onClick={() => void navigator.clipboard.writeText(message).then(() => { setCopied(text); onUse?.(); }, () => showAdminToast("The message was not copied. Try again."))}>{copied && copied === text ? "Copied" : "Copy the message"}</AdminButton>
+      <AdminButton kind={!secondary && !mainWay ? "main" : "second"} icon={<Copy aria-hidden="true" />} onClick={() => copy(message, "The message was not copied. Try again.", () => { setCopied(text); onUse?.(); })}>{copied && copied === text ? "Copied" : "Copy the message"}</AdminButton>
     </div>
+    {notCopied}
   </>;
 }
 
