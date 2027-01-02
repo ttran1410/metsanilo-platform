@@ -9,7 +9,7 @@ import ts from "typescript";
  */
 export type Example = { id: string; text: string; /** What a workflow does, one after another. */ steps: string[]; file: string; line: number; /** The whole test, to see that it changed. */ code: string; /** It, a group around it or a test inside it does not run. */ off: boolean };
 
-const FEATURES: Record<string, string> = { E2E: "Workflows", RES: "Reservations", ORD: "Orders", PAY: "Payments", CUS: "Customers", PICK: "Pickers", DAY: "Daily work", USR: "Users and their rights", SEA: "Seasons", SHOP: "Reserving in the new look", LNK: "What one feature does to another" };
+const FEATURES: Record<string, string> = { E2E: "Workflows", RES: "Reservations", ORD: "Orders", PAY: "Payments", CUS: "Customers", PICK: "Pickers", DAY: "Daily work", USR: "Users and their rights", PRIV: "Customers' data", SEA: "Seasons", SHOP: "Reserving in the new look", LNK: "What one feature does to another" };
 const TESTS = ["tests/**/*.test.{ts,tsx}", "e2e/tests/**/*.spec.ts"];
 const READY = "e2e/data/shopIsReady.ts";
 const ID = /^\[([A-Z0-9]+-\d+)\]\s+(.+)$/s;

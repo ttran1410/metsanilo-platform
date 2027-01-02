@@ -62,6 +62,13 @@ function withoutPaymentAmounts<T extends { action: string; detailsJson: string }
   }
 }
 
+/** Without `customers.read` the order's history does not say that the customer wants offers either (#1499). */
+function withoutOffersTick<T extends { action: string; detailsJson: string }>(entry: T): T {
+  if (entry.action !== "order.created") return entry;
+  const details = JSON.parse(entry.detailsJson) as Record<string, unknown>;
+  return details.wantsOffers === undefined ? entry : { ...entry, detailsJson: JSON.stringify(withoutFields(details, ["wantsOffers"])) };
+}
+
 /** Where a delivery left from: kept with the order, but no screen shows it (#963). */
 const visibleOrder = <T extends { deliveryOriginSnapshotJson: unknown }>(order: T) => withoutFields(order, ["deliveryOriginSnapshotJson"]);
 
@@ -153,6 +160,18 @@ async function savedUnder(database: Database, { shopId, customerId, customerName
   return isCustomerLinkEligible(customer) && !nameFits(customerName, customer.name) ? customer.name : undefined;
 }
 
+/**
+ * True when the customer ticked the box for offers and nobody has saved a newer answer on the profile (#1499). The order never
+ * changes a saved customer, because anybody can type their number, so staff ask. Undefined in every other case.
+ */
+async function wantsOffers(database: Database, { order: { shopId, customerId, createdAt }, audit }: ManagerOrderDetail) {
+  const created = audit.find(({ action }) => action === "order.created");
+  if (!customerId || !created || JSON.parse(created.detailsJson).wantsOffers !== true) return undefined;
+  const customer = await database.query.customers.findFirst({ columns: { mobile: true, marketingConsent: true, marketingConsentAt: true }, where: and(eq(customers.shopId, shopId), eq(customers.id, customerId)) });
+  const answeredSince = customer?.marketingConsentAt && customer.marketingConsentAt >= createdAt;
+  return isCustomerLinkEligible(customer) && !customer.marketingConsent && !answeredSince ? true : undefined;
+}
+
 /** The customers that the order's changes of customer name (#1178). One that was joined with another is gone. */
 async function customersInActivity(database: Database, { order, audit }: ManagerOrderDetail) {
   const ids = audit.filter(({ action }) => action === "order.customer_changed").flatMap(({ detailsJson }) => {
@@ -175,12 +194,15 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
   assertAdminActionContext(context);
   const [detail, canReadPayments, canReadCustomers, canTransition, canReadInbox, methods, links] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.transition"), hasUserPermission(database, context.actor, "inbox.read"), listPaymentMethods(database), linkAccess(database, context).then((access) => customerLinks(database, [orderId], access))]);
   const { order, identityReview } = detail;
+  const visible = visibleOrderDetail(detail, canReadPayments);
   return {
-    ...visibleOrderDetail(detail, canReadPayments),
+    ...visible,
+    audit: canReadCustomers ? visible.audit : visible.audit.map(withoutOffersTick),
     paymentMethods: methods.filter(({ enabled }) => enabled).map(({ method }) => method),
     handoverUnpaid: !canReadPayments && canTransition && leavesUnpaid({ ...detail.order, paymentStatus: detail.paymentSummary.status }) ? true : undefined,
     customerHistory: canReadCustomers ? await customerHistory(database, order) : undefined,
     savedUnder: canReadCustomers ? await savedUnder(database, order) : undefined,
+    wantsOffers: canReadCustomers ? await wantsOffers(database, detail) : undefined,
     customerNames: canReadCustomers ? await customersInActivity(database, detail) : undefined,
     customerLink: links.get(orderId)!,
     conversations: canReadInbox ? await conversationsOfOrder(database, context.shop.id, orderId) : undefined,

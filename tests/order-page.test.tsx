@@ -923,6 +923,17 @@ describe("who is ordering (#1177)", () => {
     expect(shown()).toContain("Saved under Matti Virtanen");
   });
 
+  it.each([[false], [true]])("says that the customer ticked the box for offers, until somebody closes it (phone: %s) (#1499)", async (phone) => {
+    if (phone) usePhoneScreen();
+    const text = "Ticked “I want offers”. Not on the offers list yet. Ask the customer. A manager can then add it on the profile.";
+    await open(makeDetail({ id: `offers-${phone}` }), all, mayAll);
+    expect(shown()).not.toContain("I want offers");
+    await open(makeDetail({ id: `offers-${phone}` }, { wantsOffers: true }), all, mayAll);
+    expect(shown()).toContain(text);
+    await click("Close message");
+    expect(shown()).not.toContain("I want offers");
+  });
+
   it("tells in the activity what was answered, also for older entries", async () => {
     const entry = (id: string, details: unknown) => ({ id, action: "order.customer_identity_resolved", actor: "a", createdAt: new Date().toISOString(), detailsJson: JSON.stringify(details) });
     await open(makeDetail({}, { audit: [entry("1", { customerId: "c1", answer: "NEW_OWNER" }), entry("2", { customerId: "c1", reason: "Same phone" })] }));
@@ -975,7 +986,7 @@ describe("notes and activity (#936)", () => {
       entry("1", "order.updated", { before: { quantity: 1, volumeMl: 5000, fulfillmentDate: "2026-12-18", itemSubtotalCents: 4000, locale: "fi" }, after: { quantity: 2, volumeMl: 10000, fulfillmentDate: "2026-12-20", itemSubtotalCents: 7500, locale: "en" }, adjustmentReason: "Bigger order" }),
       entry("2", "order.status_changed", { from: "NEW", to: "CONFIRMED", contactChannel: "SMS" }),
       ...Array.from({ length: 10 }, (_, index) => entry(`n${index}`, "order.note_added", {})),
-      entry("3", "order.created", {}, null),
+      entry("3", "order.created", { wantsOffers: true }, null),
     ];
     await open(makeDetail({}, { audit }));
     await click(`Activity ${audit.length}`);
@@ -984,7 +995,7 @@ describe("notes and activity (#936)", () => {
     for (const text of ["Quantity: from 1 to 2", "Volume: from 5 L to 10 L", "Day: from 18 Dec to 20 Dec", "Price of the berries: from 40 € to 75 €", "Language: from Finnish to English", "Reason: Bigger order", "Shop Admin, 18 Dec, 12.00"]) expect(items[0]).toContain(text);
     expect(items[1]).toContain("Status: from New to Confirmed");
     expect(items[1]).toContain("How the customer was contacted: Text message");
-    expect(items.at(-1)).toMatch(/Ordered in the web shop.*Customer, 18 Dec/);
+    expect(items.at(-1)).toMatch(/Ordered in the web shop.*Ticked the box for offers.*Customer, 18 Dec/);
   });
 
   it("still says email for an order that was confirmed by email before #1263", async () => {

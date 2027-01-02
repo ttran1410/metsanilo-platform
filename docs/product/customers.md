@@ -185,6 +185,7 @@ Other people who order as the same customer, such as a couple with one phone num
 
 - `marketingConsentStatus`: `NOT_CONSENTED`, `CONSENTED`, `REVOKED`; source `ORDER_FORM`, `ADMIN`, or `MANUAL`; actor and time recorded.
 - Repeating the current decision keeps the original consent metadata.
+- The tick in the reservation form is saved only for a new customer. For a saved one, or when staff first answered who is ordering, [the order's page](orders.md) tells staff, who ask and save it (#1499).
 
 ## One list for merge and anonymization (`src/domain/customer-records.ts`, #1194)
 
