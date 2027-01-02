@@ -9,6 +9,7 @@ import { DayBoardPage } from "@pages/admin/dayBoardPage";
 import { EditOrderPage } from "@pages/admin/editOrderPage";
 import { NewOrderPage } from "@pages/admin/newOrderPage";
 import { OrderDetailPage } from "@pages/admin/orderDetailPage";
+import { ProductPage } from "@pages/admin/productPage";
 import { ReviewsPage } from "@pages/admin/reviewsPage";
 import { SeasonsPage } from "@pages/admin/seasonsPage";
 import { WaitingListPage } from "@pages/admin/waitingListPage";
@@ -41,6 +42,7 @@ interface ShopFixtures {
   manager: {
     orderDetailPage: OrderDetailPage;
     seasonsPage: SeasonsPage;
+    productPage: ProductPage;
     customerProfilePage: CustomerProfilePage;
   };
   content: { reviewsPage: ReviewsPage };
@@ -108,6 +110,7 @@ export const test = base.extend<
     await use({
       orderDetailPage: new OrderDetailPage(page),
       seasonsPage: new SeasonsPage(page),
+      productPage: new ProductPage(page),
       customerProfilePage: new CustomerProfilePage(page),
     });
   },

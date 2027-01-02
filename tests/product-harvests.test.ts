@@ -121,8 +121,11 @@ describe("what customers see out of season (#1066)", () => {
     }
   });
 
-  it("hides one without a started or paused harvest ahead, and shows it again by itself", async () => {
+  it("[CAT-10] Out of season, a berry stays in the shop or is hidden, as the manager chose", async () => {
+    setToday("2027-10-01");
+    expect(await shown()).toEqual(berries);
     await hide();
+    // Nobody has to do anything when a season starts or ends.
     setToday("2027-07-15");
     // No litres are planned: a product in season stays, and so does a paused one.
     expect(await shown()).toEqual(["two-harvests", "own-pause", "parent-pause"]);
