@@ -13,6 +13,7 @@ vi.mock("next/navigation", async (original) => ({ ...await original<object>(), u
 vi.mock("next/server", async (original) => ({ ...await original<object>(), after: () => { throw new Error("an order's page was counted as a visit"); } }));
 
 import OrderLinkPage, { dynamic, generateMetadata } from "@/app/[locale]/order/[token]/page";
+import EnglishPrivacyNoticePage from "@/app/en/privacy/page";
 import FinnishPrivacyNoticePage from "@/app/fi/tietosuoja/page";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { orderCustomerIdentityReviews, orderLinks, orderPayments, orders, packages, products, reviews, shops } from "@/db/schema";
@@ -285,13 +286,20 @@ it("does not name the address in the error when the database fails", async () =>
   }
 });
 
-it("tells about the page in the privacy notice only while it is on", async () => {
+it("tells about the page, and that we may ask for a review, in the privacy notice only while it is on", async () => {
   const notice = async () => renderToStaticMarkup(await FinnishPrivacyNoticePage());
+  const english = async () => renderToStaticMarkup(await EnglishPrivacyNoticePage());
+  expect(await notice()).toContain("Uudella varauksella on oma sivu, joka avataan yksityisellä linkillä. Myös vanhemmalla varauksella voi olla sellainen.");
+  expect(await notice()).toContain("Kun olet saanut marjat, voimme lähettää sinulle viestin ja kysyä, millainen kokemus oli.");
+  expect(await english()).toContain("A new reservation has its own page, which opens with a private link. An older reservation can have one too.");
+  expect(await english()).toContain("After you have received the berries, we may send you a message and ask how it was.");
   expect(await notice()).toContain("Linkki lakkaa toimimasta 3 kuukautta sen jälkeen, kun varaus on päättynyt, kun teimme linkin tai kun viimeksi pyysimme arvostelua.");
   expect(await notice()).toContain("Voit myös pyytää sivulla varauksen perumista. Tallennamme, milloin pyysit sitä.");
   expect(await notice()).toContain("kirjoitat arvostelun, pyydät varauksen perumista, käytät");
   await database.update(shops).set({ orderPageVisible: false });
   expect(await notice()).not.toContain("yksityisellä linkillä");
+  expect(await notice()).not.toContain("millainen kokemus oli");
+  expect(await english()).not.toContain("ask how it was");
 });
 
 it("has no text under 17 px in the old look, and only sizes that follow the browser's", () => {

@@ -1434,7 +1434,7 @@ describe("the guided setup of a new season (#830)", () => {
   const julyDays = (year: number) => Array.from({ length: 31 }, (_, day) => `${year}-07-${String(day + 1).padStart(2, "0")}`);
   /** What the server answers for the setup: the season with the ID the form made, and a harvest per berry. */
   const saves = (request: Sent) => request.method === "POST"
-    ? { status: 201, body: { data: { ...summer, id: request.body!.id, nameEn: request.body!.nameEn, status: "UPCOMING", version: 1, assignments: (request.body!.products as { productId: string }[]).map(({ productId }) => ({ id: `h-${productId}`, productId, version: 1 })) } } }
+    ? { status: 201, body: { data: { ...summer, id: request.body!.id, nameEn: request.body!.nameEn, status: "UPCOMING", version: 1, assignments: (request.body!.products as { productId: string; startDate: string; endDate: string }[]).map(({ productId, startDate, endDate }) => ({ id: `h-${productId}`, productId, startDate, endDate, status: "UPCOMING", version: 1 })) } } }
     : request.method === "PATCH" ? { body: { data: {} } } : undefined;
 
   it("copies the latest season that is not archived, berry by berry, and starts every berry (#1286)", async () => {
@@ -1643,15 +1643,88 @@ describe("the guided setup of a new season (#830)", () => {
     instead = (request) => request.method === "PATCH" ? { status: 503, body: { code: "UNAVAILABLE", message: "The database did not answer." } } : saves(request);
     await press("Start selling");
     // Somebody else changed it: not started, so it says why.
-    shown = { season: { ...summer, status: "UPCOMING" }, assignments: [] };
+    const saved = { ...summer, nameFi: "Kesä", nameEn: "Summer" };
+    shown = { season: { ...saved, status: "UPCOMING" }, assignments: [berry("blue", { id: "h-blue", status: "UPCOMING" })] };
     instead = (request) => request.method === "PATCH" ? { status: 409, body: { code: "STALE_VERSION", message: "Changed" } } : undefined;
     await press("Start selling");
     expect(dialogText()).toContain("is saved for later, but it did not start.");
     // The first start went through after all.
-    shown = { season: { ...summer, status: "ACTIVE" }, assignments: [] };
+    shown = { season: { ...saved, status: "ACTIVE" }, assignments: [] };
     await press("Start selling");
     expect(dialog()).toBeNull();
     expect(toast()).toBe("Summer started");
+  });
+
+  /** Saves two berries with litres and is refused the start: somebody else changed the season in between (#1516). */
+  async function refusedStart(code: string, season: Partial<SharedSeason>, harvests: SeasonAssignment[]) {
+    options = [option("blue"), option("rasp")];
+    await open();
+    await nameSummer("2027-06-01", "2027-06-30");
+    for (const name of ["blue", "rasp"]) { await tick(name); await type(field("Litres per day", row(name)), "10"); }
+    await submit();
+    shown = { season: { ...summer, nameFi: "Kesä", nameEn: "Summer", status: "UPCOMING", ...season }, assignments: harvests };
+    instead = (request) => request.method === "PATCH" ? { status: 409, body: { code, message: "Refused", detail: { updatedBy: "Aino", changedFields: ["endDate"] } } } : saves(request);
+    await press("Start selling");
+  }
+  /** A harvest as the season page reads it: saved, with its litres, and not started. */
+  const savedBerry = (id: string, values: Partial<SeasonAssignment> = {}) => berry(id, { id: `h-${id}`, status: "UPCOMING", startDate: "2027-06-01", endDate: "2027-06-30", version: 3, plannedVolumeMl: 300_000, sale: { state: "SEASON_NOT_STARTED", missing: ["SEASON_NOT_STARTED", "HARVEST_NOT_STARTED"] }, ...values });
+  const noLitres = { plannedVolumeMl: 0, sale: { state: "SEASON_NOT_STARTED" as const, missing: ["SEASON_NOT_STARTED" as const, "HARVEST_NOT_STARTED" as const, "NO_CAPACITY" as const] } };
+  const checked = () => dialogText().replace(/\s/g, " ");
+
+  it("shows what somebody else changed and starts it on the next press (#1516)", async () => {
+    await refusedStart("STALE_VERSION", { version: 7, endDate: "2027-07-15" }, [savedBerry("blue", { endDate: "2027-07-15" }), savedBerry("rasp")]);
+    expect(checked()).toContain("Aino changed last day. The list shows what is saved now.");
+    expect(checked()).toContain("Summer / Kesä, 1 Jun – 15 Jul 2027");
+    expect(checked()).toContain("blue1 Jun – 15 Jul45 days300 L plannedWill be on sale");
+    sent = [];
+    instead = saves;
+    await press("Start selling");
+    expect(writes().map(({ method, body }) => [method, body])).toEqual([["PATCH", { action: "status", status: "ACTIVE", expectedVersion: 7, harvests: [{ assignmentId: "h-blue", expectedVersion: 3 }, { assignmentId: "h-rasp", expectedVersion: 3 }] }]]);
+    expect(toast()).toBe("Summer started");
+  });
+
+  it("starts without a berry that somebody else removed meanwhile (#1516)", async () => {
+    await refusedStart("NOT_FOUND", {}, [savedBerry("blue")]);
+    expect(checked()).toContain("Somebody else changed this season. The list shows what is saved now.");
+    expect(checked()).not.toContain("rasp");
+    sent = [];
+    instead = saves;
+    await press("Start selling");
+    expect(writes()[0].body!.harvests).toEqual([{ assignmentId: "h-blue", expectedVersion: 3 }]);
+  });
+
+  it("shows the litres and what stops a sale as they are now (#1516)", async () => {
+    await refusedStart("STALE_VERSION", {}, [savedBerry("blue"), savedBerry("rasp", noLitres)]);
+    expect(checked()).toContain("rasp1 Jun – 30 Jun30 daysNo litresNot on sale yetNo litres are planned.");
+    expect(checked()).toContain("Start selling: customers can reserve blue at once");
+  });
+
+  it("starts a berry that somebody else already started (#1516)", async () => {
+    await refusedStart("STALE_VERSION", {}, [savedBerry("blue", { status: "ACTIVE" }), savedBerry("rasp")]);
+    sent = [];
+    instead = saves;
+    await press("Start selling");
+    expect(writes()[0].body!.harvests).toEqual(["h-blue", "h-rasp"].map((assignmentId) => ({ assignmentId, expectedVersion: 3 })));
+  });
+
+  it("asks staff to close when no berry with litres is left (#1516)", async () => {
+    await refusedStart("NOT_FOUND", {}, [savedBerry("rasp", noLitres)]);
+    expect(checked()).toContain("Close: the season waits on the Seasons page.");
+    expect(checked()).not.toContain("Try Start selling again");
+    expect(buttons(dialog())).toContain("Save for later");
+  });
+
+  it("does not start over a pause that somebody else chose (#1516)", async () => {
+    for (const [season, harvests] of [[{ status: "PAUSED" }, [savedBerry("blue"), savedBerry("rasp")]], [{}, [savedBerry("blue", { status: "PAUSED" }), savedBerry("rasp")]]] as [Partial<SharedSeason>, SeasonAssignment[]][]) {
+      await refusedStart("STALE_VERSION", season, harvests);
+      expect(checked()).toContain("It was paused or completed meanwhile, so it cannot be started from here.");
+      expect(buttons(dialog())).not.toContain("Start selling");
+      expect(buttons(dialog())).not.toContain("Save for later");
+      sent = [];
+      await submit();
+      expect(writes()).toEqual([]);
+      await press("Close");
+    }
   });
 
   it("moves a copied harvest by calendar year, also from 29 February, and to fit shorter season days", async () => {
