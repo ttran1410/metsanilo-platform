@@ -74,9 +74,11 @@ describe("the berries and days as they are now", () => {
       day("2027-07-13", { reservedMl: 0, manualSoldOut: true, acceptsOrders: false, manualSoldOutReason: "Rain" }),
       day("2027-07-14", { reservedMl: 35_000 }),
       day("2027-07-15", { capacityMl: 0, reservedMl: 0 }),
+      // Staff took an order on a day they had not planned: the day itself takes none.
+      day("2027-07-16", { capacityMl: 5_000, reservedMl: 5_000, acceptsOrders: false }),
     ]);
     const [blue] = (await get()).body.data.products as PublicProduct[];
-    expect(shopDays(blue, 10_000).map(({ date, reason, canWait }) => [date, reason, !!canWait])).toEqual([["2027-07-12", "full", true], ["2027-07-13", "closed", false], ["2027-07-14", "few", true], ["2027-07-15", "closed", false]]);
+    expect(shopDays(blue, 10_000).map(({ date, reason, canWait }) => [date, reason, !!canWait])).toEqual([["2027-07-12", "full", true], ["2027-07-13", "closed", false], ["2027-07-14", "few", true], ["2027-07-15", "closed", false], ["2027-07-16", "closed", false]]);
     // Closed days alone never make the berry full.
     expect(isFull({ ...blue, dates: blue.dates.filter(({ date }) => date === "2027-07-13" || date === "2027-07-15") })).toBe(false);
     expect((await loadReserve("fi", {}))!.reservation!.waitingList).toBe(false);

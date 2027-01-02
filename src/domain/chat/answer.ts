@@ -8,7 +8,7 @@ import type { OrderDraft, OrderTurn } from "./order";
 import { CANCEL_ON_PAGE, TOPICS, type MatchKey, type TopicKey } from "./words";
 
 /** How a berry stands now, as the shop pages say it. "ask": only staff take orders for it. */
-export type BerryState = "available" | "full" | "upcoming" | "paused" | "ask" | "over";
+export type BerryState = "available" | "full" | "nodays" | "upcoming" | "paused" | "ask" | "over";
 
 export type ChatBlock =
   | { kind: "text"; text: string }
@@ -157,7 +157,7 @@ function buildFacts(match: Match, facts: ChatFacts): ChatAnswer {
   const state = (product: HomeProduct): BerryState => {
     if (!product.reservable) return "ask";
     const { status } = availabilityStatus(product, today, false);
-    return status === "upcoming" || status === "paused" ? status : status === "season_ended" ? "over" : status === "available" ? "available" : "full";
+    return status === "upcoming" || status === "paused" ? status : status === "season_ended" ? "over" : status === "available" ? "available" : isFull(product) ? "full" : "nodays";
   };
   const open = shut ? [] : products.filter((product) => state(product) === "available");
   const smallest = (product: HomeProduct) => Math.min(...product.packages.map((item) => item.volumeMl));

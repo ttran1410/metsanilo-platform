@@ -19,7 +19,7 @@ export type PublicProduct = {
   harvestPaused?: boolean;
   media: Array<{ id: string; url: string; alt: string; isPrimary: boolean }>;
   packages: Array<{ id: string; label: string; volumeMl: number; priceCents: number; isDefault?: boolean; sortOrder?: number }>;
-  /** `soldOut`: every litre is reserved. A day that staff closed, or without litres, takes no orders instead (#1521). */
+  /** `soldOut`: no litre is left. A day that takes no orders, such as one without litres, says closed and not full (#1521). */
   dates: Array<{ date: string; remainingMl: number; acceptsOrders: boolean; soldOut: boolean }>;
 };
 
@@ -68,7 +68,7 @@ function publicProducts<Extra extends object>(data: Catalog, locale: Locale, sho
         date: day.businessDate,
         remainingMl: day.capacityMl - day.reservedMl,
         acceptsOrders: day.acceptsOrders && !closed,
-        soldOut: !closed && day.capacityMl === day.reservedMl,
+        soldOut: day.capacityMl === day.reservedMl,
       });
     }
   }
@@ -185,7 +185,7 @@ export type ShopDay = { date: string; remainingMl: number; reason?: "full" | "fe
 export const shopDays = (product: PublicProduct, volumeMl: number): ShopDay[] => product.dates
   .map(({ date, remainingMl, acceptsOrders, soldOut }): ShopDay => ({
     date, remainingMl,
-    reason: soldOut ? "full" : !acceptsOrders ? "closed" : remainingMl < volumeMl ? "few" : undefined,
+    reason: !acceptsOrders ? "closed" : soldOut ? "full" : remainingMl < volumeMl ? "few" : undefined,
     ...acceptsOrders && remainingMl < volumeMl ? { canWait: true } : {},
   }))
   .sort((a, b) => a.date.localeCompare(b.date));

@@ -311,6 +311,14 @@ describe("the answer comes from the shop's data", () => {
     expect(texts(await ask("en", "When does the season start?"))).toContain("Lingonberry: the harvest starts on 20 July.");
   });
 
+  it("says a berry with only closed and empty days has no days now, not that it is full (#1521)", async () => {
+    await database.delete(availability);
+    await database.insert(availability).values([day("2027-07-12", 20_000, 0, { manualSoldOut: true, acceptsOrders: false }), day("2027-07-13", 0, 0)]);
+
+    const [shown] = (await ask("fi", "Milloin mustikka tulee")).blocks;
+    expect(shown).toMatchObject({ kind: "berries", items: [{ productId: "blue", state: "nodays" }] });
+  });
+
   it("says a harvest sold in advance is full, and still says when it starts (#1475)", async () => {
     await database.insert(availability).values(day("2027-07-21", 20_000, 20_000, { id: "lingon-2027-07-21", productId: "lingon", seasonId: "summer-lingon" }));
     await database.update(shops).set({ waitingListVisible: true });
