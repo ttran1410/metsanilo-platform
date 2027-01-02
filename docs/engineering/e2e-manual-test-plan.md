@@ -352,7 +352,7 @@ Run with `SHARED_SEASONS_ENFORCED` off and on. The [selling table](../testing/fu
 | OPS-02 | Confirm from the dashboard | Staff | Confirm, say how the customer was contacted | Order CONFIRMED |
 | OPS-03 | Run automation | Manager | Run automation after 10:00 with a CONFIRMED order for today | Order moves to PICKING with actor `system`; overdue NEW orders raise notifications |
 | OPS-04 | Notifications | Staff | Open one; **Mark all as read**, also with a search | It leads to the order; the question says how many; counts update; another user's read state unchanged |
-| OPS-05 | Reports | Manager | Sales, capacity, payments, customers; CSV; empty CSV; `from` after `to` | Each loads; CSV downloads with column headers and ml/cents units; empty exports contain headers; formula-like text is neutralized; 422 for the bad range |
+| OPS-05 | Reports | Manager | Sales, capacity, payments, customers; CSV; empty CSV; `from` after `to` | Each loads; CSV downloads with column headers, litres and euros, and no customer names; empty exports contain headers; formula-like text is neutralized; 422 for the bad range |
 | OPS-06 | Report permissions | Staff | Open the sales and Visits reports | 403 for both; the capacity report returns only capacity data |
 | OPS-07 | Audit log | Admin | Change the view, period, person and area; search by order number; open an event | Only matching events; the event shows who, when, before and after, and opens its record |
 | OPS-08 | Audit export | Admin, Manager | **Export**; `GET /api/admin/audit/export?format=json` | CSV with the events of the list; JSON; the Manager has no button and gets 403 |

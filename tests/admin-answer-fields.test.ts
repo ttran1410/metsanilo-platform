@@ -136,7 +136,7 @@ describe("fields that no admin screen reads (#963)", () => {
     for (const [key, kept] of [["sales", "fulfilledOrders"], ["payments", "refundCount"], ["capacity", "configuredMl"], ["customers", "repeatCustomers"]]) {
       expectWithout(await answer(await report(key)), ["cancelledOrders", "deliveryCents", "paymentCount", "generatedAt", "formulaVersion"], kept);
     }
-    expect((await (await report("sales", "&format=csv")).text()).split("\n")).toEqual(['"Date","Orders","Volume (ml)","Sales (cents)","Delivery (cents)"', '"2027-07-10","1","1000","1500","500"']);
+    expect((await (await report("sales", "&format=csv")).text()).split("\n")).toEqual(['"Date","Orders","Volume (L)","Sales (EUR)","Delivery (EUR)"', '"2027-07-10","1","1","15.00","5.00"']);
   });
 
   it("are not in the audit log, and its file still has them", async () => {

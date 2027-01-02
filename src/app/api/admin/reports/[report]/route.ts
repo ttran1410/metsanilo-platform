@@ -5,6 +5,7 @@ import { getReport, getReportView, reportCsv, type ReportKey } from "@/domain/re
 import { shopToday } from "@/domain/shop-time";
 import { getVisitsReport, visitsCsv } from "@/domain/visits-report";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
+import { hasUserPermission } from "@/domain/access";
 import { failure, success } from "../../../response";
 import { executeAdmin } from "../../module";
 
@@ -64,7 +65,9 @@ export async function GET(request: Request, context: { params: Promise<{ report:
             },
           });
         }
-        return report === "visits" ? getVisitsReport(database, reportFilters) : getReportView(database, report, reportFilters);
+        if (report === "visits") return getVisitsReport(database, reportFilters);
+        const customerNames = report === "customers" && await hasUserPermission(database, context.actor, "customers.read");
+        return getReportView(database, report, reportFilters, { customerNames });
       },
     });
     if (result instanceof Response) return result;
