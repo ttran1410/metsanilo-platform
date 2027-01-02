@@ -13,7 +13,7 @@ import { AdminNote } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
 import { count, litresPayload, litresPlan, litresSummary, tooManyLitres, weekdaysText } from "./harvest-litres";
 import { berryFailure, BerryList, BerryRow, harvestPayload, harvestValues, missingForBerry, newHarvest, optionName, refusedDays, SeasonFields, showFirst, wrongSeason, type BerryFailure, type NewHarvest, type ProductOption, type SeasonFormValues } from "./season-dialogs";
-import { gapReasons, harvestDates, harvestLimits, litres, loadedOf, names, nextYear, productName, sendSeasonCommand, seasonDates, toFormFailure, withFittingDays, type DateRange, type Loaded, type SeasonDetail, type SharedSeason } from "./season-model";
+import { gapReasons, gapsAfterSeasonStart, harvestDates, harvestLimits, litres, loadedOf, names, nextYear, productName, sendSeasonCommand, seasonDates, toFormFailure, withFittingDays, type DateRange, type SeasonAssignment, type SeasonDetail, type SharedSeason } from "./season-model";
 import { harvestState, StateBadge } from "./season-parts";
 
 /** A new season in three steps, from its name to on sale (#830). Offered only while seasons control sales. */
@@ -21,7 +21,8 @@ import { harvestState, StateBadge } from "./season-parts";
 const STEPS = ["Name and days", "Berries", "Check"] as const;
 type Mode = "copy" | "empty";
 /** What the server saved: the season and each berry's harvest, with the versions Start selling needs. */
-type Saved = SharedSeason & { assignments: Array<Loaded & { id: string; productId: string; version: number; updatedAt?: string }> };
+/** `sale` and `plannedVolumeMl` come only when the season is read again, after a refused start. */
+type Saved = SharedSeason & { assignments: Array<Pick<SeasonAssignment, "id" | "productId" | "startDate" | "endDate" | "status" | "version" | "updatedAt"> & Partial<Pick<SeasonAssignment, "sale" | "plannedVolumeMl" | "archivedAt">>> };
 
 const EMPTY: SeasonFormValues = { nameFi: "", nameEn: "", startDate: "", endDate: "", notes: "" };
 /** Every year in a name one later: "Kesä 2026" becomes "Kesä 2027", and "Talvi 2026–27" becomes "Talvi 2027–28" (#1290). A name without a year stays. */
@@ -34,8 +35,7 @@ const copyOf = (source: SharedSeason): SeasonFormValues => ({ nameFi: nextYearNa
 const dayCount = ({ startDate, endDate }: DateRange) => count(Math.round((Date.parse(endDate) - Date.parse(startDate)) / 86_400_000) + 1);
 
 /** The same rule as the season page (#820): a berry sells once it has litres and nothing of its own stops it. Staff orders only is a choice. */
-function saleCheck(product: ProductOption, hasLitres: boolean) {
-  const gaps: SaleGap[] = [...(hasLitres ? [] : ["NO_CAPACITY" as const]), ...product.saleGaps];
+function saleCheck(gaps: SaleGap[]) {
   const stopping = gaps.filter((gap) => gap !== "STAFF_ONLY");
   if (stopping.length) return { sells: false, state: { tone: "needs" as const, label: "Not on sale yet", Icon: TriangleAlert }, reason: gapReasons(stopping) };
   if (gaps.length) return { sells: false, state: harvestState({ state: "STAFF_ONLY", missing: gaps }), reason: gapReasons(gaps) };
@@ -85,7 +85,17 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
   };
   const chosen = products?.filter(({ id: productId }) => selected?.[productId]) ?? [];
   const planOf = (product: ProductOption) => canPlanLitres && selected?.[product.id] ? litresPlan(shown(product)!, today) : null;
-  const hasLitres = (product: ProductOption) => (planOf(product)?.dates.length ?? 0) > 0;
+  // Once saved, the check shows what the server has, which somebody else may have changed since (#1516).
+  const savedHarvest = (productId: string) => saved?.assignments.find((harvest) => harvest.productId === productId && !harvest.archivedAt);
+  const hasLitres = (product: ProductOption) => {
+    const sale = savedHarvest(product.id)?.sale;
+    return sale ? sale.state !== "ENDED" && !sale.missing.includes("NO_CAPACITY") : (planOf(product)?.dates.length ?? 0) > 0;
+  };
+  const gapsOf = (product: ProductOption): SaleGap[] => {
+    const sale = savedHarvest(product.id)?.sale;
+    if (!sale || sale.state === "ENDED") return [...(hasLitres(product) ? [] : ["NO_CAPACITY" as const]), ...product.saleGaps];
+    return [...gapsAfterSeasonStart(sale), ...sale.missing.filter((gap) => gap === "STAFF_ONLY")];
+  };
   const { maxPlans } = AVAILABILITY_PLAN_LIMITS;
   const tooMany = chosen.length > maxPlans ? `Only ${maxPlans} berries can be set up at once. Leave out ${chosen.length - maxPlans}, and add them on the season page afterwards.` : tooManyLitres(chosen.map(planOf));
   const problem = (product: ProductOption, refusal = failure) => refusedDays(shown(product)!, limitsOf(product), refusal?.productId === product.id ? refusal : undefined)
@@ -139,13 +149,19 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
     setStep(2);
   }
 
+  const inSeason = saved ? chosen.filter((product) => savedHarvest(product.id)) : chosen;
+  const daysOf = (product: ProductOption): DateRange => savedHarvest(product.id) ?? shown(product)!;
+  const about = saved ?? { ...values, nameEn: values.nameEn.trim() };
+  // Starting would undo a pause or a completion that somebody else chose.
+  const stopped = (status: string) => status === "PAUSED" || status === "COMPLETED";
+  const held = saved !== null && (stopped(saved.status) || inSeason.some((product) => stopped(savedHarvest(product.id)!.status)));
   // As on the season page, also the berries without litres, so they sell once they get some (#1286). A harvest that is over does not start.
-  const starting = chosen.filter((product) => shown(product)!.endDate >= today);
-  const selling = chosen.filter((product) => saleCheck(product, hasLitres(product)).sells).map(optionName);
-  const canStart = chosen.some(hasLitres);
+  const starting = inSeason.filter((product) => daysOf(product).endDate >= today);
+  const selling = inSeason.filter((product) => saleCheck(gapsOf(product)).sells).map(optionName);
+  const canStart = inSeason.some(hasLitres);
 
   async function save(start: boolean) {
-    if (saving) return;
+    if (saving || held) return;
     setSaving(start ? "start" : "later");
     setFailure(null);
     setStartFailure("");
@@ -181,10 +197,15 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
     try {
       await sendSeasonCommand(`/${encodeURIComponent(made.id)}`, "PATCH", { action: "status", status: "ACTIVE", ...loadedOf(made), harvests: starts });
     } catch (error) {
-      // A start whose answer was lost: trying again finds the versions moved on, and the season already on sale.
-      const latest = error instanceof AdminRequestError && error.code === "STALE_VERSION" ? await adminRequest<SeasonDetail>(`/api/admin/seasons/${encodeURIComponent(made.id)}`).catch(() => null) : null;
+      // Somebody else changed it since it was saved, or a start whose answer was lost already put it on sale.
+      const refused = toFormFailure(error, "this season");
+      const latest = refused.stale ? await adminRequest<SeasonDetail>(`/api/admin/seasons/${encodeURIComponent(made.id)}`).catch(() => null) : null;
       if (latest?.season.status !== "ACTIVE") {
-        setStartFailure(toFormFailure(error, "this season").message);
+        // The next press is for what is saved now.
+        if (latest) setSaved({ ...latest.season, assignments: latest.assignments });
+        const { productId } = (error instanceof AdminRequestError && error.detail || {}) as { productId?: string };
+        const berry = chosen.find((product) => product.id === productId);
+        setStartFailure(refused.stale ? `${berry ? `${optionName(berry)}: ` : ""}${refused.changed}${latest ? " The list shows what is saved now." : ""}` : refused.message);
         setSaving(null);
         return;
       }
@@ -195,7 +216,7 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
 
   const busy = saving !== null;
   const titles = ["New season", "Which berries do you sell?", "Check and start"];
-  const description = step === 0 ? undefined : `${values.nameEn.trim()}${step === 2 ? ` / ${values.nameFi.trim()}` : ""}, ${seasonDates(values)}`;
+  const description = step === 0 ? undefined : `${about.nameEn}${step === 2 ? ` / ${about.nameFi.trim()}` : ""}, ${seasonDates(about)}`;
   const main = step < 2 ? (step === 0 ? "Next: berries" : "Next: check") : canStart ? "Start selling" : "Save for later";
   const back = () => { setFailure(null); setStep(step - 1); };
 
@@ -204,7 +225,7 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
     actions={<>
       {step > 0 && !saved && <AdminButton kind="quiet" className="ui-season-setup-back" disabled={busy} onClick={back}>Back</AdminButton>}
       {step === 2 && canStart && !saved && <AdminButton kind="second" saving={saving === "later"} disabled={saving === "start"} onClick={() => void save(false)}>Save for later</AdminButton>}
-      <AdminButton type="submit" kind="main" saving={step === 2 ? saving === (canStart ? "start" : "later") : false}>{main}</AdminButton>
+      {!held && <AdminButton type="submit" kind="main" saving={step === 2 ? saving === (canStart ? "start" : "later") : false}>{main}</AdminButton>}
     </>}>
     <ol className="ui-season-setup-steps" aria-label="Steps">{STEPS.map((label, index) => <li key={label} aria-current={index === step ? "step" : undefined} data-done={index < step || undefined}>{index + 1}. {label}</li>)}</ol>
     <p className="sr-only" role="status">Step {step + 1} of {STEPS.length}: {STEPS[step]}</p>
@@ -231,23 +252,25 @@ export function SeasonSetupDialog({ source, startsWith, berryId, canPlanLitres, 
     </>}
 
     {step === 2 && <>
-      {saved && startFailure && <AdminNote kind="partial-failure" title={`${saved.nameEn} is saved for later, but it did not start.`} text={`Its berries and litres are saved, and nothing is on sale yet. ${startFailure} Try Start selling again, or close: the season waits on the Seasons page.`} onClose={() => setStartFailure("")} />}
+      {saved && startFailure && !held && <AdminNote kind="partial-failure" title={`${saved.nameEn} is saved for later, but it did not start.`} text={`Its berries and litres are saved, and nothing is on sale yet. ${startFailure} ${canStart ? "Try Start selling again, or close" : "Close"}: the season waits on the Seasons page.`} onClose={() => setStartFailure("")} />}
+      {saved && held && <AdminNote kind="blocking-error" title={`${saved.nameEn} did not start.`} text={`${startFailure} It was paused or completed meanwhile, so it cannot be started from here. Close, and see it on the Seasons page.`} />}
       {failure && <AdminNote kind="blocking-error" title={failure.title} text={failure.message} />}
-      {chosen.length === 0 ? <p>No berries yet. You can add them on the season page later.</p>
-        : <ul className="ui-season-setup-check" aria-label="Berries in this season">{chosen.map((product) => {
-          const days = shown(product)!;
+      {inSeason.length === 0 ? <p>No berries yet. You can add them on the season page later.</p>
+        : <ul className="ui-season-setup-check" aria-label="Berries in this season">{inSeason.map((product) => {
+          const days = daysOf(product);
           const plan = planOf(product);
-          const check = saleCheck(product, hasLitres(product));
+          const latest = savedHarvest(product.id);
+          const check = saleCheck(gapsOf(product));
           return <li key={product.id}>
             <AdminProductName color={product.color}>{optionName(product)}</AdminProductName>
             <span>{harvestDates(days)}<small>{dayCount(days)}</small></span>
-            <span>{plan?.dates.length ? <>{litres(plan.capacityMl)} a day, {weekdaysText(selected![product.id].on)}<small>{litresSummary(plan)}</small></> : "No litres"}</span>
-            <StateBadge state={check.state} />
-            {check.reason && <small>{check.reason.charAt(0).toUpperCase()}{check.reason.slice(1)}.</small>}
+            <span>{latest?.sale ? latest.plannedVolumeMl ? `${litres(latest.plannedVolumeMl)} planned` : "No litres" : plan?.dates.length ? <>{litres(plan.capacityMl)} a day, {weekdaysText(selected![product.id].on)}<small>{litresSummary(plan)}</small></> : "No litres"}</span>
+            {!held && <StateBadge state={check.state} />}
+            {!held && check.reason && <small>{check.reason.charAt(0).toUpperCase()}{check.reason.slice(1)}.</small>}
           </li>;
         })}</ul>}
-      {selling.length > 0 && <p className="ui-season-setup-sum"><CircleCheck aria-hidden="true" /><span><strong>Start selling:</strong> customers can reserve {names(selling.map((berry) => berry.toLowerCase()))} at once, for the days above.</span></p>}
-      {!canStart && chosen.length > 0 && <p className="ui-field-hint">No berry has litres, so the season is saved for later. Plan litres in Availability, then start it.</p>}
+      {!held && selling.length > 0 && <p className="ui-season-setup-sum"><CircleCheck aria-hidden="true" /><span><strong>Start selling:</strong> customers can reserve {names(selling.map((berry) => berry.toLowerCase()))} at once, for the days above.</span></p>}
+      {!held && !canStart && inSeason.length > 0 && <p className="ui-field-hint">No berry has litres, so the season is saved for later. Plan litres in Availability, then start it.</p>}
     </>}
   </AdminDialog>;
 }
