@@ -20,7 +20,7 @@ import { POST as LINK } from "@/app/api/admin/orders/[id]/link/route";
 import { POST as NOTE } from "@/app/api/admin/orders/[id]/notes/route";
 import { POST as PAY } from "@/app/api/admin/orders/[id]/payment/route";
 import { POST as GIVE_BACK } from "@/app/api/admin/orders/[id]/refund/route";
-import { DELETE, GET as ORDER, PATCH as EDIT } from "@/app/api/admin/orders/[id]/route";
+import { DELETE, PATCH as EDIT } from "@/app/api/admin/orders/[id]/route";
 import { POST as MOVE } from "@/app/api/admin/orders/[id]/status/route";
 import { GET as HARVESTS } from "@/app/api/admin/products/[id]/seasons/route";
 import { GET as REPORT } from "@/app/api/admin/reports/[report]/route";
@@ -39,7 +39,7 @@ import { receiveCustomerMessage } from "@/domain/inbox/conversations";
 import { getConversation } from "@/domain/inbox/views";
 import { lookAtDetails } from "@/domain/order-customer";
 import { readOrderLink } from "@/domain/order-links";
-import { synchronizeProductAvailabilityWindow } from "@/domain/products";
+import { getProductUsage, synchronizeProductAvailabilityWindow } from "@/domain/products";
 import { matchReviews } from "@/domain/review-matching";
 import { checkSeasonCutover } from "@/domain/season-cutover";
 import { previewSeasonMapping } from "@/domain/season-mapping";
@@ -391,6 +391,7 @@ it("keeps a test order out of every other place that looks for orders", async ()
     "orders beside a chat": await answer(async () => (await getConversation(database, context, conversationId, everyRight)).openOrders),
     "orders of a saved customer, in the question who it is for": await answer(async () => { const { people, show } = await lookAtDetails(database, details); return show(people); }),
     "customer page": await answer(() => getCustomerProfile(database, pekka.id)),
+    "open orders of a berry, when it is archived": await answer(async () => (await getProductUsage(database, "bilberry", SHOP)).openOrders),
     "dates of a product": await dryRun((tx) => synchronizeProductAvailabilityWindow(tx, "bilberry", "2099-01-01", "2099-08-31")),
     "orders without a season": await answer(() => countOrdersToReview(database)),
     "season review": await answer(async () => (await previewSeasonReconciliation(database, { group: "SUGGESTED", page: 1 })).counts),

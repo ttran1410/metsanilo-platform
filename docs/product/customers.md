@@ -24,7 +24,7 @@ code:
   - src/app/admin/customers
   - src/app/admin/orders/detail/customer-link.tsx
   - src/app/admin/settings/customer-levels.tsx
-last_verified: 2026-12-31
+last_verified: 2027-01-02
 ---
 
 # Customers
@@ -48,6 +48,7 @@ A customer profile is the deduplicated record of a buyer, separate from the cont
 - The profile's `timelineBySeason` (#487) groups its orders by shared season, latest start date first, orders newest first. An order counts towards its reviewed season link, else the harvest season it was sold from ([orders](orders.md)); with neither, or when that harvest season has no shared season, it is in the last group, No season (`sharedSeasonId: null`), shown with its year only. Each group has `orderCount` (every status) and `fulfilledMl` (orders handed over: `PICKED_UP`, `DELIVERED`, `REFUNDED`). It covers the customer's whole history in this shop, as do the profile's orders and metrics, so a season's fulfilled litres match the Sales report (#756). The screen shows 20 orders of a season at a time.
 - Completed orders, lifetime litres, total spend and preferred method, in the list and the profile, count every order except `CAPACITY_RELEASING_STATUSES`: cancelled by staff or customer, declined, rejected, and no-show (#719). Open and refunded orders count, but spend leaves out refunded money ([ADR-0022](../decisions/0022-refunded-orders-in-totals.md)). Reliability is completed orders out of completed orders and no-shows. Excluded orders stay in the history and in the total number of orders.
 - The last order is the latest fulfilment day of those orders, not the day of the order entered last.
+- A [test order](orders.md#test-orders) belongs to no customer and counts for none.
 - `GET /customers` takes `q`, `field`, `view` (`all`, `vip`, `regulars`, `duplicates`, `ending`, `consent`), `productId`, `lastOrderFrom`, `lastOrderTo`, `sort`, `page` and `limit`; another value is `422`. `summary` counts the whole shop.
 - `q` finds a customer when every word of it matches, in any order. Capital letters and the marks on letters do not matter (`makela` finds Mäkelä), and a phone number can be written without the country code (`040 123`). `q` also looks in the note, unless `field` is given.
 - `field` (`name`, `mobile`, `email`, `facebookProfile`) says which form field somebody searches from (#1174). The best match then comes first, whatever `sort` says, and erased customers are left out. See [Suggestions in the order forms](#suggestions-in-the-order-forms-srcdomaincustomer-searchts-1174).

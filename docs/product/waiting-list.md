@@ -20,7 +20,7 @@ code:
   - src/app/admin/waiting-list
   - src/app/admin/dashboard/needs-you-now.tsx
   - src/app/admin/availability
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Waiting list
@@ -114,7 +114,7 @@ People who wait without a day come after everybody who wants exactly that day (#
 | The same number and berry, but another day or fewer litres | The place stays open |
 | Another berry or another number | Nothing |
 
-On an open place staff with `orders.read` see every order still to come of the same number and berry, whoever made it: "Anna also ordered 5 L for Sat 7 Aug" (`alsoOrdered`). A cancelled order does not open the place again; the customer can join again. The customer's answer never says that the number was waiting.
+On an open place staff with `orders.read` see every order still to come of the same number and berry, whoever made it: "Anna also ordered 5 L for Sat 7 Aug" (`alsoOrdered`). A cancelled order does not open the place again; the customer can join again. A [test order](orders.md#test-orders) never closes a place and is not shown on one. The customer's answer never says that the number was waiting.
 
 `DELETE /api/admin/waiting-list/{id}` with `expectedVersion` and a reason deletes a place in the Archive at once ("Delete now"). The audit entry keeps the reason.
 

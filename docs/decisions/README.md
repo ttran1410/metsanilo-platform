@@ -32,7 +32,7 @@ A decision records **why** the system works a certain way when there was a real 
 | [0006](0006-manual-time-based-automation.md) | Time-based automation runs manually until a scheduler is chosen | accepted | operations |
 | [0013](0013-availability-calendar-views-vs-storefront-window.md) | Admin calendar periods vs storefront window from today | accepted | availability |
 | [0014](0014-anonymous-review-publication.md) | Anonymous review publication | accepted | reviews |
-| [0016](0016-deletion-and-anonymisation-conditions.md) | Prefer archiving or anonymising over permanent deletion | accepted (partly; order rule is open: Q2) | data-lifecycle |
+| [0016](0016-deletion-and-anonymisation-conditions.md) | Prefer archiving or anonymising over permanent deletion | accepted | data-lifecycle |
 | [0017](0017-per-product-vs-aggregate-sold-out.md) | Per-product vs aggregate sold-out | accepted | availability |
 | [0018](0018-customer-retention-and-contact-confirmation.md) | Customer retention and contact confirmation | accepted | customers |
 | [0019](0019-order-snapshot-pii-retention.md) | Order snapshot PII is kept until legal periods are known | accepted (redaction is future work) | customers |
