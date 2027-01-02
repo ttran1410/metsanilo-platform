@@ -12,7 +12,7 @@ code:
   - src/domain/storefront-looks.ts
   - src/domain/season-setup.ts
   - src/domain/page-visits.ts
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Glossary
@@ -113,7 +113,7 @@ One meaning per word, for business, technical and test talk. Definitions match c
 | Rating rollup | Shop-level approved-review average and count (`shops.ratingAvg`, `reviewCount`). |
 | Permission override | Per-user grant or revocation stored in `user_permissions`. |
 | Audit entry | Append-only record of actor, action, entity, details (`audit_entries`). |
-| Automation run | Operator-started job that moves today's confirmed orders to picking and creates reminders. |
+| Automation run | Operator-started job that moves today's confirmed orders to picking, except those whose customer asked to cancel, and creates reminders. |
 | Opening | One time a shop page is opened and counted. The totals are openings, not people ([visit counts](overview.md#visit-counts-1252)). |
 | Web shop reservation | An order that the customer made in the web shop. An order that staff add is not one, also with the source Website. |
 | Look | The layout, fonts and shapes of the shop, one folder each: `classic`, called "The shop before the redesign", and `sato`. |

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, isNotNull, lt } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, fulfillmentLocations, notifications, orderPayments, orders, packages, products, shops } from "@/db/schema";
 import { isSupportedCalendarDate } from "@/lib/calendar-date";
@@ -7,6 +7,7 @@ import { env } from "@/lib/env";
 import { todayInTimezone } from "@/lib/format";
 import { assertOrderSource } from "./order-source";
 import { DomainError } from "./errors";
+import { asksToCancel } from "./order-transitions";
 import { orderTotalCents, transitionOrder } from "./orders";
 import { assertPaymentMethodEnabled } from "./payment-methods";
 import { IDEMPOTENCY_KEY_MAX_LENGTH, normalizeEmail, normalizeMobile, normalizePostcode, PUBLIC_IDEMPOTENCY_KEY_MIN_LENGTH } from "./order-input";
@@ -125,14 +126,14 @@ export type AutomationTrigger = { kind: "SCHEDULED" } | { kind: "MANUAL"; initia
 /** An order the run could not move, with the code and message of the refusal. */
 export type NotMovedOrder = { id: string; publicReference: string; code: string; reason: string };
 
-/** An order that is refused, such as one somebody changed during the run, does not stop the others or the reminders. An unexpected failure stops the run. */
+/** An order whose customer asked to cancel stays until staff cancel or keep it (#1505). An order that is refused, such as one somebody changed during the run, does not stop the others or the reminders. An unexpected failure stops the run. */
 export async function runAutomation(database: Database, now = new Date(), trigger: AutomationTrigger = { kind: "SCHEDULED" }) {
   const shopId = env().SHOP_ID;
   const shop = await database.query.shops.findFirst({ where: eq(shops.id, shopId) });
   if (!shop) throw new DomainError("NOT_FOUND", "Shop not found", 404);
   const date = todayInTimezone(shop.timezone, now);
   const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: shop.timezone, hour: "2-digit", hour12: false }).format(now));
-  const counts = { picking: 0, overdueReminders: 0, readyReminders: 0 };
+  const counts = { picking: 0, askedToCancel: 0, overdueReminders: 0, readyReminders: 0 };
   const notMoved: NotMovedOrder[] = [];
   const automationRun = { id: randomUUID(), trigger: trigger.kind, ...(trigger.kind === "MANUAL" ? { initiatedBy: trigger.initiatedBy } : {}) };
   // Recorded before any work so a run that fails part-way still names who started it.
@@ -140,12 +141,16 @@ export async function runAutomation(database: Database, now = new Date(), trigge
   if (hour >= 10) {
     const confirmed = await database.select().from(orders).where(and(eq(orders.shopId, shopId), eq(orders.fulfillmentDate, date), eq(orders.status, "CONFIRMED")));
     for (const order of confirmed) {
+      if (asksToCancel(order)) { counts.askedToCancel += 1; continue; }
       try {
         await withBusyRetry(() => transitionOrder(database, { orderId: order.id, status: "PICKING", expectedVersion: order.version, actor: "system", automationRun }));
         counts.picking += 1;
       } catch (error) {
         if (!(error instanceof DomainError) || error.status >= 500) throw error;
-        notMoved.push({ id: order.id, publicReference: order.publicReference, code: error.code, reason: error.message });
+        // A request that came during the run raised the version, so the move was refused.
+        const askedMeanwhile = await database.query.orders.findFirst({ columns: { id: true }, where: and(eq(orders.shopId, shopId), eq(orders.id, order.id), eq(orders.status, "CONFIRMED"), isNotNull(orders.cancelAskedAt)) });
+        if (askedMeanwhile) counts.askedToCancel += 1;
+        else notMoved.push({ id: order.id, publicReference: order.publicReference, code: error.code, reason: error.message });
       }
     }
   }
