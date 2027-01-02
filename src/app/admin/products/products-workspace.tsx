@@ -13,7 +13,7 @@ import { AdminHeaderActions } from "../ui/admin-header-actions";
 import { AdminList, AdminListPreview, AdminListState, type AdminListColumn } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
 import { AdminRowActionMenu } from "../ui/admin-row-action-menu";
-import { archiveProduct, DeleteProductDialog, NewProductDialog } from "./product-dialogs";
+import { archiveProduct, DeleteProductDialog, NewProductDialog, useArchiveProduct } from "./product-dialogs";
 import { gapsOf, harvestDates, notInShop, packagePrices, ProductMark, productState, ProductStateBadge, shopPageOf, staffOnlyReason, type ProductDetail, type ProductItem } from "./product-presentation";
 import { moveProduct, productFailure, productPath, productsChanged, useProductsChanged, type ProductFailure } from "./product-requests";
 import type { ProductWorkspaceCapabilities } from "./product-workspace-capabilities";
@@ -48,7 +48,8 @@ export function ProductsWorkspace({ capabilities }: { capabilities: ProductWorks
   const canChange = canEditCopy || canEditProducts || canManagePackages || canManageMedia;
   const counts = list.latest?.viewCounts;
   const close = () => change({ open: "" });
-  const archive = (row: ProductItem, active: boolean) => { setFailure(null); return archiveProduct(row, active, setFailure); };
+  const setActive = (row: ProductItem, active: boolean) => { setFailure(null); return archiveProduct(row, active, setFailure); };
+  const { archive, question } = useArchiveProduct(setFailure);
 
   async function move({ product }: ProductItem, direction: "up" | "down") {
     setFailure(null);
@@ -69,7 +70,7 @@ export function ProductsWorkspace({ capabilities }: { capabilities: ProductWorks
       { id: "open", label: canChange ? "Edit product" : "Open product", onClick: () => router.push(productUrl(row.product.id)) },
       { id: "shop", label: "View in shop", unavailable: notInShop(row) ?? undefined, onClick: () => { if (shopPage) window.open(shopPage, "_blank", "noopener"); } },
       ...(moves ? [{ id: "up", label: "Move up", onClick: () => void move(row, "up") }, { id: "down", label: "Move down", onClick: () => void move(row, "down") }] : []),
-      ...(canEditProducts ? [row.product.active ? { id: "archive", label: "Archive", onClick: () => void archive(row, false) } : { id: "restore", label: "Bring back", onClick: () => void archive(row, true) }] : []),
+      ...(canEditProducts ? [row.product.active ? { id: "archive", label: "Archive", onClick: () => { setFailure(null); void archive(row); } } : { id: "restore", label: "Bring back", onClick: () => void setActive(row, true) }] : []),
       ...(canDeleteProducts ? [{ id: "delete", label: "Delete", danger: true, onClick: () => setDialog({ kind: "delete", item: row }) }] : []),
     ];
   }
@@ -126,7 +127,8 @@ export function ProductsWorkspace({ capabilities }: { capabilities: ProductWorks
         productsChanged();
         router.push(productUrl(product.id));
       }} />}
-      {dialog?.kind === "delete" && <DeleteProductDialog item={dialog.item} canArchive={canEditProducts} onClose={() => setDialog(null)} onArchive={() => archive(dialog.item, false)} onDeleted={() => { setDialog(null); if (address.open === dialog.item.product.id) close(); }} />}
+      {question}
+      {dialog?.kind === "delete" && <DeleteProductDialog item={dialog.item} canArchive={canEditProducts} onClose={() => setDialog(null)} onArchive={() => setActive(dialog.item, false)} onDeleted={() => { setDialog(null); if (address.open === dialog.item.product.id) close(); }} />}
     </main>
   );
 }

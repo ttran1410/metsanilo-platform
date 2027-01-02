@@ -15,12 +15,15 @@ type Errors = Record<string, string | undefined>;
 const packageDraft = (item?: ProductPackage): PackageDraft => ({ labelFi: item?.labelFi ?? "", labelEn: item?.labelEn ?? "", litres: item ? litresText(item.volumeMl) : "", price: item ? euroText(item.priceCents) : "" });
 const packageValues = ({ labelFi, labelEn, litres, price }: PackageDraft): PackageValues => ({ labelFi: labelFi.trim(), labelEn: labelEn.trim(), volumeMl: parseLitres(litres) ?? 0, priceCents: parseEuros(price) ?? 0 });
 
-function wrongPackage({ labelFi, labelEn, litres, price }: PackageDraft): Errors {
+/** A package saved at 0 € before the rule may keep its price (#1504). */
+function wrongPackage({ labelFi, labelEn, litres, price }: PackageDraft, savedPriceCents?: number): Errors {
+  const cents = parseEuros(price);
   return {
     ...(!labelFi.trim() && { labelFi: "Write the package in Finnish, such as 5 litraa." }),
     ...(!labelEn.trim() && { labelEn: "Write the package in English, such as 5 litres." }),
     ...(!parseLitres(litres) && { litres: "Write the litres, such as 5 or 2,5." }),
-    ...(parseEuros(price) === null && { price: "Write a price, such as 45 or 45,50." }),
+    ...(cents === null && { price: "Write a price, such as 45 or 45,50." }),
+    ...(cents === 0 && savedPriceCents !== 0 && { price: "The price must be more than 0 €." }),
   };
 }
 /** The server calls two of the fields something else. */
@@ -101,7 +104,8 @@ const PACKAGE_LABELS: Record<string, string> = { labelFi: "the package in Finnis
 export function PackageDialog({ productId, item, onClose }: { productId: string; item?: ProductPackage; onClose: () => void }) {
   // The package as it was read, to know what was changed here.
   const [base, setBase] = useState(item);
-  const { draft, setDraft, set, errors, setErrors, refuse, fields } = useDialogForm<PackageDraft & { active: boolean }>({ ...packageDraft(item), active: item?.active ?? true }, wrongPackage);
+  const wrong = (typed: PackageDraft) => wrongPackage(typed, base?.priceCents);
+  const { draft, setDraft, set, errors, setErrors, refuse, fields } = useDialogForm<PackageDraft & { active: boolean }>({ ...packageDraft(item), active: item?.active ?? true }, wrong);
   const [failure, setFailure] = useState<{ title: string; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -119,7 +123,7 @@ export function PackageDialog({ productId, item, onClose }: { productId: string;
 
   async function submit() {
     setFailure(null);
-    const found = wrongPackage(draft);
+    const found = wrong(draft);
     if (Object.keys(found).length > 0) return refuse(found);
     setErrors({});
     const values: Record<string, unknown> = { ...packageValues(draft), ...(base && { active: draft.active }) };
@@ -167,10 +171,11 @@ function usedBy({ orders, harvests, plannedDays, photos, reviews, waitingPlaces,
 export function DeleteProductDialog({ item, canArchive, onClose, onArchive, onDeleted }: { item: ProductItem; canArchive: boolean; onClose: () => void; onArchive: () => Promise<unknown>; onDeleted: () => void }) {
   const { product: { id, nameEn, active }, selling } = item;
   const [impact, setImpact] = useState<Impact | null>(null);
+  const [peopleWaiting, setPeopleWaiting] = useState<number | null>(0);
   const [failure, setFailure] = useState<ProductFailure | null>(null);
   useEffect(() => {
     let open = true;
-    loadProduct(id).then((latest) => { if (open) setImpact(latest.impact); }, () => { if (open) setFailure({ title: "We could not check what uses it.", text: "Close this and try again." }); });
+    loadProduct(id).then((latest) => { if (open) { setImpact(latest.impact); setPeopleWaiting(latest.peopleWaiting); } }, () => { if (open) setFailure({ title: "We could not check what uses it.", text: "Close this and try again." }); });
     return () => { open = false; };
   }, [id]);
   async function remove() {
@@ -186,8 +191,10 @@ export function DeleteProductDialog({ item, canArchive, onClose, onArchive, onDe
     onDeleted();
   }
   const used = impact && usedBy(impact);
+  const affected = impact && affectedBy({ impact, peopleWaiting });
   if (used) return <AdminConfirmDialog key="used" open title={`${nameEn} cannot be deleted`} description={used} blocked={!canArchive || !active} cancelLabel={!active || !canArchive ? "Close" : selling ? "Keep selling" : "Keep it"} confirmLabel="Archive product" onCancel={onClose} onConfirm={async () => { await onArchive(); onClose(); }}>
     {active && canArchive && <p>Archive it instead. Customers no longer see it, {impact.orders > 0 && "the orders stay, "}and you can bring it back.</p>}
+    {active && canArchive && affected && <p>{affected}</p>}
     {active && !canArchive && <p>You can archive it with the permission “{permissionLabel("catalog.product.write")}”.</p>}
   </AdminConfirmDialog>;
   return <AdminConfirmDialog key="delete" open title={`Delete ${nameEn}?`} description={impact ? "This cannot be undone." : failure ? undefined : "Checking what uses it."} blocked={!impact} cancelLabel="Keep it" confirmLabel="Delete product" destructive onCancel={onClose} onConfirm={remove}>
@@ -195,7 +202,27 @@ export function DeleteProductDialog({ item, canArchive, onClose, onArchive, onDe
   </AdminConfirmDialog>;
 }
 
-/** Archiving can be undone, so it asks nothing and offers the way back. */
+/** Who notices that the berry is archived, or null when nobody does. A number the viewer may not see is never taken for zero. */
+function affectedBy({ impact: { openOrders, waitingPlaces }, peopleWaiting }: Pick<ProductDetail, "impact" | "peopleWaiting">) {
+  return [
+    openOrders > 0 && (openOrders === 1 ? "1 open order goes on." : `${openOrders} open orders go on.`),
+    peopleWaiting === null && waitingPlaces > 0 && `You need the permission “${permissionLabel("waiting_list.read")}” to see if people are waiting.`,
+    peopleWaiting !== null && peopleWaiting > 0 && `${peopleWaiting === 1 ? "1 person is" : `${peopleWaiting} people are`} waiting, and nobody can be asked while it is archived.`,
+  ].filter(Boolean).join(" ") || null;
+}
+
+/** Archives at once when nobody notices. Otherwise `question` says who is affected first, or that it is not known (#1504). */
+export function useArchiveProduct(onFailure: (failure: ProductFailure) => void) {
+  const [asked, setAsked] = useState<{ item: ProductItem; affected: string } | null>(null);
+  async function archive(item: ProductItem) {
+    const affected = await loadProduct(item.product.id).then(affectedBy, () => "We could not check the open orders and the waiting list. You can still archive it, and bring it back.");
+    if (affected) setAsked({ item, affected }); else await archiveProduct(item, false, onFailure);
+  }
+  const question = asked && <AdminConfirmDialog open title={`Archive ${asked.item.product.nameEn}?`} description={asked.affected} cancelLabel="Keep it" confirmLabel="Archive product" onCancel={() => setAsked(null)} onConfirm={async () => { await archiveProduct(asked.item, false, onFailure); setAsked(null); }} />;
+  return { archive, question };
+}
+
+/** Archiving can be undone, so it offers the way back. */
 export async function archiveProduct({ product }: ProductItem, active: boolean, onFailure: (failure: ProductFailure) => void) {
   try {
     await setProductActive(product.id, active);

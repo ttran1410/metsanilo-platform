@@ -10,7 +10,7 @@ import { DELETE as deleteProduct, GET as getProduct, PATCH as patchProduct } fro
 import { POST as createPackage } from "@/app/api/admin/products/[id]/packages/route";
 import { GET as getProducts, POST as createProduct } from "@/app/api/admin/products/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, harvestSeasons, mediaAssets, mediaAttachments, orders, packages, products, reviews, seasons, shops, userPermissions, users } from "@/db/schema";
+import { auditEntries, availability, harvestSeasons, mediaAssets, mediaAttachments, orders, packages, products, reviews, seasons, shops, userPermissions, users, waitingListEntries } from "@/db/schema";
 import { ORDER_STATUSES } from "@/domain/order-transitions";
 import { resetEnvForTests } from "@/lib/env";
 import type { Role } from "@/lib/permissions";
@@ -162,6 +162,32 @@ describe("one product", () => {
     expect(data.impact).toEqual({ openOrders: 5, orders: ORDER_STATUSES.length, harvests: 0, plannedDays: 5, photos: 1, reviews: 0, waitingPlaces: 0, pickingTrips: 0, berryPurchases: 0 });
     // 15 L today and 19 L on the seventh day; the closed day sells nothing, yesterday and the eighth day are outside.
     expect(data.week).toEqual({ from: "2027-07-14", to: "2027-07-20", reservedMl: 6_000, leftMl: 34_000 });
+  });
+
+  it("counts the people who still wait, one person once, and archiving changes no order and no place (#1504)", async () => {
+    const place = (id: string, phone: string, values: Partial<typeof waitingListEntries.$inferInsert> = {}) => ({ id, shopId: SHOP, productId: "blue", packageId: "package-blue", quantity: 1, fulfillmentDate: "2027-07-14", name: "Testi", phone, language: "fi" as const, source: "PHONE" as const, idempotencyKey: id, createdAt: created, updatedAt: created, ...values });
+    await database.insert(orders).values([order("open"), order("done", { status: "PICKED_UP" })]);
+    await database.insert(waitingListEntries).values([
+      place("today", "+358405550101"), place("same-person", "+358405550101", { fulfillmentDate: "2027-07-20" }),
+      place("any-day", "+358405550102", { fulfillmentDate: null, waitsThrough: "2027-08-31" }), place("asked", "+358405550103", { askedAt: created, askedVia: "PHONE" }),
+      place("archived", "+358405550104", { archivedAt: created }), place("passed", "+358405550105", { fulfillmentDate: "2027-07-13" }),
+      place("other-berry", "+358405550106", { productId: "nophoto", packageId: "package-nophoto" }), place("other-shop", "+358405550107", { shopId: "shop-other", productId: "foreign", packageId: "package-foreign" }),
+    ]);
+    const { data } = await detail("blue");
+    expect(data).toMatchObject({ peopleWaiting: 3, impact: { openOrders: 1, waitingPlaces: 6 } });
+    expect((await detail("hidden")).data.peopleWaiting).toBe(0);
+
+    const kept = async () => [await database.select().from(orders), await database.select().from(waitingListEntries)];
+    const before = await kept();
+    expect((await setActive("blue", false)).status).toBe(200);
+    expect(await kept()).toEqual(before);
+  });
+
+  it("gives the number of people who wait only to staff who may read the waiting list (#1504)", async () => {
+    cookie = await signIn("STAFF");
+    expect((await detail("blue")).data.peopleWaiting).toBe(0);
+    await setPermission("STAFF", "waiting_list.read", false);
+    expect((await detail("blue")).data.peopleWaiting).toBeNull();
   });
 
   it("refuses an unknown product, a person who is signed out and one who may not read or delete products", async () => {
