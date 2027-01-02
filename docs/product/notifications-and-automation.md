@@ -64,7 +64,7 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 ## Search and filters
 
 - Search matches the title and body and, with `orders.read`, the order's number, customer and phone, for both list and filtered bulk actions. It follows the same rules as the [order list](orders.md#order-list).
-- With `orders.read` each item has `order` (number, customer, status, berry, litres, and `needsCustomer: true` while staff have not said who ordered); it is `null` without the permission or when the order is gone. `allCount` counts every notification of the shop, whatever is searched or filtered. `pageSize` is 25, 50 or 100 (20 when absent); another number → `422`.
+- With `orders.read` each item has `order` (number, customer, status, berry, litres, and `needsCustomer: true` while a `NEW` order waits for staff to say who ordered); it is `null` without the permission or when the order is gone. `allCount` counts every notification of the shop, whatever is searched or filtered. `pageSize` is 25, 50 or 100 (20 when absent); another number → `422`.
 - Shared normalization: category and search trimmed; empty or `ALL` = no filter; state case-normalized; category > 80 or search > 120 chars → `422` (no truncation). The search input enforces 120.
 - A page past the last match is clamped to the last valid page (page 1 if none) and returned; the page shows that page number.
 

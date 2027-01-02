@@ -5,7 +5,7 @@ code:
   - src/app/admin/orders/form
   - src/app/admin/orders/detail
   - src/app/admin/customers
-last_verified: 2026-12-31
+last_verified: 2027-01-02
 ---
 
 # Customer suggestions: design
