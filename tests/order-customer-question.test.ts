@@ -64,6 +64,18 @@ async function asks(save: Promise<unknown>): Promise<CustomerQuestion> {
   return error.detail.question;
 }
 
+it("says when each of two customers with one name last ordered, or was saved, to tell them apart (#921)", async () => {
+  await database.insert(customers).values(["one", "two"].map((id) => ({ id, shopId: SHOP, name: "Matti Virtanen", mobile: MATTI_NUMBER, createdAt: NOW, updatedAt: NOW })));
+  await pastOrder({ customerName: "Matti Virtanen", mobile: MATTI_NUMBER, customerId: "one" });
+  const cancelled = await newOrder({ customerName: "Matti Virtanen", mobile: MATTI_NUMBER, customerId: "one" });
+  // A later order that was cancelled is no last order.
+  await database.update(orders).set({ status: "CANCELLED" }).where(eq(orders.id, cancelled.id));
+
+  const question = await asks(newOrder({ customerName: "Matti Virtanen", mobile: MATTI_NUMBER }));
+
+  expect(question).toMatchObject({ kind: "CHOOSE", customers: [{ id: "one", orders: 2, lastDay: "2026-07-10", savedAt: NOW }, { id: "two", orders: 0, lastDay: null, savedAt: NOW }] });
+});
+
 describe.each(BOTH)("who is ordering, in %s", (_title, save, past) => {
   it("[LNK-11] Somebody else calls from a saved number: staff must say who is ordering before the order is saved", async () => {
     const owner = await matti();

@@ -334,6 +334,7 @@ New order, Record a past order and [Edit order](#the-customer-of-a-saved-order-s
 - `POST /api/admin/orders/external/customer` (`orders.create`) returns that question, or an offer to fill in the customer the order would go to, and saves nothing.
 - `SHARED`, `NEW_OWNER` and `SAVE` need `customers.write` (`403`). Without it the form offers only the other answers.
 - A question names the customers it is about, with how many orders they have, to everybody who may create or edit orders. Without `customers.read` it shows no saved detail, and there is no offer.
+- Two answers that would read the same, as two customers with one name and as many orders, also say a day: **last 12 Jul**, their last order that was not cancelled or missed, else **saved 3 May**, when the profile was saved (#921). The chat's [Who is writing?](inbox.md) does the same. The question carries `lastDay` and `savedAt` only for customers who share a name.
 - Choosing between two customers needs no `customers.identity.resolve`.
 - Choosing another customer, or none, forgets the answers given before.
 - The order's audit entry keeps the answers in `customerAnswers`, with IDs and field names only.
@@ -341,7 +342,7 @@ New order, Record a past order and [Edit order](#the-customer-of-a-saved-order-s
 
 ## Customer identity review
 
-The customer on the website is never asked, and neither the receipt nor the staff alert says anything about a match (`src/domain/order-customer-identity-review.ts`, #1177). A name "fits" as [above](#who-is-ordering-srcdomainorder-customerts-1176).
+The customer on the website is never asked, and the receipt says nothing about a match. The staff alert names no saved customer; while the order waits, the [Notifications page](notifications-and-automation.md#the-page-adminnotifications-notificationsread) asks to choose one (`src/domain/order-customer-identity-review.ts`, #1177, #921). A name "fits" as [above](#who-is-ordering-srcdomainorder-customerts-1176).
 
 | Website order | Result |
 | --- | --- |

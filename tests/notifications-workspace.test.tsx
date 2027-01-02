@@ -68,6 +68,12 @@ afterEach(async () => {
 });
 
 describe("Notifications (#961)", () => {
+  it("asks to choose the customer on a new order that waits for it (#921)", async () => {
+    items = [{ ...fresh, order: { ...order, needsCustomer: true } }];
+    await show();
+    expect(find('[data-row="n1"] strong')!.textContent).toBe("New order, choose the customer");
+  });
+
   it("names the order, the customer and the berry, and a click reads it and leads to the order", async () => {
     await show();
     const row = find('[data-row="n1"]')!;

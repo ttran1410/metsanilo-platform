@@ -1,11 +1,12 @@
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { customers, orders } from "@/db/schema";
 import { isCustomerLinkEligible } from "./customer-link-eligibility";
 import { findClaimHolders, freeContact, hasSameContact, resolveCustomerIdentity, saveContact, stableFacebookId, writeCustomerAudit, type CustomerIdentityInput } from "./customer-identity";
 import { distinctSecondNames, loadSecondNames, saveSecondNames } from "./customer-second-names";
-import { CONTACT_FIELDS, isSameFullName, MAX_SECOND_NAMES, nameFits, type ContactField } from "./customer-search";
+import { CONTACT_FIELDS, isSameFullName, isSameName, MAX_SECOND_NAMES, nameFits, type ContactField } from "./customer-search";
 import { DomainError } from "./errors";
+import { CAPACITY_RELEASING_STATUSES } from "./order-transitions";
 import { realOrder } from "./test-orders";
 
 /** Who a staff order is for (#1176). When its details point to somebody else, one question waits for an answer before anything is saved. */
@@ -22,7 +23,12 @@ export type CustomerAnswer =
 /** The same answers in a resent order. Their versions may differ: the order itself can have changed the customer. */
 export const comparableAnswers = (answers: CustomerAnswer[]) => answers.map((item) => item.answer === "NEW_CUSTOMER" ? [item.answer, ...[...item.customerIds].sort()] : [item.answer, item.customerId, "field" in item ? item.field : null]);
 
-export type AskedCustomer = { id: string; name: string; version: number; orders: number };
+export type AskedCustomer = {
+  id: string; name: string; version: number; orders: number;
+  /** Only when another customer in the same question has the same name, to tell them apart (#921). Null: no last order. */
+  lastDay?: string | null;
+  savedAt?: string;
+};
 /** `saved` is null as well when the person may not read customers. */
 export type CustomerQuestion =
   | { kind: "CHOOSE"; field: ContactField; customers: AskedCustomer[] }
@@ -44,7 +50,7 @@ export type OrderCustomerInput = {
   canReadCustomers?: boolean;
 };
 
-type Person = { id: string; name: string; secondNames: string[]; version: number; mobile: string | null; email: string | null; facebookProfile: string | null };
+type Person = { id: string; name: string; secondNames: string[]; version: number; mobile: string | null; email: string | null; facebookProfile: string | null; createdAt: string };
 export type OrderCustomerPlan = {
   customerId: string | null;
   /** The contact details that leave their old profile. */
@@ -58,7 +64,7 @@ export type OrderCustomerPlan = {
 
 async function loadPeople(database: Reader, shopId: string): Promise<Person[]> {
   const [rows, secondNames] = await Promise.all([
-    database.select({ id: customers.id, name: customers.name, version: customers.version, mobile: customers.mobile, email: customers.email, facebookProfile: customers.facebookProfile }).from(customers).where(eq(customers.shopId, shopId)),
+    database.select({ id: customers.id, name: customers.name, version: customers.version, mobile: customers.mobile, email: customers.email, facebookProfile: customers.facebookProfile, createdAt: customers.createdAt }).from(customers).where(eq(customers.shopId, shopId)),
     loadSecondNames(database, shopId),
   ]);
   return rows.filter(isCustomerLinkEligible).map((row) => ({ ...row, secondNames: secondNames.get(row.id) ?? [] }));
@@ -78,8 +84,14 @@ export async function lookAtDetails(database: Reader, input: Details) {
   const owners = new Map(written.map((field) => [field, isWeak(field) && (input.mobile || input.email) ? []
     : people.filter((person) => hasSameContact(field, person[field], input[field]) || claims[field] === person.id)]));
   const show = async (shown: Person[]) => {
-    const rows = await database.select({ id: orders.customerId, total: count() }).from(orders).where(and(eq(orders.shopId, shopId), realOrder, inArray(orders.customerId, shown.map(({ id }) => id)))).groupBy(orders.customerId);
-    return shown.map(({ id, name: saved, version }): AskedCustomer => ({ id, name: saved, version, orders: rows.find((row) => row.id === id)?.total ?? 0 }));
+    // The last order as everywhere else: the latest day of an order that was not cancelled or missed.
+    const lastDay = sql<string | null>`max(case when ${inArray(orders.status, [...CAPACITY_RELEASING_STATUSES])} then null else ${orders.fulfillmentDate} end)`;
+    const rows = await database.select({ id: orders.customerId, total: count(), lastDay }).from(orders).where(and(eq(orders.shopId, shopId), realOrder, inArray(orders.customerId, shown.map(({ id }) => id)))).groupBy(orders.customerId);
+    return shown.map(({ id, name: saved, version, createdAt }): AskedCustomer => {
+      const row = rows.find((found) => found.id === id);
+      const hasNamesake = shown.some((other) => other.id !== id && isSameName(other.name, saved));
+      return { id, name: saved, version, orders: row?.total ?? 0, ...(hasNamesake && { lastDay: row?.lastDay ?? null, savedAt: createdAt }) };
+    });
   };
   const readable = (value: string | null) => input.canReadCustomers ? value : null;
   return {

@@ -13,7 +13,7 @@ import { POST as markRead } from "@/app/api/admin/notifications/[id]/read/route"
 import { POST as markUnread } from "@/app/api/admin/notifications/[id]/unread/route";
 import { GET as getNotifications, POST as postNotificationAction } from "@/app/api/admin/notifications/route";
 import * as schema from "@/db/schema";
-import { auditEntries, notificationReads, notifications, orders, packages, products, shops, userPermissions, users } from "@/db/schema";
+import { auditEntries, notificationReads, notifications, orderCustomerIdentityReviews, orders, packages, products, shops, userPermissions, users } from "@/db/schema";
 import { NOTIFICATION_FILTER_LIMITS } from "@/domain/notification-filter-limits";
 import {
   listNotifications as queryNotifications,
@@ -225,6 +225,31 @@ describe("notification inbox domain", () => {
       code: "NOT_FOUND",
       status: 404,
     });
+  });
+
+  it("says of a new order that its customer must still be chosen, until somebody did (#921)", async () => {
+    await database.insert(products).values({ id: "product-main", shopId: "shop-main", code: "MAIN", slug: "main", nameFi: "Mansikka", nameEn: "Strawberry", availableFrom: "2026-01-01", availableThrough: "2026-12-31" });
+    await database.insert(packages).values({ id: "package-main", shopId: "shop-main", productId: "product-main", labelFi: "1 l", labelEn: "1 l", volumeMl: 1000, priceCents: 1000 });
+    await database.insert(orders).values({
+      id: "order-unclear", shopId: "shop-main", publicReference: "R-UNCLEAR", idempotencyKey: "unclear-order-key",
+      productId: "product-main", packageId: "package-main", productNameFi: "Mansikka", productNameEn: "Strawberry",
+      packageLabelFi: "1 l", packageLabelEn: "1 l", quantity: 1, volumeMl: 1000, itemSubtotalCents: 1000,
+      fulfillmentDate: "2026-08-23", fulfillmentMethod: "PICKUP", customerName: "Aino Virtanen", locale: "fi",
+      createdAt: "2026-08-23T12:00:00.000Z", updatedAt: "2026-08-23T12:00:00.000Z",
+    });
+    await database.insert(orderCustomerIdentityReviews).values({ id: "review-unclear", shopId: "shop-main", orderId: "order-unclear", reason: "ANOTHER_NAME", candidateIdsJson: "[]", createdAt: "2026-08-23T12:00:00.000Z" });
+    await database.insert(notifications).values({ id: "unclear-notification", shopId: "shop-main", eventKey: "unclear-notification", category: "NEW_ORDER", title: "New order", body: "Order R-UNCLEAR is waiting for review.", orderId: "order-unclear", createdAt: "2026-08-23T12:00:00.000Z" });
+    const listed = async () => (await listNotifications(database, { state: "ALL" }, { canReadOrders: true })).items.find(({ id }) => id === "unclear-notification")!;
+
+    expect((await listed()).order).toMatchObject({ needsCustomer: true });
+
+    // A cancelled order needs no customer any more, although nobody answered.
+    await database.update(orders).set({ status: "CANCELLED" }).where(eq(orders.id, "order-unclear"));
+    expect((await listed()).order).not.toHaveProperty("needsCustomer");
+
+    await database.update(orders).set({ status: "NEW" }).where(eq(orders.id, "order-unclear"));
+    await database.update(orderCustomerIdentityReviews).set({ status: "RESOLVED" }).where(eq(orderCustomerIdentityReviews.id, "review-unclear"));
+    expect((await listed()).order).not.toHaveProperty("needsCustomer");
   });
 
   it("does not resolve related-order existence for notification readers without orders.read", async () => {

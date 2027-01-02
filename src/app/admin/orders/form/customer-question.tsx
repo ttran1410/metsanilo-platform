@@ -4,7 +4,7 @@ import type { AskedCustomer, CustomerQuestion } from "@/domain/order-customer";
 import { AdminSegmented } from "../../ui/admin-controls";
 import type { OrderDraft, SetDraft } from "./order-form-model";
 import { Choices } from "./order-form-parts";
-import { firstName, NONE_LEFT, NOUN, QuestionBox, readable, sameNameNote, withOrders, type Answer } from "./question-box";
+import { customerAnswers, firstName, NONE_LEFT, NOUN, QuestionBox, readable, sameNameNote, withOrders, type Answer } from "./question-box";
 import type { OrderCustomer } from "./use-order-customer";
 
 type Props = { who: OrderCustomer; draft: OrderDraft; set: SetDraft; /** Offers the answers that change a saved customer. */ canChangeCustomers: boolean };
@@ -18,7 +18,7 @@ function questionNote(question: CustomerQuestion, { who, draft, set, canChangeCu
     case "CHOOSE": return {
       text: `${question.customers.length} profiles have this ${NOUN[question.field]}. Which one is it?`,
       // A name that is neither of theirs stays, and is the next question.
-      answers: question.customers.map((customer) => ({ label: withOrders(customer), onAnswer: choose(customer, true) })),
+      answers: customerAnswers(question.customers, (customer) => choose(customer, true)),
     };
     case "OWNER": {
       const { customer, field, isSaved } = question;

@@ -5,7 +5,7 @@ import type { AskedCustomer } from "@/domain/order-customer";
 import type { WritingAnswer } from "@/domain/inbox/contacts";
 import { formatPhone } from "@/domain/phone-number";
 import { permissionLabel } from "@/lib/permissions";
-import { firstName, QuestionBox, withOrders, type Answer } from "../orders/form/question-box";
+import { customerAnswers, firstName, QuestionBox, withOrders, type Answer } from "../orders/form/question-box";
 import { AdminButton } from "../ui/admin-controls";
 import { showAdminToast } from "../ui/admin-messages";
 import { AdminDialog } from "../ui/primitives";
@@ -74,7 +74,7 @@ export function WhoIsWriting({ detail, canReply, onFailure, onReload }: {
       }
       case "CHOOSE": return {
         text: `${question.customers.length} customers have this number. They wrote the name “${name}”. If you are not sure, call and ask.`,
-        answers: [...question.customers.map((person) => ({ label: withOrders(person), onAnswer: isFor(person) })), ...notThem("Somebody else")],
+        answers: [...customerAnswers(question.customers, isFor), ...notThem("Somebody else")],
       };
       case "NEW": return { text: "The number belongs to no saved customer now.", answers: [{ label: "Save as a new customer", onAnswer: () => void send({ answer: "NEW_CUSTOMER", customerIds: [] }, `${name} is a new customer`) }] };
       // Only for a Facebook name without a number, which a website visitor never has.

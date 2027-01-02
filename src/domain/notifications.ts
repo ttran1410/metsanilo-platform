@@ -5,6 +5,7 @@ import { auditEntries, conversations, notificationReads, notifications, orders, 
 import { DomainError } from "./errors";
 import { env } from "@/lib/env";
 import { NEW_CONVERSATION } from "./inbox/inbox-values";
+import { pendingOrderIdentityReview } from "./order-customer-identity-review";
 import { shopCountry } from "./shop-location";
 import { matchesText } from "./text-search";
 import { parseNotificationFilters, type NotificationFilters } from "./notification-filters";
@@ -50,11 +51,12 @@ async function withNotificationLinks<T extends { category: string; orderId: stri
   const orderIds = [...new Set(rows.map((row) => row.orderId).filter((id): id is string => Boolean(id)))];
   const linkedOrders = canReadOrders && orderIds.length
     ? await database
-        .select({ id: orders.id, publicReference: orders.publicReference, customerName: orders.customerName, status: orders.status, productNameEn: orders.productNameEn, productNameFi: orders.productNameFi, volumeMl: orders.volumeMl })
+        .select({ id: orders.id, publicReference: orders.publicReference, customerName: orders.customerName, status: orders.status, productNameEn: orders.productNameEn, productNameFi: orders.productNameFi, volumeMl: orders.volumeMl, waiting: pendingOrderIdentityReview })
         .from(orders)
         .where(and(eq(orders.shopId, env().SHOP_ID), inArray(orders.id, orderIds)))
     : [];
-  const orderById = new Map(linkedOrders.map(({ id, ...order }) => [id, order]));
+  // Read now, not stored with the notification: staff answer who is ordering later (#921).
+  const orderById = new Map(linkedOrders.map(({ id, waiting, ...order }) => [id, { ...order, ...(order.status === "NEW" && waiting ? { needsCustomer: true } : {}) }]));
   const pickerIds = [...new Set(rows.map((row) => row.pickerId).filter((id): id is string => Boolean(id)))];
   const livePickers = new Set(pickerIds.length
     ? (await database.select({ id: pickers.id }).from(pickers).where(and(eq(pickers.shopId, env().SHOP_ID), inArray(pickers.id, pickerIds)))).map(({ id }) => id)

@@ -4,7 +4,7 @@ import type { AskedCustomer } from "@/domain/order-customer";
 import type { ContactField } from "@/domain/customer-search";
 import { permissionLabel } from "@/lib/permissions";
 import { AdminNote } from "../../ui/admin-messages";
-import { firstName, NOUN, QuestionBox, sameNameNote, withOrders, type Answer } from "../form/question-box";
+import { customerAnswers, firstName, NOUN, QuestionBox, sameNameNote, withOrders, type Answer } from "../form/question-box";
 import type { OrderDetail } from "./order-detail-query";
 
 export const nounsOf = (fields: ContactField[]) => fields.map((field) => NOUN[field]).join(" and ");
@@ -48,7 +48,7 @@ export function WhoIsOrdering({ detail, box, canChangeCustomers, saving, onAnswe
         const { customers, field } = question;
         return {
           text: `${field ? `${customers.length} profiles have this ${NOUN[field]}.` : `The contact details belong to ${customers.map((customer) => customer.name).join(" and ")}.`} The name on the order is “${name}”. If you are not sure, call and ask.`,
-          answers: customers.map((customer) => ({ label: withOrders(customer), onAnswer: () => isFor(customer) })),
+          answers: customerAnswers(customers, (customer) => () => isFor(customer)),
         };
       }
       case "SAME_NAME": return sameNameNote(name, question, isFor, () => isNew(question.customers.map(({ id }) => id)));

@@ -35,6 +35,8 @@ The built question differs from the pictures in five ways:
 - Without `customers.write`, only the answers that change no customer are shown.
 - Without `customers.read`, no saved number is shown.
 
+Since [#921](https://github.com/ttran1410/metsanilo-platform/issues/921), two answers that would read the same also say the day of the customer's last order, or the day the profile was saved. No picture shows it.
+
 The built website question differs from the pictures in one way:
 
 - When the order or a customer was corrected while the order waited, one button saves it under that customer, or as a new one.
