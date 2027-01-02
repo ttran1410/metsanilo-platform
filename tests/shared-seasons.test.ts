@@ -699,8 +699,8 @@ describe("sell a berry again in the same harvest (#1248)", () => {
     const raspberry = await assign(summer.id, "raspberry", "2027-07-01", "2027-07-20");
     await expect(sell(raspberry, ["2027-08-10"])).rejects.toMatchObject(refused(/never sold/));
     // Still on sale: a day from today on is open with litres left.
-    await planned(july.id, "blueberry", "2027-08-05", "2027-08-05", 1000);
     await updateHarvestSeason(database, july.id, "blueberry", { endDate: "2027-08-05" }, ACTOR);
+    await planned(july.id, "blueberry", "2027-08-05", "2027-08-05", 1000);
     await expect(sell(await reloadAssignment(july.id), ["2027-08-10"])).rejects.toMatchObject(refused(/can still order/));
     // Full: it can be sold again.
     await database.update(availability).set({ reservedMl: 1000 }).where(eq(availability.businessDate, "2027-08-05"));
