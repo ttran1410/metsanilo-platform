@@ -21,6 +21,7 @@ import { AdminButton, AdminButtonLink, AdminHelp, AdminIconButton, AdminProductN
 import { AdminHeading } from "../ui/admin-header-actions";
 import { AdminListState, usePhone } from "../ui/admin-list";
 import { AdminNote, showAdminToast } from "../ui/admin-messages";
+import { AdminConfirmDialog } from "../ui/primitives";
 import type { DashboardCapabilities } from "./dashboard-capabilities";
 import { NeedsYouNow, type NeedsActionItem } from "./needs-you-now";
 import "./dashboard.css";
@@ -45,6 +46,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
   const [confirming, setConfirming] = useState<Record<string, number>>({});
   const [asking, setAsking] = useState<{ item: NeedsActionItem; order: AdminOrder } | null>(null);
   const [running, setRunning] = useState(false);
+  const [askingRun, setAskingRun] = useState(false);
   const [watching, setWatching] = useState(false);
 
   // Refresh, polling and reloads after a change overlap: only the latest request may update the page, and older ones are aborted.
@@ -187,7 +189,7 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
 
       <div className="ui-dash-columns ui-dash-top">
         {needsAction ? <NeedsYouNow needsAction={needsAction} waiting={data.waitingList ?? []} inbox={data.inbox ?? undefined} peopleFailed={(data.waitingList === null || data.inbox === null) && <PartFailed onRetry={refresh} />} products={products} capabilities={capabilities} phone={phone} confirming={confirming} onConfirm={(item) => void ask(item)} finished={finished} watching={watching} onWatch={() => void watch()}
-          automation={capabilities.canTransitionOrders && <AdminButton size="small" saving={running} onClick={() => void runAutomation()}>Run automation</AdminButton>} />
+          automation={capabilities.canTransitionOrders && <AdminButton size="small" saving={running} onClick={() => setAskingRun(true)}>Run automation</AdminButton>} />
           : <Card title="Needs you now"><PartFailed onRetry={refresh} /></Card>}
 
         <Card className="ui-dash-left" title="Left to sell today" link={canReadAvailability && { href: "/admin/availability", label: "Open", about: "availability" }}>
@@ -229,6 +231,8 @@ export function AdminDashboard({ initialData, products, capabilities }: { initia
           </>}
         </Card>}
       </div>
+      {/* The rules are in `runAutomation`, src/domain/operations.ts. */}
+      <AdminConfirmDialog open={askingRun} title="Run automation?" description="From 10.00, today’s confirmed orders move to Picking. An order whose customer asked to cancel stays. Staff get a reminder about new orders older than 15 minutes, and from 19.00 about orders still in Picking." confirmLabel="Run automation" onCancel={() => setAskingRun(false)} onConfirm={() => { setAskingRun(false); void runAutomation(); }} />
       {asking && <ConfirmOrdersDialog orders={[asking.order]} onClose={() => setAsking(null)} onConfirm={(channel) => void confirm(asking, channel)} />}
     </main>
   );

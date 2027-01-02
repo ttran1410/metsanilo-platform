@@ -45,7 +45,7 @@ export function useCurrentInView<Row extends HTMLElement>(key: string) {
   return ref;
 }
 
-export type AdminListColumn<Row> = { id: string; label: string; /** Share of the table's width, such as "22%", or pixels. */ width?: string; /** Left out when the rows get less than 740 px, such as beside the preview on a small screen. */ wide?: boolean; align?: "right"; /** The field the server sorts by. Its heading becomes a button. */ sort?: string; cell: (row: Row) => ReactNode };
+export type AdminListColumn<Row> = { id: string; label: string; /** Share of the table's width, such as "22%", or pixels. */ width?: string; /** Left out when the rows get less than 740 px, such as beside the preview on a small screen; `"tight"`: only in a window from 1,100 px, below 690 px of rows. */ wide?: boolean | "tight"; align?: "right"; /** The field the server sorts by. Its heading becomes a button. */ sort?: string; cell: (row: Row) => ReactNode };
 export type AdminListFilter<Name extends string = string> = {
   name: Name;
   label: string;

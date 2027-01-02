@@ -17,6 +17,8 @@ const browser = (name: string, device: Project["use"]): Project => ({
 /** Safari's own engine. It must be downloaded first, so it runs only when asked for: `npm run test:iphone`. */
 const iPhone = process.env.E2E_IPHONE === "true";
 const phone = { ...devices["Pixel 7"], viewport: screens.phone };
+/** A test tagged `@wide-screen` is about something a phone does not have, so the phones do not run it. */
+const onAPhone = (project: Project): Project => ({ ...project, grepInvert: /@wide-screen/ });
 
 const onGitHub = Boolean(process.env.CI);
 const slow = iPhone && onGitHub;
@@ -42,10 +44,14 @@ export default defineConfig({
   projects: [
     { name: "setup", testMatch: "setup/**/*.setup.ts" },
     ...(iPhone
-      ? [browser("iphone", { ...devices["iPhone 15"], viewport: screens.phone, channel: undefined })]
+      ? [
+          onAPhone(
+            browser("iphone", { ...devices["iPhone 15"], viewport: screens.phone, channel: undefined }),
+          ),
+        ]
       : [
           { name: "api", testMatch: "api/**/*.spec.ts", dependencies: ["setup"] },
-          browser("phone", phone),
+          onAPhone(browser("phone", phone)),
           browser("laptop", { viewport: screens.laptop }),
         ]),
   ],
