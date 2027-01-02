@@ -23,7 +23,9 @@ Does it do what the issue and the examples say? Which case is missing? Act out e
 - it is on a phone, in Finnish and in English
 - another feature reads or writes the same data ([features](../../docs/product/features.md)): does that one still say the truth?
 
-Compare every sentence on the screen with what the server really does. Does each new test prove its whole title, and would it fail without the change?
+Compare every sentence on the screen with what the server really does. Does each new test prove its whole title, and would it fail without the change? Is no old test removed, skipped or weaker?
+
+Also check the review checklist in `AGENTS.md`, and that code is in its layer: no business rule or query in a page or component.
 
 ## risk
 
@@ -39,8 +41,9 @@ Can this lose money, oversell, leak data or break old orders? Check against the 
 - `src/db`, `drizzle`, `scripts`
 - `src/domain`, except only display text
 - `src/app/api`
-- `src/proxy.ts`
-- `src/lib/permissions.ts`, `src/lib/env.ts`, `src/lib/private-link.ts`, `src/lib/csv-text-cell.ts`, and every file in `src/lib` with `auth`, `session` or `credential` in its name
+- `src/proxy.ts`, `next.config.ts`, `src/app/admin/portal-auth.ts`
+- `src/app/[locale]/_shop/load.ts`, `src/app/[locale]/_shop/try-look.ts`, and any other file where the change touches a permission check or a private link
+- `src/lib/permissions.ts`, `src/lib/env.ts`, `src/lib/private-link.ts`, `src/lib/csv-text-cell.ts`, `src/lib/media-storage.ts`, `src/lib/safe-redirect.ts`, and every file in `src/lib` with `auth`, `session` or `credential` in its name
 
 ## Report
 

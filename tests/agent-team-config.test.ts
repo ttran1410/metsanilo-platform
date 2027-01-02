@@ -16,8 +16,8 @@ describe("shared AI team configuration", () => {
   it("names only risk files that exist, in one list that /develop uses", () => {
     const brief = readFileSync(".agents/agents/reviewer.md", "utf8");
     const list = brief.split("**Risk files.**")[1].split("\n\n")[1];
-    const paths = [...list.matchAll(/`([^`]+)`/g)].map(([, path]) => path).filter((path) => /^(src|drizzle|scripts)/.test(path));
-    expect(paths).toEqual(expect.arrayContaining(["src/db", "drizzle", "src/domain", "src/app/api", "src/lib/permissions.ts"]));
+    const paths = [...list.matchAll(/`([^`]+)`/g)].map(([, path]) => path).filter((path) => /^(src|drizzle|scripts|next\.config)/.test(path) && path !== "src/lib");
+    expect(paths).toEqual(expect.arrayContaining(["src/db", "drizzle", "src/domain", "src/app/api", "src/app/admin/portal-auth.ts", "next.config.ts", "src/lib/permissions.ts"]));
     expect(paths.filter((path) => !existsSync(path))).toEqual([]);
     expect(readFileSync(".agents/skills/develop/SKILL.md", "utf8")).toContain("Risk files in `.agents/agents/reviewer.md`");
   });
