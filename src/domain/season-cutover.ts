@@ -7,6 +7,7 @@ import { CUTOVER_CLOSE_REASON, effectiveAssignmentStatus } from "./availability-
 import { CAPACITY_RELEASING_STATUSES, CLOSED_ORDER_STATUSES } from "./order-transitions";
 import { getMappingInvariants } from "./season-mapping";
 import { shopToday } from "./shop-time";
+import { realOrder } from "./test-orders";
 
 /** One batch is one transaction of three calls; Turso ends an interactive transaction after 5 seconds. */
 const CLOSE_BATCH_SIZE = 100;
@@ -62,23 +63,25 @@ export async function checkSeasonCutover(database: Database) {
   const dayQuery = database.select().from(availability)
     .where(and(eq(availability.shopId, SHOP_ID), gte(availability.businessDate, today)))
     .orderBy(asc(availability.businessDate), asc(availability.productId), asc(availability.id));
-  // Historical entries never reserve capacity; every other order holds its litres until a releasing exit.
+  // Historical entries and test orders never reserve capacity; every other order holds its litres until a releasing exit.
   const orderQuery = database.select({
     productId: orders.productId, seasonId: orders.seasonId, date: orders.fulfillmentDate, volumeMl: sum(orders.volumeMl).mapWith(Number),
   }).from(orders).where(and(
     eq(orders.shopId, SHOP_ID),
     gte(orders.fulfillmentDate, today),
     eq(orders.historicalEntry, false),
+    realOrder,
     notInArray(orders.status, [...CAPACITY_RELEASING_STATUSES]),
   )).groupBy(orders.productId, orders.seasonId, orders.fulfillmentDate).orderBy(asc(orders.fulfillmentDate), asc(orders.productId));
   const unlinkedQuery = database.select({ total: count() }).from(orders)
-    .where(and(eq(orders.shopId, SHOP_ID), isNull(orders.seasonId), isNull(orders.reportingAssignmentId)));
+    .where(and(eq(orders.shopId, SHOP_ID), realOrder, isNull(orders.seasonId), isNull(orders.reportingAssignmentId)));
   // Past days too: an order left open last month is stuck just the same (#782).
   const unfinishedQuery = database.select({ orderId: orders.id, date: orders.fulfillmentDate, soldFrom: orders.seasonId, harvest: harvestSeasons, parent: seasons }).from(orders)
     .innerJoin(harvestSeasons, and(eq(harvestSeasons.shopId, orders.shopId), or(eq(harvestSeasons.id, orders.seasonId), eq(harvestSeasons.id, orders.reportingAssignmentId))))
     .leftJoin(seasons, and(eq(seasons.id, harvestSeasons.sharedSeasonId), eq(seasons.shopId, harvestSeasons.shopId)))
     .where(and(
       eq(orders.shopId, SHOP_ID),
+      realOrder,
       notInArray(orders.status, [...CLOSED_ORDER_STATUSES]),
       or(isNotNull(harvestSeasons.archivedAt), eq(harvestSeasons.status, "COMPLETED"), isNotNull(seasons.archivedAt), eq(seasons.status, "COMPLETED")),
     )).orderBy(asc(orders.fulfillmentDate), asc(harvestSeasons.id));

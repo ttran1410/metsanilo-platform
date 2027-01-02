@@ -869,6 +869,39 @@ describe("a new order (#947, #937)", () => {
     expect(document.querySelector('a[href="/admin/products"]')).not.toBeNull();
   });
 
+  describe("a test order (#1509)", () => {
+    const TICK = "This is a test order";
+    const tick = () => act(async () => box(TICK)!.click());
+
+    it("is offered only to an admin, and not for somebody who waits for berries", async () => {
+      await openNew();
+      expect(box(TICK)).toBeUndefined();
+      await openNew({ ...everything, canMakeTest: true, fromWaiting: { id: "place", version: 3, productId: "blue", packageId: "blue-5", quantity: 1, fulfillmentDate: "2026-08-11", name: "Pekka Laine", phone: "+358405550133", language: "en", source: "WEBSITE" } });
+      expect(box(TICK)).toBeUndefined();
+      await openNew({ ...everything, canMakeTest: true });
+      expect(box(TICK)!.checked).toBe(false);
+      await writeCustomer();
+      await submit();
+      expect(sent[0].body).not.toHaveProperty("isTest");
+    });
+
+    it("says what it does, asks nothing about the customer, and goes to a day that is full", async () => {
+      onAsk = () => ({ question: { kind: "SAME_NAME", customers: [{ id: "c2", name: "Testi Tilaus", version: 1, saved: "+358405550122" }] }, offer: null });
+      onCheck = () => ({ ...free, refusal: closed, overrideRefusal: closed });
+      await openNew({ ...everything, canMakeTest: true });
+      await type("Phone", "040 123 4567");
+      await type("Name", "Testi Tilaus");
+      expect(control("Create order")!.disabled).toBe(true);
+      await tick();
+      expect(shown()).toContain("It takes no litres, counts nowhere and saves no customer.");
+      expect(summary()).not.toContain("Date is closed");
+      await submit();
+      expect(sent).toHaveLength(1);
+      expect(sent[0].body).toMatchObject({ isTest: true, customerName: "Testi Tilaus" });
+      for (const field of ["customerId", "customerAnswers", "profileSaveIntent", "allowDateOverride"]) expect(sent[0].body).not.toHaveProperty(field);
+    });
+  });
+
   it("goes step by step on a phone, and opens the new order", async () => {
     usePhoneScreen();
     await openNew();

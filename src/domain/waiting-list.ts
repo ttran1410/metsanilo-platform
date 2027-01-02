@@ -19,6 +19,7 @@ import { shopCountry } from "./shop-location";
 import { shopTimezone } from "./shop-time";
 import { canOrderProduct, canTakeSeveral, reserveProducts } from "./storefront-offer";
 import { ARCHIVE_DAYS, MAX_OPEN_PLACES, WAITING_LIST_FREE, WAITING_LIST_VIEWS, type WAITING_LIST_ASKED_VIA, type WAITING_LIST_STAFF_SOURCES, type WaitingListAction, type WaitingListView } from "./waiting-list-values";
+import { realOrder } from "./test-orders";
 
 /**
  * The waiting list (#1195): people who want litres of a full day. It works without the inbox; what knows both is in
@@ -751,7 +752,7 @@ export async function withOwnOrders<T extends Pick<WaitingPlace, "view" | "phone
   const phones = [...new Set(places.filter(({ view }) => view !== "archive").map(({ phone }) => phone))];
   const { today } = await shopClock(database, shopId);
   const found = phones.length ? await database.select({ orderId: orders.id, phone: orders.mobile, productId: orders.productId, fulfillmentDate: orders.fulfillmentDate, volumeMl: orders.volumeMl }).from(orders)
-    .where(and(eq(orders.shopId, shopId), inArray(orders.mobile, phones), gte(orders.fulfillmentDate, today), notInArray(orders.status, [...CLOSED_ORDER_STATUSES])))
+    .where(and(eq(orders.shopId, shopId), realOrder, inArray(orders.mobile, phones), gte(orders.fulfillmentDate, today), notInArray(orders.status, [...CLOSED_ORDER_STATUSES])))
     .orderBy(asc(orders.fulfillmentDate), asc(orders.createdAt)) : [];
   return places.map((place) => ({
     ...place,

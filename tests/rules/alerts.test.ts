@@ -11,6 +11,8 @@ import { GET as ALERTS } from "@/app/api/admin/notifications/route";
 import { POST as ARCHIVE } from "@/app/api/admin/orders/batch-archive/route";
 import { POST as PHONE_ORDER } from "@/app/api/admin/orders/external/route";
 import { POST as KEEP_ORDER } from "@/app/api/admin/orders/[id]/keep/route";
+import { POST as ORDER_LINK } from "@/app/api/admin/orders/[id]/link/route";
+import { DELETE as DELETE_ORDER } from "@/app/api/admin/orders/[id]/route";
 import { POST as ORDER_STATUS } from "@/app/api/admin/orders/[id]/status/route";
 import { POST as ASK_TO_CANCEL } from "@/app/api/public/orders/cancel-request/route";
 import { POST as WEB_ORDER } from "@/app/api/public/orders/route";
@@ -23,7 +25,7 @@ import { resetEnvForTests } from "@/lib/env";
 import type { Permission, Role } from "@/lib/permissions";
 import { provisionAuthenticatedTestUser } from "../auth-fixture";
 
-// The dashboard and its alerts, as the owner approved them (#1505, #1513). ALERT-02 and ALERT-10 are in the older tests, ALERT-06 is in mark-all-read.test.tsx. All people are made up.
+// The dashboard and its alerts, as the owner approved them (#1505, #1509, #1513). ALERT-02 and ALERT-10 are in the older tests, ALERT-06 is in mark-all-read.test.tsx. All people are made up.
 const SHOP = "shop-main";
 const TODAY = "2027-07-05";
 const TOMORROW = "2027-07-06";
@@ -118,6 +120,37 @@ it("[ALERT-01] A new order that needs confirming makes one alert. An order that 
 it("[ALERT-03] Confirming the order does not mark its alert as read", async () => {
   await confirmed("Anna");
   expect((await alerts("UNREAD")).map(({ category, order }) => [category, order?.customerName])).toEqual([["NEW_ORDER", "Anna"]]);
+});
+
+it("[ALERT-04] Alerts are not deleted, not even when the order is. A test order makes no alert", async () => {
+  // In the evening, because an order still being picked gets its reminder from 19:00.
+  await clock("19:00");
+  const admin = await signIn("ADMIN");
+  /** One order through every step that alerts staff: new, left waiting, asked to cancel, still being picked in the evening. */
+  const live = async (isTest: boolean) => {
+    const { id } = await dataOf(PHONE_ORDER(request("admin/orders/external", "POST", { idempotencyKey: crypto.randomUUID(), productId: "bilberry", packageId: "bilberry-5", quantity: 1, fulfillmentDate: TODAY, fulfillmentMethod: "PICKUP", locale: "en", customerName: "Testi Tilaus", mobile: "+358405550188", status: "NEW", source: "PHONE", isTest }, admin)), 201);
+    await database.update(orders).set({ createdAt: new Date(`${TODAY}T08:00:00+03:00`).toISOString() }).where(eq(orders.id, id));
+    await runAutomation();
+    await dataOf(ORDER_LINK(request(`admin/orders/${id}/link`, "POST", {}, admin), params(id)));
+    await askToCancel(id);
+    await move(id, "CONFIRMED", { contactChannel: "PHONE" });
+    await move(id, "PICKING");
+    await runAutomation();
+    return id;
+  };
+  const remove = async (id: string) => dataOf(DELETE_ORDER(request(`admin/orders/${id}`, "DELETE", { publicReference: (await saved(id)).publicReference, reason: "Entered by mistake" }, admin), params(id)));
+  const rows = async () => (await database.select().from(notifications)).sort((one, other) => one.category.localeCompare(other.category));
+  await remove(await live(true));
+  expect(await rows()).toEqual([]);
+
+  // The same steps with a real order make four alerts. All of them stay, and staff still see them.
+  const real = await live(false);
+  const before = await rows();
+  expect(before.map(({ category, orderId }) => [category, orderId])).toEqual(["CANCEL_ASKED", "NEW_ORDER", "NEW_ORDER_OVERDUE", "READY_REVIEW"].map((category) => [category, real]));
+  await remove(real);
+  expect(await saved(real)).toBeUndefined();
+  expect(await rows()).toEqual(before);
+  expect((await alerts()).map(({ id }) => id).sort()).toEqual(before.map(({ id }) => id).sort());
 });
 
 it("[ALERT-05] Alerts about pickers, the waiting list and the chat reach only people who may open those pages", async () => {

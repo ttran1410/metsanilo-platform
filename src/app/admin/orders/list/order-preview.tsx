@@ -10,6 +10,7 @@ import type { AdminOrder } from "../types/admin-order";
 import { CancelRequestMark } from "./cancel-request-mark";
 import { CUSTOMER_MESSAGE, customerMessage } from "./customer-message";
 import { nextStep, orderAddress, OrderBerries, orderDay, orderMethod, orderMoney, OrderPayment, OrderStatusBadge, orderTotal, STEPS, type ProductLabel, type Step } from "./order-presentation";
+import { TestOrderMark } from "./test-order-mark";
 
 export function OrderPreview({ order, products, sources, canTransition, saving, error, onStep, onClose }: {
   order: AdminOrder;
@@ -33,6 +34,7 @@ export function OrderPreview({ order, products, sources, canTransition, saving, 
     </>}>
       {error && <AdminNote kind="blocking-error" title="Not changed." text={error} />}
       {canTransition && next && "blocked" in next && <AdminNote kind="blocking-warning" text={next.blocked} />}
+      <TestOrderMark order={order} />
       <CancelRequestMark order={order} />
       <div className="ui-order-person">
         <p><strong>{order.customerName}</strong><br /><span>{order.mobile ? formatPhone(order.mobile) : "No phone number"}</span></p>

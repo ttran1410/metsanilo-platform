@@ -8,6 +8,7 @@ import { CAPACITY_RELEASING_STATUSES } from "./order-transitions";
 import { facebookUsername, readReviewContact } from "./review-contact";
 import { isHandedOver, reviewsOfOrders } from "./review-matching";
 import { shopCountry } from "./shop-location";
+import { realOrder } from "./test-orders";
 
 export type ReviewBuyerOrder = { id: string; publicReference: string; customerName: string; productNameEn: string; volumeMl: number; fulfillmentDate: string; /** Only a free one can be chosen. */ state: "FREE" | "HAS_REVIEW" | "NOT_HANDED_OVER" };
 export type ReviewBuyerCustomer = { id: string; name: string; mobile: string | null; email: string | null; city: string | null };
@@ -33,7 +34,7 @@ export async function searchReviewBuyers(database: Database, shopId: string, que
     database.select({
       id: orders.id, publicReference: orders.publicReference, customerId: orders.customerId, customerName: orders.customerName, mobile: orders.mobile, email: orders.email, facebookProfile: orders.facebookProfile,
       productNameEn: orders.productNameEn, volumeMl: orders.volumeMl, fulfillmentDate: orders.fulfillmentDate, status: orders.status,
-    }).from(orders).where(and(eq(orders.shopId, shopId), notInArray(orders.status, [...CAPACITY_RELEASING_STATUSES]))).orderBy(desc(orders.fulfillmentDate), desc(orders.createdAt)),
+    }).from(orders).where(and(eq(orders.shopId, shopId), realOrder, notInArray(orders.status, [...CAPACITY_RELEASING_STATUSES]))).orderBy(desc(orders.fulfillmentDate), desc(orders.createdAt)),
   ]);
   const contact = readReviewContact(typed, country);
   // A pasted address and a username written with @ find the profile in the form it was saved in.

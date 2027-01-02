@@ -46,7 +46,7 @@ Customers submit reviews on the storefront; staff can also import reviews manual
 - Publication identity: `isAnonymous`, `displayName`, `publicNameConsent*`; publication acknowledgement and source.
 - Verification: `verifiedBuyer` + `verificationType` (`DIGITAL_ORDER`, `HISTORICAL_MATCH`, `STAFF_MANUAL`, `UNVERIFIED`). The admin API sends only `verifiedBuyer` (#963).
 - Moderation actor/time/reason, `rejectionReason` (`SPAM`, `PROFANITY`, `UNRELATED`, `COMPETITOR`, `OTHER`), `featured`, seller reply text/actor/time.
-- Links: optional `customerId`, `orderId`, `productId`, and `fulfillmentDate` (cleared when the order link is removed). Deleting the order removes the link too, and the review keeps the rest ([orders](orders.md#delete-archive-batches)).
+- Links: optional `customerId`, `orderId`, `productId`, and `fulfillmentDate` (cleared when the order link is removed). Deleting the order removes the link too, and the review keeps the rest ([orders](orders.md#delete-archive-batches)). A [test order](orders.md#test-orders) cannot be linked (`409 TEST_ORDER`) and is never matched.
 - `featuredUntil` is an old column that nothing sets or reads (#750). Dropping it waits for a later migration.
 - The admin list and detail also return `season`, the season the linked order counts towards ([season figures](reports-and-dashboard.md#season-figures-srcdomainseason-reportingts-488)), or `null`. It is read, never stored on the review.
 

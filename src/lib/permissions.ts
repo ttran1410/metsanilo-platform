@@ -112,7 +112,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "orders.refund": "Refund",
   "orders.refund.override": "Refund after the refund window",
   "orders.export": "Export orders with customer data",
-  "orders.delete": "Delete unpaid or test orders for good",
+  "orders.delete": "Delete for good: test orders and orders that nobody paid",
   "orders.archive": "Archive and restore orders",
   "waiting_list.read": "See the waiting list and its phone numbers",
   "waiting_list.write": "Add to the waiting list, mark who was asked, and delete",

@@ -4,6 +4,7 @@ import { availability, harvestSeasons, orders, seasons } from "@/db/schema";
 import { env } from "@/lib/env";
 import { UNASSIGNED_SEASON } from "./admin-order-status-filter";
 import { CAPACITY_RELEASING_STATUSES, FULFILLED_STATUSES } from "./order-transitions";
+import { realOrder } from "./test-orders";
 
 // Season figures for reports, order filters, Seasons and Products (#488). An order counts towards one season: that of
 // its reviewed link, else of the harvest it was sold from.
@@ -69,7 +70,7 @@ export async function loadHarvestOrders(database: Reader, harvestIds: string[]) 
     id: reportingHarvestId, orderCount: count(), orderedVolumeMl: sum(orders.volumeMl).mapWith(Number),
     fulfilledVolumeMl: sql<number>`sum(case when ${inArray(orders.status, [...FULFILLED_STATUSES])} then ${orders.volumeMl} else 0 end)`.mapWith(Number),
   }).from(orders)
-    .where(and(eq(orders.shopId, env().SHOP_ID), inArray(reportingHarvestId, harvestIds), notInArray(orders.status, [...CAPACITY_RELEASING_STATUSES])))
+    .where(and(eq(orders.shopId, env().SHOP_ID), realOrder, inArray(reportingHarvestId, harvestIds), notInArray(orders.status, [...CAPACITY_RELEASING_STATUSES])))
     .groupBy(reportingHarvestId) : [];
   const byId = new Map<string | null, HarvestOrders>(rows.map(({ id, ...totals }) => [id, totals]));
   return (id: string): HarvestOrders => byId.get(id) ?? { orderCount: 0, orderedVolumeMl: 0, fulfilledVolumeMl: 0 };

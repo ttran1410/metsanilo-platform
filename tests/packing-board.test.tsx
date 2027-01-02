@@ -37,3 +37,19 @@ it.each([["computer", false], ["phone", true]])("says on a %s how many orders of
   await show([order("confirmed", "CONFIRMED"), order("cancelled", "CANCELLED")], phone);
   expect(document.body.textContent).not.toContain("not confirmed yet");
 });
+
+it.each([["computer", false], ["phone", true]])("shows a test order on a %s with its mark, and outside every number (#1509)", async (_name, phone) => {
+  const test = (id: string, status: string) => ({ ...order(id, status), isTest: true });
+  const real = order("real", "CONFIRMED");
+  const words = () => (document.body.textContent ?? "").replace(/\s/g, " ");
+  await show([real], phone);
+  const alone = words();
+  await show([real, test("try-1", "CONFIRMED"), test("try-2", "NEW")], phone);
+  const card = [...document.querySelectorAll<HTMLElement>(".ui-board-card")].find(({ textContent }) => textContent?.includes("Customer try-1"))!;
+  expect(card.textContent).toContain("TEST");
+  const cards = [...document.querySelectorAll<HTMLElement>(".ui-board-card")];
+  expect(cards).toHaveLength(2);
+  expect(cards.filter((shown) => shown !== card)[0].textContent).not.toContain("TEST");
+  card.remove();
+  expect(words()).toBe(alone);
+});
