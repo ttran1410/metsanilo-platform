@@ -3,7 +3,7 @@ import { findDuplicateCustomers, type DuplicateReason } from "./customer-duplica
 import { eraseCustomerRecords, joinCustomerRecords, reviewsOfCustomer } from "./customer-records";
 import { distinctSecondNames, forgetSecondNames, loadSecondNames, saveSecondNames, secondNamesOf } from "./customer-second-names";
 import { customerLevel, levelRuleOf, type CustomerLevelRule } from "./customer-levels";
-import { canonicalMobile, resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
+import { canonicalMobile, claimFreeContacts, resolveCustomerIdentity, lookupCustomerIdentity, updateCustomerIdentityClaims, profileInputValues, type CustomerProfileFields } from "./customer-identity";
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, inArray, isNotNull, max, notInArray, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
@@ -589,8 +589,10 @@ export async function updateCustomer(
     if (contactChanged) {
       const identity = { shopId: SHOP_ID, mobile: normalizedMobile, email, facebookProfile };
       const match = await lookupCustomerIdentity(tx, identity);
-      if ((match.kind === "CONFLICT" && match.candidateIds.some((id) => id !== customerId)) || (match.kind === "MATCH" && match.customer.id !== customerId)) {
-        throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers belong to another profile.", 409);
+      const others = (match.kind === "CONFLICT" ? match.candidateIds : match.kind === "MATCH" ? [match.customer.id] : []).filter((id) => id !== customerId);
+      if (others.length > 0) {
+        // One other profile is named, so that staff can open it (#921). With two there is no telling which one is meant.
+        throw new DomainError("CUSTOMER_IDENTITY_AMBIGUOUS", "Customer identifiers belong to another profile.", 409, undefined, others.length === 1 ? { customerId: others[0] } : undefined);
       }
       await updateCustomerIdentityClaims(tx, SHOP_ID, { id: customerId, ...identity }, existing);
     }
@@ -762,6 +764,7 @@ export async function mergeCustomers(
       .run();
 
     const moved = await joinCustomerRecords(tx, { shopId: SHOP_ID, primaryId, duplicateId });
+    await claimFreeContacts(tx, SHOP_ID, primaryId, duplicate);
     await saveSecondNames(tx, primary, secondNamesBefore, secondNames, now);
 
     // Delete duplicate customer record

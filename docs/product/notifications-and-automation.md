@@ -54,6 +54,7 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 - The bell in the header opens it; a blue dot on the bell means that something is unread (#961).
 - Two views with counts, Unread and All, then search (order or customer) and the type. It is the shared list, so all of it stays in the address; `state` and `category` keep the names older links use.
 - A row says what happened, the order's number, customer and berry, and when: the time today, Yesterday, or the day, in the shop's timezone. On a phone the number is left out.
+- A new order that still waits for the answer to [who is ordering](orders.md#customer-identity-review) says **New order, choose the customer**, until somebody answers or the order is no longer new (#921). This needs `orders.read`.
 - It loads again every 30 seconds, like the bell, and when the tab is looked at again.
 - A click reads it and opens its order. The order opens also when marking it as read fails. The button says **Open and confirm** when the order is still new and the person has `orders.transition`, else **Open**. A request to cancel always says **Open**.
 - Without a page the person may open, the row shows the message and **Mark as read**. A notification whose order is gone stays under All, without a button.
@@ -63,7 +64,7 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 ## Search and filters
 
 - Search matches the title and body and, with `orders.read`, the order's number, customer and phone, for both list and filtered bulk actions. It follows the same rules as the [order list](orders.md#order-list).
-- With `orders.read` each item has `order` (number, customer, status, berry, litres); it is `null` without the permission or when the order is gone. `allCount` counts every notification of the shop, whatever is searched or filtered. `pageSize` is 25, 50 or 100 (20 when absent); another number → `422`.
+- With `orders.read` each item has `order` (number, customer, status, berry, litres, and `needsCustomer: true` while a `NEW` order waits for staff to say who ordered); it is `null` without the permission or when the order is gone. `allCount` counts every notification of the shop, whatever is searched or filtered. `pageSize` is 25, 50 or 100 (20 when absent); another number → `422`.
 - Shared normalization: category and search trimmed; empty or `ALL` = no filter; state case-normalized; category > 80 or search > 120 chars → `422` (no truncation). The search input enforces 120.
 - A page past the last match is clamped to the last valid page (page 1 if none) and returned; the page shows that page number.
 

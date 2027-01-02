@@ -92,7 +92,15 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         return answer(executeAdminCustomerCommand(database, actionContext, { action: "notes", id, values: { notes: input.notes, expectedVersion: input.expectedVersion, expectedUpdatedAt: input.expectedUpdatedAt } }));
       }
 
-      return answer(executeAdminCustomerCommand(database, actionContext, { action: "update", id, values: input }));
+      try {
+        return await answer(executeAdminCustomerCommand(database, actionContext, { action: "update", id, values: input }));
+      } catch (error) {
+        // Which profile holds the contact is for people who may read it.
+        if (error instanceof DomainError && error.code === "CUSTOMER_IDENTITY_AMBIGUOUS" && !(await hasUserPermission(database, execContext.actor, "customers.read"))) {
+          throw new DomainError(error.code, error.message, error.status);
+        }
+        throw error;
+      }
     },
   });
 }

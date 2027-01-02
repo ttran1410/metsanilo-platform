@@ -333,6 +333,34 @@ describe("admin customer merge contract", () => {
     ]);
   });
 
+  it("keeps the number and email of a joined profile that never claimed them (#921)", async () => {
+    // A profile saved before identity claims (drizzle/0046) has only its fields, which go with the profile.
+    await insertCustomer("claim-kept", "Aino Virtanen", "shop-main", null, "+358401111111");
+    await insertCustomer("claim-gone", "Aino Virtanen", "shop-main", null, "+358402222222");
+    await database.update(customers).set({ email: "kept@example.test" }).where(eq(customers.id, "claim-kept"));
+    await database.update(customers).set({ email: "gone@example.test" }).where(eq(customers.id, "claim-gone"));
+
+    const response = await patchCustomer("claim-kept", { action: "merge", duplicateId: "claim-gone", reason: "Same person", primaryVersion: 1, duplicateVersion: 1 });
+
+    expect(response.status).toBe(200);
+    for (const removed of [{ mobile: "+358402222222" }, { email: "gone@example.test" }]) {
+      expect(await lookupCustomerIdentity(database, { shopId: "shop-main", ...removed })).toMatchObject({ kind: "CONFLICT", candidateIds: ["claim-kept"] });
+    }
+  });
+
+  it("joins a profile whose number somebody else claimed, and leaves the claim with them (#921)", async () => {
+    const other = await createCustomer(database, { name: "Eero Laine", mobile: "+358402222222" }, "admin@example.test");
+    await insertCustomer("claim-kept", "Aino Virtanen", "shop-main", null, "+358401111111");
+    await insertCustomer("claim-gone", "Aino Virtanen", "shop-main", null, "+358402222222");
+    await database.update(customers).set({ email: "gone@example.test" }).where(eq(customers.id, "claim-gone"));
+
+    const response = await patchCustomer("claim-kept", { action: "merge", duplicateId: "claim-gone", reason: "Same person", primaryVersion: 1, duplicateVersion: 1 });
+
+    expect(response.status).toBe(200);
+    expect(await lookupCustomerIdentity(database, { shopId: "shop-main", mobile: "+358402222222" })).toMatchObject({ kind: "MATCH", customer: { id: other.id } });
+    expect(await database.select().from(customerIdentityKeys).where(eq(customerIdentityKeys.customerId, "claim-kept"))).toMatchObject([{ identifierType: "EMAIL" }]);
+  });
+
   it.each([
     { primaryNotes: null, duplicateNotes: "Duplicate note", expectedNotes: "Duplicate note" },
     { primaryNotes: "Primary note", duplicateNotes: null, expectedNotes: "Primary note" },
@@ -505,6 +533,24 @@ it("accepts a partial customer address and offers duplicate recovery only to sta
   expect(restricted.status).toBe(409);
   const restrictedBody = await restricted.json();
   expect(restrictedBody.code).toBe("CUSTOMER_ALREADY_EXISTS");
+  expect(restrictedBody).not.toHaveProperty("detail");
+});
+
+it("names the other profile when an edit is refused for its number, only to staff who can read customers (#921)", async () => {
+  const writeOnly = await provisionStaffWithPermissionOverrides("edit-no-customer-read", {
+    "customers.write": true, "customers.read": false,
+  });
+  const edited = await createCustomer(database, { name: "Aino Virtanen", mobile: "+358401111111" }, "admin@example.test");
+  const other = await createCustomer(database, { name: "Eero Laine", mobile: "+358402222222" }, "admin@example.test");
+  const edit = (requestCookie?: string) => patchCustomer(edited.id, { action: "update", mobile: "+358402222222", expectedVersion: edited.version }, requestCookie);
+
+  const refused = await edit();
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toMatchObject({ code: "CUSTOMER_IDENTITY_AMBIGUOUS", detail: { customerId: other.id } });
+  const restricted = await edit(writeOnly);
+  expect(restricted.status).toBe(409);
+  const restrictedBody = await restricted.json();
+  expect(restrictedBody.code).toBe("CUSTOMER_IDENTITY_AMBIGUOUS");
   expect(restrictedBody).not.toHaveProperty("detail");
 });
 

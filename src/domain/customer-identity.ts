@@ -476,6 +476,16 @@ type Contacts = Partial<Pick<typeof customers.$inferSelect, "mobile" | "email" |
 const CLAIMED = { MOBILE: "mobile", EMAIL: "email", FACEBOOK: "facebookProfile" } as const;
 const identityOf = ({ mobile, email, facebookProfile }: Contacts): NormalizedIdentity => ({ mobile: canonicalMobile(mobile ?? null), email: normalizeEmail(email), facebookProfile: facebookProfile?.trim() || null });
 
+/**
+ * Keeps these contacts finding a customer whose fields do not hold them, as after two profiles were joined. A profile
+ * from before claims has none to move, so its number would be forgotten with it (#921). What somebody holds stays theirs.
+ */
+export async function claimFreeContacts(tx: CustomerIdentityDatabase, shopId: string, customerId: string, contacts: Contacts) {
+  const createdAt = new Date().toISOString();
+  const claims = identityValues(identityOf(contacts)).map(({ identifierType, value }) => ({ id: randomUUID(), shopId, customerId, identifierType, identifierHash: identifierHash(identifierType, value), createdAt }));
+  if (claims.length > 0) await tx.insert(customerIdentityKeys).values(claims).onConflictDoNothing();
+}
+
 /** Who holds each contact detail, also one taken over when profiles were joined, which is on no current field (#715). */
 export async function findClaimHolders(database: Pick<Database, "select">, shopId: string, contacts: Contacts): Promise<Partial<Record<keyof Contacts, string>>> {
   const keys = keyConditions(identityOf(contacts));

@@ -313,6 +313,21 @@ describe("the other questions", () => {
     expect(field("Name").value).toBe("Matti Virtanen");
   });
 
+  it("says a day on two buttons that would read the same (#921)", async () => {
+    const twin = { ...asked, id: "twin", lastDay: null, savedAt: "2026-05-02T22:30:00.000Z" };
+    await start(({ customerId }) => customerId ? null : { kind: "CHOOSE", field: "mobile", customers: [{ ...asked, lastDay: "2026-07-12", savedAt: "2025-01-01T00:00:00.000Z" }, twin, { id: "anna", name: "Anna Laine", version: 1, orders: 1 }] }, everything);
+    await type("Phone", "040 123 4567");
+    // 22.30 UTC is the next day in the shop.
+    expect(answers()).toEqual(["Matti Virtanen, 14 orders, last 12 Jul", "Matti Virtanen, 14 orders, saved 3 May", "Anna Laine, 1 order"]);
+  });
+
+  it("two customers who have the same name and the same saved number", async () => {
+    await start(({ customerId, answers: given }) => customerId || given.length > 0 ? null : { kind: "SAME_NAME", customers: [{ ...asked, saved: "+358401234567", lastDay: "2026-07-12", savedAt: "2025-01-01T00:00:00.000Z" }, { ...asked, id: "twin", saved: "+358401234567", lastDay: "2025-08-03", savedAt: "2025-01-01T00:00:00.000Z" }] }, everything);
+    await type("Phone", "040 765 4321");
+    await type("Name", "Matti Virtanen");
+    expect(answers()).toEqual(["Matti Virtanen, +358 40 123 4567, last 12 Jul", "Matti Virtanen, +358 40 123 4567, last 3 Aug 2025", "No, a new customer"]);
+  });
+
   it("the same name with another number", async () => {
     await start(({ customerId, answers: given }) => customerId || given.length > 0 ? null : { kind: "SAME_NAME", customers: [{ ...asked, saved: "+358401234567" }] }, everything);
     await type("Phone", "040 765 4321");

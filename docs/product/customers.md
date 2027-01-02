@@ -164,6 +164,7 @@ Other people who order as the same customer, such as a couple with one phone num
 - Every profile or note edit needs the current `version`; consent changes need the current `consentVersion` (`STALE_CONSENT` on mismatch).
 - A new customer needs a phone number, email or Facebook profile. An edit cannot remove the last one, but a customer whose number moved to a new owner has none and can still be edited.
 - A profile, note or merge refused as `STALE_VERSION` has the same `detail` as a settings conflict ([settings](settings-and-themes.md#conflicts)): the names of the changed fields, the person and the time, never a value. The client sends the `updatedAt` it loaded as `expectedUpdatedAt`, and for a merge `primaryUpdatedAt` and `duplicateUpdatedAt`; without it nobody is named. `contact` stands for phone, email and Facebook profile (#1118).
+- An edit refused because another profile has the phone, email or Facebook profile (`409 CUSTOMER_IDENTITY_AMBIGUOUS`) names that profile in `detail.customerId` when it is one profile and the person has `customers.read`. The form then offers **Open profile**, as it does for a new customer (#921).
 - PATCH keeps omitted fields, treats blank address strings as no change, and uses `null` to clear.
 - Address components are filled together only when the saved address is empty. Explicit replacement through order intake needs a complete address; direct profile creation allows a partial one.
 - The order's chosen fulfillment method controls pricing and capacity, not the saved preference.
@@ -179,6 +180,7 @@ Other people who order as the same customer, such as a couple with one phone num
 - Empty phone, email, and Facebook fields of the primary are filled from the duplicate; saved values are never overwritten.
 - A merge never shortens a protection against anonymization (#714). The later active retention hold and the later unexpired contact confirmation are kept, each with its own metadata; the two can come from different profiles. So is the later day a profile was added, from which the data of a customer without an order is kept (#1224).
 - A confirmation moves only with the contact it verified: the phone number for `WHATSAPP`, `SMS`, and `PHONE`, every contact of the duplicate for other channels. Otherwise the merge is refused (`CONFLICT_REVIEW`), and staff merge in the other direction, which keeps the confirmed profile.
+- The removed profile's phone, email and numeric Facebook ID are claimed for the kept one, also when the removed profile had no claim to move (one saved before claims). What another profile holds a claim on stays theirs. So a later order with the old number still finds the customer (#921).
 - Audit `customer.merged` records reason, actor, IDs, precedence, fields under review, retained consent, filled contact fields, which profile each kept protection came from, moved claim count, and the number of second names added. It holds no names, contact values, notes, or hold reasons.
 - `KEEP_SEPARATE` saves the pair (see [Possible duplicates](#possible-duplicates-srcdomaincustomer-duplicatests-951)) and records its reason in `customer.identity_kept_separate`.
 

@@ -5,7 +5,7 @@ code:
   - src/app/admin/orders/form
   - src/app/admin/orders/detail
   - src/app/admin/customers
-last_verified: 2026-12-31
+last_verified: 2027-01-02
 ---
 
 # Customer suggestions: design
@@ -34,6 +34,8 @@ The built question differs from the pictures in five ways:
 - Several customers with the same full name each get a button, beside "No, a new customer".
 - Without `customers.write`, only the answers that change no customer are shown.
 - Without `customers.read`, no saved number is shown.
+
+Since [#921](https://github.com/ttran1410/metsanilo-platform/issues/921), two answers that would read the same also say the day of the customer's last order, or the day the profile was saved. No picture shows it.
 
 The built website question differs from the pictures in one way:
 

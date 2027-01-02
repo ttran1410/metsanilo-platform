@@ -13,7 +13,12 @@ export const CANCEL_ASKED = "CANCEL_ASKED";
 
 /** The name of a type; one this version does not know is written as words. */
 export const notificationType = (category: string) => TYPES[category] ?? category.charAt(0) + category.slice(1).toLowerCase().replaceAll("_", " ");
-export const notificationTitle = ({ category, title }: Pick<NotificationItem, "category" | "title">) => category === CANCEL_ASKED ? title : TYPES[category] ?? title;
+export function notificationTitle({ category, title, order }: Pick<NotificationItem, "category" | "title" | "order">) {
+  if (category === CANCEL_ASKED) return title;
+  // A website order waits without a customer until staff say who ordered (#921).
+  if (category === "NEW_ORDER" && order?.needsCustomer) return "New order, choose the customer";
+  return TYPES[category] ?? title;
+}
 
 /** Its order is gone, so there is nothing to open and it never counts as unread. */
 export const isPast = ({ relatedOrderState }: Pick<NotificationItem, "relatedOrderState">) => relatedOrderState === "UNAVAILABLE";
