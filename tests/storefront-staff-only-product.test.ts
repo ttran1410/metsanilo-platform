@@ -71,15 +71,18 @@ const customerOrders = async (idempotencyKey = order.idempotencyKey) => {
 const reservedMl = async () => (await database.query.availability.findFirst({ where: eq(availability.id, "day") }))?.reservedMl;
 
 describe("a product that is not on the reservation page (#745)", () => {
-  it.each([["the front page only", true], ["neither page", false]])("refuses a customer's order when it is on %s, and takes the staff's", async (_pages, onFrontPage) => {
+  const refusesCustomersButNotStaff = async (onFrontPage: boolean) => {
     await show(onFrontPage, false);
+    expect((await frontPage("en")).includes("Berries")).toBe(onFrontPage);
     expect(await customerOrders()).toEqual({ status: 404, code: "NOT_AVAILABLE" });
     expect(await database.select().from(orders)).toHaveLength(0);
     expect(await reservedMl()).toBe(0);
 
     await intakeOrderCore(database, { ...order, channel: "EXTERNAL", shopId: "shop-main", source: "PHONE", status: "NEW", actor: { id: "staff", role: "STAFF", shopId: "shop-main" } });
     expect(await reservedMl()).toBe(5000);
-  });
+  };
+  it("[CAT-09] A berry can be for staff orders only: customers see it but cannot reserve it", () => refusesCustomersButNotStaff(true));
+  it("refuses a customer's order when it is on neither page, and takes the staff's", () => refusesCustomersButNotStaff(false));
 
   it("takes a customer's order when it is only hidden from the front page", async () => {
     await show(false, true);

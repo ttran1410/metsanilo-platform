@@ -16,7 +16,7 @@ last_verified: 2027-01-02
 
 # End-to-end flows
 
-Twelve flows cover how the shop earns money and stays safe. All except E2E-08 are automated, and their steps are in the tests. In E2E-08 each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
+Thirteen flows cover how the shop earns money and stays safe. All except E2E-08 are automated, and their steps are in the tests. In E2E-08 each step has a UI action and the API call that does the same. Users and data are in [Test data](../engineering/e2e-test-data.md#standard-users). Admin API paths start with `/api/admin`.
 
 | Flow | Business value | Roles | Run it |
 |---|---|---|---|
@@ -32,6 +32,7 @@ Twelve flows cover how the shop earns money and stays safe. All except E2E-08 ar
 | E2E-10 A worker starts and leaves | Only the right people get in | Admin, Staff | User or sign-in changes |
 | E2E-11 A picker joins and sells berries | The shop buys berries and pays for them | Manager, a picker | Picker, trip or purchase changes |
 | E2E-12 Anna asks the shop to forget her | A customer can have their details erased, and the sales stay right | Customer, Staff, Content creator, Manager | Customer, review or private link changes |
+| E2E-13 A new berry, from the first save to the last order | A berry sells only when it is ready, a promised price stays, and an archived berry still reaches its customers | Manager, Customer, Staff | Product, price, harvest or archive changes |
 
 **Smoke test:** E2E-01 and E2E-02.
 
@@ -140,6 +141,12 @@ The steps are in [picker.spec.ts](../../e2e/tests/ui/workflows/picker.spec.ts), 
 The steps are in [forget-me.spec.ts](../../e2e/tests/ui/workflows/forget-me.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: how long details are kept (PRIV-01 to PRIV-04), who is erased, when and by whom (PRIV-05 to PRIV-07), the yes to offers (PRIV-08), messages and the chat (PRIV-09, PRIV-10), the history (PRIV-11), pickers (PRIV-12, PRIV-13), and what an open order and the other features do (CUS-10, LNK-26).
 
 **By hand, because the tests leave it out:** Customers → **Data ends soon** → **Keep 12 months** and **Keep until another day**; the customer's page names the hold or the open order in place of **Erase personal data**.
+
+## E2E-13 A new berry, from the first save to the last order
+
+The steps are in [new-berry.spec.ts](../../e2e/tests/ui/workflows/new-berry.spec.ts), which runs on every pull request. `npm run examples` prints them, with the smaller examples around them: what a berry needs before it sells (CAT-01, CAT-02), its sizes (CAT-03, CAT-04), prices (CAT-05 to CAT-07, CAT-12), archiving and staff orders only (CAT-08, CAT-09), out of season and photos (CAT-10, CAT-11), and what orders and the waiting list do (LNK-36 to LNK-38).
+
+**By hand, because the tests leave it out:** how the photo and the texts look in the shop, in Finnish and in English.
 
 ## What was checked
 

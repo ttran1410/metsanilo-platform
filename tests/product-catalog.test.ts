@@ -261,7 +261,7 @@ describe("Product Catalog Reordering & Archiving", () => {
     }
   });
 
-  it("requires another package to become default before deleting the current default", async () => {
+  it("[CAT-03] One size is always offered first. It cannot be hidden or deleted before another one is chosen", async () => {
     const created = await createProduct(database, {
       ...productInput("DEFAULT_PACKAGE_DELETE", "2099-06-01", "2099-08-31"),
       packages: [
@@ -278,10 +278,14 @@ describe("Product Catalog Reordering & Archiving", () => {
       code: "DEFAULT_PACKAGE_REQUIRED",
       status: 409,
     });
+    await expect(updatePackage(database, currentDefault.id, { active: false }, TEST_ACTOR)).rejects.toMatchObject({ code: "DEFAULT_PACKAGE_REQUIRED", status: 409 });
     expect(await database.select().from(packages)).toEqual(packagesBefore);
     expect(await database.select().from(auditEntries)).toEqual(auditsBefore);
 
+    const offered = async () => (await listManagerProducts(database, [created.product.id]))[0].packages.map(({ id }) => id);
+    expect(await offered()).toEqual([currentDefault.id, replacement.id]);
     await setDefaultPackage(database, replacement.id, TEST_ACTOR);
+    expect(await offered()).toEqual([replacement.id, currentDefault.id]);
     await deletePackage(database, currentDefault.id, TEST_ACTOR);
 
     expect(await database.select().from(packages)).toEqual([

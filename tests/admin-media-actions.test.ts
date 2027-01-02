@@ -316,10 +316,15 @@ describe("photos of a product and pictures of the shop (#953)", () => {
     expect(await everything()).toEqual(before);
   });
 
-  it("removes the main photo and gives its place to the chosen one", async () => {
+  it("[CAT-11] A berry has at most 4 photos. Who removes the main one chooses the next", async () => {
+    expect((await upload({ productId: "product-main" })).status).toBe(200);
+    expect(await upload({ productId: "product-main" })).toMatchObject({ status: 409, code: "MEDIA_LIMIT" });
+    expect(await gallery()).toHaveLength(4);
+    await database.delete(auditEntries);
+    const added = (await gallery())[3];
     expect(await remove("attachmentId=a")).toMatchObject({ status: 409, code: "PRIMARY_MEDIA_REQUIRED" });
     expect(await remove("attachmentId=a&replacementAttachmentId=c")).toMatchObject({ status: 200 });
-    expect(await gallery()).toEqual([["b", false], ["c", true]]);
+    expect(await gallery()).toEqual([["b", false], ["c", true], added]);
     expect(await audits()).toEqual([["media.primary_changed", "admin"], ["media.deleted", "admin"]]);
   });
 
