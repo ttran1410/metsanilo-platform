@@ -130,7 +130,7 @@ Found in the comparison of 31 December 2026 ([#1211](https://github.com/ttran141
 - For a landline, Write offers a call, not a text message or WhatsApp.
 - The pictures have no "Write as text message", no late mark and no hours in Settings (#1438).
 
-**Not built yet** ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)): the row "No answer in 2 hours" on the dashboard, "Ask again", the sound for a new message, and giving a conversation to a colleague. Smaller differences that will be fixed are in [#1376](https://github.com/ttran1410/metsanilo-platform/issues/1376).
+**Not built yet** ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)): the row "No answer in 2 hours" on the dashboard, "Ask again" and the sound for a new message. Smaller differences that will be fixed are in [#1376](https://github.com/ttran1410/metsanilo-platform/issues/1376).
 
 ## Not in the prototype
 

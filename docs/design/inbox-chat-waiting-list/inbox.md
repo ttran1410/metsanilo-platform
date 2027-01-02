@@ -10,7 +10,7 @@ last_verified: 2027-01-01
 
 # The inbox: what staff see and do
 
-Approved by the owner on 30 December 2026. Start with [README.md](README.md). **Built in [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203):** the list, reading, answering, Close, Later and watching, as [the product page](../../product/inbox.md#the-screen-admininbox-1203) says, and the rows on Today and the bell alert. Notes and calls came with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204). So did ready texts, orders, blocking and deleting. The questions to the bot, “Who is writing?”, and Call, “I called” and “Sent as text” came with [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205). Call and Text message beside the customer's number came with [#1211](https://github.com/ttran1410/metsanilo-platform/issues/1211). **Not built:** choosing a saved customer who is not suggested, without making an order, and, until after the release, giving a conversation to a colleague and a sound for a new message ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)).
+Approved by the owner on 30 December 2026. Start with [README.md](README.md). **Built in [#1203](https://github.com/ttran1410/metsanilo-platform/issues/1203):** the list, reading, answering, Close, Later and watching, as [the product page](../../product/inbox.md#the-screen-admininbox-1203) says, and the rows on Today and the bell alert. Notes and calls came with [#1204](https://github.com/ttran1410/metsanilo-platform/issues/1204). So did ready texts, orders, blocking and deleting. The questions to the bot, “Who is writing?”, and Call, “I called” and “Sent as text” came with [#1205](https://github.com/ttran1410/metsanilo-platform/issues/1205). Call and Text message beside the customer's number came with [#1211](https://github.com/ttran1410/metsanilo-platform/issues/1211). Giving a conversation to a colleague came with [#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375). **Not built:** choosing a saved customer who is not suggested, without making an order, and, until after the release, a sound for a new message ([#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)).
 
 Staff should reach the next waiting customer, see the order and answer without leaving one screen. The people in the prototype are made up. This file is about the website chat. Messenger and WhatsApp come later, in a feature of their own.
 
@@ -19,7 +19,7 @@ Staff should reach the next waiting customer, see the order and answer without l
 | Person | When | What they need most |
 | --- | --- | --- |
 | Staff at packing or pickup | On the phone, in short breaks, hands busy | Who waits longest, big buttons, ready texts |
-| Manager | At the computer, morning and evening | Everything that waits, orders beside the chat, give to a colleague (not built yet, [#1375](https://github.com/ttran1410/metsanilo-platform/issues/1375)) |
+| Manager | At the computer, morning and evening | Everything that waits, orders beside the chat, give to a colleague |
 | Customer, often an older person | In the chat window on the website, with the phone number beside it | A clear answer in their language, nothing new to learn |
 
 ## The screens

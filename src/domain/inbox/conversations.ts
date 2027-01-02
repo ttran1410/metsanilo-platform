@@ -288,6 +288,14 @@ export async function writeNote(database: Database, context: AdminActionContext,
   });
 }
 
+/** Who else may answer, for "Give to …" (#1375): by the rule of `assignConversation`. */
+export async function colleaguesWhoAnswer(database: Database, shopId: string, me: string) {
+  const people = await database.select({ id: users.id, shopId: users.shopId, role: users.role, name: users.displayName }).from(users)
+    .where(and(eq(users.shopId, shopId), eq(users.active, true), ne(users.id, me))).orderBy(asc(users.displayName), asc(users.id));
+  const allowed = await Promise.all(people.map(async (person) => (await listUserPermissions(database, person)).includes("inbox.reply")));
+  return people.flatMap(({ id, name }, index) => allowed[index] ? [{ id, name }] : []);
+}
+
 /** Gives the conversation to a colleague who may answer, or to nobody. */
 export async function assignConversation(database: Database, context: AdminActionContext, id: string, input: Expected & { userId: string | null }) {
   assertAdminActionContext(context);

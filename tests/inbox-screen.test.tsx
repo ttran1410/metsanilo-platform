@@ -922,6 +922,13 @@ describe("changing a conversation", () => {
     expect(text()).toContain("Not undone. Somebody changed this conversation meanwhile, so it stays as it is now.");
   });
 
+  it("gives a conversation of one's own to a colleague (#1375)", async () => {
+    Object.assign(find("mikko").detail, { assignee: me, colleagues: [{ id: "juha", name: "Juha" }] });
+    await open("?open=mikko");
+    await press("Give to Juha");
+    expect(requests).toContainEqual({ request: "PATCH conversations/mikko", body: { action: "assign", userId: "juha", expectedVersion: 1 } });
+  });
+
   it("offers Mark as unread only while the customer waits, and closes the conversation so it stays unread", async () => {
     await open("?open=mikko");
     await press("Mark as unread");

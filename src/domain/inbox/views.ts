@@ -16,7 +16,7 @@ import { CLOSED_ORDER_STATUSES } from "../order-transitions";
 import { findDefaultLocation, pickupDetails } from "../pickup-details";
 import { shopCountry } from "../shop-location";
 import { matchesText } from "../text-search";
-import { cameAfter, chatClosedToVisitor, closeQuiet, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
+import { cameAfter, chatClosedToVisitor, closeQuiet, colleaguesWhoAnswer, holdActive, isAnswer, isProduction, keptMessagesFrom, messagesAs, oldestKeptMessageTime, wakeSnoozed, type MessageMeta } from "./conversations";
 import { linkedOrders, orderSummary } from "./conversation-orders";
 import { ANSWER_NOT_SEEN_MINUTES, ORDER_TRAIL_TOPIC, type InboxView } from "./inbox-values";
 import { staffChat } from "./visitor";
@@ -246,6 +246,8 @@ export async function getConversation(database: Database, context: AdminActionCo
     /** The visitor as they wrote: blocking takes this version. */
     contact: { id: contact.id, version: contact.version, name: contact.displayName, phone: contact.phone, blocked: contact.blockedAt !== null },
     reply,
+    // Only the person who has the conversation gives it on (#1375).
+    ...(rights.canReply && row.item.assignee?.id === context.actor.id && { colleagues: await colleaguesWhoAnswer(database, shopId, context.actor.id) }),
     ...(rights.canReadCustomers && {
       customer: customer?.id ? { id: customer.id, name: customer.name, phone: customer.mobile, language: customer.language, note: customer.notes } : null,
       question: asked?.question ?? null,

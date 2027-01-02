@@ -15,11 +15,11 @@ function Person({ name, phone, label, buttons = true }: { name: string; phone: s
 }
 
 /** Who writes, their orders and who has the conversation. Beside the conversation on a wide screen, over it on a tablet, and the whole page on a phone. */
-export function CustomerPanel({ detail, me, orders, waiting, canReply, phone, covering, busy, onTake, onUnread, onLater, onBringBack, onReload, failure, onFailure, onBlock, onDelete, onClose }: {
+export function CustomerPanel({ detail, me, orders, waiting, canReply, phone, covering, busy, onTake, onGive, onUnread, onLater, onBringBack, onReload, failure, onFailure, onBlock, onDelete, onClose }: {
   detail: ConversationDetail; me: Me; /** `ConversationOrders`, for a reader of orders. */ orders: ReactNode; /** `WaitingCard`, for a reader of the waiting list. */ waiting: ReactNode; canReply: boolean; phone: boolean;
   /** Opened over the conversation, so it can be closed. */
   covering: boolean;
-  busy: string | null; onTake: () => void; onUnread: () => void;
+  busy: string | null; onTake: () => void; /** To a colleague, by their ID. */ onGive: (userId: string) => void; onUnread: () => void;
   /** On a phone the header has no room for these two. */
   onLater?: () => void; onBringBack?: () => void; onReload: () => void;
   /** What did not work, while the panel covers the conversation. */
@@ -65,6 +65,7 @@ export function CustomerPanel({ detail, me, orders, waiting, canReply, phone, co
         <p>{!assignee ? "Nobody has taken it yet" : `With ${assignee.id === me.id ? "you" : assignee.name}`}</p>
         <div className="ui-inbox-steps">
           {canReply && assignee?.id !== me.id && <AdminButton saving={busy === "assign"} onClick={onTake}>Take it</AdminButton>}
+          {canReply && assignee?.id === me.id && detail.colleagues?.map((person) => <AdminButton key={person.id} saving={busy === "assign"} onClick={() => onGive(person.id)}>Give to {person.name}</AdminButton>)}
           {onBringBack && <AdminButton saving={busy === "reopen"} onClick={onBringBack}>Bring back now</AdminButton>}
           {onLater && <AdminButton onClick={onLater}>Set for later</AdminButton>}
           {detail.waitingSince && <AdminButton onClick={onUnread}>Mark as unread</AdminButton>}

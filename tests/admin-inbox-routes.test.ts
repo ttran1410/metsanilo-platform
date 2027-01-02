@@ -208,6 +208,10 @@ describe("answering", () => {
     expect(await call(REPLY, "POST", `/conversations/${id}/messages`, "manager", { body: "On.", idempotencyKey: key(), lastSeenMessageId: messageId }, id)).toMatchObject({ status: 409, body: { code: "CONVERSATION_MOVED_ON" } });
     expect((await list("admin", "?view=answered")).body.data.items.map((item: { id: string }) => item.id)).toEqual([id]);
     expect(await call(CHANGE, "PATCH", `/conversations/${id}`, "staff", { action: "assign", userId: "manager", expectedVersion: (await conversation(id)).version }, id)).toMatchObject({ status: 200, body: { data: { assignedUserId: "manager" } } });
+    // Only the one who has it is told who else could: everybody who may answer (#1375).
+    const colleagues = async (who: Person) => (await call(ONE, "GET", `/conversations/${id}`, who, undefined, id)).body.data.colleagues?.map((person: { id: string }) => person.id).toSorted();
+    expect(await colleagues("manager")).toEqual(["admin", "clerk", "reader", "staff"]);
+    expect(await colleagues("admin")).toBeUndefined();
   });
 });
 
