@@ -17,7 +17,7 @@ code:
   - src/app/api/admin/media
   - src/app/admin/products
   - src/app/admin/media
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Catalog and media
@@ -34,7 +34,7 @@ The catalog is a shop-scoped list of products (berry types), each with packages 
 - Create (`POST /api/admin/products`) also creates the first priced package, so it needs `catalog.product.write` and `catalog.package.write`. Only the names and one active package with both labels are required (#952). A code and slug left out are made from the English name, with a number when taken (`WILD-BLUEBERRY-2`). A product added without sale dates gets a day that has passed, so it cannot sell before it has a harvest or dates of its own.
 - Edit (`PATCH /api/admin/products/{id}`, action `update`): a field left out keeps its value. Copy fields (names, descriptions) need `catalog.product.copy`; code, slug, dates, visibility and colour need `catalog.product.write`. `updateProduct` compares normalized input with the stored product and returns `403 FORBIDDEN` if any changed field is outside the caller's permissions. A code or slug another product has gives `409 DUPLICATE_PRODUCT` with the field (#799).
 - `expected` holds the values the form loaded for the fields it changes, as for shop settings (ADR-0020). When one of them has changed since, the save is refused with `409 STALE_VERSION`, whose `detail` names the fields, the person and the time, and nothing is written. Edits to different fields both succeed. Packages work the same way (#726, #812). The product page and the package form always send it; a request without `expected` is not checked.
-- Archive/restore (action `active`) needs `catalog.product.write`.
+- Archive/restore (action `active`) needs `catalog.product.write`. It changes no order and no place in line. The product carries `peopleWaiting`, the people who still wait for it, one number once; it is null without `waiting_list.read` (`countPeopleWaiting`, #1504).
 - Delete (`catalog.product.delete`) is blocked when a day, order, harvest, image, review, place in line or picking trip references the product. `409 PRODUCT_IN_USE` carries the counts in `detail`, the same as `impact` on the product: `openOrders` (not finished, #802), `orders`, `harvests`, `plannedDays`, `photos`, `reviews`, `waitingPlaces` (also archived ones, until the cleanup deletes them), `pickingTrips` (cancelled ones too, #1189), `berryPurchases` (berries bought from pickers, cancelled ones too, #1191). The screen says what uses it and offers to archive it instead, if the user may edit products. A broken attachment that points at another shop's asset does not count as an image: deleting the product removes it in the same transaction, and the `product.deleted` audit entry records how many were removed (`brokenMediaAttachmentsRemoved`). The other shop's asset is not touched (#915). A [usual picker price](pickers.md#picker-prices-1188) does not block the delete: it is deleted in the same transaction (#1188).
 - Reorder moves one product one position in the full shop order (`PATCH /api/admin/products`), independent of the current search, filter, or page; the UI reloads after each command instead of keeping optimistic order.
 - Each product has exactly one sale state, `sales.state` (`src/domain/product-sales.ts`), decided by its current harvest, or the next one when none covers today:
@@ -72,7 +72,7 @@ The list has the views All, Selling, Needs work and Archived with their counts, 
 
 - **New product** asks for both names and one package, then opens the product page. It needs `catalog.product.write` and `catalog.package.write`.
 - **Move up and down** are in the row menu only where every product shows: All, without search or season.
-- **Archive** happens at once, and the message offers **Bring it back**. **Delete** first asks the server what uses the product.
+- **Archive** happens at once when nobody notices it. With open orders or people who still wait, it asks first and gives the numbers: "3 open orders go on. 2 people are waiting, and nobody can be asked while it is archived." It also asks when the numbers could not be read or when the berry has places in line and the person may not see the waiting list, and says so; they are never shown as zero (#1504). The list and the product page do the same, and the message after it offers **Bring it back**. **Delete** first asks the server what uses the product, and gives the same numbers where it offers to archive instead.
 - A product that is not on the reservation page shows **Staff orders only**, or **Hidden** when it is not on the front page either, once nothing is missing. A pause shows first, and the list shows the first day of a harvest still ahead. That is a choice, so it is not in Needs work. The product page and the preview beside the list say why and link to the setting (#1067).
 - **When it is out of season**, in Visibility, is the choice between keeping the product in the shop and hiding it until the next harvest (`offSeasonDisplay`). The line under it says whether customers see it now. A product hidden this way shows **Hidden, out of season**, with what is missing under it; it stays in Needs work when it has a gap (#1066).
 - **View in shop** opens the reservation page with the product chosen, or the front page when it only shows there. A product that is archived, hidden, out of season and set to hide, or without a package has no link, because the shop has no page for one product. The row menu then shows the item as unavailable with the reason, and the preview and the product page say it too (#801).
@@ -92,6 +92,7 @@ Earlier addresses (`?product=`, `?tab=`, `?status=`, `/products/new`, `/products
 ## Packages
 
 - `volumeMl > 0`, `priceCents ≥ 0` (DB checks). Changes need `catalog.package.write`.
+- A new or changed price must be more than 0 €: the form says so at the field, and the server answers `422` at `priceCents`. A package saved at 0 € before this rule can still be renamed, hidden or changed while its price stays (#1504). A price agreed on an order is not a package price and is not touched.
 - Each product keeps exactly one active default package. Deactivating or deleting the default, or adding an inactive package as the default (#735), returns `DEFAULT_PACKAGE_REQUIRED`. Without a choice, the first default is the active 10-litre package, else the largest active one. An edit never changes the default; the `default` action does.
 - Deleting a package referenced by an order or a place in line returns `PACKAGE_IN_USE`; archive instead.
 - Package reorder must list every package of the product.

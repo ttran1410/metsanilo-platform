@@ -15,7 +15,7 @@ import { AdminHeaderActions, AdminHeading } from "../../ui/admin-header-actions"
 import { AdminListState, useCurrentInView, usePhone } from "../../ui/admin-list";
 import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { AdminRowActionMenu } from "../../ui/admin-row-action-menu";
-import { archiveProduct, DeleteProductDialog } from "../product-dialogs";
+import { archiveProduct, DeleteProductDialog, useArchiveProduct } from "../product-dialogs";
 import { ProductStateBadge, sellChecks, shopPageOf, type ProductDetail } from "../product-presentation";
 import { conflictText, loadProduct, productFailure, productsChanged, saveProduct, useProductsChanged } from "../product-requests";
 import type { ProductWorkspaceCapabilities } from "../product-workspace-capabilities";
@@ -136,8 +136,9 @@ function ProductEditor({ product, onProduct, load, products, capabilities, enfor
   // A refused save shows its first wrong field, or else its message, once that is on the page.
   const bannerRef = useRef<HTMLDivElement>(null);
   const showsBanner = useRef(false);
+  const { archive, question } = useArchiveProduct(refuse);
   // A closing question gives the focus back to where it was, so this waits for that.
-  const asking = leaving || deleting;
+  const asking = leaving || deleting || question !== null;
   useEffect(() => {
     if (!showsBanner.current || !banner || asking) return;
     showsBanner.current = false;
@@ -232,9 +233,9 @@ function ProductEditor({ product, onProduct, load, products, capabilities, enfor
   };
   const tabs = useCurrentInView<HTMLElement>(`${section} ${phone}`);
   const shopPage = shopPageOf(product);
-  const archive = (next: boolean) => { setBanner(null); return archiveProduct(product, next, refuse); };
+  const setActive = (next: boolean) => { setBanner(null); return archiveProduct(product, next, refuse); };
   const menu = [
-    ...(canEditProducts ? [active ? { id: "archive", label: "Archive product", onClick: () => void archive(false) } : { id: "restore", label: "Bring back", onClick: () => void archive(true) }] : []),
+    ...(canEditProducts ? [active ? { id: "archive", label: "Archive product", onClick: () => { setBanner(null); void archive(product); } } : { id: "restore", label: "Bring back", onClick: () => void setActive(true) }] : []),
     ...(canDeleteProducts ? [{ id: "delete", label: "Delete product", danger: true, onClick: () => setDeleting(true) }] : []),
   ];
   const editsFields = canEditCopy || canEditProducts;
@@ -283,6 +284,7 @@ function ProductEditor({ product, onProduct, load, products, capabilities, enfor
       {phone && dirty && <div className="ui-settings-bar"><AdminButton kind="quiet" disabled={saving} onClick={discard}>Discard</AdminButton><AdminButton kind="main" saving={saving} onClick={form.save}>Save changes</AdminButton></div>}
     </main>
     {leaving && <LeaveDialog changes={changes} saving={saving} onStay={stay} onLeave={leave} onSave={() => void save().then((done) => { if (done) leave(); else stay(); })} />}
-    {deleting && <DeleteProductDialog item={product} canArchive={canEditProducts} onClose={() => setDeleting(false)} onArchive={() => archive(false)} onDeleted={() => { setLeft(true); router.replace("/admin/products"); }} />}
+    {question}
+    {deleting && <DeleteProductDialog item={product} canArchive={canEditProducts} onClose={() => setDeleting(false)} onArchive={() => setActive(false)} onDeleted={() => { setLeft(true); router.replace("/admin/products"); }} />}
   </>;
 }

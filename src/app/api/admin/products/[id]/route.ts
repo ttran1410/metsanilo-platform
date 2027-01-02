@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     permission: "catalog.product.read",
     parse: async () => (await params).id,
     run: async (productId, { database, context }) => {
-      const detail = await getAdminProductDetail(database, { actor: context.actor, shop: { id: context.shop.shopId } }, productId);
+      const detail = await getAdminProductDetail(database, { actor: context.actor, shop: { id: context.shop.shopId } }, productId, await hasUserPermission(database, context.actor, "waiting_list.read"));
       if (!detail) throw new DomainError("NOT_FOUND", "Product not found", 404);
       return detail;
     },

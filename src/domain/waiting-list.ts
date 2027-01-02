@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, eq, getTableColumns, gt, gte, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, countDistinct, eq, getTableColumns, gt, gte, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { Database } from "@/db/client";
 import { auditEntries, availability, conversations, customerIdentityKeys, customers, harvestSeasons, notifications, orders, packages, products, seasons, shops, waitingListEntries } from "@/db/schema";
 import { addCalendarDays } from "@/lib/calendar-date";
@@ -558,6 +558,13 @@ export async function loadPeopleWaiting(database: Database, shopId: string, harv
   const places = harvestIds.length ? await database.select({ harvestId: waitingListEntries.harvestId, phone: waitingListEntries.phone }).from(waitingListEntries)
     .where(and(openPlaces(shopId, today), inArray(waitingListEntries.harvestId, harvestIds))) : [];
   return (harvestId?: string) => new Set(places.filter((place) => !harvestId || place.harvestId === harvestId).map(({ phone }) => phone)).size;
+}
+
+/** How many people still wait for a berry, on any day, before staff archive it (#1504). One number is one person. */
+export async function countPeopleWaiting(database: Database, shopId: string, productId: string) {
+  const { today } = await shopClock(database, shopId);
+  const [row] = await database.select({ value: countDistinct(waitingListEntries.phone) }).from(waitingListEntries).where(and(openPlaces(shopId, today), eq(waitingListEntries.productId, productId)));
+  return row.value;
 }
 
 /** Deletes the places without a day of harvests that ended, inside the same transaction, as the shop's form promised (#1209). */

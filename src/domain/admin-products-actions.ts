@@ -6,6 +6,7 @@ import { createPackage as createPackageDomain, createProduct as createProductDom
 import { searchManagerProducts, type ProductListFilters } from "./admin-search";
 import { loadDailyStock } from "./daily-stock";
 import { shopToday } from "./shop-time";
+import { countPeopleWaiting } from "./waiting-list";
 import { addCalendarDays } from "@/lib/calendar-date";
 type PackageInput = Parameters<typeof createPackageDomain>[2];
 
@@ -14,16 +15,17 @@ function actorId(context: AdminActionContext) {
   return context.actor.id;
 }
 
-export async function getAdminProductDetail(database: Database, context: AdminActionContext, productId: string) {
+/** `peopleWaiting` is null when the viewer may not read the waiting list. */
+export async function getAdminProductDetail(database: Database, context: AdminActionContext, productId: string, includeWaiting = false) {
   assertAdminActionContext(context);
   const [found] = await listManagerProducts(database, [productId], context.shop.id);
   if (!found) return null;
   // Seven days from today, as on the dashboard: what is left on a day that has passed can no longer be sold.
   const from = await shopToday(database, context.shop.id);
   const to = addCalendarDays(from, 6);
-  const [impact, stock] = await Promise.all([getProductUsage(database, productId, context.shop.id), loadDailyStock(database, { from, to, productId })]);
+  const [impact, peopleWaiting, stock] = await Promise.all([getProductUsage(database, productId, context.shop.id), includeWaiting ? countPeopleWaiting(database, context.shop.id, productId) : null, loadDailyStock(database, { from, to, productId })]);
   const total = (litres: "reservedMl" | "remainingMl") => stock.reduce((sum, day) => sum + day[litres], 0);
-  return { ...found, impact, week: { from, to, reservedMl: total("reservedMl"), leftMl: total("remainingMl") } };
+  return { ...found, impact, peopleWaiting, week: { from, to, reservedMl: total("reservedMl"), leftMl: total("remainingMl") } };
 }
 
 export function listAdminProducts(database: Database, context: AdminActionContext) {
