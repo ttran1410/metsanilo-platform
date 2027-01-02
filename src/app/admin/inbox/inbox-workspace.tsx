@@ -210,6 +210,7 @@ export function InboxWorkspace({ me, canCreateOrders = false, products = [] }: {
                   ...(products.length > 0 && { onAdd: () => setAdding(detail.id) }),
                 })} />}
                 onTake={() => void act(detail.id, "assign", "Not taken.", () => changeConversation(detail, { action: "assign", userId: me.id }))}
+                onGive={(userId) => void act(detail.id, "assign", "Not given.", () => changeConversation(detail, { action: "assign", userId }))}
                 onUnread={() => void markUnread(detail)}
                 onLater={phone && steps && detail.status !== "CLOSED" ? () => setLater(detail) : undefined}
                 onBringBack={phone && steps && detail.status === "SNOOZED" ? reopen : undefined}
