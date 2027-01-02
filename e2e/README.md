@@ -37,7 +37,7 @@ On GitHub only the laptop blocks a merge. The phone and the iPhone show their re
 
 The layout of the shop and the admin changes at 640, 900 and 1100 px. The sizes are in `data/screens.ts`. Before the first `npm run test:iphone`, download the engine with `npx playwright install webkit`. It is not a real iPhone: try an important change on one too.
 
-On a phone a button may be in another place. Put that in the page object, such as `openTakePayment`, so a test reads the same on every size.
+On a phone a button may be in another place. Put that in the page object, such as `openTakePayment`, so a test reads the same on every size. A test of something that a phone does not have gets the tag `@wide-screen`, and the phones leave it out; do not skip it inside the test.
 
 ## It never touches real data
 

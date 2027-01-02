@@ -1,15 +1,13 @@
 import { readData } from "@api/readData";
 import { orderSchema } from "@api/schemas";
-import { onPhone } from "@data/screens";
 import { expect, test } from "@fixtures/shopTest";
 
-test.describe("The order list beside the preview", { tag: ["@ui", "@layout"] }, () => {
+test.describe("The order list beside the preview", { tag: ["@ui", "@layout", "@wide-screen"] }, () => {
   test("shows who each order is for in windows where the preview takes room", async ({
     page,
     orderBuilder,
     managerApi,
   }) => {
-    test.skip(onPhone(page), "A phone shows no list beside the preview.");
     const { day, productId, packageId, run } = await orderBuilder.berryForSale();
     const order = await readData(
       await managerApi.orders.createByPhone({
