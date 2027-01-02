@@ -15,7 +15,7 @@ import { POST as ORDER_STATUS } from "@/app/api/admin/orders/[id]/status/route";
 import { POST as ASK_TO_CANCEL } from "@/app/api/public/orders/cancel-request/route";
 import { POST as WEB_ORDER } from "@/app/api/public/orders/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { availability, notifications, orderLinks, orders, packages, products, shops, userPermissions } from "@/db/schema";
+import { availability, channelAccounts, channelContacts, conversations, notifications, orderLinks, orders, packages, products, shops, userPermissions } from "@/db/schema";
 import { NEW_CONVERSATION } from "@/domain/inbox/inbox-values";
 import { NEW_PICKER } from "@/domain/notifications";
 import { WAITING_LIST_FREE } from "@/domain/waiting-list-values";
@@ -123,6 +123,11 @@ it("[ALERT-03] Confirming the order does not mark its alert as read", async () =
 it("[ALERT-05] Alerts about pickers, the waiting list and the chat reach only people who may open those pages", async () => {
   const kinds: [string, Permission][] = [[NEW_PICKER, "pickers.read"], [WAITING_LIST_FREE, "waiting_list.read"], [NEW_CONVERSATION, "inbox.read"]];
   await database.insert(notifications).values(kinds.map(([category]) => ({ id: category, shopId: SHOP, eventKey: category, category, title: category, body: "Somebody is waiting", createdAt: new Date().toISOString() })));
+  // The inbox is in the menu from its first conversation.
+  const now = new Date().toISOString();
+  await database.insert(channelAccounts).values({ id: "web", shopId: SHOP, channel: "WEB_CHAT", provider: "OWN", externalId: "web", displayName: "Website chat", createdAt: now, updatedAt: now });
+  await database.insert(channelContacts).values({ id: "visitor", shopId: SHOP, channelAccountId: "web", externalId: "visitor", createdAt: now, updatedAt: now });
+  await database.insert(conversations).values({ id: "chat", shopId: SHOP, contactId: "visitor", lastMessageAt: now, createdAt: now, updatedAt: now });
   const bell = async (cookie: string) => (await dataOf(MENU(request("admin/navigation-summary", "GET", undefined, cookie)))).unreadCount;
   const nobody = await signIn("CONTENT_CREATOR", "notifications.read");
   expect([await alerts("ALL", nobody), await bell(nobody)]).toEqual([[], 0]);
