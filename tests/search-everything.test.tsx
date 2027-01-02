@@ -11,7 +11,7 @@ const modules = ["customers", "orders", "reviews", "products", "reports"].map((i
 const found: Record<string, unknown[]> = {
   customers: [{ id: "c1", name: "Äijälä Matti", mobile: "+358401234567", email: null, metrics: { totalOrders: 6 } }],
   orders: [{ id: "o1", publicReference: "R-1", customerName: "Äijälä Matti", productId: "p1", productNameEn: "Blueberry", volumeMl: 5000, fulfillmentMethod: "PICKUP", status: "NEW", amountDueCents: 4000, itemSubtotalCents: 4000 }],
-  reviews: [{ id: "r1", displayName: "Aino Laine", rating: 5, originalText: "Very fresh berries", displayText: null }],
+  reviews: [{ id: "r1", displayName: "Aino Laine", rating: 5, originalText: "Very fresh berries" }],
   products: [{ product: { id: "p1", nameEn: "Blueberry", nameFi: "Mustikka", active: true, color: "blue" } }],
 };
 let container: HTMLDivElement;

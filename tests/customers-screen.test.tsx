@@ -705,7 +705,7 @@ describe("links on the profile follow the permission of their target (#604)", ()
 });
 
 it("dates a review and the shop's reply from the night by the shop's clock (#987, #1002)", async () => {
-  more.aino = { reviews: [{ id: "r1", rating: 5, originalText: "Good berries", displayText: null, status: "APPROVED", featured: false, verifiedBuyer: true, orderId: "1", createdAt: "2026-07-14T21:30:00.000Z", sellerReplyText: "Kiitos", sellerRepliedAt: "2026-12-28T23:40:00.000Z" }] };
+  more.aino = { reviews: [{ id: "r1", rating: 5, originalText: "Good berries", status: "APPROVED", featured: false, verifiedBuyer: true, orderId: "1", createdAt: "2026-07-14T21:30:00.000Z", sellerReplyText: "Kiitos", sellerRepliedAt: "2026-12-28T23:40:00.000Z" }] };
   await openProfile();
   await press("Reviews 1");
   expect(text(".ui-customer-review")).toMatch(/15 Jul/);

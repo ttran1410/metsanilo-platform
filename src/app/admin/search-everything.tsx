@@ -54,7 +54,7 @@ const SOURCES: Source[] = [
     id: "reviews", label: "Reviews", many: "reviews",
     path: (q) => listPath("reviews", q),
     list: (q) => `/admin/reviews?${new URLSearchParams({ status: "all", q })}`,
-    row: (review) => ({ id: review.id, href: `/admin/reviews?${new URLSearchParams({ status: "all", open: review.id })}`, content: <>{lines(`${reviewerName(review)}, ${review.rating} ${review.rating === 1 ? "star" : "stars"}`, review.displayText || review.originalText)}{go}</> }),
+    row: (review) => ({ id: review.id, href: `/admin/reviews?${new URLSearchParams({ status: "all", open: review.id })}`, content: <>{lines(`${reviewerName(review)}, ${review.rating} ${review.rating === 1 ? "star" : "stars"}`, review.originalText)}{go}</> }),
   }),
   source<ProductItem>({
     id: "products", label: "Products", many: "products",

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { HighlightReviews, type FeaturedReviewItem } from "@/app/[locale]/_looks/classic/highlight-reviews";
 import { ReviewsHub } from "@/app/[locale]/_looks/classic/reviews-hub";
 
-const guest: FeaturedReviewItem = { id: "guest", displayName: "Guest", rating: 4, displayText: "Fresh berries", verifiedBuyer: false };
+const guest: FeaturedReviewItem = { id: "guest", displayName: "Guest", rating: 4, text: "Fresh berries", verifiedBuyer: false };
 const buyer: FeaturedReviewItem = { ...guest, id: "buyer", displayName: "Buyer", verifiedBuyer: true };
 
 describe.each([

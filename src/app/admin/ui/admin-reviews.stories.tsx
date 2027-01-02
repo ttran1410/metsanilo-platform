@@ -7,7 +7,7 @@ import { adminFont } from "./admin-font";
 import { AdminToastRegion } from "./admin-messages";
 
 const review: Review = {
-  id: "aino", displayName: "Aino Laine", contact: "aino@example.com", rating: 5, originalText: "Really fresh berries, easy pickup.", displayText: null,
+  id: "aino", displayName: "Aino Laine", contact: "aino@example.com", rating: 5, originalText: "Really fresh berries, easy pickup.",
   source: "PUBLIC_FORM", status: "PENDING", publicationAcknowledgement: true, acknowledgementSource: "PUBLIC_FORM", verifiedBuyer: true, featured: false, rejectionReason: null,
   sellerReplyText: null, sellerRepliedAt: null, orderId: "order-1", createdAt: "2026-12-28T10:00:00.000Z", updatedAt: "2026-12-28T10:00:00.000Z",
   order: { id: "order-1", publicReference: "R-EE57FDC16", fulfillmentDate: "2026-12-14", productNameEn: "Blueberry", volumeMl: 5000 },

@@ -9,7 +9,7 @@ export type PublishedReview = {
   id: string;
   displayName: string;
   rating: number;
-  displayText: string | null;
+  text: string;
   verifiedBuyer: boolean;
   verificationType: "DIGITAL_ORDER" | "HISTORICAL_MATCH" | "STAFF_MANUAL" | "UNVERIFIED";
   sellerReplyText: string | null;
@@ -249,7 +249,7 @@ export function ReviewsHub({
             </div>
 
             <p className="text-sm text-[var(--store-ink)] leading-relaxed">
-              &quot;{review.displayText}&quot;
+              &quot;{review.text}&quot;
             </p>
 
             {/* Seller Reply */}

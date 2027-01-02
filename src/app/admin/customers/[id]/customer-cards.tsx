@@ -95,7 +95,7 @@ export function HistoryCard({ profile, products, permissions: { canReadOrders, c
       {tab === "reviews" && reviews && (reviews.length === 0 ? <p className="ui-customer-empty">No reviews yet.</p> : <ul className="ui-order-entries ui-order-box">{reviews.map((review) => (
         <li key={review.id} className="ui-customer-review">
           <div className="ui-order-line"><ReviewStars rating={review.rating} /><ReviewStatus review={review} /></div>
-          <p>{review.displayText || review.originalText}</p>
+          <p>{review.originalText}</p>
           {review.sellerReplyText && <p className="ui-customer-reply"><strong>The shop replied{review.sellerRepliedAt && ` ${orderMoment(review.sellerRepliedAt, { dated: true })}`}</strong><br />{review.sellerReplyText}</p>}
           <small>{orderMoment(review.createdAt, { dated: true })}{review.orderId && canReadOrders && <> · <Link href={`/admin/orders/${review.orderId}`}>Open the order</Link></>} · <Link href={`/admin/reviews?status=all&open=${encodeURIComponent(review.id)}`}>Open the review</Link></small>
         </li>

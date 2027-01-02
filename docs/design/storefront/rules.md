@@ -8,7 +8,7 @@ code:
   - src/domain/order-intake.ts
   - src/app/api/public/catalog/route.ts
   - src/domain/page-visits.ts
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # Rules for every look
@@ -30,7 +30,7 @@ A look may move, group or enlarge these, never leave one out.
 
 | Page | Always there |
 |---|---|
-| Home | Heading and introduction; the next pickup day, its place and the litres left; no prepayment; where the berries come from, how fresh they are and how they are packed; how reserving works; the review average, the number of reviews and some reviews; how to contact the shop |
+| Home | Heading and introduction; the next pickup day, its place and the litres left; no prepayment; where the berries come from, how fresh they are and how they are packed; how reserving works; the reviews that staff chose, with the average and number of all reviews and the words in `_shop/highlight-words.ts` (hidden when none is chosen); how to contact the shop |
 | Each berry | One large photo and a button to the others, name, description, its state, every size with its price and price per litre, and the best-price mark on the largest size when there is more than one |
 | Reservation | The step; the chosen berry, size and price, and a way to change them; the total; each day with the litres left or why it cannot be chosen; the pickup place, address, time and instructions, or that the delivery price is agreed separately; that nothing is paid now, and how to pay; the links Privacy notice and Cookies; the phone number |
 | Sent | Reservation number, what was reserved, the day and the place or the delivery address, the price, how to pay, what happens next, and "Kysyttävää? Soita tai laita viesti." / "Questions? Call or send a message." with call, text and WhatsApp. Right under what was reserved, the block with the reservation's own page (`_shop/own-page.tsx`: open it, or send the link to oneself), only when the answer has `linkPath` |
@@ -172,7 +172,7 @@ The same in every look. No look and no page has its own year, area or slogan.
 ## Building a look
 
 - One private folder per look: `src/app/[locale]/_looks/<look>/`. It holds only markup and styles, and never imports from another look. `tests/storefront-looks.test.tsx` checks the imports, and that no page chooses a look or a theme.
-- Shared, in `src/app/[locale]/_shop/`: data loading (`load.ts`), what can be ordered and the next pickup day (`catalog.ts`), form checks and their texts, sending (`send-reservation.ts`), the review form (`review-form.tsx`, `review-words.ts`). The look gives the form its class names and says what comes after sending.
+- Shared, in `src/app/[locale]/_shop/`: data loading (`load.ts`), what can be ordered and the next pickup day (`catalog.ts`), form checks and their texts, sending (`send-reservation.ts`), the review form (`review-form.tsx`, `review-words.ts`), the words around the chosen reviews (`highlight-words.ts`). The look gives the form its class names and says what comes after sending.
 - The reservation of every new look is `_shop/use-reservation-steps.ts`, with the days (`days.ts`) and the words (`reservation-words.ts`). The look draws the steps. `use-reservation.ts` is the one-page form of `classic`.
 - What the hook needs from a look: one `ref` around all steps, `tabIndex={-1}` on each `h1`, `aria-invalid` on a wrong field and `data-refusal` on the refusal message, so the focus finds them. The reservation gets `key={reservation.idempotencyKey}`. The language link calls `keepStepForOtherLanguage`, keeps `product` and `package` in the address and replaces the history entry.
 - A look exports the pages of the `Look` type (`_looks/look.ts`). They get their data and never load it. `WriteReviewPage` is optional: without it `/reviews/write` redirects to the look's Reviews page. `NotFoundPage` gets no `shop` when the shop could not be read, and `InfoPage` and the legal `Page` none when it is not configured.

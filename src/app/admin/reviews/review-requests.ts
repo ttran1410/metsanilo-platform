@@ -7,6 +7,7 @@ export type RejectionReason = keyof typeof REJECTION_REASONS;
 
 export type ReviewSource = { key: string; labelEn: string };
 
+/** The published text and the rating are only in changes from before #1506. */
 const CONFLICT_WORDS: Record<string, string> = {
   status: "the decision", rejectionReason: "the decision", featured: "if it is featured", displayText: "the published text", sellerReplyText: "the shop's reply", rating: "the rating",
   isAnonymous: "the name", reviewerName: "the name", displayName: "the name", orderId: "the buyer", customerId: "the buyer", verifiedBuyer: "the buyer",
