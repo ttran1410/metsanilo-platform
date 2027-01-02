@@ -6,7 +6,7 @@ import { createPackage as createPackageDomain, createProduct as createProductDom
 import { searchManagerProducts, type ProductListFilters } from "./admin-search";
 import { loadDailyStock } from "./daily-stock";
 import { shopToday } from "./shop-time";
-import { countPeopleWaiting } from "./waiting-list";
+import { countPeopleWaiting, noteSizeLitres } from "./waiting-list";
 import { addCalendarDays } from "@/lib/calendar-date";
 type PackageInput = Parameters<typeof createPackageDomain>[2];
 
@@ -83,7 +83,7 @@ export async function createAdminPackage(database: Database, context: AdminActio
 }
 
 export async function updateAdminPackage(database: Database, context: AdminActionContext, packageId: string, input: Partial<PackageInput>, expected?: Partial<PackageInput>) {
-  return updatePackageDomain(database, packageId, input, actorId(context), expected);
+  return updatePackageDomain(database, packageId, input, actorId(context), expected, noteSizeLitres);
 }
 
 export async function setAdminDefaultPackage(database: Database, context: AdminActionContext, packageId: string) {

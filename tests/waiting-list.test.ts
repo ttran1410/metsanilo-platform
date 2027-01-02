@@ -20,7 +20,8 @@ import { getDashboard } from "@/domain/dashboard";
 import { cleanUpOldData } from "@/domain/data-cleanup";
 import { listNotifications } from "@/domain/notifications";
 import { submitOrder, transitionOrder } from "@/domain/orders";
-import { deletePackage, deleteProduct, updatePackage } from "@/domain/products";
+import { updateAdminPackage } from "@/domain/admin-products-actions";
+import { deletePackage, deleteProduct } from "@/domain/products";
 import { createHarvestSeason, deleteHarvestSeason, updateHarvestSeason } from "@/domain/seasons";
 import { sellHarvestAgain } from "@/domain/sell-again";
 import { assignProductsToSeason, setSharedSeasonStatus } from "@/domain/shared-seasons";
@@ -255,7 +256,7 @@ describe("the shop's form tells nobody who waits", () => {
 
 describe("a size that staff change while somebody waits for it (#1369)", () => {
   const alerts = () => database.select().from(notifications).where(eq(notifications.category, "WAITING_LIST_FREE"));
-  const litresNow = (volumeMl: number) => updatePackage(database, "ten", { volumeMl }, "admin");
+  const litresNow = (volumeMl: number) => updateAdminPackage(database, { actor: { id: "admin", role: "ADMIN", shopId: "shop-main" }, shop: { id: "shop-main" } }, "ten", { volumeMl });
   const two = { ...kaisa, packageId: "ten", quantity: 2 };
 
   it("keeps the litres the person asked for, and counts who fits in the size as it is now", async () => {

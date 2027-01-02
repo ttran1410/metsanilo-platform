@@ -10,7 +10,6 @@ import { loadProductSales, productGaps } from "./product-sales";
 import { shopToday } from "./shop-time";
 import { settingsConflict } from "./settings-conflict";
 import { realOrder } from "./test-orders";
-import { noteFreedLitres } from "./waiting-list";
 
 const codePattern = /^[A-Z0-9][A-Z0-9_-]{1,39}$/;
 
@@ -411,7 +410,8 @@ export async function createPackage(database: Database, productId: string, input
 }
 
 /** Changes the given fields; `expected` as in `updateProduct`. The default is chosen with `setDefaultPackage` only. */
-export async function updatePackage(database: Database, id: string, input: Partial<PackageInput>, actor: string, expected: Partial<PackageInput> = {}) {
+/** `onNewLitres` runs inside the transaction when the litres of the size changed. Passed in: importing the waiting list here makes an import cycle. */
+export async function updatePackage(database: Database, id: string, input: Partial<PackageInput>, actor: string, expected: Partial<PackageInput> = {}, onNewLitres?: (tx: Parameters<Parameters<Database["transaction"]>[0]>[0], shopId: string, productId: string) => Promise<void>) {
   const shopId = env().SHOP_ID;
   await database.transaction(async (tx) => {
     const current = await tx.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) });
@@ -420,12 +420,7 @@ export async function updatePackage(database: Database, id: string, input: Parti
     await assertUnchanged(tx, "package", current, expected);
     if (current.isDefault && !item.active) throw new DomainError("DEFAULT_PACKAGE_REQUIRED", "Choose another default package before deactivating this package", 409);
     await tx.update(packages).set(item).where(and(eq(packages.id, id), eq(packages.shopId, shopId)));
-    // Other litres can let somebody in line fit a day: a smaller size themselves, a larger one by passing the person ahead (#1369).
-    if (item.volumeMl !== current.volumeMl) {
-      const days = await tx.select({ date: availability.businessDate }).from(availability)
-        .where(and(eq(availability.shopId, shopId), eq(availability.productId, current.productId), gte(availability.businessDate, await shopToday(tx, shopId)), gt(availability.capacityMl, availability.reservedMl)));
-      await noteFreedLitres(tx, shopId, [{ productId: current.productId, dates: days.map(({ date }) => date) }]);
-    }
+    if (item.volumeMl !== current.volumeMl) await onNewLitres?.(tx, shopId, current.productId);
     await tx.insert(auditEntries).values({ id: randomUUID(), shopId, actor, action: "package.updated", entityType: "package", entityId: id, detailsJson: JSON.stringify({ productId: current.productId, ...changesOf(current, item), priceImpact: current.priceCents !== item.priceCents ? "Existing orders retain their agreed price; future reservations use the new catalog price." : null }), createdAt: new Date().toISOString() });
   });
   return (await database.query.packages.findFirst({ where: and(eq(packages.id, id), eq(packages.shopId, shopId)) }))!;

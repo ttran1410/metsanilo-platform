@@ -564,6 +564,17 @@ export async function noteFreedLitres(tx: Transaction, shopId: string, freed: Fr
   }
 }
 
+/**
+ * After the litres of a size changed, inside the same transaction (#1369). A smaller size can let a person fit themselves, a
+ * larger one by passing the person ahead, so the bell rings as for freed litres.
+ */
+export async function noteSizeLitres(tx: Transaction, shopId: string, productId: string) {
+  const { today } = await shopClock(tx, shopId);
+  const days = await tx.select({ date: availability.businessDate }).from(availability)
+    .where(and(eq(availability.shopId, shopId), eq(availability.productId, productId), gte(availability.businessDate, today), gt(availability.capacityMl, availability.reservedMl)));
+  await noteFreedLitres(tx, shopId, [{ productId, dates: days.map(({ date }) => date) }]);
+}
+
 /** How many people wait for any new day of these harvests, before staff complete one and `forgetPlacesIn` deletes their places (#1464). One number is one person. */
 export async function loadPeopleWaiting(database: Database, shopId: string, harvestIds: string[]) {
   const { today } = await shopClock(database, shopId);
