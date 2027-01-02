@@ -4,7 +4,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/db/client";
 import { auditEntries, channelAccounts, channelContacts, conversationReads, conversations, customers, messages, notifications, users } from "@/db/schema";
 import { env } from "@/lib/env";
-import { addCalendarMonths, instantInTimezone } from "@/lib/format";
+import { addCalendarMonths, instantInTimezone, type Locale } from "@/lib/format";
 import { listUserPermissions } from "../access";
 import { assertAdminActionContext, type AdminActionContext } from "../admin-action-context";
 import { resolveCustomerIdentity } from "../customer-identity";
@@ -107,12 +107,17 @@ export type CustomerMessage = {
   conversation?: "NEW" | "OPEN";
   /** What the visitor asked the bot before, with the first message. */
   asked?: AskedBot[];
+  /** The language of the page they wrote on (#1376). */
+  locale?: Locale;
   now?: Date;
 };
 /** A question to the bot in the visitor's words, and the topic it reached. Never an answer, so nobody can make up what the bot said. */
 export type AskedBot = { question: string; topic: string | null };
-/** `meta_json`: `asked` on the first message, with the ID of the customer that this message made, and `via` on a call that was really a text message from a phone (#1205). */
-export type MessageMeta = { asked?: AskedBot[]; madeCustomer?: string; via?: "TEXT" };
+/**
+ * `meta_json`: `locale` on a customer message (#1376), `asked` on the first one, with the ID of the customer that this message
+ * made, and `via` on a call that was really a text message from a phone (#1205).
+ */
+export type MessageMeta = { locale?: Locale; asked?: AskedBot[]; madeCustomer?: string; via?: "TEXT" };
 
 /** The visitor's key works this long after their last message, as its cookie does (#1205). */
 export const visitorKeyWorks = (lastInboundAt: string | null, now: Date) => lastInboundAt !== null && Date.parse(lastInboundAt) > now.getTime() - VISITOR_KEY_DAYS * 86_400_000;
@@ -157,7 +162,7 @@ export async function receiveCustomerMessage(database: Database, input: Customer
       const [open] = contact ? await tx.select({ lastInboundAt: conversations.lastInboundAt }).from(conversations).where(and(eq(conversations.shopId, shopId), eq(conversations.contactId, contact.id))) : [];
       if (!open || !visitorKeyWorks(open.lastInboundAt, new Date(now))) throw conversationEnded();
     }
-    const meta: MessageMeta = input.asked?.length ? { asked: input.asked } : {};
+    const meta: MessageMeta = { ...(input.locale && { locale: input.locale }), ...(input.asked?.length && { asked: input.asked }) };
     if (!contact) {
       const { link, madeCustomer } = await customerLink(tx, shopId, name ?? "", phone, now);
       await tx.insert(channelContacts).values({ id: randomUUID(), shopId, channelAccountId: account.id, externalId, phone, displayName: name, ...link, createdAt: now, updatedAt: now }).onConflictDoNothing();

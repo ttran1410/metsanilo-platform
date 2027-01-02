@@ -10,7 +10,7 @@ import type { ConversationDetail } from "./inbox-requests";
 
 /** Texts to begin a reply with, in the customer's language (#1204). Choosing one sends nothing. */
 export function ReadyTextsDialog({ detail, onChoose, onClose }: { detail: ConversationDetail; onChoose: (text: string) => void; onClose: () => void }) {
-  const known = knownCustomer(detail)?.language;
+  const known = detail.language ?? knownCustomer(detail)?.language;
   const [language, setLanguage] = useState<Locale>(known === "en" ? "en" : "fi");
   // The saved name only after somebody checked who is writing.
   const name = firstName((detail.customerLink.checked ? detail.name : detail.contact.name) ?? "");

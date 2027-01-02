@@ -138,12 +138,21 @@ describe("writing to staff (#1205)", () => {
     await fill();
     await sendWith("message");
     const [{ body }] = posts("conversations");
-    expect(body).toMatchObject({ message: mine.text, name: "Aino Laine", phone: expect.stringContaining("555"), trail: [{ question: "Ask pay", topic: "pay" }] });
+    expect(body).toMatchObject({ message: mine.text, name: "Aino Laine", phone: expect.stringContaining("555"), trail: [{ question: "Ask pay", topic: "pay" }], locale: "en" });
     expect(body!.visitorKey).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(body)).not.toContain("Pay when you collect");
     expect(text()).toContain("Your message has been sent");
     expect(text()).toContain("we call or text +358 40 555 0110.");
     expect(dialog().querySelector("[aria-current]")!.textContent).toBe("Messages");
+  });
+
+  it("says the page's language with a later message too (#1376)", async () => {
+    conversation = talk([mine, theirs]);
+    await draw({ wrote: true, locale: "fi" });
+    await open();
+    await type("next", "Kiitos!");
+    await sendWith("next");
+    expect(posts("conversation/messages")[0].body).toMatchObject({ message: "Kiitos!", locale: "fi" });
   });
 
   it("sends the same keys again after a lost answer, and new ones for other words", async () => {
@@ -342,6 +351,15 @@ describe("answers (#1205)", () => {
     await press("Assistant");
     expect(button("Write to our staff")).toBeUndefined();
     expect(button("Messages")).toBeDefined();
+  });
+
+  it("makes the shop's own address in an answer a link, and no other (#1376)", async () => {
+    const own = `${window.location.origin}/en/order/made-up-secret`;
+    conversation = talk([mine, { ...theirs, text: `You can find the details here: ${own} or https://elsewhere.example/x.` }]);
+    await draw({ wrote: true });
+    await open();
+    expect([...dialog().querySelectorAll(".sato-chat-answer a")].map((link) => [link.getAttribute("href"), link.textContent])).toEqual([[own, own]]);
+    expect(text()).toContain(`${own} or https://elsewhere.example/x.`);
   });
 
   it("opens the conversation that another tab started instead of making a second one", async () => {

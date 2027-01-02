@@ -13,6 +13,7 @@ import { createDatabaseConnection, db, resetDatabaseForTests, type Database } fr
 import { auditEntries, channelContacts, conversations, customerIdentityKeys, customers, messages, requestLimitKeys, requestLimits, shops, users } from "@/db/schema";
 import { blockContact } from "@/domain/inbox/contacts";
 import { closeConversation, sendReply, snoozeConversation, writeNote } from "@/domain/inbox/conversations";
+import { getConversation } from "@/domain/inbox/views";
 import { resetEnvForTests } from "@/lib/env";
 
 const SHOP = "shop-main";
@@ -368,4 +369,30 @@ it("says at the start whether staff can be written to, and the country of the nu
   expect((await opened()).promise.en).toBe("We answer in two days.");
   await database.update(shops).set({ chatStaffEnabled: false });
   expect(await opened()).toBeNull();
+});
+
+describe("the language of a conversation (#1376)", () => {
+  const language = async () => {
+    const [{ id }] = await database.select().from(conversations);
+    return (await getConversation(database, anna, id, { canReadCustomers: false, canReadOrders: false, canReply: true, canManage: false })).language;
+  };
+  const later = () => vi.setSystemTime(Date.now() + 1_000);
+
+  it("is the one of the page the customer last wrote on", async () => {
+    const message = first({ locale: "en" });
+    await start(message);
+    expect(await language()).toBe("en");
+    later();
+    await write(message.visitorKey, { ...next("Kiitos!"), locale: "fi" });
+    expect(await language()).toBe("fi");
+    // A page that was open before the language was sent.
+    later();
+    await write(message.visitorKey, next("Vielä yksi"));
+    expect(await language()).toBe("fi");
+  });
+
+  it("is unknown when no message says", async () => {
+    await start(first());
+    expect(await language()).toBeNull();
+  });
 });

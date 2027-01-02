@@ -80,6 +80,13 @@ describe("the reply that waits after New order in a conversation (#1204)", () =>
   ])("%s", (_case, values, { name = "Aino", confirmed }, expected) => {
     expect(newOrderReply(order({ ...values, customerName: "Saved Person" }), { name, confirmed, today: "2027-08-10" })).toBe(expected);
   });
+
+  it.each([
+    ["in Finnish", agreed, "Vahvistamme sen vielä erikseen. Tiedot löydät täältä: [linkki]"],
+    ["in English", { ...agreed, ...en }, "We will confirm it separately. You can find the details here: [linkki]"],
+  ])("ends with the order's page, in the words of the ready messages (#1376), %s", (_case, values, end) => {
+    expect(newOrderReply(order(values), { name: "Aino", confirmed: false, today: "2027-08-10", withLink: true })).toMatch(new RegExp(`${end.replace(/[.[\]]/g, "\\$&")}$`));
+  });
 });
 
 describe("the ready texts of the inbox (#1204)", () => {

@@ -37,6 +37,7 @@ function agreedLines(start: string, order: MessageOrder, today: string) {
   ];
 }
 const confirmedStart = (fi: boolean) => fi ? "Varauksesi on vahvistettu:" : "Your reservation is confirmed:";
+const detailsLine = (fi: boolean) => `${fi ? "Tiedot löydät täältä:" : "You can find the details here:"} ${LINK_PLACE}`;
 /** A text message with a no-break space is sent as a longer kind of message. */
 const plainSpaces = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
 
@@ -72,7 +73,7 @@ export function orderMessage(order: MessageOrder, moment: MessageMoment, today: 
     lines.push(sentence(fi ? "Marjasi on pakattu:" : "Your berries are packed:", berries));
     if (!late) lines.push(sentence(fi ? "Tuomme ne" : "We will bring them", onDay));
   }
-  if (withLink && moment !== "REVIEW") lines.push(`${fi ? "Tiedot löydät täältä:" : "You can find the details here:"} ${LINK_PLACE}`);
+  if (withLink && moment !== "REVIEW") lines.push(detailsLine(fi));
   return plainSpaces(`${fi ? "Hei" : "Hello"} ${firstName(order.customerName)}! ${lines.join(" ")}\n${fi ? "Terveisin" : "Best regards,"} Metsänilo`);
 }
 
@@ -81,10 +82,10 @@ export function orderMessage(order: MessageOrder, moment: MessageMoment, today: 
  * order (owner, 31 December 2026), because staff agreed them with this visitor just now. `name` is the first name the
  * visitor typed or that somebody checked, else empty: never another saved name.
  */
-export function newOrderReply(order: MessageOrder, { name, confirmed, today }: { name: string; confirmed: boolean; today: string }) {
+export function newOrderReply(order: MessageOrder, { name, confirmed, today, withLink = false }: { name: string; confirmed: boolean; today: string; /** The order's page has an address (#1376). */ withLink?: boolean }) {
   const fi = order.locale === "fi";
   const start = confirmed ? confirmedStart(fi) : fi ? "Varauksesi on kirjattu:" : "We have written down your reservation:";
-  return plainSpaces([`${fi ? "Hei" : "Hello"}${name && ` ${name}`}!`, ...agreedLines(start, order, today), !confirmed && (fi ? "Vahvistamme sen vielä erikseen." : "We will confirm it separately.")].filter(Boolean).join(" "));
+  return plainSpaces([`${fi ? "Hei" : "Hello"}${name && ` ${name}`}!`, ...agreedLines(start, order, today), !confirmed && (fi ? "Vahvistamme sen vielä erikseen." : "We will confirm it separately."), withLink && detailsLine(fi)].filter(Boolean).join(" "));
 }
 
 /** The ready texts of the inbox (#1204), in the order staff see them. They hold nothing about an order (only `newOrderReply` does): anybody can type any number in the chat. */

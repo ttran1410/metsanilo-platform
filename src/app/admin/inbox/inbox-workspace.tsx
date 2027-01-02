@@ -150,8 +150,8 @@ export function InboxWorkspace({ me, canCreateOrders = false, products = [] }: {
   const note = failure && <AdminNote kind="partial-failure" title={failure.title} text={failure.text} supportId={failure.supportId} onClose={() => setFailure(null)} />;
   const failureHere = failure?.id === openId ? note : null;
   const steps = detail && canReply && !detail.blocked;
-  // The saved language may be another person's.
-  const saved = detail && knownCustomer(detail)?.language;
+  // What they write in now (#1376). The saved language may be another person's.
+  const saved = detail && (detail.language ?? knownCustomer(detail)?.language);
   const language = saved ? languageText(saved) : "";
   const about = detail && [detail.snoozedUntil ? `Until ${orderMoment(detail.snoozedUntil)}, website chat` : "Website chat", language && `in ${language}`, detail.assignee && `with ${detail.assignee.id === me.id ? "you" : detail.assignee.name}`, detail.status === "CLOSED" && "closed"].filter(Boolean).join(", ");
 
@@ -235,7 +235,7 @@ export function InboxWorkspace({ me, canCreateOrders = false, products = [] }: {
           reload();
         }} />)}
       {linking && linking === detail?.id && <LinkOrderDialog conversationId={linking} onClose={() => setLinking(null)} onLinked={() => { setLinking(null); reload(); }} />}
-      {detail && adding === detail.id && <AddDialog products={products} from={{ conversationId: detail.id, name: detail.contact.name ?? knownCustomer(detail)?.name, phone: detail.contact.phone ?? knownCustomer(detail)?.phone, language: knownCustomer(detail)?.language }} onClose={() => setAdding(null)}
+      {detail && adding === detail.id && <AddDialog products={products} from={{ conversationId: detail.id, name: detail.contact.name ?? knownCustomer(detail)?.name, phone: detail.contact.phone ?? knownCustomer(detail)?.phone, language: detail.language ?? knownCustomer(detail)?.language }} onClose={() => setAdding(null)}
         onAdded={(added) => { setAdding(null); showAdminToast(`${firstName(added.name)} is on the waiting list`); reload(); }} />}
       {detail && writing?.id === detail.id && <WriteDialog place={writing.place} otherDay={writing.otherDay} inInbox chat={((detail.waiting?.places as Place[] | undefined)?.find(({ id }) => id === writing.place.id) ?? writing.place).conversation?.linked} onClose={() => setWriting(null)} onFailed={reload}
         onAsked={() => { setWriting(null); setFailure(null); showAdminToast(`Sent. ${firstName(writing.place.name)} is marked as asked.`); reload(); }}

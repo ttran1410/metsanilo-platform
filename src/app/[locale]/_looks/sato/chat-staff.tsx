@@ -53,7 +53,7 @@ export function StaffForm({ setup, country, promise, asked }: { setup: ChatSetup
     };
     if (Object.keys(errors).length) return refuseFirst(errors);
     if (preview) return sayPreview();
-    void sendFirst(asked);
+    void sendFirst(asked, locale);
   }
   // The shop sends a code; the page has said its own sentence already.
   const error = (field: "message" | "phone" | "name") => {
@@ -88,6 +88,12 @@ export function StaffForm({ setup, country, promise, asked }: { setup: ChatSetup
   </form>;
 }
 
+/** An answer's words. The shop's own addresses, as the page of an order, are links (#1376); any other stays text. */
+function Words({ text }: { text: string }) {
+  return text.split(/(https?:\/\/\S*[^\s.,;:!?)])/).map((part, index) => part.startsWith(`${window.location.origin}/`)
+    ? <a key={index} className="sato-text-link" href={part}>{part}</a> : part);
+}
+
 /** What the customer and staff wrote. An answer never says who of the staff wrote it. */
 export function StaffMessages({ setup, promise }: { setup: ChatSetup; promise: string }) {
   const t = chatWords[setup.locale];
@@ -102,12 +108,12 @@ export function StaffMessages({ setup, promise }: { setup: ChatSetup; promise: s
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [newest, problem, canWrite, ending, late]);
   useEffect(() => { if (focus) { log.current?.focus({ preventScroll: true }); tookViewFocus(); } }, [focus]);
 
-  const send = (event: FormEvent) => { event.preventDefault(); void sendNext(); field.current?.focus(); };
+  const send = (event: FormEvent) => { event.preventDefault(); void sendNext(setup.locale); field.current?.focus(); };
   return <>
     <div ref={log} className="sato-chat-log" role="log" aria-live="polite" aria-relevant="additions" aria-label={t.tabMessages} tabIndex={0}>
       {messages.map(({ id, from, text }) => from === "CUSTOMER"
         ? <p key={id} className="sato-chat-me sato-chat-words"><span className="sr-only">{t.you}: </span>{text}</p>
-        : <div key={id} className="sato-chat-answer"><p className="sato-chat-who">{t.staff}</p><p className="sato-chat-words">{text}</p></div>)}
+        : <div key={id} className="sato-chat-answer"><p className="sato-chat-who">{t.staff}</p><p className="sato-chat-words"><Words text={text} /></p></div>)}
       {/* Until the first answer, for the customer who wrote it now. After too long a wait, for everybody who still waits (#1438). */}
       {late ? <div className="sato-note"><strong>{t.late}</strong><p>{t.lateNext}</p></div> : sentTo && !messages.some(({ from }) => from === "STAFF") && <div className="sato-note"><strong>{t.sent}</strong><p>{promise} {t.sentNext(formatPhone(sentTo))}</p></div>}
     </div>
