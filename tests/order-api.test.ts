@@ -10,7 +10,7 @@ import { auditEntries, availability, conversationOrders, conversations, customer
 import { createUser, hasUserPermission, listUserPermissions, requirePermission } from "@/domain/access";
 import { createExternalOrder, createHistoricalOrder, runAutomation } from "@/domain/operations";
 import { addOrderNote, archiveManagerOrder, deleteManagerOrder, findCreatedOrder, getManagerOrder, getOrderQueue, recordPayment, recordRefund, setDeliveryFee, submitOrder, transitionOrder, unarchiveManagerOrder, updateManagerOrder } from "@/domain/orders";
-import { createProduct as createProductDomain, deleteProduct as deleteProductDomain } from "@/domain/products";
+import { createProduct as createProductDomain, deleteProduct as deleteProductDomain, updatePackage } from "@/domain/products";
 import { getPublicCatalog, planAvailability, previewAvailabilityPlan, previewAvailabilityUpdate, updateAvailability } from "@/domain/availability";
 import { resetEnvForTests } from "@/lib/env";
 import { listPaymentMethods, setPaymentMethod } from "@/domain/payment-methods";
@@ -586,7 +586,8 @@ describe("public order transaction and API", () => {
     };
     const day = async (id = "availability-main") => (await database.query.availability.findFirst({ where: eq(availability.id, id) }))!;
 
-    it.each([[10000, true], [3000, true], [10000, false]])("keeps litres, labels, location and capacity on a details edit after a resize to %i ml (still active: %s)", async (volumeMl, active) => {
+    it.each([[10000, true], [3000, true], [10000, false]])("[LNK-38] A size changes its litres: old orders keep their litres: %s ml, still sold: %s", async (volumeMl, active) => {
+      // The name of the size, the price, the place and the day's reserved litres stay too, also after an edit of the details.
       await database.update(availability).set({ capacityMl: 50000 }).where(eq(availability.id, "availability-main"));
       const placed = [];
       for (const status of ["NEW", "CONFIRMED", "PICKED_UP", "DELIVERED", "CANCELLED"] as const) {
@@ -594,10 +595,13 @@ describe("public order transaction and API", () => {
         await database.update(orders).set({ status }).where(eq(orders.id, order.id));
         placed.push(order.id);
       }
-      await database.update(packages).set({ volumeMl, labelFi: "Uusi koko", labelEn: "New size", priceCents: 9900, active }).where(eq(packages.id, "package-5l"));
+      await updatePackage(database, "package-5l", { volumeMl, labelFi: "Uusi koko", labelEn: "New size", priceCents: 9900 }, "test-actor");
+      await database.update(packages).set({ active }).where(eq(packages.id, "package-5l"));
       await database.update(products).set({ nameFi: "Uusi nimi", active }).where(eq(products.id, "product-berries"));
       await database.insert(fulfillmentLocations).values({ id: "new-pickup", shopId: "shop-main", type: "PICKUP", nameFi: "Uusi", nameEn: "New", address: "Moved address", active: true, isDefault: true, createdAt: now, updatedAt: now });
       const capacity = await database.select().from(availability);
+      expect((await database.select({ volumeMl: orders.volumeMl }).from(orders)).map((order) => order.volumeMl)).toEqual(placed.map(() => 5000));
+      expect(capacity.find(({ id }) => id === "availability-main")!.reservedMl).toBe(5000 * placed.length);
 
       for (const id of placed) {
         const before = (await database.query.orders.findFirst({ where: eq(orders.id, id) }))!;

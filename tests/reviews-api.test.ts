@@ -1,9 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { WriteReview } from "@/app/[locale]/_looks/sato/write-review";
 import { GET, POST } from "@/app/api/public/reviews/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { authUsers, customers, products, reviews, shops, users } from "@/db/schema";
@@ -43,6 +46,10 @@ describe("[REV-01] Anyone can write a review without an account: 1 to 5 stars, a
     const { status, body } = await send(complete);
     expect(status).toBe(201);
     expect(await saved(body.data.id)).toMatchObject({ displayName: "Aino E.", rating: 4, originalText: "Hyviä ja puhtaita marjoja.", status: "PENDING", contact: null });
+  });
+
+  it.each([["en", "Publish without a name"], ["fi", "Julkaise ilman nimeä"]] as const)("offers it in the form of the new look (%s)", (locale, words) => {
+    expect(renderToStaticMarkup(createElement(WriteReview, { locale, country: "FI" }))).toMatch(new RegExp(`<label[^>]*><input type="checkbox" name="withoutName"[^>]*/><span>${words}</span></label>`));
   });
 
   it("saves a review without a name, and asks for none", async () => {

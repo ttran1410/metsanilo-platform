@@ -585,7 +585,8 @@ describe("packages", () => {
     expect(text("#product-packages")).toContain("80 €8 €/L");
   });
 
-  it("shows a colleague's price instead of overwriting it, and keeps the rest (#812)", async () => {
+  // What the second person typed in the other fields stays (#812). That the server refuses the old price: "never puts an old price back" in products-api.test.ts.
+  it("[CAT-05] Two people change the same price: the second sees the first one's price before saving", async () => {
     await openProduct();
     await press("Edit 10 litres");
     await type("Price", "80");

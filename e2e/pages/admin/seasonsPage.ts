@@ -1,4 +1,5 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { pressDay } from "@helpers/pressDay";
 
 /** Where the manager makes, starts, pauses and completes a season. */
 export class SeasonsPage {
@@ -25,8 +26,8 @@ export class SeasonsPage {
     await this.dialog.getByText("Start empty").click();
     await this.dialog.getByLabel("Name in Finnish").fill(season.nameFi);
     await this.dialog.getByLabel("Name in English").fill(season.nameEn);
-    await this.pressDay(season.startDate);
-    await this.pressDay(season.endDate);
+    await pressDay(this.dialog, season.startDate);
+    await pressDay(this.dialog, season.endDate);
   }
 
   /** In the second step. Without litres the berry is in the season, but not on sale. */
@@ -70,20 +71,5 @@ export class SeasonsPage {
 
   savedMessage(text: string | RegExp): Locator {
     return this.page.getByRole("status").filter({ hasText: text });
-  }
-
-  /** The calendar opens on the days of the season that could be copied, so the month may be earlier or later. */
-  private async pressDay(day: string) {
-    const button = this.dialog.locator(`[data-day="${day}"]`);
-    const shown = this.dialog.locator("[data-day]").first();
-    await expect(async () => {
-      const first = (await shown.getAttribute("data-day"))!;
-      if (await button.isHidden())
-        await this.dialog
-          .getByRole("button", { name: day < first ? /^Earlier month/ : /^Later month/ })
-          .click();
-      await expect(button).toBeVisible({ timeout: 200 });
-    }).toPass({ timeout: 20_000, intervals: [0] });
-    await button.click();
   }
 }
