@@ -62,7 +62,12 @@ it("[PRIV-08] Only a clear yes puts a customer on the offers list. Ordering with
   const byPhone = await PHONE_ORDER(request("admin/orders/external", "POST", { idempotencyKey: crypto.randomUUID(), ...berries, customerName: "Matti Koski", mobile: "+358405550104", status: "CONFIRMED", source: "PHONE" }));
   expect(byPhone.status).toBe(201);
 
-  const said = async (name: string) => (await customerOf(name)).marketingConsentStatus;
+  const said = async (name: string) => {
+    const { marketingConsentStatus, marketingConsent } = await customerOf(name);
+    // The offers list reads the second one.
+    expect(marketingConsent).toBe(marketingConsentStatus === "CONSENTED");
+    return marketingConsentStatus;
+  };
   expect([await said("Anna Laine"), await said("Liisa Salo"), await said("Pekka Niemi"), await said("Matti Koski")]).toEqual(["NOT_CONSENTED", "NOT_CONSENTED", "CONSENTED", "NOT_CONSENTED"]);
   // Another order without the tick does not take the yes back either.
   await reserve({ customerName: "Pekka Niemi", mobile: "+358405550103" });
