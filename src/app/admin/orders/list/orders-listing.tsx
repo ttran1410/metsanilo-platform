@@ -309,7 +309,7 @@ export function OrdersListing({ createdOrder, products = [], paymentMethods = []
         columns={[
           { id: "order", label: "Order", width: "132px", sort: "ref", cell: (order) => <strong>{order.publicReference}</strong> },
           { id: "customer", label: "Customer", width: "20%", sort: "customer", cell: (order) => <span className="ui-order-customer"><span className="ui-list-line">{order.customerName}</span>{order.status === "NEW" && order.pendingIdentityReview && <span className="ui-order-check" title="Choose who the customer is"><UserSearch aria-hidden="true" /><span className="sr-only">, choose who the customer is</span></span>}<TestOrderMark order={order} /><CustomerMessageMark order={order} /><CancelRequestMark order={order} small />{order.archived && <ArchivedMark />}</span> },
-          { id: "berries", label: "Berries", width: "19%", cell: (order) => <span className="ui-list-line"><OrderBerries order={order} products={products} /></span> },
+          { id: "berries", label: "Berries", width: "19%", wide: "tight", cell: (order) => <span className="ui-list-line"><OrderBerries order={order} products={products} /></span> },
           { id: "handover", label: "Handover", width: dayInRows ? "150px" : "12%", wide: true, sort: "fulfillment", cell: (order) => <span className="ui-list-line">{orderMethod(order)}{dayInRows && `, ${orderDay(order.fulfillmentDate)}`}</span> },
           { id: "status", label: "Status", width: "122px", sort: "stage", cell: (order) => <OrderStatusBadge status={order.status} /> },
           { id: "payment", label: canReadPayments ? "Payment" : "Total", width: "112px", sort: canReadPayments ? "payment" : undefined, cell: (order) => <OrderPayment order={order} /> },

@@ -32,7 +32,10 @@ import { AddReviewDialog } from "../../reviews/review-dialogs";
 import { whoCanGetThem } from "../../waiting-list/waiting-list-requests";
 import "../detail/order-page.css";
 
-type OpenDialog = { kind: OrderDialog; retryKey: string };
+type OpenDialog = { kind: OrderDialog; retryKey: string; /** Asked for while the page was old, so it shows with the newest order. */ waits: boolean };
+type ShownFailure = OrderFailure & { kind: OrderRequest["kind"] };
+
+const NOT_LOADED: OrderFailure = { title: "The newest version did not load.", text: "Try again.", unknown: false, stale: true };
 
 export function OrderDetailView({ initial, updated = false, products = [], capabilities, canChangeCustomers = false, canReadCustomers = false, canCreateReviews = false, canReadWaitingList = false }: {
   initial: OrderDetail;
@@ -55,7 +58,11 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   /** What is being saved, so only its own button says so. */
   const [saving, setSaving] = useState<OrderRequest["kind"] | null>(null);
   const running = useRef(false);
-  const [failure, setFailure] = useState<(OrderFailure & { kind: OrderRequest["kind"] }) | null>(null);
+  const [failure, setFailure] = useState<ShownFailure | null>(null);
+  /** The server has a newer order than the page. No next step leaves with the version that the page still shows. */
+  const [outdated, setOutdated] = useState<"loading" | "failed" | null>(null);
+  const loading = useRef<Promise<boolean> | null>(null);
+  const loads = useRef({ started: 0, shown: 0 });
   const [answering, setAnswering] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [sources, setSources] = useState(FALLBACK_ORDER_SOURCES);
@@ -67,7 +74,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   const { step, asksWho, can, closed } = facts;
   const question = useRef<HTMLDivElement>(null);
   // Someone else's change can take away what an open dialog is for.
-  const dialog = opened && can[opened.kind] ? opened : null;
+  const dialog = opened && !opened.waits && can[opened.kind] ? opened : null;
 
   useEffect(() => {
     let current = true;
@@ -83,23 +90,58 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
     window.history.replaceState(null, "", `${window.location.pathname}${next.size ? `?${next}` : ""}`);
   }, [updated]);
 
+  // The newest order can move or remove the button that opened a window. The focus then goes to the next step.
+  useEffect(() => {
+    if (opened) return () => { if (document.activeElement === document.body) document.querySelector<HTMLElement>(":is(#ui-header-actions, .ui-order-bar) .ui-button-main")?.focus(); };
+  }, [opened]);
+
   const reload = useCallback(async () => {
+    const turn = ++loads.current.started;
     const latest = await adminRequest<OrderDetail>(`/api/admin/orders/${initial.order.id}`, { cache: "no-store" });
+    // A slow answer never replaces a newer one.
+    if (turn < loads.current.shown) return latest;
+    loads.current.shown = turn;
     setDetail(latest);
     window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
     return latest;
   }, [initial.order.id]);
 
+  /** True when the page shows the newest order. */
+  function loadNewest(failed: ShownFailure) {
+    setOutdated("loading");
+    const load = async () => {
+      const loaded = await reload().then(() => true, () => false);
+      loading.current = null;
+      setSaving(null);
+      setOutdated(loaded ? null : "failed");
+      if (!loaded) setFailure(failed);
+      setOpened((current) => current?.waits ? loaded ? { ...current, waits: false } : null : current);
+      return loaded;
+    };
+    return loading.current = load();
+  }
+
   function open(kind: OrderDialog) {
     setFailure(null);
-    setOpened({ kind, retryKey: crypto.randomUUID() });
+    setOpened({ kind, retryKey: crypto.randomUUID(), waits: outdated !== null });
+    if (outdated === "failed") void loadNewest({ ...NOT_LOADED, kind: "status" });
   }
 
   async function send(request: OrderRequest, done: string) {
+    // A note has no version, so it only waits.
+    if (request.kind === "notes") await loading.current;
+    else if (loading.current) return false;
     if (running.current) return false;
+    if (outdated === "failed" && request.kind !== "notes") {
+      setSaving(request.kind);
+      setFailure(null);
+      if (await loadNewest({ ...NOT_LOADED, kind: request.kind })) setFailure({ kind: request.kind, title: "The newest version is shown now.", text: "Check it, then try again.", unknown: false, stale: true });
+      return false;
+    }
     running.current = true;
     setSaving(request.kind);
-    setFailure(null);
+    // A note changes nothing about what the page says of another action.
+    setFailure((current) => request.kind === "notes" && current?.kind !== "notes" ? current : null);
     try {
       await sendOrderRequest(order.id, request);
     } catch (error) {
@@ -108,13 +150,15 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
       if (latest && opened && !orderFacts(latest, capabilities, access).can[opened.kind]) {
         setOpened(null);
         setFailure({ ...refused, kind: request.kind, text: refused.unknown ? "The order was loaded again, and this is already done or no longer possible. Check it below." : "The newest version is shown now." });
+      } else if (!latest && refused.stale && !refused.unknown) {
+        setOutdated("failed");
+        setFailure({ ...refused, kind: request.kind, text: `${NOT_LOADED.title} ${NOT_LOADED.text}` });
       } else setFailure({ ...refused, kind: request.kind });
-      return false;
-    } finally {
       running.current = false;
       setSaving(null);
+      return false;
     }
-    setOpened(null);
+    if (request.kind !== "notes") setOpened(null);
     showAdminToast(done, request.kind === "status" ? writeToCustomer(facts.row, request.payload.status as OrderStatus) : undefined);
     const freed = request.kind === "delete" ? holdsLitres(order) : takesLitres(order) && !facts.closed && (request.kind === "status" && isCapacityReleasingStatus(request.payload.status));
     if (freed && canReadWaitingList) void whoCanGetThem(order.productId, order.fulfillmentDate).then((who) => {
@@ -124,14 +168,23 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
     // On a phone a cancelled order is done with, unless its money must go back.
     if (request.kind === "delete" || (phone && cancelled && !facts.heldCents)) {
       window.dispatchEvent(new Event("metsanilo:orders-refreshed"));
+      // The page takes no more steps until the list is there.
+      setOutdated("loading");
       router.push("/admin/orders");
       return true;
     }
-    await reload().catch(() => setFailure({ kind: request.kind, title: "Saved, but this page is old.", text: "Reload the page to see the newest version.", unknown: false, stale: true }));
+    running.current = false;
+    const old: ShownFailure = { kind: request.kind, title: "Saved, but this page is old.", text: "Reload the page to see the newest version.", unknown: false, stale: true };
+    if (request.kind === "notes") {
+      // A note leaves the version as it is, so the next step need not wait.
+      setSaving(null);
+      await reload().catch(() => setFailure(old));
+    } else await loadNewest(old);
     return true;
   }
 
   function takeStep() {
+    if (outdated === "loading") return;
     if (asksWho) {
       setFailure({ kind: "status", title: "Not confirmed.", text: "Answer the question about the customer first.", unknown: false, stale: false });
       question.current?.focus();
@@ -151,10 +204,10 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
   const mainButton = mainDialog === "fee" ? <AdminButton kind="main" onClick={() => open("fee")}>Set delivery fee</AdminButton>
     : mainDialog === "payment" ? <AdminButton kind="main" icon={<HandCoins aria-hidden="true" />} onClick={() => open("payment")}>Take payment</AdminButton>
     : mainDialog === "refund" ? <AdminButton kind="main" icon={<Undo2 aria-hidden="true" />} onClick={() => open("refund")}>Return {orderMoney(facts.heldCents!)}</AdminButton>
-    : canTransition && nextStep ? <AdminButton kind="main" icon={<OrderStatusIcon status={nextStep} />} saving={saving === "status" && !dialog} onClick={takeStep}>{STEPS[nextStep].one}</AdminButton>
+    : canTransition && nextStep ? <AdminButton kind="main" icon={<OrderStatusIcon status={nextStep} />} saving={saving === "status" && !dialog} aria-disabled={outdated === "loading" || undefined} onClick={takeStep}>{STEPS[nextStep].one}</AdminButton>
     : closed && !facts.endedWithoutHandover ? <AdminButtonLink href="/admin/orders">Back to orders</AdminButtonLink>
     : null;
-  const nobodyHome = canTransition && order.status === "OUT_FOR_DELIVERY" && <AdminButton icon={!phone && <UserX aria-hidden="true" />} saving={saving === "delivery-exception" && !dialog} onClick={() => void send({ kind: "delivery-exception", payload: NOBODY_HOME }, "Nobody home is recorded. The order is still on its way.")}>Nobody home</AdminButton>;
+  const nobodyHome = canTransition && order.status === "OUT_FOR_DELIVERY" && <AdminButton icon={!phone && <UserX aria-hidden="true" />} saving={saving === "delivery-exception" && !dialog} aria-disabled={outdated === "loading" || undefined} onClick={() => void send({ kind: "delivery-exception", payload: NOBODY_HOME }, "Nobody home is recorded. The order is still on its way.")}>Nobody home</AdminButton>;
 
   const icon = (Icon: typeof Ban) => <Icon aria-hidden="true" className="h-4 w-4" />;
   const offer = (kind: OrderDialog, label: string, Icon: typeof Ban, danger = false): ActionMenuItem[] => can[kind] && mainDialog !== kind ? [{ id: kind, label, icon: icon(Icon), danger, onClick: () => open(kind) }] : [];
@@ -211,9 +264,7 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
         {phone && (mainButton || nobodyHome) && <div className="ui-order-bar">{nobodyHome}{mainButton}</div>}
       </main>
 
-      {dialog?.kind === "more" && <AdminDialog title="More actions" description={order.publicReference} onClose={() => setOpened(null)} onSubmit={() => {}}>
-        <ul className="ui-order-more">{more.map((item) => <li key={item.id} data-danger={item.danger || undefined}><button type="button" onClick={() => { setOpened(null); item.onClick(); }}>{item.icon}{item.label}</button></li>)}</ul>
-      </AdminDialog>}
+      {dialog?.kind === "more" && <MorePanel items={more} publicReference={order.publicReference} onClose={() => setOpened(null)} />}
       {dialog && dialog.kind !== "more" && <OrderDialogs key={dialog.retryKey} kind={dialog.kind} detail={detail} facts={facts} capabilities={capabilities} retryKey={dialog.retryKey} saving={saving !== null} failure={failure} onSend={(request, done) => void send(request, done)} onClose={() => { setOpened(null); setFailure(null); }} />}
       {answering && <AddReviewDialog sources={sources} answer={{ order, language: order.locale }} onClose={() => setAnswering(false)} onSaved={() => {
         setAnswering(false);
@@ -224,4 +275,11 @@ export function OrderDetailView({ initial, updated = false, products = [], capab
       {printing && <BatchPackingSlip orders={[facts.row]} date={order.fulfillmentDate} onClose={() => setPrinting(false)} />}
     </>
   );
+}
+
+/** The More menu on a phone. */
+function MorePanel({ items, publicReference, onClose }: { items: ActionMenuItem[]; publicReference: string; onClose: () => void }) {
+  return <AdminDialog title="More actions" description={publicReference} onClose={onClose} onSubmit={() => {}}>
+    <ul className="ui-order-more">{items.map((item) => <li key={item.id} data-danger={item.danger || undefined}><button type="button" onClick={() => { onClose(); item.onClick(); }}>{item.icon}{item.label}</button></li>)}</ul>
+  </AdminDialog>;
 }

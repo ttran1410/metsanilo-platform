@@ -191,6 +191,7 @@ One function per event changes a conversation, always inside a transaction. The 
 | Set for later | Cleared | SNOOZED | Set to the person if empty | snoozed_until |
 | Later time comes | Set to that time | OPEN | Kept | When the list is read |
 | Close | Cleared | CLOSED | Kept | closed_at, closed_by |
+| Answered and nothing happened for 30 days | Cleared | CLOSED | Kept | closed_at, no closed_by. When the list is read |
 | Message from a blocked contact | Kept | Kept | Kept | Website chat: refused, and the customer sees the phone number. Other channels: stored, no alert |
 
 The views come from these fields: **Needs reply** is OPEN with waiting_since, **Answered** is OPEN without it, **Later** is SNOOZED, **Closed** is CLOSED, and **Mine** is given to me and not closed. One exception: a website answer that nobody has seen in 10 minutes shows under Needs reply, not Answered.

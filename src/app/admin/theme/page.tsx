@@ -9,7 +9,7 @@ export default async function ThemePage({ searchParams }: { searchParams: Promis
   await adminContext();
   const { view } = await searchParams;
   return (
-    <AdminRouteFrame permission="theme.manage" title="Storefront theme" heading="Storefront" back={{ href: "/admin", label: "Back to the start" }}>
+    <AdminRouteFrame permission="theme.manage" title="Look and theme" heading="Storefront" back={{ href: "/admin", label: "Back to the start" }}>
       <StorefrontTheme view={view === "history" ? "history" : "theme"} access={{ photos: await hasAdminPermission("media.read"), theme: true }} />
     </AdminRouteFrame>
   );

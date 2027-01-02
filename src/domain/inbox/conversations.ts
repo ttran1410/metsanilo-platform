@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/db/client";
 import { auditEntries, channelAccounts, channelContacts, conversationReads, conversations, customers, messages, notifications, users } from "@/db/schema";
@@ -13,7 +13,7 @@ import { normalizeMobile } from "../order-input";
 import { shopCountry } from "../shop-location";
 import { shopTimezone } from "../shop-time";
 import { withoutFields } from "../without-fields";
-import { MESSAGE_MAX_LENGTH, MESSAGES_KEPT_MONTHS, NEW_CONVERSATION, VISITOR_KEY_DAYS } from "./inbox-values";
+import { MESSAGE_MAX_LENGTH, MESSAGES_KEPT_MONTHS, NEW_CONVERSATION, QUIET_CHAT_CLOSES_DAYS, VISITOR_KEY_DAYS } from "./inbox-values";
 
 /**
  * The inbox (#1201): one function per event changes a conversation, always in one transaction, so the screen never sets
@@ -426,6 +426,26 @@ export async function wakeSnoozed(database: Database, shopId: string, now: strin
   // The menu asks often, so nothing is written when nothing is due.
   if (!(await database.$count(conversations, due))) return;
   await database.update(conversations).set({ status: "OPEN", waitingSince: sql`${conversations.snoozedUntil}`, remindedAt: sql`${conversations.snoozedUntil}`, snoozedUntil: null, version: sql`${conversations.version} + 1`, updatedAt: now })
+    .where(due);
+}
+
+/**
+ * An answered conversation where nothing has happened for 30 days is closed, by nobody (#1515). Runs when the list is read.
+ * A message, a note and a change of the conversation itself (give to, Later, open again) move `updatedAt`, so one that
+ * staff open again has 30 days. Linking an order or saying who is writing does not. `answered` is the condition of the
+ * Answered view; it reads the contact and the channel.
+ */
+export async function closeQuiet(database: Database, shopId: string, answered: SQL, now: Date) {
+  const quietSince = new Date(now.getTime() - QUIET_CHAT_CLOSES_DAYS * 86_400_000).toISOString();
+  const quiet = database.select({ id: conversations.id }).from(conversations)
+    .innerJoin(channelContacts, eq(channelContacts.id, conversations.contactId))
+    .innerJoin(channelAccounts, eq(channelAccounts.id, channelContacts.channelAccountId))
+    .where(and(eq(conversations.shopId, shopId), lte(conversations.updatedAt, quietSince), answered));
+  const due = and(eq(conversations.shopId, shopId), inArray(conversations.id, quiet));
+  // As for the later times above: nothing is written when nothing is due.
+  if (!(await database.$count(conversations, due))) return;
+  const at = now.toISOString();
+  await database.update(conversations).set({ status: "CLOSED", waitingSince: null, unansweredSince: null, snoozedUntil: null, closedAt: at, closedBy: null, version: sql`${conversations.version} + 1`, updatedAt: at })
     .where(due);
 }
 
