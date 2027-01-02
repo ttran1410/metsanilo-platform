@@ -12,7 +12,7 @@ export const VIEW_LABELS: Record<InboxView, string> = { needs_reply: "Needs repl
 export const EMPTY: Record<InboxView, { title: string; text: string; done?: boolean }> = {
   needs_reply: { title: "Everybody has an answer", text: "When a customer writes, the conversation appears here, and the number shows in the menu.", done: true },
   mine: { title: "You have no conversations", text: "A conversation is yours when you answer it first, or press “Take it”." },
-  answered: { title: "Nothing here", text: "Conversations that staff answered last wait here until the customer writes or somebody closes them." },
+  answered: { title: "Nothing here", text: "Conversations that staff answered last wait here until the customer writes or somebody closes them. After 30 quiet days they close by themselves." },
   later: { title: "Nothing is set for later", text: "Conversations you set for later come back to Needs reply at the time you choose." },
   closed: { title: "No closed conversations", text: "A closed conversation opens again when the customer writes." },
   all: { title: "No conversations yet", text: "Conversations appear here when customers write in the chat on the website." },

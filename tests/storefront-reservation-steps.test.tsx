@@ -680,8 +680,8 @@ describe("sending", () => {
 
 describe("the waiting list of a full day (#1196)", () => {
   const received = () => Response.json({ data: { received: true } }, { status: 201 });
-  const markedSoldOut = { ...day("2027-08-07", 30), soldOut: true, markedSoldOut: true };
-  const withMarked: PublicProduct = { ...blue, dates: [...blue.dates, markedSoldOut] };
+  const closedByStaff = { ...day("2027-08-07", 30), acceptsOrders: false };
+  const withClosed: PublicProduct = { ...blue, dates: [...blue.dates, closedByStaff] };
   const dayButton = (name: string) => [...document.querySelectorAll(".sato-day-buttons button")].find((item) => item.textContent!.startsWith(name))!;
   const toForm = async () => { await open({ waitingList: true }); await press("pe 6.8."); await press("Ilmoita minulle, jos perjantai 6.8. vapautuu"); };
   const fill = async () => { await type("customerName", "Kaisa Esimerkki"); await type("mobile", "040 555 0101"); };
@@ -694,8 +694,8 @@ describe("the waiting list of a full day (#1196)", () => {
     expect(text()).not.toContain("Ilmoita minulle");
   });
 
-  it("opens under the days when a full day is pressed, keeps the chosen day, and never offers a day marked sold out", async () => {
-    await open({ waitingList: true, products: [withMarked, lingon] });
+  it("opens under the days when a full day is pressed, keeps the chosen day, and never offers a closed day", async () => {
+    await open({ waitingList: true, products: [withClosed, lingon] });
     await press("to 5.8.");
     const full = dayButton("pe 6.8.");
     // It does something when pressed, so a screen reader must not hear it as unavailable; its text says why.
@@ -705,7 +705,7 @@ describe("the waiting list of a full day (#1196)", () => {
     expect(text()).toContain("Muut vapaat päivät näet yllä.");
     expect(dayButton("to 5.8.").getAttribute("aria-pressed")).toBe("true");
     expect(dayButton("pe 6.8.").getAttribute("aria-expanded")).toBe("true");
-    expect(dayButton("la 7.8.").hasAttribute("disabled")).toBe(true);
+    expect([dayButton("la 7.8.").hasAttribute("disabled"), nameOf(dayButton("la 7.8."))]).toEqual([true, "la 7.8.Suljettu"]);
   });
 
   it("asks a name and a number with the reservation's messages, sends the wish, and tells everybody about the limit of 5 days", async () => {

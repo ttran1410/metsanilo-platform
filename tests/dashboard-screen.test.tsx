@@ -63,6 +63,13 @@ const area = (name: string) => [...container.querySelectorAll("section, ul")].fi
 const areaText = (name: string) => shownText(area(name))!.replace(/ /g, " ");
 const control = (name: string) => [...container.querySelectorAll<HTMLElement>("button, a")].find((element) => (element.getAttribute("aria-label") ?? shownText(element)) === name)!;
 const click = (name: string) => act(async () => control(name).click());
+const question = () => container.querySelector<HTMLElement>("[role=alertdialog]");
+const answerQuestion = (name: string) => act(async () => [...question()!.querySelectorAll("button")].find((button) => shownText(button) === name)!.click());
+/** The button asks first; this goes on. */
+const runAutomation = async () => {
+  await click("Run automation");
+  await answerQuestion("Run automation");
+};
 const answer = (request: Pending, response: Response) => act(async () => request.resolve(response));
 const hrefs = () => [...container.querySelectorAll("a")].map((link) => link.getAttribute("href"));
 
@@ -417,14 +424,24 @@ describe("confirming from the list", () => {
   });
 });
 
-it("runs the automation and says what it did, or that it failed", async () => {
+it("says what Run automation will do, and starts only when staff go on (#938)", async () => {
   await render();
   await click("Run automation");
+  expect(shownText(question()!)).toContain("From 10.00, today’s confirmed orders move to Picking. An order whose customer asked to cancel stays.");
+  expect(shownText(question()!)).toContain("new orders older than 15 minutes, and from 19.00 about orders still in Picking.");
+  await answerQuestion("Cancel");
+  expect(question()).toBeNull();
+  expect(pending).toHaveLength(0);
+});
+
+it("runs the automation and says what it did, or that it failed", async () => {
+  await render();
+  await runAutomation();
   expect(pending[0].url).toBe("/api/admin/automation/run");
   await answer(pending[0], ok({ picking: 3, overdueReminders: 1 }));
   expect(text()).toContain("Moved to picking: 3. Reminders: 1.");
   expect(pending[1].url).toBe("/api/admin/dashboard");
-  await click("Run automation");
+  await runAutomation();
   await answer(pending[2], new Response("Bad gateway", { status: 502 }));
   expect(text()).toContain("Automation did not finish.");
 });
@@ -432,7 +449,7 @@ it("runs the automation and says what it did, or that it failed", async () => {
 it("names the orders that the automation could not move, and why (#816)", async () => {
   const stale = { id: "a", publicReference: "R-a", code: "STALE_VERSION", reason: "Order changed" };
   await render();
-  await click("Run automation");
+  await runAutomation();
   await answer(pending[0], ok({ picking: 2, overdueReminders: 1, notMoved: [stale] }));
   expect(text()).toContain("2 being picked, 1 not. R-a: changed by someone else while you were working. Reminders: 1.");
   expect(text()).not.toContain("Moved to picking: 2.");
@@ -440,7 +457,7 @@ it("names the orders that the automation could not move, and why (#816)", async 
   expect(pending[1].url).toBe("/api/admin/dashboard");
 
   await render(dashboard(), { ...none, canTransitionOrders: true });
-  await click("Run automation");
+  await runAutomation();
   await answer(pending.at(-1)!, ok({ picking: 0, overdueReminders: 0, notMoved: [stale, { id: "b", publicReference: "R-b", code: "INVALID_TRANSITION", reason: "READY cannot transition to PICKING" }] }));
   expect(text()).toContain("0 being picked, 2 not. R-a: changed by someone else while you were working; R-b: READY cannot transition to PICKING. Reminders: 0.");
   expect(control("Open the order")).toBeUndefined();
@@ -448,12 +465,12 @@ it("names the orders that the automation could not move, and why (#816)", async 
 
 it("says how many orders the automation left because the customer asked to cancel (#1505)", async () => {
   await render();
-  await click("Run automation");
+  await runAutomation();
   await answer(pending[0], ok({ picking: 3, overdueReminders: 1, askedToCancel: 2 }));
   expect(text()).toContain("Moved to picking: 3. Left, because the customer asked to cancel: 2. Reminders: 1.");
 
   const stale = { id: "a", publicReference: "R-a", code: "STALE_VERSION", reason: "Order changed" };
-  await click("Run automation");
+  await runAutomation();
   await answer(pending.at(-1)!, ok({ picking: 2, overdueReminders: 1, askedToCancel: 1, notMoved: [stale] }));
   expect(text()).toContain("2 being picked, 1 not. R-a: changed by someone else while you were working. Left, because the customer asked to cancel: 1. Reminders: 1.");
 });

@@ -154,7 +154,7 @@ export function StorefrontTheme({ view, access }: { view: "theme" | "history"; a
         : <div className="ui-theme-loading" role="status"><span className="sr-only">Loading themes</span></div>
         : view === "theme" ? <Preview appearance={shown!} /> : <History state={state} onGoBack={(version) => setQuestion({ kind: "back", version })} />}
     </div>
-    {view === "theme" && live && shown && <section ref={choices} tabIndex={-1} className="ui-theme-choice" aria-label={looks.length > 0 ? "Look and theme" : "Theme"}>
+    {view === "theme" && live && shown && <section ref={choices} tabIndex={-1} className="ui-theme-choice" aria-label="Look and theme">
       {looks.length > 0 && <Choices name="look" title="Choose a look" text="Pick one to see it here. Customers see it only after you publish." options={looks.map((lookKey) => ({ appearance: inLook(lookKey), name: storefrontLook(lookKey).name, about: storefrontLook(lookKey).about, live: lookKey === live.lookKey, unfinished: !isFinishedLook(lookKey) }))} isShown={({ lookKey }) => lookKey === shown.lookKey} onChoose={choose} />}
       {themes.length > 1 && <Choices name="theme" options={themes.map(({ key, name }) => { const appearance = { lookKey: shown.lookKey, themeKey: key }; return { appearance, name, live: sameAppearance(appearance, live) }; })} isShown={(appearance) => sameAppearance(appearance, shown)} onChoose={choose}
         {...looks.length === 0 ? { title: "Choose a theme", text: "Pick one to see it here. Customers see it only after you publish." } : { title: `Theme in ${shown.lookKey === "classic" ? BEFORE_REDESIGN.toLowerCase() : storefrontLook(shown.lookKey).name}`, text: "Only colours that suit this look are here." }} />}

@@ -50,6 +50,8 @@ let root: Root;
 let server: OrderDetail;
 let writes: Array<{ path: string; method: string; body: Record<string, unknown> }>;
 let onWrite: () => Response;
+/** Holds or breaks the answer when the page loads the order again. */
+let onReload: () => Promise<void>;
 let onSearch: (path: string) => Response;
 /** Who waits for the order's berry and day (#1197). */
 let onLink: () => Response;
@@ -67,6 +69,7 @@ beforeEach(() => {
   // happy-dom has no popovers.
   Object.assign(HTMLElement.prototype, { showPopover() {}, hidePopover() {} });
   onWrite = saved;
+  onReload = async () => {};
   onLink = () => Response.json({ code: "ORDER_PAGE_OFF", message: "Off" }, { status: 409 });
   onSearch = () => Response.json({ data: { items: [], total: 0 } });
   waitingReads = [];
@@ -86,7 +89,10 @@ beforeEach(() => {
       return Response.json({ data: { days: toContact ? [{ productId: "p1", date: "2099-08-13", people: toContact, wantedMl: 5000 * toContact, toContact, freeMl: 5000 }] : [] } });
     }
     if (path.endsWith("/order-sources")) return Response.json({ data: [{ key: "WEBSITE", labelEn: "Website" }] });
-    return Response.json({ data: server });
+    // As it was when the request came, however late the answer is.
+    const answer = Response.json({ data: server });
+    await onReload();
+    return answer;
   });
 });
 afterEach(async () => {
@@ -1059,6 +1065,182 @@ it("shows the newest version after somebody else changed the order", async () =>
   onWrite = saved;
   await click("Mark ready");
   expect(writes.at(-1)!.body).toEqual({ status: "READY", expectedVersion: 8 });
+});
+
+describe("between a saved step and the newest version", () => {
+  /** The server saves every write as the next version, and the page's next load waits. */
+  function slowly(after: OrderDetail) {
+    const waiting: Array<() => void> = [];
+    onWrite = () => { server = after; return Response.json({ data: {} }); };
+    onReload = () => new Promise((resolve) => waiting.push(resolve));
+    return { loads: waiting, loaded: () => act(async () => { onReload = async () => {}; waiting.splice(0).forEach((answer) => answer()); }) };
+  }
+  const offline = async () => { throw new TypeError("Failed to fetch"); };
+  async function addNote() {
+    const note = document.querySelector<HTMLInputElement>('[aria-label="Add a note"]')!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(note, "Call first"); note.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => { note.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    return note;
+  }
+  const pressSubmit = () => act(async () => { dialog()!.querySelector<HTMLElement>('[type="submit"]')!.click(); });
+  /** Every version that was sent is the one the server had. */
+  const versions = () => writes.map(({ body }) => body.expectedVersion);
+
+  it("says at once that the step is saved, and sends the next one only with the new version", async () => {
+    await open(makeDetail({ status: "PICKING" }, { paid: 4000 }));
+    const { loaded } = slowly(makeDetail({ version: 8 }, { paid: 4000 }));
+    const button = control("Mark ready")!;
+    button.focus();
+    await click("Mark ready");
+    expect(shown()).toContain("Order ready");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => button.click());
+    expect(writes).toHaveLength(1);
+    await loaded();
+    expect(document.activeElement).toBe(button);
+    expect(nameOf(button)).toBe("Hand over");
+    await click("Hand over");
+    expect(versions()).toEqual([7, 8]);
+  });
+
+  it("opens the delivery fee when the newest version is there, and sends that version", async () => {
+    await open(makeDetail({ ...NO_FEE, status: "PICKING" }));
+    const { loaded } = slowly(makeDetail({ ...NO_FEE, version: 8 }));
+    await click("Mark ready");
+    control("Set delivery fee")!.focus();
+    await click("Set delivery fee");
+    expect(dialog()).toBeNull();
+    await loaded();
+    // The pressed button is now the main button, in another place.
+    await click("Cancel");
+    expect(document.activeElement).toBe(control("Set delivery fee"));
+    await click("Set delivery fee");
+    await type("Fee", "9");
+    await submit();
+    expect(writes.at(-1)).toEqual({ path: "/delivery-fee", method: "PUT", body: { expectedVersion: 8, deliveryFeeCents: 900 } });
+  });
+
+  it("fills the next window in from the newest version", async () => {
+    await open(makeDetail());
+    const { loaded } = slowly(makeDetail({ version: 8, itemSubtotalCents: 3000, finalTotalCents: 3000 }));
+    await choose("Change price");
+    await type("Berries", "30");
+    await type("Reason", "Regular customer");
+    await submit();
+    await choose("Change price");
+    await loaded();
+    expect(field("Berries").value).toBe("30");
+  });
+
+  it("drops a window that the newest version no longer allows", async () => {
+    await open(makeDetail({ status: "PICKING" }));
+    const { loaded } = slowly(makeDetail({ version: 8, status: "CANCELLED" }));
+    await click("Mark ready");
+    await choose("Change price");
+    expect(dialog()).toBeNull();
+    await loaded();
+    expect(dialog()).toBeNull();
+  });
+
+  it("records Nobody home once", async () => {
+    await open(makeDetail({ ...DELIVERY, status: "OUT_FOR_DELIVERY" }, { paid: 4500 }));
+    const { loaded } = slowly(makeDetail({ ...DELIVERY, status: "OUT_FOR_DELIVERY" }, { paid: 4500 }));
+    await click("Nobody home");
+    await act(async () => control("Saving…")!.click());
+    await loaded();
+    expect(writes).toHaveLength(1);
+  });
+
+  it("still takes a note, which has no version", async () => {
+    await open(makeDetail({ status: "PICKING" }));
+    const { loaded } = slowly(makeDetail({ version: 8 }));
+    await click("Mark ready");
+    const note = await addNote();
+    await choose("Change price");
+    await loaded();
+    expect(writes.map(({ path }) => path)).toEqual(["/status", "/notes"]);
+    expect(note.value).toBe("");
+    // The note is saved behind the window.
+    expect(shown(dialog())).toContain("Change price");
+  });
+
+  it("keeps saying that the page is old after a note that waited", async () => {
+    await open(makeDetail({ status: "PICKING" }));
+    onWrite = () => { server = makeDetail({ version: 8 }); return saved(); };
+    let fail = () => {};
+    onReload = () => new Promise((_, reject) => { fail = () => reject(new TypeError("Failed to fetch")); });
+    await click("Mark ready");
+    await addNote();
+    await act(async () => { onReload = () => new Promise(() => {}); fail(); });
+    expect(writes.map(({ path }) => path)).toEqual(["/status", "/notes"]);
+    expect(shown()).toContain("Saved, but this page is old.");
+  });
+
+  it("keeps the newest version when an older answer comes last", async () => {
+    await open(makeDetail({ status: "PICKING" }, { customerLink: { link: { state: "OPEN", path: "/fi/order/abc", endsAt: null, reviewAskedAt: null, formClosed: false } as never, review: null, reviewRejected: false, cannotAsk: "NOT_HANDED_OVER" } }));
+    const { loads } = slowly(makeDetail({ version: 8 }));
+    // Closing the message to the customer loads the order too.
+    await click("Write to Aino");
+    await click("Close");
+    await click("Mark ready");
+    expect(loads).toHaveLength(2);
+    await act(async () => loads[1]());
+    await act(async () => loads[0]());
+    expect(control("Mark ready")).toBeUndefined();
+    await click("Hand over");
+    expect(dialog()).not.toBeNull();
+    await pressSubmit();
+    expect(versions()).toEqual([7, 8]);
+  });
+
+  it("loads the order before any next step when that did not work the first time", async () => {
+    await open(makeDetail({ status: "PICKING" }, { paid: 4000 }));
+    onWrite = () => { server = makeDetail({ version: 8 }, { paid: 4000 }); return saved(); };
+    onReload = offline;
+    await click("Mark ready");
+    expect(shown()).toContain("Saved, but this page is old.");
+    await click("Mark ready");
+    expect(shown()).toContain("The newest version did not load.");
+    expect(writes).toHaveLength(1);
+    onReload = async () => {};
+    await click("Mark ready");
+    expect(writes).toHaveLength(1);
+    expect(shown()).toContain("The newest version is shown now.");
+    await click("Hand over");
+    expect(versions()).toEqual([7, 8]);
+  });
+
+  it("opens a window after such a failure only with the newest version", async () => {
+    await open(makeDetail({ status: "PICKING" }));
+    onWrite = () => { server = makeDetail({ version: 8 }); return saved(); };
+    onReload = offline;
+    await click("Mark ready");
+    onReload = async () => {};
+    await choose("Change price");
+    expect(shown()).not.toContain("this page is old");
+    await type("Berries", "30");
+    await type("Reason", "Regular customer");
+    await submit();
+    expect(versions()).toEqual([7, 8]);
+  });
+
+  it("does not send a refused version again when the newest one did not load", async () => {
+    await open(makeDetail({ ...NO_FEE }));
+    onWrite = () => { server = makeDetail({ ...NO_FEE, version: 8 }); return Response.json({ code: "STALE_VERSION", message: "Order changed" }, { status: 409 }); };
+    onReload = offline;
+    await click("Set delivery fee");
+    await type("Fee", "9");
+    await submit();
+    expect(shown(dialog())).toContain("The newest version did not load.");
+    onReload = async () => {};
+    onWrite = saved;
+    await submit();
+    expect(writes).toHaveLength(1);
+    expect(shown(dialog())).toContain("The newest version is shown now.");
+    expect(field("Fee").value).toBe("9");
+    await submit();
+    expect(versions()).toEqual([7, 8]);
+  });
 });
 
 describe("on a phone", () => {

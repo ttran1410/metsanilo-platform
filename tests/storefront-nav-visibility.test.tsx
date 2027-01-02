@@ -246,9 +246,9 @@ describe("the privacy notice and the Cookies page (#1251)", () => {
   });
 
   it.each([
-    ["fi", FinnishPrivacyNoticePage, "Kirjanpitäjämme saa luettelon marjoista, jotka ostamme poimijoilta", "Voit pyytää meiltä lisätietoa siirrosta ja kopion näistä ehdoista.", "näkee vain METSÄNILOn"],
-    ["en", EnglishPrivacyNoticePage, "Our accountant gets a list of the berries we buy from pickers", "You can ask us for more information about the transfer and for a copy of these terms.", "only METSÄNILO staff"],
-  ] as const)("the notice says in %s who else gets data, and how to ask about a transfer (#1519)", async (_locale, Page, accountant, copy, onlyStaff) => {
+    ["fi", FinnishPrivacyNoticePage, "Kirjanpitäjämme saa kirjanpitoa varten tiedot myynneistä ja marjoista, jotka ostamme poimijoilta. Niissä on asiakkaan tai poimijan nimi, päivä, marjat ja summa.", "Voit pyytää meiltä lisätietoa siirrosta ja kopion näistä ehdoista.", "näkee vain METSÄNILOn"],
+    ["en", EnglishPrivacyNoticePage, "For bookkeeping, our accountant gets details of our sales and of the berries we buy from pickers. They include the name of the customer or picker, the day, the berries and the sum.", "You can ask us for more information about the transfer and for a copy of these terms.", "only METSÄNILO staff"],
+  ] as const)("the notice says in %s who else gets data, and how to ask about a transfer (#1519, #1531)", async (_locale, Page, accountant, copy, onlyStaff) => {
     const html = renderToStaticMarkup(await Page());
     expect(html).toContain(accountant);
     expect(html).toContain(copy);

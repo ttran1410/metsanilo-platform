@@ -6,6 +6,8 @@ export type InboxView = (typeof INBOX_VIEWS)[number];
 export const MESSAGE_MAX_LENGTH = 4000;
 /** A website answer that nobody has seen in this time shows under Needs reply again. */
 export const ANSWER_NOT_SEEN_MINUTES = 10;
+/** An answered conversation where nothing has happened this long is closed (#1515). */
+export const QUIET_CHAT_CLOSES_DAYS = 30;
 /** The key in a visitor's cookie works this long after their last message (#1205). */
 export const VISITOR_KEY_DAYS = 30;
 /** The longest message a customer can write on the website, in characters. */
