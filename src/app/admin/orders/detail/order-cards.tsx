@@ -160,7 +160,7 @@ export const ConversationRows = ({ conversations = [] }: { conversations?: Shown
   <AdminButtonLink size="small" href={conversationHref(id)}>Open conversation</AdminButtonLink>
 </div>);
 
-export function CustomerCard({ detail: { order, customerHistory, savedUnder, conversations }, canReadCustomers, phone, onChange }: { detail: OrderDetail; canReadCustomers: boolean; phone: boolean; onChange?: () => void }) {
+export function CustomerCard({ detail: { order, customerHistory, savedUnder, wantsOffers, conversations }, canReadCustomers, phone, onChange }: { detail: OrderDetail; canReadCustomers: boolean; phone: boolean; onChange?: () => void }) {
   const facebook = facebookLink(order.facebookProfile);
   const iconLink = "ui-button ui-button-second ui-button-medium ui-button-icon";
   const profile = canReadCustomers && order.customerId ? `/admin/customers/${order.customerId}` : null;
@@ -187,6 +187,7 @@ export function CustomerCard({ detail: { order, customerHistory, savedUnder, con
         <div><dt>Orders before</dt><dd>{customerHistory.ordersBefore}</dd></div>
         {customerHistory.usually && <div><dt>Usually</dt><dd>{customerHistory.usually === "PICKUP" ? "Pickup" : "Delivery"}</dd></div>}
       </dl>}
+      {wantsOffers && <AdminNote kind="information" id={`order-wants-offers-${order.id}`} title="Ticked “I want offers”." text="Not on the offers list yet. Ask the customer, then add it on the profile." />}
       <ConversationRows conversations={conversations} />
       {/* On a phone it is under More. */}
       {!phone && onChange && <AdminButton kind="quiet" size="small" className="ui-order-change-customer" icon={<ArrowRightLeft aria-hidden="true" />} onClick={onChange}>Change customer</AdminButton>}

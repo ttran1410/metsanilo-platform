@@ -153,6 +153,18 @@ async function savedUnder(database: Database, { shopId, customerId, customerName
   return isCustomerLinkEligible(customer) && !nameFits(customerName, customer.name) ? customer.name : undefined;
 }
 
+/**
+ * True when the customer ticked the box for offers and nobody has saved a newer answer on the profile (#1499). The order never
+ * changes a saved customer, because anybody can type their number, so staff ask. Undefined in every other case.
+ */
+async function wantsOffers(database: Database, { order: { shopId, customerId, createdAt }, audit }: ManagerOrderDetail) {
+  const created = audit.find(({ action }) => action === "order.created");
+  if (!customerId || !created || JSON.parse(created.detailsJson).wantsOffers !== true) return undefined;
+  const customer = await database.query.customers.findFirst({ columns: { mobile: true, marketingConsent: true, marketingConsentAt: true }, where: and(eq(customers.shopId, shopId), eq(customers.id, customerId)) });
+  const answeredSince = customer?.marketingConsentAt && customer.marketingConsentAt >= createdAt;
+  return isCustomerLinkEligible(customer) && !customer.marketingConsent && !answeredSince ? true : undefined;
+}
+
 /** The customers that the order's changes of customer name (#1178). One that was joined with another is gone. */
 async function customersInActivity(database: Database, { order, audit }: ManagerOrderDetail) {
   const ids = audit.filter(({ action }) => action === "order.customer_changed").flatMap(({ detailsJson }) => {
@@ -181,6 +193,7 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
     handoverUnpaid: !canReadPayments && canTransition && leavesUnpaid({ ...detail.order, paymentStatus: detail.paymentSummary.status }) ? true : undefined,
     customerHistory: canReadCustomers ? await customerHistory(database, order) : undefined,
     savedUnder: canReadCustomers ? await savedUnder(database, order) : undefined,
+    wantsOffers: canReadCustomers ? await wantsOffers(database, detail) : undefined,
     customerNames: canReadCustomers ? await customersInActivity(database, detail) : undefined,
     customerLink: links.get(orderId)!,
     conversations: canReadInbox ? await conversationsOfOrder(database, context.shop.id, orderId) : undefined,

@@ -44,7 +44,7 @@ export function describeActivity({ action, actor, detailsJson }: OrderActivityEn
   let details: Values = {};
   try { details = record(JSON.parse(detailsJson)); } catch { /* The title still says what happened. */ }
   switch (action) {
-    case "order.created": return { title: actor === "public" ? "Ordered in the web shop" : "Added the order", lines: [...changed("Price of the berries", cents(details.catalogItemSubtotalCents), cents(details.itemSubtotalCents)), ...(text(details.adjustmentReason) ? [`Reason: ${text(details.adjustmentReason)}`] : [])] };
+    case "order.created": return { title: actor === "public" ? "Ordered in the web shop" : "Added the order", lines: [...(details.wantsOffers === true ? ["Ticked the box for offers"] : []), ...changed("Price of the berries", cents(details.catalogItemSubtotalCents), cents(details.itemSubtotalCents)), ...(text(details.adjustmentReason) ? [`Reason: ${text(details.adjustmentReason)}`] : [])] };
     case "order.historical_created": return { title: "Added as a past order", lines: reasonLine(details) };
     case "order.status_changed": {
       const { from, to } = details;

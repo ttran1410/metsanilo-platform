@@ -700,6 +700,7 @@ async function intakeOrder(
           volumeMl: totalVolumeMl,
           channel: normalizedInput.channel,
           source: orderSource,
+          ...(normalizedInput.channel === "PUBLIC" && normalizedInput.marketingConsent === true ? { wantsOffers: true } : {}),
           ...staffCustomer?.audit,
           ...(allowOverride ? { closedDateOverride: true } : {}),
           ...(priceAgreed ? { catalogItemSubtotalCents: catalogSubtotalCents, itemSubtotalCents, adjustmentReason } : {}),

@@ -20,6 +20,8 @@ export type OrderDetail = {
   whoOrders?: WaitingQuestion;
   /** The customer's own name when the order has another one. Left out without `customers.read`. */
   savedUnder?: string;
+  /** The customer ticked the box for offers, and is not on the offers list. Left out without `customers.read` (#1499). */
+  wantsOffers?: boolean;
   /** Whose the order was and is, by id, for the activity. Left out without `customers.read` (#1178). */
   customerNames?: Record<string, string>;
   /** The shop's refund window setting; 0 is off (#654). */
