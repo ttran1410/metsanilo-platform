@@ -925,7 +925,7 @@ describe("who is ordering (#1177)", () => {
 
   it.each([[false], [true]])("says that the customer ticked the box for offers, until somebody closes it (phone: %s) (#1499)", async (phone) => {
     if (phone) usePhoneScreen();
-    const text = "Ticked “I want offers”. Not on the offers list yet. Ask the customer, then add it on the profile.";
+    const text = "Ticked “I want offers”. Not on the offers list yet. Ask the customer. A manager can then add it on the profile.";
     await open(makeDetail({ id: `offers-${phone}` }), all, mayAll);
     expect(shown()).not.toContain("I want offers");
     await open(makeDetail({ id: `offers-${phone}` }, { wantsOffers: true }), all, mayAll);

@@ -187,7 +187,7 @@ export function CustomerCard({ detail: { order, customerHistory, savedUnder, wan
         <div><dt>Orders before</dt><dd>{customerHistory.ordersBefore}</dd></div>
         {customerHistory.usually && <div><dt>Usually</dt><dd>{customerHistory.usually === "PICKUP" ? "Pickup" : "Delivery"}</dd></div>}
       </dl>}
-      {wantsOffers && <AdminNote kind="information" id={`order-wants-offers-${order.id}`} title="Ticked “I want offers”." text="Not on the offers list yet. Ask the customer, then add it on the profile." />}
+      {wantsOffers && <AdminNote kind="information" id={`order-wants-offers-${order.id}`} title="Ticked “I want offers”." text="Not on the offers list yet. Ask the customer. A manager can then add it on the profile." />}
       <ConversationRows conversations={conversations} />
       {/* On a phone it is under More. */}
       {!phone && onChange && <AdminButton kind="quiet" size="small" className="ui-order-change-customer" icon={<ArrowRightLeft aria-hidden="true" />} onClick={onChange}>Change customer</AdminButton>}

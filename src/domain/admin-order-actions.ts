@@ -62,6 +62,13 @@ function withoutPaymentAmounts<T extends { action: string; detailsJson: string }
   }
 }
 
+/** Without `customers.read` the order's history does not say that the customer wants offers either (#1499). */
+function withoutOffersTick<T extends { action: string; detailsJson: string }>(entry: T): T {
+  if (entry.action !== "order.created") return entry;
+  const details = JSON.parse(entry.detailsJson) as Record<string, unknown>;
+  return details.wantsOffers === undefined ? entry : { ...entry, detailsJson: JSON.stringify(withoutFields(details, ["wantsOffers"])) };
+}
+
 /** Where a delivery left from: kept with the order, but no screen shows it (#963). */
 const visibleOrder = <T extends { deliveryOriginSnapshotJson: unknown }>(order: T) => withoutFields(order, ["deliveryOriginSnapshotJson"]);
 
@@ -187,8 +194,10 @@ export async function getAdminOrderDetail(database: Database, context: AdminActi
   assertAdminActionContext(context);
   const [detail, canReadPayments, canReadCustomers, canTransition, canReadInbox, methods, links] = await Promise.all([getManagerOrder(database, orderId), canReadOrderPayments(database, context), hasUserPermission(database, context.actor, "customers.read"), hasUserPermission(database, context.actor, "orders.transition"), hasUserPermission(database, context.actor, "inbox.read"), listPaymentMethods(database), linkAccess(database, context).then((access) => customerLinks(database, [orderId], access))]);
   const { order, identityReview } = detail;
+  const visible = visibleOrderDetail(detail, canReadPayments);
   return {
-    ...visibleOrderDetail(detail, canReadPayments),
+    ...visible,
+    audit: canReadCustomers ? visible.audit : visible.audit.map(withoutOffersTick),
     paymentMethods: methods.filter(({ enabled }) => enabled).map(({ method }) => method),
     handoverUnpaid: !canReadPayments && canTransition && leavesUnpaid({ ...detail.order, paymentStatus: detail.paymentSummary.status }) ? true : undefined,
     customerHistory: canReadCustomers ? await customerHistory(database, order) : undefined,

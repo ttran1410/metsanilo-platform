@@ -62,8 +62,9 @@ async function reserve(who: { customerName: string; mobile: string }, marketingC
   return (await database.query.orders.findFirst({ where: eq(orders.publicReference, publicReference) }))!;
 }
 const customer = async (id: string) => (await database.query.customers.findFirst({ where: eq(customers.id, id) }))!;
+const page = async (orderId: string, cookie = manager) => (await (await ORDER(request(`admin/orders/${orderId}`, "GET", undefined, cookie), params(orderId))).json()).data;
 /** What the order's page says about the box: true, or nothing. */
-const told = async (orderId: string, cookie = manager) => (await (await ORDER(request(`admin/orders/${orderId}`, "GET", undefined, cookie), params(orderId))).json()).data.wantsOffers;
+const told = async (orderId: string, cookie = manager) => (await page(orderId, cookie)).wantsOffers;
 async function saveOffers(id: string, marketingConsent: boolean) {
   const { version, consentVersion } = await customer(id);
   const response = await CHANGE_CUSTOMER(request(`admin/customers/${id}`, "PATCH", { action: "update", expectedVersion: version, expectedConsentVersion: consentVersion, marketingConsent }), params(id));
@@ -79,7 +80,10 @@ it("[PRIV-16] A saved customer ticks the box for offers: staff see it on the ord
   expect(await told(silent.id)).toBeUndefined();
   expect(await told(ticked.id)).toBe(true);
   expect(await told(ticked.id, await signIn("STAFF"))).toBe(true);
-  expect(await told(ticked.id, await signIn("STAFF", "customers.read"))).toBeUndefined();
+  // Somebody who may not read customers gets the order without a word of it, also in its history.
+  const hidden = await page(ticked.id, await signIn("STAFF", "customers.read"));
+  expect(hidden.audit.map(({ action }: { action: string }) => action)).toContain("order.created");
+  expect(JSON.stringify(hidden)).not.toContain("wantsOffers");
 
   await saveOffers(pekka.id, true);
   expect((await customer(pekka.id)).marketingConsent).toBe(true);
