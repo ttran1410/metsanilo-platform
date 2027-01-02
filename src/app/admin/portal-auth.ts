@@ -113,7 +113,7 @@ export async function adminNavigation(): Promise<AdminNavigationItem[]> {
     { id: "reviews", label: "Reviews", group: "Catalog", enabled: await can("reviews.read") },
     // Content work without Settings (#603): two pages with their own permissions behind one menu item.
     { id: "media", label: "Storefront photos", enabled: photos },
-    { id: "theme", label: "Storefront theme", enabled: theme },
+    { id: "theme", label: "Look and theme", enabled: theme },
     { id: "storefront", label: "Storefront", group: "Catalog", href: photos ? "/admin/media" : "/admin/theme", enabled: photos || theme, shortcuts: [
       ...(photos ? [{ id: "photos", label: "Photos", href: "/admin/media" }] : []),
       ...(theme ? [{ id: "theme", label: "Look and theme", href: "/admin/theme" }] : []),

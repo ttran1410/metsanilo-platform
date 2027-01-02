@@ -69,7 +69,7 @@ Notifications are in-app alerts for staff (there is no email, SMS, or push). The
 
 ## Automation runner (`runAutomation`, `src/domain/operations.ts`)
 
-- Trigger: `POST /api/admin/automation/run` (`orders.transition`) from the dashboard's **Run automation** ([decision 0006](../decisions/0006-manual-time-based-automation.md)). No cron, scheduler, or worker exists.
+- Trigger: `POST /api/admin/automation/run` (`orders.transition`) from the dashboard's **Run automation** ([decision 0006](../decisions/0006-manual-time-based-automation.md)). The button first says what the run does, and it starts only when the person goes on (#938). No cron, scheduler, or worker exists.
 - Steps, using the shop timezone:
   1. If hour ≥ 10: each of today's `CONFIRMED` orders → `PICKING`, except an order whose customer [asked to cancel](orders.md#asking-to-cancel-1221). It stays until staff cancel or keep it; after Keep, the next run moves it (#1505). A request that comes during the run counts too.
   2. Each `NEW` order older than 15 minutes → `NEW_ORDER_OVERDUE` notification.
