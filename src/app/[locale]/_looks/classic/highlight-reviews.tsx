@@ -34,7 +34,6 @@ export function HighlightReviews({
       countNote: reviewCount === 1 ? "1 julkaistu arvostelu" : `${reviewCount} julkaistua arvostelua`,
       verifiedBadge: "✓ Vahvistettu ostaja",
       publicReview: "Julkinen arvostelu",
-      readAll: "Lue kaikki arvostelut",
     },
     en: {
       eyebrow: "WHAT OUR CUSTOMERS SAY",
@@ -42,7 +41,6 @@ export function HighlightReviews({
       countNote: reviewCount === 1 ? "1 published review" : `${reviewCount} published reviews`,
       verifiedBadge: "✓ Verified buyer",
       publicReview: "Public review",
-      readAll: "Read all reviews",
     },
   }[locale];
   const words = highlightWords[locale];
@@ -53,7 +51,7 @@ export function HighlightReviews({
         <div>
           <p className="text-xs font-extrabold uppercase tracking-widest text-[var(--moss)]">{copy.eyebrow}</p>
           <h2 className="text-2xl md:text-3xl font-serif font-semibold text-[var(--store-ink)] mt-1 tracking-tight">{words.title}</h2>
-          <p className="mt-2 text-sm text-[var(--store-muted)]">{words.picked} · <Link href={`/${locale}/reviews`} className="inline-block py-2 font-bold text-[var(--moss)] underline underline-offset-4">{words.all}</Link></p>
+          <p className="mt-2 text-sm text-[var(--store-muted)]">{words.picked}</p>
         </div>
 
         <div className="inline-flex items-center gap-2.5 bg-[var(--store-primary-soft)] border border-[var(--store-primary-soft-strong)] px-4 py-2 rounded-full text-xs font-bold text-[var(--store-ink)] shadow-xs">
@@ -104,7 +102,7 @@ export function HighlightReviews({
           href={`/${locale}/reviews`}
           className="btn btn-secondary rounded-full px-6 py-2.5 text-sm font-extrabold gap-2 inline-flex items-center shadow-xs hover:shadow-sm"
         >
-          <MessageSquare aria-hidden="true" />{copy.readAll}<ArrowRight aria-hidden="true" />
+          <MessageSquare aria-hidden="true" />{words.all}<ArrowRight aria-hidden="true" />
         </Link>
       </div>
     </section>

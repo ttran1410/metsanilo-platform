@@ -139,13 +139,16 @@ describe("reviews on the home page", () => {
     await everywhere("reviews", (html, where) => expect(seen(html), where).toEqual(["bad", "chosen", "nobody-chose", "old"]));
   });
 
-  it("says that the shop picked them, with a link to all reviews", async () => {
+  it("says that the shop picked them, with one link to all reviews", async () => {
     await write("chosen", { featured: true });
     const words = { fi: ["Asiakkaiden arvosteluja", "Valitsimme nämä itse", "Katso kaikki arvostelut"], en: ["Customer reviews", "Picked by us", "See all reviews"] };
     await everywhere("home", (html, where, _look, locale) => {
       const [title, picked, all] = words[locale];
       expect(html, where).toMatch(new RegExp(`<h2[^>]*>${title}</h2>`));
-      expect(html, where).toMatch(new RegExp(`${picked} · <a[^>]*href="/${locale}/reviews"[^>]*>${all}</a>`));
+      const part = html.slice(html.indexOf(`>${title}</h2>`)).split("</section>")[0];
+      expect(part, where).toContain(`>${picked}</p>`);
+      const links = [...part.matchAll(/<a[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map(([, href, words]) => [href, words.replace(/<[^>]+>/g, "")]);
+      expect(links, where).toEqual([[`/${locale}/reviews`, all]]);
     });
   });
 
