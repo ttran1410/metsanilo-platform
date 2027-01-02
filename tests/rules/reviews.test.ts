@@ -9,18 +9,23 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import ShopPage from "@/app/[locale]/page";
 import ReservePage from "@/app/[locale]/reserve/page";
 import ReviewsPage from "@/app/[locale]/reviews/page";
-import { PATCH, PUT } from "@/app/api/admin/reviews/route";
+import WriteReviewPage from "@/app/[locale]/reviews/write/page";
+import { DELETE, GET, PATCH, POST, PUT } from "@/app/api/admin/reviews/route";
+import { PUT as SWITCH } from "@/app/api/admin/reviews/visibility/route";
+import { GET as SHOP_REVIEWS, POST as WRITE } from "@/app/api/public/reviews/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { auditEntries, availability, packages, products, reviews, shops } from "@/db/schema";
+import { auditEntries, availability, customers, orders, packages, products, reviews, shops } from "@/db/schema";
+import { getOrMakeOrderLink } from "@/domain/order-links";
 import { recalculateReviewRollup } from "@/domain/reviews";
 import { resetEnvForTests } from "@/lib/env";
 import { dateKeyInTimezone } from "@/lib/format";
+import type { Role } from "@/lib/permissions";
 import { provisionAuthenticatedTestUser } from "../auth-fixture";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", async (importOriginal) => ({ ...await importOriginal<object>(), usePathname: () => "/en", useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push() {}, replace() {}, refresh() {} }) }));
 
-// The rules about reviews that the owner approved on 2 January 2027 (#1506). All people are made up.
+// The rules about reviews that the owner approved on 2 January 2027 (#1506, #1512). All people are made up.
 const SHOP = "shop-main";
 const ZONE = "Europe/Helsinki";
 const TODAY = dateKeyInTimezone(ZONE, new Date());
@@ -56,11 +61,20 @@ const write = async (id: string, values: Partial<typeof reviews.$inferInsert> = 
   await recalculateReviewRollup(database);
 };
 const stored = async (id: string) => (await database.query.reviews.findFirst({ where: eq(reviews.id, id) }))!;
-async function send(route: typeof PUT, id: string, change: object) {
+async function send(route: typeof PUT, id: string, change: object, cookie = admin) {
   const body = JSON.stringify({ id, expectedUpdatedAt: (await stored(id)).updatedAt, ...change });
-  const response = await route(new Request("http://localhost/api/admin/reviews", { method: route === PUT ? "PUT" : "PATCH", headers: { cookie: admin, "content-type": "application/json" }, body }));
+  const response = await route(new Request("http://localhost/api/admin/reviews", { method: route === PUT ? "PUT" : "PATCH", headers: { cookie, "content-type": "application/json" }, body }));
   return { status: response.status, body: await response.json() };
 }
+
+const publish = (id: string, cookie = admin) => send(PATCH, id, { status: "APPROVED" }, cookie);
+const signIn = async (role: Role) => (await provisionAuthenticatedTestUser(database, { id: role, shopId: SHOP, role, email: `own-${role.toLowerCase()}@example.test`, password: "Disposable-test-password-506!" })).headers.get("cookie")!;
+/** Staff write down what a customer said. */
+async function add(name: string, more: object = {}, cookie = admin) {
+  const response = await POST(new Request("http://localhost/api/admin/reviews", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ displayName: name, rating: 5, originalText: `Own words of ${name}`, acknowledgementSource: "PHONE", ...more }) }));
+  return { status: response.status, id: (await response.json()).data?.id as string };
+}
+const remove = async (id: string) => (await DELETE(new Request(`http://localhost/api/admin/reviews?${new URLSearchParams({ id, expectedUpdatedAt: (await stored(id)).updatedAt })}`, { method: "DELETE", headers: { cookie: admin } }))).status;
 
 const pages = { home: ShopPage, reserve: ReservePage, reviews: ReviewsPage };
 // The reservation opens with a bucket chosen: that is where Sato shows the average.
@@ -72,6 +86,117 @@ async function everywhere(page: keyof typeof pages, check: (html: string, where:
     for (const locale of LOCALES) check(await draw(page, locale), `${page}, ${look}, ${locale}`, look, locale);
   }
 }
+
+/** Whose words the page shows. */
+const seen = (html: string) => [...new Set([...html.matchAll(/Own words of ([a-z-]+)/g)].map(([, id]) => id))].sort();
+
+it('[REV-05] For berries bought before the website, staff can choose the customer. The review then says "Verified buyer"', async () => {
+  // A saved customer without an order.
+  await database.insert(customers).values({ id: "riitta", shopId: SHOP, name: "Riitta Esimerkki", mobile: "+358405550101", createdAt: WRITTEN, updatedAt: WRITTEN });
+  // Sato also explains the words above the list: that is not a badge.
+  const badges = (html: string) => html.match(/(Verified buyer|Vahvistettu ostaja)(?! (means|tarkoittaa))/g)?.length ?? 0;
+  const worker = await signIn("STAFF");
+  const added = await add("riitta", { customerId: "riitta" }, worker);
+  expect(added.status).toBe(201);
+  const other = await add("somebody");
+  await write("written-in-the-shop", { status: "PENDING" });
+  for (const id of [added.id, other.id, "written-in-the-shop"]) expect((await publish(id)).status).toBe(200);
+  await everywhere("reviews", (html, where) => {
+    expect(seen(html), where).toEqual(["riitta", "somebody", "written-in-the-shop"]);
+    expect(badges(html), where).toBe(1);
+  });
+  // The same for a review that the customer wrote.
+  expect((await send(PATCH, "written-in-the-shop", { action: "link_identity", customerId: "riitta" })).status).toBe(200);
+  await everywhere("reviews", (html, where) => expect(badges(html), where).toBe(2));
+  for (const id of [added.id, "written-in-the-shop"]) expect(await stored(id)).toMatchObject({ customerId: "riitta", orderId: null, verifiedBuyer: true });
+});
+
+it("[REV-07] If staff change the name on a review, it must be published again", async () => {
+  await write("aino", { reviewerName: "Aino E.", displayName: "Aino E.", featured: true });
+  for (const [route, name] of [[PATCH, "Aino K."], [PUT, "Aino L."]] as const) {
+    expect((await send(route, "aino", { action: "publication_identity", isAnonymous: false, reviewerName: name, displayName: route === PUT ? name : undefined, consentSource: "PHONE", consentNote: "Asked by phone" })).status).toBe(200);
+    for (const page of ["home", "reviews"] as const) await everywhere(page, (html, where) => expect(html, where).not.toMatch(/Own words|Aino/));
+    expect(await database.query.shops.findFirst()).toMatchObject({ reviewCount: 0 });
+    expect((await publish("aino")).status).toBe(200);
+    await everywhere("reviews", (html, where) => expect(html, where).toContain(name));
+  }
+  // The edit form sends the name also by itself. That never changes what visitors see.
+  expect((await send(PUT, "aino", { displayName: "Somebody else" })).status).toBe(200);
+  await everywhere("reviews", (html, where) => {
+    expect(html, where).toContain("Aino L.");
+    expect(html, where).not.toContain("Somebody else");
+  });
+});
+
+it.each<[Role, boolean]>([["STAFF", false], ["MANAGER", true], ["ADMIN", true], ["CONTENT_CREATOR", true]])("[REV-08] Workers can add a review but not publish it. Managers, admins and content creators can publish: %s", async (role, mayPublish) => {
+  const cookie = await signIn(role);
+  const [one, several] = [await add("one", {}, cookie), await add("several", {}, cookie)];
+  expect([one.status, several.status]).toEqual([201, 201]);
+  expect((await publish(one.id, cookie)).status).toBe(mayPublish ? 200 : 403);
+  const { updatedAt } = await stored(several.id);
+  const together = await PATCH(new Request("http://localhost/api/admin/reviews", { method: "PATCH", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ action: "bulk_moderate", status: "APPROVED", reviews: [{ id: several.id, expectedUpdatedAt: updatedAt }] }) }));
+  expect(together.status).toBe(mayPublish ? 200 : 403);
+  for (const { id } of [one, several]) expect((await stored(id)).status).toBe(mayPublish ? "APPROVED" : "PENDING");
+});
+
+it.each(["rejected with a reason", "deleted"])("[REV-09] A published review leaves the shop when staff reject it with a reason, or delete it: %s", async (how) => {
+  await write("leaves", { featured: true });
+  await write("stays", { rating: 3, featured: false });
+  await everywhere("home", (html, where) => expect(seen(html), where).toEqual(["leaves"]));
+  await everywhere("reviews", (html, where) => expect(seen(html), where).toEqual(["leaves", "stays"]));
+  if (how === "deleted") {
+    expect(await remove("leaves")).toBe(200);
+    expect(await stored("leaves")).toBeUndefined();
+  } else {
+    expect((await send(PATCH, "leaves", { status: "REJECTED", rejectionReason: "UNRELATED" })).status).toBe(200);
+    expect(await stored("leaves")).toMatchObject({ status: "REJECTED", rejectionReason: "UNRELATED" });
+  }
+  await everywhere("home", (html, where) => expect(seen(html), where).toEqual([]));
+  await everywhere("reviews", (html, where) => expect(seen(html), where).toEqual(["stays"]));
+  // Its stars leave too.
+  expect(await database.query.shops.findFirst()).toMatchObject({ reviewCount: 1, ratingAvg: 3 });
+});
+
+it("[REV-10] Reviews are switched off: customers see none and cannot write one. Staff can still work with them", async () => {
+  await write("aino", { featured: true });
+  await database.update(shops).set({ orderPageVisible: true });
+  await database.insert(orders).values({
+    id: "one", shopId: SHOP, publicReference: "R-ONE", idempotencyKey: "one", productId: "bilberry", packageId: "bilberry-5", productNameFi: "Mustikka", productNameEn: "Bilberry", packageLabelFi: "5 l", packageLabelEn: "5 l", quantity: 1, volumeMl: 5000, itemSubtotalCents: 3500,
+    fulfillmentDate: TODAY, completedAt: new Date().toISOString(), fulfillmentMethod: "PICKUP", customerName: "Aino Esimerkki", mobile: "+358405550101", locale: "fi", status: "PICKED_UP", createdAt: WRITTEN, updatedAt: WRITTEN,
+  });
+  await getOrMakeOrderLink(database, { orderId: "one", askForReview: false, actor: "admin", access: { canUpdate: true, canReadReviews: true } });
+  const linkToken = (await database.query.orderLinks.findFirst())!.token;
+  const writeOne = async (more: object = {}) => (await WRITE(new Request("http://localhost/api/public/reviews", { method: "POST", body: JSON.stringify({ displayName: "Aino E.", rating: 5, reviewText: "Very good berries", publicationAcknowledgement: true, locale: "en", ...more }) }))).status;
+  const turn = async (visible: boolean) => expect((await SWITCH(new Request("http://localhost/api/admin/reviews/visibility", { method: "PUT", headers: { cookie: admin, "content-type": "application/json" }, body: JSON.stringify({ visible }) }))).status).toBe(200);
+  const forCustomers = async () => (await (await SHOP_REVIEWS(new Request("http://localhost/api/public/reviews?locale=en"))).json()).data;
+
+  await turn(false);
+  for (const page of ["home", "reserve"] as const) await everywhere(page, (html, where) => expect(html, where).not.toMatch(/Own words|published review|julkaistu/));
+  for (const look of LOOKS) {
+    await database.update(shops).set({ storefrontLook: look });
+    for (const locale of LOCALES) for (const page of [ReviewsPage, WriteReviewPage]) {
+      await expect(page({ params: Promise.resolve({ locale }), searchParams: Promise.resolve({}) }), `${look}, ${locale}`).rejects.toHaveProperty("digest", "NEXT_HTTP_ERROR_FALLBACK;404");
+    }
+  }
+  expect(await forCustomers()).toMatchObject({ reviews: [], rollup: { ratingAvg: 0, reviewCount: 0 } });
+  expect([await writeOne(), await writeOne({ linkToken })]).toEqual([404, 409]);
+  expect(await database.select().from(reviews)).toHaveLength(1);
+
+  const added = await add("pekka");
+  expect(added.status).toBe(201);
+  const list = await GET(new Request("http://localhost/api/admin/reviews?page=1", { headers: { cookie: admin } }));
+  expect((await list.json()).data.items).toHaveLength(2);
+  expect((await publish(added.id)).status).toBe(200);
+  expect((await send(PATCH, added.id, { sellerReplyText: "Thank you!" })).status).toBe(200);
+  expect((await send(PATCH, "aino", { status: "REJECTED", rejectionReason: "SPAM" })).status).toBe(200);
+  expect(await remove("aino")).toBe(200);
+  expect(await forCustomers()).toMatchObject({ reviews: [] });
+
+  // On again, the same requests work, so only the switch refused them.
+  await turn(true);
+  await everywhere("reviews", (html, where) => expect(seen(html), where).toEqual(["pekka"]));
+  expect([await writeOne(), await writeOne({ linkToken })]).toEqual([201, 201]);
+});
 
 it("[REV-06] The shop shows only the customer's own words, and nobody can change them or the stars", async () => {
   // Staff wrote another text before this rule.
@@ -106,7 +231,7 @@ it("lets staff still change the name, the source and the shop's answer", async (
   expect(await stored("aino")).toMatchObject({ displayName: "Aino K.", acknowledgementSource: "PHONE", sellerReplyText: "Thank you!", rating: 5, originalText: "Own words of aino" });
 });
 
-describe("reviews on the home page", () => {
+describe("[REV-11] The home page shows only 5-star reviews that staff chose. With none, that part is hidden. The Reviews page shows all published ones", () => {
   it.each([1, 2, 3, 4])("refuses to feature a review with %s stars, and changes nothing", async (rating) => {
     await write("aino", { rating });
     const before = await stored("aino");
@@ -134,7 +259,7 @@ describe("reviews on the home page", () => {
     await write("old", { rating: 4, featured: true });
     await write("bad", { rating: 1 });
     await write("rejected", { rating: 1, status: "REJECTED" });
-    const seen = (html: string) => [...new Set([...html.matchAll(/Own words of ([a-z-]+)/g)].map(([, id]) => id))].sort();
+    await write("waiting", { status: "PENDING" });
     await everywhere("home", (html, where) => expect(seen(html), where).toEqual(["chosen"]));
     await everywhere("reviews", (html, where) => expect(seen(html), where).toEqual(["bad", "chosen", "nobody-chose", "old"]));
   });
