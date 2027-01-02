@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GET, POST } from "@/app/api/public/reviews/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
-import { customers, products, reviews, shops } from "@/db/schema";
+import { authUsers, customers, products, reviews, shops, users } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 
 const directory = mkdtempSync(join(tmpdir(), "metsanilo-reviews-api-"));
@@ -30,22 +30,44 @@ afterAll(() => {
 });
 
 const complete = { displayName: "Aino E.", isAnonymous: false, rating: 4, reviewText: "Hyviä ja puhtaita marjoja.", publicationAcknowledgement: true, locale: "fi" };
+let visitor = 0;
+/** Each time from another connection, because one may send only 10 reviews an hour. */
 const send = async (body: object) => {
-  const response = await POST(new Request("http://localhost/api/public/reviews", { method: "POST", body: JSON.stringify(body) }));
+  const response = await POST(new Request("http://localhost/api/public/reviews", { method: "POST", headers: { "x-forwarded-for": `198.51.100.${++visitor}` }, body: JSON.stringify(body) }));
   return { status: response.status, body: await response.json() };
 };
 const saved = (id: string) => database.query.reviews.findFirst({ where: eq(reviews.id, id) });
 
-it("saves a review for staff to read", async () => {
-  const { status, body } = await send(complete);
-  expect(status).toBe(201);
-  expect(await saved(body.data.id)).toMatchObject({ displayName: "Aino E.", rating: 4, originalText: "Hyviä ja puhtaita marjoja.", status: "PENDING", contact: null });
-});
+describe("[REV-01] Anyone can write a review without an account: 1 to 5 stars, at least 10 letters, and a name or \"Publish without a name\"", () => {
+  it("saves a review for staff to read", async () => {
+    const { status, body } = await send(complete);
+    expect(status).toBe(201);
+    expect(await saved(body.data.id)).toMatchObject({ displayName: "Aino E.", rating: 4, originalText: "Hyviä ja puhtaita marjoja.", status: "PENDING", contact: null });
+  });
 
-it("saves a review without a name, and asks for none", async () => {
-  const { status, body } = await send({ ...complete, displayName: undefined, isAnonymous: true });
-  expect(status).toBe(201);
-  expect(await saved(body.data.id)).toMatchObject({ isAnonymous: true, reviewerName: null });
+  it("saves a review without a name, and asks for none", async () => {
+    const { status, body } = await send({ ...complete, displayName: undefined, isAnonymous: true });
+    expect(status).toBe(201);
+    expect(await saved(body.data.id)).toMatchObject({ isAnonymous: true, reviewerName: null });
+  });
+
+  it.each([1, 2, 3, 4, 5])("saves a review with %s stars and ten characters from somebody who is not signed in, and makes no account", async (rating) => {
+    const { status, body } = await send({ ...complete, rating, reviewText: "Mustikoita" });
+    expect(status).toBe(201);
+    expect(await saved(body.data.id)).toMatchObject({ rating, originalText: "Mustikoita", displayName: "Aino E." });
+    expect([await database.select().from(users), await database.select().from(authUsers)]).toEqual([[], []]);
+  });
+
+  it.each([
+    ["the permission to publish", { publicationAcknowledgement: undefined }], ["a rating", { rating: undefined }], ["a rating from 1 to 5", { rating: 6 }], ["a rating of at least 1", { rating: 0 }], ["whole stars", { rating: 4.5 }],
+    ["ten characters", { reviewText: "Hyvä" }], ["one more than nine characters", { reviewText: "Marjoista" }], ["ten characters that are not spaces", { reviewText: "Hyvä            " }], ["a name", { displayName: " " }],
+  ])("refuses a review without %s", async (_name, change) => {
+    const before = await database.select().from(reviews);
+    const { status, body } = await send({ ...complete, ...change });
+    expect(status).toBe(422);
+    expect(body).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
+    expect(await database.select().from(reviews)).toEqual(before);
+  });
 });
 
 it("ignores the old question about the customer register, and never makes a customer (#1143)", async () => {
@@ -81,15 +103,6 @@ it("refuses a body that is not JSON (#751)", async () => {
   const response = await POST(new Request("http://localhost/api/public/reviews", { method: "POST", body: "{not json" }));
   expect(response.status).toBe(422);
   expect(await response.json()).toMatchObject({ code: "VALIDATION_ERROR" });
-});
-
-it.each([
-  ["the permission to publish", { publicationAcknowledgement: undefined }], ["a rating", { rating: undefined }], ["a rating from 1 to 5", { rating: 6 }],
-  ["ten characters", { reviewText: "Hyvä" }], ["ten characters that are not spaces", { reviewText: "Hyvä            " }], ["a name", { displayName: " " }],
-])("refuses a review without %s", async (_name, change) => {
-  const { status, body } = await send({ ...complete, ...change });
-  expect(status).toBe(422);
-  expect(body).toMatchObject({ code: "VALIDATION_ERROR", correlationId: expect.any(String) });
 });
 
 it("takes and shows no reviews while they are hidden", async () => {
