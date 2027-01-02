@@ -118,7 +118,7 @@ Every tool follows the same phases. The full steps are in [.agents/skills/develo
 | 3. Clarify | Ask every open question in one list and wait | — | Answer questions |
 | 4. Design | Compare minimal, clean, and pragmatic approaches; recommend one | `architect` ×2-3 | Choose and approve (behavior, data, production tasks) |
 | 5. Build | Failing test first for bugs; implement in the owning layer; run the verification for the task class | main agent | — |
-| 6. Review | Check the diff per focus: correctness, rules, tests, simplicity, security; only high-confidence findings | `reviewer` ×4-5 | Decide which findings to fix |
+| 6. Review | Behavior for every change of code; risk too when it touches a [risk file](.agents/agents/reviewer.md#risk). A finding needs proof | `reviewer` ×1-2 | Decide when a fix changes what was agreed, or after two rounds |
 | 7. Docs | Update every doc whose `code:` paths changed | `docs-keeper` | — |
 | 8. PR | Title `<type>(<area>): <summary>`, template filled, `Closes #N`; `npm run verify:github` until it is green; never merge | main agent | Merge |
 
@@ -155,7 +155,7 @@ Shared skills live in `.agents/skills/` (installed with `npx skills`, pinned in 
 | Clarify | `grilling`, `domain-modeling` (both through `grill-with-docs`) |
 | Design | `codebase-design` |
 | Build | `tdd`, `diagnosing-bugs`, `vercel-react-best-practices`, `vercel-composition-patterns`, `playwright-cli` (local E2E) |
-| Review | `code-review` |
+| Review, only when the owner asks for more | `code-review` |
 | Docs and instructions | `writing-for-agents`, `domain-modeling` |
 | Release | `wizard` (owner-only steps) |
 | Learn | `retro` |

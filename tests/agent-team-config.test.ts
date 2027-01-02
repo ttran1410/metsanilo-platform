@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 describe("shared AI team configuration", () => {
@@ -11,6 +11,15 @@ describe("shared AI team configuration", () => {
       expect(adapter).toContain('developer_instructions = "');
       expect(realpathSync(`.claude/agents/${brief}`)).toBe(realpathSync(`.agents/agents/${brief}`));
     }
+  });
+
+  it("names only risk files that exist, in one list that /develop uses", () => {
+    const brief = readFileSync(".agents/agents/reviewer.md", "utf8");
+    const list = brief.split("**Risk files.**")[1].split("\n\n")[1];
+    const paths = [...list.matchAll(/`([^`]+)`/g)].map(([, path]) => path).filter((path) => /^(src|drizzle|scripts|next\.config)/.test(path));
+    expect(paths).toEqual(expect.arrayContaining(["src/db", "drizzle", "src/domain", "src/app/api", "src/app/admin/portal-auth.ts", "next.config.ts", "src/lib/permissions.ts"]));
+    expect(paths.filter((path) => !existsSync(path))).toEqual([]);
+    expect(readFileSync(".agents/skills/develop/SKILL.md", "utf8")).toContain("Risk files in `.agents/agents/reviewer.md`");
   });
 
   it("preserves explicit invocation for restricted skills", () => {
