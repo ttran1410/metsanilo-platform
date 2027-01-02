@@ -29,6 +29,8 @@ test.describe("The order list beside the preview", { tag: ["@ui", "@layout"] }, 
     const name = page.getByRole("table").getByText("Matti Virtanen", { exact: true });
     await expect(name).toBeVisible();
     // Nothing is cut off. Before #938 one letter was left.
-    await expect.poll(() => name.evaluate((cell) => cell.scrollWidth - cell.clientWidth)).toBeLessThanOrEqual(0);
+    await expect
+      .poll(() => name.evaluate((cell) => cell.scrollWidth - cell.clientWidth))
+      .toBeLessThanOrEqual(0);
   });
 });
