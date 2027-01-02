@@ -17,9 +17,9 @@ import { AdminNote } from "../../../ui/admin-messages";
 import { canChangeDeliveryFee, DELIVERY_FEE_LOCKED_REASON, mustKeepDeliveryFee, pickupLockedReason } from "../../detail/order-detail-capabilities";
 import { euroText, parseEuros } from "../../detail/order-facts";
 import { AgreedPriceDialog, PriceQuestion, useAgreedPrice } from "../../form/agreed-price";
-import { contactErrors, deliveryErrors, findPackage, itemKey, packagesText, savedMobile, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderDraft, type OrderFieldErrors } from "../../form/order-form-model";
+import { canOrderSeveral, contactErrors, deliveryErrors, findPackage, isChangedPackage, itemKey, packagesText, savedMobile, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderDraft, type OrderFieldErrors, type Shown } from "../../form/order-form-model";
 import { CustomerAbout } from "../../form/customer-question";
-import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, type FormBanner, type SummaryRow } from "../../form/order-form-parts";
+import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, withChange, type FormBanner, type SummaryRow } from "../../form/order-form-parts";
 import { firstName } from "../../form/question-box";
 import { useOrderCustomer } from "../../form/use-order-customer";
 import { useOrderStock } from "../../form/use-order-stock";
@@ -50,7 +50,7 @@ function draftOf(order: Order): OrderDraft {
 
 const stepOf = (errors: OrderFieldErrors) => errors.customerName || errors.mobile || errors.email || errors.facebookProfile ? 0 : errors.fulfillmentDate ? 1 : 2;
 
-export function OrderEditForm({ initial, products, hasRecordedPayment = false, heldCents = 0, canOverrideDeliveryFee = false, canChangeItemPrice = false, canReadCustomers = false, canSaveProfile = false, moveScope = null, shopToday: today, onLoadLatest }: {
+export function OrderEditForm({ initial, products, hasRecordedPayment = false, heldCents = 0, canOverrideDeliveryFee = false, canChangeItemPrice = false, canReadCustomers = false, canSaveProfile = false, moveScope = null, shopToday: today, onLoadLatest, onPackagesChanged }: {
   initial: Order;
   products: FormProduct[];
   hasRecordedPayment?: boolean;
@@ -66,6 +66,8 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, h
   shopToday: string;
   /** Replaces this form with the saved order; rejects when it did not load. */
   onLoadLatest?: () => Promise<void>;
+  /** Loads the berries and prices again and keeps what was typed (#1367). */
+  onPackagesChanged?: () => void;
 }) {
   const router = useRouter();
   const phone = usePhone();
@@ -109,7 +111,9 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, h
   const itemChanged = itemKey(draft) !== sold.item;
   const placeChanged = itemChanged || changed("fulfillmentDate");
   const pack = findPackage(products, draft);
-  const price = useAgreedPrice(itemKey(draft), pack ? pack.priceCents * draft.quantity : sold.cents, sold);
+  // The berries it was sold with keep the normal price of when the form opened, so new prices never reprice them (#713).
+  const [normalAtOpen] = useState(() => pack ? pack.priceCents * draft.quantity : sold.cents);
+  const price = useAgreedPrice(itemKey(draft), !itemChanged ? normalAtOpen : pack ? pack.priceCents * draft.quantity : sold.cents, sold);
   const priceChanged = itemChanged ? price.isAgreed : price.cents !== sold.cents;
   // Unchanged berries keep the litres they were sold with, whatever the catalog says now (#713).
   const volumeMl = itemChanged ? (pack?.volumeMl ?? 0) * draft.quantity : initial.volumeMl;
@@ -148,7 +152,8 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, h
   const savesProfile = canSaveProfile && customer !== null && profileToSave === customer.id;
   const cannotSave = (placeChanged && isRefused(check)) || price.undecided || !draft.fulfillmentDate;
 
-  const say = (title: string, text: string, action?: FormBanner["action"], forQuestion = false) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1, forQuestion }));
+  const say = (title: string, text: string, action?: FormBanner["action"], forQuestion = false, refused?: Shown) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1, forQuestion, refused }));
+  const shown: Shown = { item: itemKey(draft), cents: price.cents, volumeMl };
   if (banner?.forQuestion && !who.question) setBanner(null);
   /** The question stands in the first step, and the focus goes there. */
   function askFirst(title: string) {
@@ -184,6 +189,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, h
       ...(delivery && { ...only("streetAddress", text(draft.streetAddress)), ...only("postalCode", text(draft.postalCode)), ...only("city", text(draft.city)) }),
       ...(delivery && !closed && (changed("deliveryFee") || changed("fulfillmentMethod")) && { deliveryFeeCents: feeCents }),
       ...(priceChanged && { agreedItemSubtotalCents: price.cents, ...(price.isAgreed && { adjustmentReason: price.reason }) }),
+      ...(itemChanged && pack && { shownVolumeMl: volumeMl, ...(!priceChanged && { shownSubtotalCents: price.cents }) }),
       ...(savesProfile && { profileSaveIntent: "SAVE", expectedCustomerVersion: customer.version }),
     };
   }
@@ -208,6 +214,10 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, h
       if (Object.keys(failure.fields).length > 0) return refuse(failure.fields);
       if (failure.question && who.show(failure.question)) return askFirst("Not saved.");
       reload();
+      if (isChangedPackage(failure.code)) {
+        onPackagesChanged?.();
+        return say("Not saved.", "", undefined, false, shown);
+      }
       return say("Not saved.", failure.text);
     }
     router.replace(`${backHref}${backHref.includes("?") ? "&" : "?"}updated=1`);
@@ -254,7 +264,7 @@ export function OrderEditForm({ initial, products, hasRecordedPayment = false, h
   const addressOnly = delivery ? [<FormSection key="address" title="Address">{addressFields}</FormSection>] : [];
   return (
     <OrderFormPage
-      phone={phone} label={`Edit ${initial.publicReference}`} banner={banner} unsaved={changes.length > 0 || savesProfile} step={step} onStep={(next) => void goTo(next)} cancelHref={backHref} cancelLabel="Discard" onSubmit={() => void save()} total={total} nextDisabled={step === 1 && cannotSave}
+      phone={phone} label={`Edit ${initial.publicReference}`} banner={withChange(banner, shown, canOrderSeveral(pack))} unsaved={changes.length > 0 || savesProfile} step={step} onStep={(next) => void goTo(next)} cancelHref={backHref} cancelLabel="Discard" onSubmit={() => void save()} total={total} nextDisabled={step === 1 && cannotSave}
       mainButton={<AdminButton key="save" type="submit" kind="main" disabled={cannotSave || (changes.length === 0 && !savesProfile)} saving={saving}>Save changes</AdminButton>}
       sections={closed ? phone ? [<div key="who" className="ui-entry-section">{closedNote}{customerFields}{addressOnly}</div>] : [<>{closedNote && <div className="ui-entry-section">{closedNote}</div>}{customerFields}</>, ...addressOnly] : phone ? [
         customerFields,

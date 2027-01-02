@@ -17,7 +17,7 @@ import { realOrder } from "./test-orders";
 const nowIso = () => new Date().toISOString();
 
 import { comparableAnswers, takeOrderCustomer, type CustomerAnswer } from "./order-customer";
-import { intakeOrderCore, type ExternalOrderChannelInput } from "./order-intake";
+import { assertAsShown, intakeOrderCore, type ExternalOrderChannelInput } from "./order-intake";
 import { countryOf, shopCountry } from "./shop-location";
 
 export async function createExternalOrder(
@@ -39,6 +39,8 @@ export async function createHistoricalOrder(database: Database, input: {
   itemSubtotalCents?: number; deliveryFeeCents?: number; completedStatus: "PICKED_UP" | "DELIVERED";
   /** When the customer received the order, with an offset. An inline payment gets the same time (#765). */
   completedAt: string;
+  /** The litres the form showed; other litres now refuse the order (#1367). */
+  shownVolumeMl?: number;
   source: string; reason: string; paymentAmountCents?: number; paymentMethod?: "CASH" | "BANK_TRANSFER" | "MOBILEPAY" | "CARD" | "OTHER";
   /** What staff answered about who got the order (#1176). Without the one that is needed, nothing is saved. */
   customerAnswers?: CustomerAnswer[];
@@ -89,6 +91,7 @@ export async function createHistoricalOrder(database: Database, input: {
     if (row.package.volumeMl !== 10000 && input.quantity !== 1) throw new DomainError("INVALID_QUANTITY", "Only the 10 litre package supports quantity", 422);
     const volumeMl = row.package.volumeMl * input.quantity;
     const subtotal = input.itemSubtotalCents ?? row.package.priceCents * input.quantity;
+    assertAsShown({ shownVolumeMl: input.shownVolumeMl }, { subtotalCents: subtotal, volumeMl });
     const totalCents = orderTotalCents(subtotal, deliveryFee)!;
     if (paymentCents !== undefined) {
       await assertPaymentMethodEnabled(tx, paymentMethod);

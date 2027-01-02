@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { History } from "lucide-react";
 import { nameFits } from "@/domain/customer-search";
@@ -17,8 +17,8 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { parseEuros } from "../detail/order-facts";
 import { orderDay, orderMoney } from "../list/order-presentation";
 import { AgreedPriceDialog, PriceQuestion, useAgreedPrice } from "./agreed-price";
-import { contactErrors, contactValues, customerValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, firstOrderable, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors, type SaveFailure, type SetDraft } from "./order-form-model";
-import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, type FormBanner } from "./order-form-parts";
+import { canOrderSeveral, contactErrors, contactValues, customerValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, firstOrderable, isChangedPackage, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors, type SaveFailure, type SetDraft, type Shown } from "./order-form-model";
+import { AddressFields, BerryFields, CustomerFields, DayFields, FormSection, isRefused, MethodChoice, MoneyRows, OrderFormPage, StockNote, summaryDay, SummaryRows, useOtherDay, withChange, type FormBanner } from "./order-form-parts";
 import { CustomerAbout } from "./customer-question";
 import { useOrderCustomer } from "./use-order-customer";
 import { useOrderStock } from "./use-order-stock";
@@ -47,7 +47,9 @@ type NewStatus = "NEW" | "CONFIRMED";
 /** Starts again with an empty form after an order that this person cannot open. */
 export function NewOrder(props: { products: FormProduct[]; webShopPause?: { id: string } | null; /** The form was opened from this customer's page. */ forCustomer?: CustomerRow; fromWaiting?: FromWaiting; fromConversation?: FromConversation; /** Where the form was opened, when that is not Orders. */ cancelHref?: string } & NewOrderPermissions) {
   const [round, setRound] = useState(0);
-  return <NewOrderForm key={round} {...props} forCustomer={round === 0 ? props.forCustomer : undefined} fromWaiting={round === 0 ? props.fromWaiting : undefined} fromConversation={round === 0 ? props.fromConversation : undefined} cancelHref={round === 0 ? props.cancelHref : undefined} onAgain={() => setRound(round + 1)} />;
+  // As the form was opened: loading new prices must not change which place or conversation this order answers (#1367).
+  const [{ fromWaiting, fromConversation }] = useState(() => ({ fromWaiting: props.fromWaiting, fromConversation: props.fromConversation }));
+  return <NewOrderForm key={round} {...props} forCustomer={round === 0 ? props.forCustomer : undefined} fromWaiting={round === 0 ? fromWaiting : undefined} fromConversation={round === 0 ? fromConversation : undefined} cancelHref={round === 0 ? props.cancelHref : undefined} onAgain={() => setRound(round + 1)} />;
 }
 
 /** What the place fills in. A size that is no longer sold leaves the form's own choice. */
@@ -93,6 +95,8 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
   /** It takes no litres and no customer, so neither the day nor who orders can stop it. */
   const [isTest, setIsTest] = useState(false);
   const running = useRef(false);
+  /** For "Try again": it sends the form as it is then, not as it was when the answer got lost (#1367). */
+  const latestCreate = useRef<(status: NewStatus) => void>(() => {});
   const sources = useOrderSources();
   const { days, check, reload } = useOrderStock(draft, from);
   /** Somebody decided something about the berries, their day or price, or went on with them, or the litres have come. From then on nothing changes the berry by itself. */
@@ -117,7 +121,8 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
   const whoAsks = isTest ? null : who.question;
   const cannotSave = (!isTest && isRefused(check, override)) || price.undecided || !draft.fulfillmentDate;
 
-  const say = (title: string, text: string, action?: FormBanner["action"], forQuestion = false) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1, forQuestion }));
+  const say = (title: string, text: string, action?: FormBanner["action"], forQuestion = false, refused?: Shown) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1, forQuestion, refused }));
+  const shown: Shown = { item: itemKey(draft), cents: price.cents, volumeMl: (pack?.volumeMl ?? 0) * draft.quantity };
   if (banner?.forQuestion && !whoAsks) setBanner(null);
   function refuse(wrong: OrderFieldErrors) {
     const count = Object.keys(wrong).length;
@@ -133,10 +138,14 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
   }
 
   function explain(failure: SaveFailure, status: NewStatus) {
-    if (failure.unknown) return say(failure.title, failure.text, <AdminButton size="small" onClick={() => void create(status)}>Try again</AdminButton>);
+    if (failure.unknown) return say(failure.title, failure.text, <AdminButton size="small" onClick={() => latestCreate.current(status)}>Try again</AdminButton>);
     if (Object.keys(failure.fields).length > 0) return refuse(failure.fields);
     if (failure.question && who.show(failure.question)) return askFirst("Order not created.");
     reload();
+    if (isChangedPackage(failure.code)) {
+      router.refresh();
+      return say("Order not created.", "", undefined, false, shown);
+    }
     say("Order not created.", failure.code === "CAPACITY_CHANGED" ? `Another order just took ${berry} for that day. Choose fewer litres or another day.`
       : failure.code === "IDEMPOTENCY_CONFLICT" ? "Your first try did save an order, with the details you had then. Find it in Orders and change it there."
       : fromWaiting && (failure.code === "NOT_FOUND" || failure.text.includes("place in line")) ? "The place in line was changed or deleted meanwhile. Go back to the waiting list and look at it again."
@@ -160,7 +169,8 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
       ...(isTest ? { isTest } : { customerId: customer?.id, ...(who.answers.length > 0 && { customerAnswers: who.answers }), expectedCustomerVersion: customer?.version, profileSaveIntent: savesProfile ? "SAVE" : "ORDER_ONLY" }),
       ...(fromWaiting && { waitingEntry: { id: fromWaiting.id, expectedVersion: fromWaiting.version } }),
       ...(fromConversation && { conversationId: fromConversation.id }),
-      ...(override && !isTest && { allowDateOverride: true }), ...(price.isAgreed && { agreedItemSubtotalCents: price.cents, adjustmentReason: price.reason }),
+      ...(override && !isTest && { allowDateOverride: true }), ...(price.isAgreed ? { agreedItemSubtotalCents: price.cents, adjustmentReason: price.reason } : { shownSubtotalCents: price.cents }),
+      ...(pack && { shownVolumeMl: shown.volumeMl }),
     });
     running.current = false;
     setSaving(null);
@@ -180,6 +190,8 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
     if (phone) { showAdminToast(`Order created for ${orderDay(fulfillmentDate)}`); router.replace(`/admin/orders/${encodeURIComponent(id)}`); return; }
     router.replace(`/admin/orders?${new URLSearchParams({ created: id, open: id })}`);
   }
+
+  useEffect(() => { latestCreate.current = (status) => void create(status); });
 
   const stockNote = isTest ? null : <StockNote check={check} day={draft.fulfillmentDate} volumeMl={(pack?.volumeMl ?? 0) * draft.quantity} override={override} onOverride={canOverrideClosedDay ? (on) => { setBerryIsSet(true); setExceptionFor(on ? place : ""); } : undefined} onRetry={reload} />;
   const question = <PriceQuestion price={price} canChangePrice={canChangePrice} onKeep={() => setPricing(true)} />;
@@ -214,7 +226,7 @@ function NewOrderForm({ products, webShopPause, forCustomer, fromWaiting, fromCo
   if (products.length === 0) return <main className="ui-entry"><AdminNote kind="blocking-warning" title="There is nothing to sell." text="An order needs a berry with a package that is on sale." action={canReadProducts && <AdminButtonLink size="small" href="/admin/products">Open products</AdminButtonLink>} /></main>;
   return (
     <OrderFormPage
-      phone={phone} label="New order" banner={banner}
+      phone={phone} label="New order" banner={withChange(banner, shown, canOrderSeveral(pack))}
       note={step === 0 && (fromWaiting || fromConversation || webShopPause) && <>
         {fromWaiting && fromConversation && <AdminNote kind="information" id={`waiting-order-${fromWaiting.id}`} title="From the waiting list and the conversation." text={`Saving the order closes ${fromWaiting.name}'s place in line, also on another day, and links the order to the conversation.${fromConversation.canAnswer ? " A reply waits there after you save. You send it yourself." : ""}`} />}
         {fromWaiting && !fromConversation && <AdminNote kind="information" id={`waiting-order-${fromWaiting.id}`} title="From the waiting list." text={`Saving the order closes ${fromWaiting.name}'s place in line, also on another day.`} />}

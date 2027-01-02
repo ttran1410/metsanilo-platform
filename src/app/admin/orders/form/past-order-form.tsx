@@ -11,8 +11,8 @@ import { AdminNote, showAdminToast } from "../../ui/admin-messages";
 import { euroText, parseEuros } from "../detail/order-facts";
 import { methodName, methodOptions } from "../detail/payment-method-names";
 import { clock, orderMoney } from "../list/order-presentation";
-import { contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors } from "./order-form-model";
-import { AddressFields, BerryFields, Choices, CustomerFields, FormSection, MethodChoice, MoneyRows, OrderFormPage, SummaryRows, type FormBanner } from "./order-form-parts";
+import { canOrderSeveral, contactErrors, contactValues, deliveryErrors, deliveryValues, emptyDraft, findPackage, isChangedPackage, itemKey, packagesText, saveOrderForm, useOrderDraft, useOrderSources, type FormProduct, type OrderFieldErrors, type Shown } from "./order-form-model";
+import { AddressFields, BerryFields, Choices, CustomerFields, FormSection, MethodChoice, MoneyRows, OrderFormPage, SummaryRows, withChange, type FormBanner } from "./order-form-parts";
 import { CustomerAbout } from "./customer-question";
 import { useOrderCustomer } from "./use-order-customer";
 import { shopTimezone } from "../../shared/shop-location";
@@ -65,7 +65,8 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
   const berry = products.find(({ product }) => product.id === draft.productId)?.product.nameEn.toLowerCase();
 
   const clearError = (field: keyof OrderFieldErrors) => setErrors((old) => ({ ...old, [field]: undefined }));
-  const say = (title: string, text: string, action?: FormBanner["action"], forQuestion = false) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1, forQuestion }));
+  const say = (title: string, text: string, action?: FormBanner["action"], forQuestion = false, refused?: Shown) => setBanner((old) => ({ title, text, action, attempt: (old?.attempt ?? 0) + 1, forQuestion, refused }));
+  const shown: Shown = { item: itemKey(draft), cents: itemCents, volumeMl: (pack?.volumeMl ?? 0) * draft.quantity };
   if (banner?.forQuestion && !who.question) setBanner(null);
   function refuse(wrong: OrderFieldErrors) {
     const count = Object.keys(wrong).length;
@@ -103,15 +104,19 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
     const { productId, packageId, quantity, fulfillmentDate, fulfillmentMethod } = draft;
     const result = await saveOrderForm<{ id: string; publicReference: string }>("/api/admin/orders/historical", "POST", {
       idempotencyKey, source: draft.orderSource, productId, packageId, quantity, fulfillmentDate, fulfillmentMethod, customerId: customer?.id, ...(who.answers.length > 0 && { customerAnswers: who.answers }), ...contactValues(draft), ...deliveryValues(draft),
-      completedStatus: delivery ? "DELIVERED" : "PICKED_UP", completedAt: instantInTimezone(fulfillmentDate, time, timezone).toISOString(), itemSubtotalCents: itemCents, reason: reason.trim(),
+      completedStatus: delivery ? "DELIVERED" : "PICKED_UP", completedAt: instantInTimezone(fulfillmentDate, time, timezone).toISOString(), itemSubtotalCents: itemCents, ...(pack && { shownVolumeMl: shown.volumeMl }), reason: reason.trim(),
       ...(paid && { paymentAmountCents: paidCents, paymentMethod: paidWith }),
     });
     running.current = false;
     setSaving(false);
     if ("failure" in result) {
-      const { title, text, unknown: lost, fields, question } = result.failure;
+      const { title, text, code, unknown: lost, fields, question } = result.failure;
       setUnknown(lost);
       if (question && who.show(question)) return askFirst("Not recorded.");
+      if (isChangedPackage(code)) {
+        router.refresh();
+        return say("Not recorded.", "", undefined, false, shown);
+      }
       return Object.keys(fields).length > 0 ? refuse(fields) : say(lost ? title : "Not recorded.", text);
     }
     if (!canReadOrders) { showAdminToast(`Past order ${result.saved.publicReference} recorded`); onAgain(); return; }
@@ -163,7 +168,7 @@ function PastOrderForm({ products, paymentMethods, canSearchCustomers = false, c
   if (products.length === 0) return <main className="ui-entry"><AdminNote kind="blocking-warning" title="There are no berries." text="Add a product with a package first." /></main>;
   return (
     <OrderFormPage
-      phone={phone} label="Past order" banner={banner} unsaved={changed || customer !== null || typedTime !== null || typedAmount !== null || reason !== "" || paid !== takesPayment} step={step} onStep={(next) => void goTo(next)} cancelHref={canReadOrders ? "/admin/orders" : "/admin/manual-orders"} onSubmit={() => void record()} total={total}
+      phone={phone} label="Past order" banner={withChange(banner, shown, canOrderSeveral(pack))} unsaved={changed || customer !== null || typedTime !== null || typedAmount !== null || reason !== "" || paid !== takesPayment} step={step} onStep={(next) => void goTo(next)} cancelHref={canReadOrders ? "/admin/orders" : "/admin/manual-orders"} onSubmit={() => void record()} total={total}
       mainButton={<AdminButton key="record" type="submit" kind="main" saving={saving}>{unknown ? "Try again" : "Record order"}</AdminButton>}
       sections={phone ? [
         customerFields,
