@@ -1108,11 +1108,13 @@ it("keeps a shared weak Facebook name out of unique claims and strong identity m
   expect(await database.select().from(customerIdentityKeys).where(eq(customerIdentityKeys.identifierType, "FACEBOOK"))).toEqual([]);
 });
 
-it("rejects manual and historical selection of an anonymized profile and creates a fresh profile for a new order", async () => {
+// Nobody can choose the erased profile for an order either.
+it("[PRIV-06] An erased customer who orders again is a new customer", async () => {
   const submitted = defaultPickupInput("anonymized-customer-selection");
   const original = await intakeOrderCore(database, { ...submitted, channel: "PUBLIC" });
   const customerId = original.order.customerId!;
   await database.update(orders).set({ status: "CANCELLED" }).where(eq(orders.id, original.order.id));
+  await database.update(customers).set({ notes: "Comes by bike" }).where(eq(customers.id, customerId));
   await anonymizeCustomer(database, customerId, "privacy-operator");
   await expect(createExternalOrder(database, {
     ...submitted, idempotencyKey: "manual-anonymous-selection", customerId, actor: defaultActor, source: "PHONE",
@@ -1125,6 +1127,7 @@ it("rejects manual and historical selection of an anonymized profile and creates
   const repeat = await intakeOrderCore(database, { ...submitted, idempotencyKey: "new-profile-after-anonymization", channel: "PUBLIC" });
   expect(repeat.order.customerId).toBeTruthy();
   expect(repeat.order.customerId).not.toBe(customerId);
+  expect(await database.query.customers.findFirst({ where: eq(customers.id, repeat.order.customerId!) })).toMatchObject({ name: submitted.customerName, notes: null });
   expect(await database.query.customers.findFirst({ where: eq(customers.id, customerId) })).toMatchObject({
     email: null, name: "Anonymized customer",
   });

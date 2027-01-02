@@ -134,7 +134,8 @@ it("moves the conversations of a joined customer to the one who stays", async ()
 });
 
 describe("the 24 months of a message", () => {
-  it("deletes older messages and the conversations they leave empty, keeps a held customer's, and keeps the places in line", async () => {
+  // Conversations they leave empty go too. A held customer's messages and the places in line stay.
+  it("[PRIV-09] Each message is deleted after 24 months", async () => {
     await database.insert(customers).values([customer("held", "Hilla Pito", AINO, { retentionHoldUntil: "2027-12-31" })]);
     // The shop's day 2025-07-01 starts at 21:00 UTC the day before.
     const gone = await write("gone", "Vanha", "2025-06-30T20:59:59.000Z");
@@ -162,11 +163,13 @@ describe("the 24 months of a message", () => {
 });
 
 describe("how long a customer is kept (#1201)", () => {
-  it("counts the last message and an active place in line, but not a place whose day passed", async () => {
+  // The last message counts like an order, and a place whose day passed does not count.
+  it("[PRIV-02] The time does not run out while an order is open or the customer is on the waiting list", async () => {
     await database.insert(customers).values([
       customer("old", "Olli Vanha", mobile("040 555 0111")), customer("wrote", "Kaisa Virta", KAISA),
-      customer("waits", "Aino Laine", AINO), customer("waited", "Timo Ranta", TIMO), customer("claims", "Eeva Esimerkki", mobile("040 555 0112")),
+      customer("waits", "Aino Laine", AINO), customer("waited", "Timo Ranta", TIMO), customer("claims", "Eeva Esimerkki", mobile("040 555 0112")), customer("ordered", "Veera Koski", mobile("040 555 0113")),
     ]);
+    await database.insert(orders).values({ id: "open", shopId: "shop-main", publicReference: "R-2", idempotencyKey: "open-key", customerId: "ordered", productId: "blue", packageId: "five", productNameFi: "Mustikka", productNameEn: "Bilberry", packageLabelFi: "5 l", packageLabelEn: "5 L", quantity: 1, volumeMl: 5000, itemSubtotalCents: 2000, fulfillmentDate: "2020-07-05", fulfillmentMethod: "PICKUP", customerName: "Veera Koski", locale: "fi", status: "NEW", createdAt: OLD, updatedAt: OLD });
     // Somebody who waits with a number that only their claim holds.
     await database.insert(customerIdentityKeys).values({ id: "claim", shopId: "shop-main", customerId: "claims", identifierType: "MOBILE", identifierHash: mobileClaimHash(OWN_CLAIM), createdAt: OLD });
     await place("claimed", OWN_CLAIM, "2027-07-06");
@@ -176,5 +179,6 @@ describe("how long a customer is kept (#1201)", () => {
     expect((await findRetentionEligibleCustomers(database)).map(({ customerId }) => customerId)).toEqual(["old", "waited"]);
     expect((await getCustomerProfile(database, "wrote"))?.dataEnd).toEqual({ on: "2028-12-01", because: "MESSAGE", from: "2026-12-01" });
     expect((await getCustomerProfile(database, "waits"))?.dataEnd).toBeNull();
+    expect((await getCustomerProfile(database, "ordered"))?.dataEnd).toBeNull();
   });
 });

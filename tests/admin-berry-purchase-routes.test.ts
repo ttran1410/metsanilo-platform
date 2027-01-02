@@ -525,7 +525,8 @@ describe("the list for the accountant", () => {
     expect(await database.select().from(auditEntries).where(eq(auditEntries.action, "berry_purchase.list_downloaded"))).toHaveLength(4);
   });
 
-  it("deletes purchases after six full years from the last year something happened, and never an unpaid one", async () => {
+  // Paying or cancelling in a later year starts the six years again.
+  it("[PRIV-13] What the shop bought from a picker is kept for 6 years after the end of that year. An unpaid purchase is never deleted as old", async () => {
     const old = async () => (await answer(await OLD(request("/berry-purchases/old", "payer")))).body.data;
     const remove = async (count: unknown) => answer(await DELETE_OLD(request("/berry-purchases/old", "payer", "DELETE", { count })));
     await travel("2027-12-30T10:00:00Z");

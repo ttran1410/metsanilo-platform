@@ -38,7 +38,11 @@ interface ShopFixtures {
     dayBoardPage: DayBoardPage;
     waitingListPage: WaitingListPage;
   };
-  manager: { orderDetailPage: OrderDetailPage; seasonsPage: SeasonsPage };
+  manager: {
+    orderDetailPage: OrderDetailPage;
+    seasonsPage: SeasonsPage;
+    customerProfilePage: CustomerProfilePage;
+  };
   content: { reviewsPage: ReviewsPage };
 }
 
@@ -101,7 +105,11 @@ export const test = base.extend<
   },
   manager: async ({ openBrowser }, use) => {
     const page = await openBrowser("manager");
-    await use({ orderDetailPage: new OrderDetailPage(page), seasonsPage: new SeasonsPage(page) });
+    await use({
+      orderDetailPage: new OrderDetailPage(page),
+      seasonsPage: new SeasonsPage(page),
+      customerProfilePage: new CustomerProfilePage(page),
+    });
   },
   content: async ({ openBrowser }, use) =>
     use({ reviewsPage: new ReviewsPage(await openBrowser("content")) }),

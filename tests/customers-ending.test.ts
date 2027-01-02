@@ -13,6 +13,7 @@ import { createDatabaseConnection, resetDatabaseForTests, type Database } from "
 import { customers, orders, packages, products, shops, userPermissions } from "@/db/schema";
 import { dataEndsSoon } from "@/domain/customer-data-periods";
 import { findRetentionEligibleCustomers } from "@/domain/customers";
+import { cleanUpOldData } from "@/domain/data-cleanup";
 import { resetEnvForTests } from "@/lib/env";
 import type { Role } from "@/lib/permissions";
 import { provisionAuthenticatedTestUser } from "./auth-fixture";
@@ -80,7 +81,8 @@ it.each([
   expect(dataEndsSoon({ on, because: "HOLD", from: null }, today)).toBe(asks);
 });
 
-it("lists who ends within three months by the shop's day, nearest end first, with the same people in the menu and the erase script", async () => {
+// By the shop's day, nearest end first, with the same people in the menu and the erase script.
+it("[PRIV-03] Staff see the customer 3 months before the end. The shop erases nobody by itself", async () => {
   await customer("too-early", "2026-07-11");
   await customer("three-months", "2026-07-10");
   await customer("last-day", "2026-04-10");
@@ -100,6 +102,11 @@ it("lists who ends within three months by the shop's day, nearest end first, wit
   ]);
   expect([total, summary.endingCount, (await menu()).endingCustomerCount]).toEqual([7, 7, 7]);
   expect((await findRetentionEligibleCustomers(database)).map(({ customerId }) => customerId)).toEqual(["day-after"]);
+
+  // Opening the dashboard deletes other old data, but the customer whose time is over stays.
+  const before = await database.select().from(customers);
+  await cleanUpOldData(database, "DASHBOARD");
+  expect(await database.select().from(customers)).toEqual(before);
 
   // Every view tells the end and the same number.
   const all = await list();
