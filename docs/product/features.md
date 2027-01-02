@@ -13,7 +13,7 @@ code:
   - src/domain/reviews.ts
   - src/domain/chat
   - src/domain/inbox
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # All features on one page
@@ -69,7 +69,7 @@ last_verified: 2027-01-01
 | Chatbot | Inbox, Waiting list | Hands over to staff, or offers a place |
 | Inbox | Customers, Orders, Waiting list | A conversation can link to all three |
 | Reservation | Private order page | If switched on, every new order gets a link, also one that staff make |
-| Private order page | Orders | The customer asks to cancel; staff decide |
+| Private order page | Orders | The customer asks to cancel; staff decide. Until then, Run automation leaves the order |
 | Private order page | Reviews | After handover, the link allows one review |
 | Orders | Reviews | Without a link, a review finds its order by contact or order number |
 | Reviews | Storefront | Published reviews and the average show |

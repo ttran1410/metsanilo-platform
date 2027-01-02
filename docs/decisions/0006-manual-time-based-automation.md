@@ -4,7 +4,7 @@ area: decisions
 code:
   - src/domain/operations.ts
   - src/app/api/admin/automation/run/route.ts
-last_verified: 2027-01-01
+last_verified: 2027-01-02
 ---
 
 # ADR-0006: Run time-based automation manually until a scheduler is chosen
@@ -19,7 +19,8 @@ it before relying on automation for unattended operation (see "Revisit").
 `runAutomation` in `src/domain/operations.ts` holds the shop's time-based
 workflow rules. All times are in the shop's timezone:
 
-- From 10:00, confirmed orders due today move to `PICKING`.
+- From 10:00, confirmed orders due today move to `PICKING`, except an order
+  whose customer asked to cancel (#1505).
 - A `NEW` order older than 15 minutes raises a "New order overdue" in-app
   notification.
 - From 19:00, orders due today that are still `PICKING` raise a "Ready review
