@@ -92,27 +92,25 @@ describe("the visits report", () => {
     expect(csv.split("\n").slice(1).map((row) => row.split(",")[0])).toEqual(['"2027-08-03"', '"2027-08-09"']);
   });
 
-  describe("[REP-10] Visits count only reservations that customers made on the reservation page, not orders by staff or from the chat", () => {
-    it("counts only what customers reserved themselves, not what staff added with the source Website", async () => {
-      await reserve("own", "2027-08-04T10:00:00.000Z");
-      await reserve("typed", "2027-08-04T10:00:00.000Z", { actor: "user-1", orderSource: "WEBSITE" });
-      expect((await getVisitsReport(database, week)).visits.reservations).toBe(1);
-    });
+  it("counts only what customers reserved themselves, not what staff added with the source Website", async () => {
+    await reserve("own", "2027-08-04T10:00:00.000Z");
+    await reserve("typed", "2027-08-04T10:00:00.000Z", { actor: "user-1", orderSource: "WEBSITE" });
+    expect((await getVisitsReport(database, week)).visits.reservations).toBe(1);
+  });
 
-    it("leaves out orders from the website chat, everywhere (#1210)", async () => {
-      await turn(true, "2027-07-01T09:00:00.000Z");
-      await count("2027-07-01", "HOME", "UNKNOWN", 1);
-      await count("2027-08-04", "RESERVE", "SMS", 10, "bilberry");
-      for (const [id, madeAt] of [["page", "2027-08-04T10:00:00.000Z"], ["page-before", "2027-07-30T10:00:00.000Z"]]) {
-        await reserve(id, madeAt);
-        await reserve(`${id}-chat`, madeAt, { entryPoint: "CHAT" });
-      }
-      const { visits, comparison } = await getVisitsReport(database, week);
-      expect([visits.reservations, visits.reservationsPer100, visits.byBerry[0].reservations, comparison!.reservations]).toEqual([1, 10, 1, 1]);
-      const [header, ...rows] = (await visitsCsv(database, week)).csv.split("\n").map((row) => row.split(","));
-      const column = header.findIndex((name) => /reservations/i.test(name));
-      expect(rows.map((row) => row[column].replaceAll('"', ""))).toEqual(["1"]);
-    });
+  it("leaves out orders from the website chat, everywhere (#1210)", async () => {
+    await turn(true, "2027-07-01T09:00:00.000Z");
+    await count("2027-07-01", "HOME", "UNKNOWN", 1);
+    await count("2027-08-04", "RESERVE", "SMS", 10, "bilberry");
+    for (const [id, madeAt] of [["page", "2027-08-04T10:00:00.000Z"], ["page-before", "2027-07-30T10:00:00.000Z"]]) {
+      await reserve(id, madeAt);
+      await reserve(`${id}-chat`, madeAt, { entryPoint: "CHAT" });
+    }
+    const { visits, comparison } = await getVisitsReport(database, week);
+    expect([visits.reservations, visits.reservationsPer100, visits.byBerry[0].reservations, comparison!.reservations]).toEqual([1, 10, 1, 1]);
+    const [header, ...rows] = (await visitsCsv(database, week)).csv.split("\n").map((row) => row.split(","));
+    const column = header.findIndex((name) => /reservations/i.test(name));
+    expect(rows.map((row) => row[column].replaceAll('"', ""))).toEqual(["1"]);
   });
 
   it("knows a reservation that the web shop really made", async () => {

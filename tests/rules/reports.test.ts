@@ -9,12 +9,14 @@ import { POST as PAYMENT } from "@/app/api/admin/orders/[id]/payment/route";
 import { POST as REFUND } from "@/app/api/admin/orders/[id]/refund/route";
 import { POST as ORDER_STATUS } from "@/app/api/admin/orders/[id]/status/route";
 import { GET as REPORT } from "@/app/api/admin/reports/[report]/route";
+import { POST as CHAT_ORDER } from "@/app/api/public/chat/orders/route";
+import { POST as WEB_ORDER } from "@/app/api/public/orders/route";
 import { createDatabaseConnection, resetDatabaseForTests, type Database } from "@/db/client";
 import { availability, harvestSeasons, orders, packages, pageVisitCounts, products, seasons, shops } from "@/db/schema";
 import { resetEnvForTests } from "@/lib/env";
 import { provisionAuthenticatedTestUser } from "../auth-fixture";
 
-// What the reports say, as the owner approved it (#1513). REP-05, 07, 09 and 10 are in the older tests. All people are made up.
+// What the reports say, as the owner approved it (#1513). REP-05, 07 and 09 are in the older tests. All people are made up.
 const SHOP = "shop-main";
 const MONDAY = "2027-08-02";
 const FRIDAY = "2027-08-06";
@@ -41,7 +43,7 @@ beforeEach(async () => {
   database = connection.database;
   closeDatabase = connection.close;
   await migrate(database, { migrationsFolder: "./drizzle" });
-  await database.insert(shops).values({ id: SHOP, slug: SHOP, nameFi: "Kauppa", nameEn: "Shop", timezone: "Europe/Helsinki", active: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Tie 1", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Info", pickupTime: "18:00" });
+  await database.insert(shops).values({ id: SHOP, slug: SHOP, nameFi: "Kauppa", nameEn: "Shop", timezone: "Europe/Helsinki", active: true, chatEnabled: true, chatStaffEnabled: true, chatOrdersEnabled: true, pickupNameFi: "Nouto", pickupNameEn: "Pickup", pickupAddress: "Tie 1", pickupInstructionsFi: "Ohje", pickupInstructionsEn: "Info", pickupTime: "18:00" });
   await database.insert(products).values({ id: "bilberry", shopId: SHOP, code: "bilberry", slug: "bilberry", nameFi: "Mustikka", nameEn: "Bilberry", availableFrom: "2027-07-01", availableThrough: "2027-08-31" });
   await database.insert(packages).values({ id: "bilberry-5", shopId: SHOP, productId: "bilberry", labelFi: "5 l", labelEn: "5 l", volumeMl: 5000, priceCents: 3500 });
   await database.insert(availability).values([MONDAY, FRIDAY].map((businessDate) => ({ id: businessDate, shopId: SHOP, productId: "bilberry", businessDate, capacityMl: 20_000, cutoffOverride: "OPEN" as const, updatedAt: "2027-07-01T09:00:00.000Z" })));
@@ -146,4 +148,17 @@ it("[REP-08] Report files have no customer names or phone numbers", async () => 
     expect(file.trim().split("\n").length, report).toBeGreaterThan(1);
     expect(file, report).not.toMatch(/Anna|Laine|5557788|example\.com|Testikatu/i);
   }
+});
+
+it("[REP-10] Visits count only reservations that customers made on the reservation page, not orders by staff or from the chat", async () => {
+  const visitor = (path: string, customerName: string, more: object = {}) => new Request(`http://localhost/api/public/${path}`, {
+    method: "POST", headers: { "content-type": "application/json", origin: "http://localhost", host: "localhost", "x-forwarded-for": `198.51.100.${++count % 250}` },
+    body: JSON.stringify({ idempotencyKey: crypto.randomUUID(), locale: "en", productId: "bilberry", packageId: "bilberry-5", quantity: 1, fulfillmentDate: FRIDAY, fulfillmentMethod: "PICKUP", customerName, mobile: `+35840555${String(++count).padStart(4, "0")}`, ...more }),
+  });
+  await dataOf(WEB_ORDER(visitor("orders", "Anna Laine")));
+  await dataOf(CHAT_ORDER(visitor("chat/orders", "Matti Koski", { shownSubtotalCents: 3500, shownVolumeMl: 5000 })));
+  // Staff can say that an order came from the website.
+  await order("Liisa Niemi", { source: "WEBSITE" });
+  expect(await database.select().from(orders)).toHaveLength(3);
+  expect((await on("visits", MONDAY)).visits.reservations).toBe(1);
 });

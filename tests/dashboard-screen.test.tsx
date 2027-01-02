@@ -305,6 +305,9 @@ describe('[ALERT-10] "Everything is handled" needs: nothing waiting, no open ord
 
   it.each<[string, Partial<Dashboard>]>([
     ["has no orders", { funnel: { ...handedOver, done: nobody } }],
+    ["still has a new order", { funnel: { ...handedOver, intake: stage(1, 5000) } }],
+    ["still has an order to confirm", { funnel: { ...handedOver, confirm: stage(1, 5000) } }],
+    ["still has an order to pack", { funnel: { ...handedOver, packing: stage(1, 5000) } }],
     ["still has an order to hand over", { funnel: { ...handedOver, ready: stage(1, 5000) } }],
     ["still has money to collect", { financials: { ...settled, outstandingCents: 4000 } }],
     ["did not load its orders", { funnel: null, financials: null }],

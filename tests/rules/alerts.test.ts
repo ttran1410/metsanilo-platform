@@ -142,7 +142,7 @@ it("[ALERT-07] Nothing runs by itself at a set time. \"Run automation\" never co
   // The only way in is the button's own request: Vercel has no timer, and no GitHub workflow calls it.
   expect(JSON.parse(readFileSync("vercel.json", "utf8"))).not.toHaveProperty("crons");
   for (const file of readdirSync(".github/workflows")) expect(readFileSync(join(".github/workflows", file), "utf8"), file).not.toMatch(/automation\/run/);
-  const callers = globSync("src/**/*.{ts,tsx}").filter((file) => /import \{[^}]*\brun(Admin)?Automation\b/.test(readFileSync(file, "utf8"))).sort();
+  const callers = globSync(["src/**/*.{ts,tsx}", "scripts/**/*.{ts,mjs,js}"]).filter((file) => /import \{[^}]*\brun(Admin)?Automation\b/.test(readFileSync(file, "utf8"))).sort();
   expect(callers).toEqual(["src/app/api/admin/automation/run/route.ts", "src/domain/admin-automation-actions.ts"]);
 
   const anna = await reserve("Anna");
